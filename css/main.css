@@ -1,0 +1,48 @@
+html, body { margin: 0; }
+
+body { background: url(/assets/images/trianglify.svg) no-repeat center center fixed; -webkit-background-size: cover; -moz-background-size: cover; -o-background-size: cover; background-size: cover; }
+
+#bio ul { list-style: none; margin-bottom: 1em; margin-left: 1.25em; }
+
+#bio li::before { content: "\2013"; text-align: center; color: #aaa; display: inline-block; width: 1em; margin-left: -1.25em; width: 1.25em; }
+
+html { font-size: 62.5%; /* 10px */ }
+
+body { font-size: 2rem; line-height: 2rem; }
+
+h1, h2, h3, li, p { font-family: "Helvetica Neue", Helvetica, sans-serif; -webkit-font-smoothing: antialiased; }
+
+h1 { margin-bottom: 1.5rem; padding-top: 0.8rem; font-size: 3.8rem; font-weight: 600; line-height: 4.8rem; }
+
+h2 { margin-bottom: 0.8rem; padding-top: 1.6rem; font-size: 2.6rem; font-weight: 400; line-height: 4.8rem; }
+
+h3 { margin-top: -0.4rem; margin-bottom: 1.6rem; font-size: 2.4rem; font-weight: 300; line-height: 3.6rem; }
+
+li, p { margin-bottom: 2rem; padding-top: 0.4rem; font-size: 2rem; font-weight: 400; line-height: 2.5rem; }
+
+#bio h1 { color: #555; }
+#bio a, #bio a:hover { padding-bottom: 2px; color: #555; text-decoration: none; border-bottom: 1px dashed #555; }
+#bio em { color: #555; font-style: normal; font-weight: 500; }
+@media (min-width: 800px) { #bio { margin-right: 2%; width: 54%; float: left; } }
+
+#holster { margin: 2.4rem 1.2rem 2.4rem 1.2rem; padding: 2.4rem; background-color: #FFF; border-radius: 5px; }
+@media (min-width: 600px) { #holster { margin: 4.8rem; } }
+@media (min-width: 800px) { #holster { margin: 4.8rem auto 4.8rem auto; width: 800px; box-shadow: 0px 0px 15px -1px rgba(128, 128, 128, 0.61); } }
+
+#pic { display: none; }
+@media (min-width: 800px) { #pic { width: 44%; display: block; float: left; } }
+#pic img { height: auto; max-width: 100%; display: block; }
+
+#social-media-links { margin-top: 2.4rem; padding-top: 1.2rem; border-top: 1px dashed #DDD; }
+#social-media-links ul { margin: 0 !important; width: 100%; display: table; table-layout: fixed; }
+#social-media-links li { display: table-cell; font-size: 3rem; font-weight: 400; line-height: 4.8rem; list-style-type: none; }
+#social-media-links a { padding: 0; display: block; color: #888; text-align: center; text-decoration: none; }
+@media (min-width: 600px) { #social-media-links li { font-size: 3.6rem; } }
+
+.social-email a:hover { color: #EB3F1E !important; }
+
+.social-github a:hover { color: #9ADAF1 !important; }
+
+.social-twitter a:hover { color: #00ABEE !important; }
+
+.social-telegram a:hover { color: #0088cc !important; }

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/skeleton/2.0.4/skeleton.min.css">
+    <link rel="stylesheet" href="https://use.fontawesome.com/releases/v5.0.7/css/all.css">
+    <link rel="stylesheet" href="css/main.css">
+
+    <title>Test</title>
+    <style>
+	#result {
+		height: 100vh;
+		width: 100vw;
+	}
+	.green {
+		background-color: #0a0;
+	}
+	.red {
+		background-color: #a00;
+	}
+    </style>
+  </head>
+  <body>
+    <div id="result"/>
+    <script src="https://code.jquery.com/jquery-3.5.1.slim.min.js"
+            integrity="sha256-4+XzXVhsDmqanXGHaHvgh1gMQKX40OUvDEBTu8JcmNs="
+	    crossorigin="anonymous">
+    </script>
+    <script type="text/javascript">
+	document.addEventListener('DOMContentLoaded', function(){
+		fetch('https://toloka.crypta.yandex.ru/cryptacheck', { 'credentials': 'include', 'cache': 'no-cache' })
+			.then(function(response) {
+				return response.text();
+			})
+			.then(function(text) {
+				if (text === "OK") {
+					$("#result").addClass('green');
+				}
+				else if (text === "NEOK") {
+					$("#result").addClass('red');
+				}
+				else {
+					$("#result").text("UNKNOWN");
+				}
+			})
+			.catch(function(error) {
+				$("#result").text("ERROR");
+			});
+	}); 	
+    </script>
+  </body>
+</html>
