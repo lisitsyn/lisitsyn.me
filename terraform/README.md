@@ -7,6 +7,8 @@ This directory contains Terraform configuration to deploy your static website to
 The infrastructure includes:
 - **S3 Bucket**: Hosts your static website files
 - **CloudFront Distribution**: CDN for global content delivery and HTTPS
+- **CloudFront Access Logs**: Tracks all visitor requests with detailed information
+- **S3 Logs Bucket**: Stores CloudFront access logs with automatic lifecycle management
 - **Route53 Record**: (Optional) Custom domain configuration
 - **SSL Certificate**: (Optional) HTTPS support for custom domains
 
@@ -576,10 +578,51 @@ make update
 
 This will upload only the changed files to S3. CloudFront may take a few minutes to propagate changes.
 
+## Visitor Logging
+
+CloudFront access logs are automatically enabled and will capture detailed information about every visitor request, including:
+
+- **Date and Time**: When the request was made
+- **Client IP**: Visitor's IP address
+- **Request Method**: GET, POST, etc.
+- **URI**: Requested path and query parameters
+- **Status Code**: HTTP response code (200, 404, etc.)
+- **Bytes Sent**: Size of response
+- **Referrer**: Where the visitor came from
+- **User Agent**: Browser and device information
+- **Edge Location**: CloudFront edge server that served the request
+- **Request Time**: How long the request took to process
+
+### Accessing Logs
+
+Logs are stored in the S3 bucket `{your-bucket-name}-logs` under the `cloudfront-logs/` prefix. You can access them via:
+
+```bash
+# List log files
+aws s3 ls s3://your-bucket-name-logs/cloudfront-logs/ --recursive
+
+# Download logs for analysis
+aws s3 sync s3://your-bucket-name-logs/cloudfront-logs/ ./logs/
+
+# View recent logs
+aws s3 cp s3://your-bucket-name-logs/cloudfront-logs/latest-file.gz - | gunzip
+```
+
+### Log Format
+
+CloudFront logs are in W3C Extended Log Format with tab-separated values. Each line represents one request. For detailed field descriptions, see [AWS CloudFront Log Format Documentation](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/AccessLogs.html#LogFileFormat).
+
+### Log Retention
+
+- Logs are automatically deleted after **90 days** to manage storage costs
+- Log versioning is enabled for accidental deletion protection
+- Old versions are deleted after **30 days**
+
 ## Costs
 
 Estimated monthly costs (us-east-1, minimal traffic):
-- S3 bucket: ~$0.50
+- S3 website bucket: ~$0.50
+- S3 logs bucket: ~$0.10-$1.00 (depending on traffic)
 - CloudFront: ~$1.00 (first 1TB free)
 - Route53 hosted zone: $0.50 (if using custom domain)
 

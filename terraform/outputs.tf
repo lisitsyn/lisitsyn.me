@@ -42,3 +42,19 @@ output "route53_record_name" {
   description = "Name of the Route53 record (if created)"
   value       = var.domain_name != "" && var.hosted_zone_id != "" ? aws_route53_record.website[0].name : null
 }
+
+# CloudFront Logs Outputs
+output "logs_bucket_name" {
+  description = "Name of the S3 bucket for CloudFront access logs"
+  value       = aws_s3_bucket.logs.id
+}
+
+output "logs_bucket_arn" {
+  description = "ARN of the S3 bucket for CloudFront access logs"
+  value       = aws_s3_bucket.logs.arn
+}
+
+output "logs_bucket_domain_name" {
+  description = "Domain name of the S3 bucket for CloudFront access logs"
+  value       = aws_s3_bucket.logs.bucket_domain_name
+}
