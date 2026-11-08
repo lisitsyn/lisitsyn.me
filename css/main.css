@@ -74,9 +74,9 @@ html { touch-action: pan-x pan-y; }
 /* Fonts: OpenTTD Sans, Serif and Small (https://github.com/zephyris/openttd-ttf), pixel-perfect at multiples
  * of 10px, 18px and 6px. OpenTTD Small draws the rising money text on the map (assets/js/money.js); OpenTTD
  * Serif, OpenTTD's large font, the news headline. */
-@font-face { font-family: "OpenTTD Sans"; src: url(/assets/fonts/openttd/OpenTTD-Sans.ttf) format("truetype"); font-display: swap; }
-@font-face { font-family: "OpenTTD Small"; src: url(/assets/fonts/openttd/OpenTTD-Small.ttf) format("truetype"); font-display: swap; }
-@font-face { font-family: "OpenTTD Serif"; src: url(/assets/fonts/openttd/OpenTTD-Serif.ttf) format("truetype"); font-display: swap; }
+@font-face { font-family: "OpenTTD Sans"; src: url(/assets/fonts/openttd/OpenTTD-Sans.woff2) format("woff2"); font-display: block; }
+@font-face { font-family: "OpenTTD Small"; src: url(/assets/fonts/openttd/OpenTTD-Small.woff2) format("woff2"); font-display: block; }
+@font-face { font-family: "OpenTTD Serif"; src: url(/assets/fonts/openttd/OpenTTD-Serif.woff2) format("woff2"); font-display: block; }
 
 /* OpenTTD-style main toolbar at 2x interface scale: image buttons (widget.cpp DrawImageButtons()) with
  * OpenGFX's 2x pause, companies (a manager's face) and help sprites (tools/build_opengfx_toolbar.py), lowered while pressed. The help

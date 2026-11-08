@@ -278,19 +278,19 @@ resource "aws_s3_object" "website_files" {
   
   # Set content type based on file extension
   content_type = lookup({
-    "html" = "text/html"
-    "css"  = "text/css"
-    "js"   = "application/javascript"
-    "json" = "application/json"
-    "png"  = "image/png"
-    "jpg"  = "image/jpeg"
-    "jpeg" = "image/jpeg"
-    "gif"  = "image/gif"
-    "svg"  = "image/svg+xml"
-    "ico"  = "image/x-icon"
-    "txt"  = "text/plain"
-    "webp" = "image/webp"
-    "ttf"  = "font/ttf"
+    "html"  = "text/html"
+    "css"   = "text/css"
+    "js"    = "application/javascript"
+    "json"  = "application/json"
+    "png"   = "image/png"
+    "jpg"   = "image/jpeg"
+    "jpeg"  = "image/jpeg"
+    "gif"   = "image/gif"
+    "svg"   = "image/svg+xml"
+    "ico"   = "image/x-icon"
+    "txt"   = "text/plain"
+    "webp"  = "image/webp"
+    "woff2" = "font/woff2"
   }, split(".", each.value)[length(split(".", each.value)) - 1], "binary/octet-stream")
   
   etag = filemd5("${path.module}/../${each.value}")
