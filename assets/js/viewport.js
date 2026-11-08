@@ -19,6 +19,9 @@ import { truckMethods } from "./trucks.js";
 /* MILLISECONDS_PER_TICK */
 var TICK_MS = 27;
 var SPRITE_FIELDS = 7;
+/* Trees and buildings up to this many tiles in front of a vehicle, in x
+ * and in y, can hide it; the tallest OpenGFX houses reach about 3 tiles up. */
+var OCCLUDER_REACH = 4;
 
 /* The render loop is in one of three modes, and independently a frame is
  * either pending (a requestAnimationFrame callback is queued) or not:
@@ -68,22 +71,29 @@ export function Viewport(canvas, world, atlases, pause) {
 
 /* Precompute every sprite to draw: the sea around the map, each tile's
  * ground sprite, then the trees and buildings standing on the tiles, all
- * back to front. The sea around the map is flat, so it can go first. */
+ * back to front. The sea around the map is flat, so it can go first.
+ * parentStart and parentEnd hold where each tile's trees and buildings
+ * are in sprites, for drawing them again over vehicles behind them. */
 Viewport.prototype.cacheTiles = function () {
   var w = this.world, n = w.size - 1;
   var ground = w.seaBorderSprites(), parents = [];
+  var start = new Int32Array(w.size * w.size), end = new Int32Array(w.size * w.size);
   /* Back to front: increasing x + y. */
   for (var sum = 0; sum <= 2 * (n - 1); sum++) {
     for (var x = Math.max(0, sum - (n - 1)); x <= Math.min(sum, n - 1); x++) {
       var y = sum - x;
       var sz = w.slope(x, y);
       ground.push(w.groundSprite(x, y, sz[0], sz[1]));
+      start[x + y * w.size] = parents.length;
       Array.prototype.push.apply(parents, w.treeSprites(x, y, sz[0], sz[1]));
       Array.prototype.push.apply(parents, w.houseSprites(x, y, sz[1]));
+      end[x + y * w.size] = parents.length;
     }
   }
   this.sprites = new Int32Array((ground.length + parents.length) * SPRITE_FIELDS);
   ground.concat(parents).forEach(function (e, i) { this.sprites.set(e, i * SPRITE_FIELDS); }, this);
+  this.parentStart = start.map(function (i) { return (ground.length + i) * SPRITE_FIELDS; });
+  this.parentEnd = end.map(function (i) { return (ground.length + i) * SPRITE_FIELDS; });
 };
 
 Viewport.prototype.resize = function () {
@@ -185,6 +195,40 @@ Viewport.prototype.drawGround = function () {
   this.groundDirty = false;
 };
 
+/* Trucks, buses and ships back to front, each followed by the trees and
+ * buildings in front of it that cover it, as OpenTTD sorts vehicles in
+ * among the parent sprites (ViewportSortParentSprites()). The ground
+ * layer already has those trees and buildings; drawing them again over
+ * the vehicle puts it behind them. Aircraft fly above everything. */
+Viewport.prototype.drawVehicles = function () {
+  var list = [];
+  this.trucks.forEach(function (k) { list.push([k, this.drawTruck]); }, this);
+  this.ships.forEach(function (k) { list.push([k, this.drawShip]); }, this);
+  list.sort(function (a, b) { return a[0].x + a[0].y - b[0].x - b[0].y; });
+  this.ctx.imageSmoothingEnabled = false;
+  list.forEach(function (e) {
+    var rect = e[1].call(this, e[0]);
+    if (rect) this.drawOccluders(Math.floor(e[0].x / 16), Math.floor(e[0].y / 16), rect);
+  }, this);
+};
+
+/* Draw again, back to front, the trees and buildings on the tiles in
+ * front of tile (tx, ty) that overlap the screen rectangle rect. */
+Viewport.prototype.drawOccluders = function (tx, ty, rect) {
+  var w = this.world, t = this.sprites, ctx = this.ctx, s = this.scale, o = this.origin();
+  for (var d = 1; d <= 2 * OCCLUDER_REACH; d++) {
+    for (var dx = Math.max(0, d - OCCLUDER_REACH); dx <= Math.min(d, OCCLUDER_REACH); dx++) {
+      var x = tx + dx, y = ty + d - dx;
+      if (!w.isInner(x, y)) continue;
+      for (var i = this.parentStart[x + y * w.size]; i < this.parentEnd[x + y * w.size]; i += SPRITE_FIELDS) {
+        var sw = t[i + 3] * s, sh = t[i + 4] * s, px = o[0] + t[i + 5] * s, py = o[1] + t[i + 6] * s;
+        if (px >= rect[0] + rect[2] || px + sw <= rect[0] || py >= rect[1] + rect[3] || py + sh <= rect[1]) continue;
+        ctx.drawImage(this.atlases[t[i]], t[i + 1], t[i + 2], t[i + 3], t[i + 4], px, py, sw, sh);
+      }
+    }
+  }
+};
+
 Viewport.prototype.frame = function (now) {
   if (this.mode === MODE_ANIMATING) {
     /* Move things at OpenTTD's tick rate rather than every display frame,
@@ -202,8 +246,7 @@ Viewport.prototype.frame = function (now) {
   }
   if (this.groundDirty) this.drawGround();
   this.ctx.drawImage(this.ground, 0, 0);
-  this.drawTrucks();
-  this.drawShips();
+  this.drawVehicles();
   this.drawAircraft();
   this.drawTexts();
   if (!this.shown) {

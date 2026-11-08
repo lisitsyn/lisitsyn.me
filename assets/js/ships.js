@@ -91,16 +91,15 @@ shipMethods.updateShips = function (dt) {
   });
 };
 
-shipMethods.drawShips = function () {
-  var ctx = this.ctx, s = this.scale, o = this.origin(), self = this;
-  var W = this.canvas.width, H = this.canvas.height;
-  ctx.imageSmoothingEnabled = false;
-  this.ships.forEach(function (k) {
-    if (k.dir < 0) return;
-    var v = SHIP_VIEWS[k.type][k.dir];
-    var dx = o[0] + Math.round((k.y - k.x) * 2 + v[2]) * s;
-    var dy = o[1] + Math.round(k.x + k.y + v[3]) * s;
-    if (dx + v[0] * s < 0 || dx > W || dy + v[1] * s < 0 || dy > H) return;
-    ctx.drawImage(self.shipSprites, k.dir * SHIP_CELL_W, k.type * SHIP_CELL_H, v[0], v[1], dx, dy, v[0] * s, v[1] * s);
-  });
+/* Draw one ship; returns its screen rectangle as [x, y, w, h], or null
+ * when it is off screen. */
+shipMethods.drawShip = function (k) {
+  if (k.dir < 0) return null;
+  var s = this.scale, o = this.origin();
+  var v = SHIP_VIEWS[k.type][k.dir];
+  var dx = o[0] + Math.round((k.y - k.x) * 2 + v[2]) * s;
+  var dy = o[1] + Math.round(k.x + k.y + v[3]) * s;
+  if (dx + v[0] * s < 0 || dx > this.canvas.width || dy + v[1] * s < 0 || dy > this.canvas.height) return null;
+  this.ctx.drawImage(this.shipSprites, k.dir * SHIP_CELL_W, k.type * SHIP_CELL_H, v[0], v[1], dx, dy, v[0] * s, v[1] * s);
+  return [dx, dy, v[0] * s, v[1] * s];
 };
