@@ -3,8 +3,8 @@
  *
  * The generator and drawing rules are ported from OpenTTD
  * (https://github.com/OpenTTD/OpenTTD): src/tgp.cpp, src/heightmap.cpp,
- * src/tile_map.cpp, src/landscape.cpp, src/clear_cmd.cpp, src/water_cmd.cpp and
- * src/tree_cmd.cpp.
+ * src/tile_map.cpp, src/landscape.cpp, src/clear_cmd.cpp, src/water_cmd.cpp,
+ * src/tree_cmd.cpp, src/town_cmd.cpp and src/road_cmd.cpp.
  * Sprites come from OpenGFX (https://github.com/OpenTTD/OpenGFX).
  *
  * This file is free software; you can redistribute it and/or modify it under
@@ -25,10 +25,15 @@
   var MAP_HEIGHT_LIMIT = 30;       // FixSlopes() rock chance denominator
 
   /* Atlases built from OpenGFX by tools/build_opengfx_atlas.py,
-   * tools/build_opengfx_trees.py and tools/build_opengfx_aircraft.py. */
+   * tools/build_opengfx_trees.py, tools/build_opengfx_town.py,
+   * tools/build_opengfx_aircraft.py and tools/build_opengfx_trucks.py. */
   var ATLAS_URL = "/assets/images/opengfx/terrain.png";
   var TREES_URL = "/assets/images/opengfx/trees.png";
+  var TOWN_URL = "/assets/images/opengfx/town.png";
+  var TOWN_DATA_URL = "/assets/images/opengfx/town.json";
+  var ATLAS_TERRAIN = 0, ATLAS_TREES = 1, ATLAS_TOWN = 2;
   var AIRCRAFT_URL = "/assets/images/opengfx/aircraft.png";
+  var TRUCKS_URL = "/assets/images/opengfx/trucks.png";
   var CELL_W = 64, CELL_H = 48;
   var ROW_GRASS = 0, ROW_ROUGH = 1, ROW_ROCKS = 2, ROW_WATER = 3;
 
@@ -297,8 +302,10 @@
 
   /* --- World ----------------------------------------------------------- */
 
-  function World(seed) {
+  /* town: the sprite and house tables from town.json. */
+  function World(seed, town) {
     var rnd = makeRandom(seed);
+    this.town = town;
     var size = MAP_SIZE, dim = size + 1;
     var hMaxNew = I2H(MAX_HEIGHT_LEVEL);
 
@@ -325,6 +332,7 @@
     this.fixSlopes(rnd);
     this.makeWater();
     this.generateClearTiles(rnd);
+    this.generateTowns(rnd);
     this.generateTrees(rnd);
   }
 
@@ -453,11 +461,19 @@
     }
   };
 
-  /* The tile nearest the map centre with mostly land around it, so the page
-   * does not open on a lake or the sea. */
+  /* Where the page opens: the town nearest the map centre or, without towns,
+   * the tile nearest the centre with mostly land around it, so the page does
+   * not open on a lake or the sea. */
   var START_RADIUS = 8, START_LAND = 0.75;
   World.prototype.startTile = function () {
     var size = this.size, dim = size + 1, x, y;
+    if (this.towns.length) {
+      var c = (size - 1) / 2;
+      var near = this.towns.reduce(function (a, b) {
+        return Math.abs(a.x - c) + Math.abs(a.y - c) <= Math.abs(b.x - c) + Math.abs(b.y - c) ? a : b;
+      });
+      return [near.x, near.y];
+    }
     /* Prefix sums of land tiles. */
     var land = new Int32Array(dim * dim);
     for (y = 0; y < size; y++) {
@@ -497,7 +513,7 @@
   World.prototype.canPlantTree = function (x, y) {
     if (!this.isInner(x, y)) return false;
     var t = x + y * this.size;
-    if (this.treeType[t] !== NO_TREE) return false;
+    if (this.treeType[t] !== NO_TREE || this.road[t] || this.house[t] >= 0) return false;
     switch (this.ground[t]) {
       case GROUND_ROCKS: case GROUND_SEA: return false;
       case GROUND_SHORE:
@@ -663,8 +679,8 @@
     return n;
   }
 
-  /* DrawTile_Trees(): the tree sprites on a tile, back to front, each as
-   * [left, top, atlas row, growth stage] relative to the map origin. */
+  /* DrawTile_Trees(): the tree sprites on a tile, back to front, as
+   * sprite entries (see World.prototype.groundSprite). */
   World.prototype.treeSprites = function (x, y, slope, z) {
     var t = x + y * this.size;
     if (this.treeType[t] === NO_TREE) return [];
@@ -685,7 +701,7 @@
       }
       var e = list[mi], v = TREE_VIEWS[e.row];
       var wx = x * 16 + e.x, wy = y * 16 + e.y;
-      out.push([(wy - wx) * 2 + v[2], wx + wy - pz + v[3], e.row, e.growth]);
+      out.push([ATLAS_TREES, e.growth * TREE_CELL_W, e.row * TREE_CELL_H, v[0], v[1], (wy - wx) * 2 + v[2], wx + wy - pz + v[3]]);
       list[mi] = list[trees - 1];
     }
     return out;
@@ -699,6 +715,313 @@
     hash -= y >> 6;
     return hash;
   }
+
+  /* --- Towns (town_cmd.cpp, road_cmd.cpp) ----------------------------- */
+
+  /* A few small towns with OpenTTD's grid road layouts, joined by roads.
+   * OpenTTD grows a town by a random walk along its roads (GrowTown()); this
+   * lays the grid out from the centre instead, then lines its roads with
+   * houses picked per town zone as BuildTownHouse() does. Roads only go on
+   * flat land and on slopes they climb straight up, as foundations are not
+   * drawn. */
+  var TOWN_COUNT = [3, 6];            // at least, below
+  var TOWN_MIN_DISTANCE = 20;         // IsCloseToTown()
+  var TOWN_SITE_ATTEMPTS = 20;        // CreateRandomTown()
+  var TOWN_EDGE_MARGIN = 8;
+  var HOUSE_GAP_CHANCE = 6;           // 1 in N roadside tiles stays empty
+  var ROAD_NEW_COST = 3, ROAD_EXISTING_COST = 1, ROAD_SLOPE_COST = 2;
+
+  /* road_type.h RoadBits, and per bit the neighbour it leads to. */
+  var ROAD_NW = 1, ROAD_SW = 2, ROAD_SE = 4, ROAD_NE = 8;
+  var ROAD_X = ROAD_SW | ROAD_NE, ROAD_Y = ROAD_NW | ROAD_SE;
+  var ROAD_DIRS = [[ROAD_NW, 0, -1], [ROAD_SW, 1, 0], [ROAD_SE, 0, 1], [ROAD_NE, -1, 0]];
+  var SLOPE_NW = SLOPE_N | SLOPE_W, SLOPE_SW = SLOPE_S | SLOPE_W;
+  var SLOPE_SE = SLOPE_S | SLOPE_E, SLOPE_NE = SLOPE_N | SLOPE_E;
+
+  /* GetRoadSpriteOffset() */
+  var ROAD_FLAT_OFFSET = [0, 18, 17, 7, 16, 0, 10, 5, 15, 8, 1, 4, 9, 3, 6, 2];
+  var ROAD_SLOPE_OFFSET = {};
+  ROAD_SLOPE_OFFSET[SLOPE_NE] = 11;
+  ROAD_SLOPE_OFFSET[SLOPE_SE] = 12;
+  ROAD_SLOPE_OFFSET[SLOPE_SW] = 13;
+  ROAD_SLOPE_OFFSET[SLOPE_NW] = 14;
+
+  /* _town_squared_town_zone_radius_data: per 4 houses, the squared radius of
+   * HouseZone::TownEdge .. TownCentre. */
+  var TOWN_ZONE_RADII = [
+    [4, 0, 0, 0, 0], [16, 0, 0, 0, 0], [25, 0, 0, 0, 0], [36, 0, 0, 0, 0], [49, 0, 4, 0, 0],
+    [64, 0, 4, 0, 0], [64, 0, 9, 0, 1], [64, 0, 9, 0, 4], [64, 0, 16, 0, 4], [81, 0, 16, 0, 4],
+    [81, 0, 16, 0, 4], [81, 0, 25, 0, 9], [81, 36, 25, 0, 9], [81, 36, 25, 16, 9], [81, 49, 0, 25, 9],
+    [81, 64, 0, 25, 9], [81, 64, 0, 36, 9], [81, 64, 0, 36, 16], [100, 81, 0, 49, 16], [100, 81, 0, 49, 25],
+    [121, 81, 0, 49, 25], [121, 81, 0, 49, 25], [121, 81, 0, 49, 36],
+  ];
+
+  /* UpdateTownRadius() */
+  function townZoneRadii(houses) {
+    if (houses < TOWN_ZONE_RADII.length * 4) return TOWN_ZONE_RADII[houses >> 2];
+    var mass = houses >> 3;
+    return [mass * 15 - 40, mass * 9 - 15, 0, mass * 5 - 5, mass * 3 + 5];
+  }
+
+  /* GetTownRadiusGroup() */
+  function townZone(town, x, y) {
+    var dx = x - town.x, dy = y - town.y, dist = dx * dx + dy * dy, zone = 0;
+    for (var i = 0; i < town.radii.length; i++) {
+      if (dist < town.radii[i]) zone = i;
+    }
+    return zone;
+  }
+
+  /* Road axes a tile takes without a foundation: both on flat land, the one
+   * climbing straight up an inclined slope. */
+  World.prototype.roadAxesOf = function (x, y) {
+    var slope = this.slope(x, y)[0];
+    if (slope === SLOPE_FLAT) return ROAD_X | ROAD_Y;
+    if (slope === SLOPE_NE || slope === SLOPE_SW) return ROAD_X;
+    if (slope === SLOPE_NW || slope === SLOPE_SE) return ROAD_Y;
+    return 0;
+  };
+
+  World.prototype.canBuildRoad = function (x, y, axis) {
+    if (!this.isClear(x, y)) return false;
+    var t = x + y * this.size;
+    return this.house[t] < 0 && (this.roadAxes[t] & axis) !== 0;
+  };
+
+  World.prototype.generateTowns = function (rnd) {
+    var size = this.size, n = size * size, x, y;
+    this.road = new Uint8Array(n);
+    this.paved = new Uint8Array(n);
+    this.roadBits = new Uint8Array(n);
+    this.house = new Int16Array(n).fill(-1);
+    this.towns = [];
+    if (!this.town) return;
+    this.roadAxes = new Uint8Array(n);
+    for (y = 0; y < size - 1; y++) {
+      for (x = 0; x < size - 1; x++) this.roadAxes[x + y * size] = this.roadAxesOf(x, y);
+    }
+    var count = TOWN_COUNT[0] + rnd.range(TOWN_COUNT[1] - TOWN_COUNT[0]);
+    var mask = size - 1;
+    for (var i = 0; i < count; i++) {
+      for (var a = 0; a < TOWN_SITE_ATTEMPTS; a++) {
+        var r = rnd.next();
+        x = r & mask;
+        y = (r >>> MAP_LOG) & mask;
+        if (this.canFoundTown(x, y)) {
+          this.buildTown(rnd, x, y);
+          break;
+        }
+      }
+    }
+    this.connectTowns();
+    this.setRoadBits();
+  };
+
+  World.prototype.canFoundTown = function (x, y) {
+    var m = TOWN_EDGE_MARGIN;
+    if (x < m || y < m || x >= this.size - m || y >= this.size - m) return false;
+    if (!this.isClear(x, y) || this.slope(x, y)[0] !== SLOPE_FLAT) return false;
+    return this.towns.every(function (t) { return Math.abs(t.x - x) + Math.abs(t.y - y) >= TOWN_MIN_DISTANCE; });
+  };
+
+  World.prototype.inTown = function (x, y) {
+    return this.towns.some(function (t) {
+      var dx = x - t.x, dy = y - t.y;
+      return dx * dx + dy * dy < t.radii[0];
+    });
+  };
+
+  /* DoCreateTown() with a Grid2x2 or Grid3x3 layout (GetTownRoadGridElement()). */
+  World.prototype.buildTown = function (rnd, cx, cy) {
+    var size = this.size, houses = this.town.houses;
+    var spacing = rnd.range(2) ? 3 : 4;
+    var town = { x: cx, y: cy, radii: townZoneRadii((rnd.next() & 0xF) + 8), church: false };
+    this.towns.push(town);
+    function onGrid(d) { return ((d % spacing) + spacing) % spacing === 0; }
+    function inside(x, y) { var dx = x - cx, dy = y - cy; return dx * dx + dy * dy < town.radii[0]; }
+
+    /* Roads: follow the grid lines out from the centre. */
+    var t = cx + cy * size, d, x, y;
+    this.road[t] = this.paved[t] = 1;
+    var queue = [[cx, cy]];
+    for (var q = 0; q < queue.length; q++) {
+      var p = queue[q];
+      for (d = 0; d < 4; d++) {
+        var dir = ROAD_DIRS[d];
+        x = p[0] + dir[1];
+        y = p[1] + dir[2];
+        t = x + y * size;
+        if (this.road[t] || !inside(x, y)) continue;
+        var axis = dir[1] ? ROAD_X : ROAD_Y;
+        if (!onGrid(dir[1] ? y - cy : x - cx)) continue;
+        if (!(this.roadAxes[p[0] + p[1] * size] & axis) || !this.canBuildRoad(x, y, axis)) continue;
+        this.road[t] = this.paved[t] = 1;
+        queue.push([x, y]);
+      }
+    }
+
+    /* Houses: on flat land next to the roads, picked among the house types
+     * allowed in the tile's town zone, with at most one church. */
+    var sites = [], r = Math.ceil(Math.sqrt(town.radii[0]));
+    for (y = cy - r; y <= cy + r; y++) {
+      for (x = cx - r; x <= cx + r; x++) {
+        t = x + y * size;
+        if (!inside(x, y) || !this.isClear(x, y) || this.road[t] || this.house[t] >= 0) continue;
+        if (this.slope(x, y)[0] !== SLOPE_FLAT) continue;
+        for (d = 0; d < 4; d++) {
+          if (this.road[x + ROAD_DIRS[d][1] + (y + ROAD_DIRS[d][2]) * size]) {
+            sites.push([x, y]);
+            break;
+          }
+        }
+      }
+    }
+    for (var i = sites.length - 1; i > 0; i--) {
+      var j = rnd.range(i + 1), tmp = sites[i];
+      sites[i] = sites[j];
+      sites[j] = tmp;
+    }
+    sites.forEach(function (site) {
+      if (rnd.range(HOUSE_GAP_CHANCE) === 0) return;
+      var zone = townZone(town, site[0], site[1]);
+      var allowed = [];
+      houses.forEach(function (h, k) {
+        if ((h.zones >> zone & 1) && !(h.church && town.church)) allowed.push(k);
+      });
+      if (!allowed.length) return;
+      var k = allowed[rnd.range(allowed.length)];
+      if (houses[k].church) town.church = true;
+      this.house[site[0] + site[1] * size] = k;
+    }, this);
+  };
+
+  /* Join the towns along a minimum spanning tree, nearest towns first. */
+  World.prototype.connectTowns = function () {
+    var joined = this.towns.slice(0, 1), rest = this.towns.slice(1);
+    while (rest.length) {
+      var best = null;
+      joined.forEach(function (a) {
+        rest.forEach(function (b) {
+          var d = (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y);
+          if (!best || d < best.d) best = { a: a, b: b, d: d };
+        });
+      });
+      rest.splice(rest.indexOf(best.b), 1);
+      joined.push(best.b);
+      this.buildRoadPath(best.a, best.b);
+    }
+  };
+
+  /* A* from one town centre to another; reuses roads where it can. */
+  World.prototype.buildRoadPath = function (a, b) {
+    var size = this.size, n = size * size;
+    var cost = new Float64Array(n).fill(Infinity), from = new Int32Array(n).fill(-1), done = new Uint8Array(n);
+    var start = a.x + a.y * size, goal = b.x + b.y * size;
+    var heap = [];
+    function push(t, prio) {
+      heap.push([prio, t]);
+      for (var i = heap.length - 1; i > 0;) {
+        var parent = (i - 1) >> 1;
+        if (heap[parent][0] <= heap[i][0]) break;
+        var tmp = heap[i]; heap[i] = heap[parent]; heap[parent] = tmp;
+        i = parent;
+      }
+    }
+    function pop() {
+      var top = heap[0], last = heap.pop();
+      if (heap.length) {
+        heap[0] = last;
+        for (var i = 0; ;) {
+          var l = 2 * i + 1, r = l + 1, m = i;
+          if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
+          if (r < heap.length && heap[r][0] < heap[m][0]) m = r;
+          if (m === i) break;
+          var tmp = heap[i]; heap[i] = heap[m]; heap[m] = tmp;
+          i = m;
+        }
+      }
+      return top[1];
+    }
+    cost[start] = 0;
+    push(start, 0);
+    while (heap.length) {
+      var t = pop();
+      if (t === goal) break;
+      if (done[t]) continue;
+      done[t] = 1;
+      var x = t % size, y = (t - x) / size;
+      for (var d = 0; d < 4; d++) {
+        var dir = ROAD_DIRS[d], nx = x + dir[1], ny = y + dir[2], nt = nx + ny * size;
+        var axis = dir[1] ? ROAD_X : ROAD_Y;
+        if (!(this.roadAxes[t] & axis) || !this.canBuildRoad(nx, ny, axis)) continue;
+        var c = cost[t] + (this.road[nt] ? ROAD_EXISTING_COST : ROAD_NEW_COST) + (this.roadAxes[nt] === (ROAD_X | ROAD_Y) ? 0 : ROAD_SLOPE_COST);
+        if (c < cost[nt]) {
+          cost[nt] = c;
+          from[nt] = t;
+          push(nt, c + (Math.abs(nx - b.x) + Math.abs(ny - b.y)) * ROAD_EXISTING_COST);
+        }
+      }
+    }
+    if (from[goal] < 0) return false;
+    for (var p = goal; p !== start; p = from[p]) {
+      if (this.road[p]) continue;
+      this.road[p] = 1;
+      this.paved[p] = this.inTown(p % size, Math.floor(p / size)) ? 1 : 0;
+    }
+    return true;
+  };
+
+  /* Connect each road tile to its road neighbours that can take the road. */
+  World.prototype.setRoadBits = function () {
+    var size = this.size;
+    for (var t = 0; t < this.road.length; t++) {
+      if (!this.road[t]) continue;
+      var axes = this.roadAxes[t];
+      if (axes !== (ROAD_X | ROAD_Y)) {
+        this.roadBits[t] = axes;
+        continue;
+      }
+      var x = t % size, y = (t - x) / size, bits = 0;
+      for (var d = 0; d < 4; d++) {
+        var dir = ROAD_DIRS[d], nt = x + dir[1] + (y + dir[2]) * size;
+        if (this.road[nt] && (this.roadAxes[nt] & (dir[1] ? ROAD_X : ROAD_Y))) bits |= dir[0];
+      }
+      this.roadBits[t] = bits || ROAD_Y;
+    }
+  };
+
+  /* _town_draw_tile_data entry for a house tile: TileHash2Bit() picks one of
+   * four variants. [ground, building or -1, dx, dy] in town.json. */
+  World.prototype.houseTile = function (x, y) {
+    return this.town.houses[this.house[x + y * this.size]].tiles[tileHash(x * 16, y * 16) & 3];
+  };
+
+  /* The ground sprite of a tile as [atlas, sx, sy, w, h, left, top], left
+   * and top in screen pixels from the map origin, following DrawTile_Road(),
+   * DrawTile_Town(), DrawTile_Clear() and DrawTile_Water(). */
+  World.prototype.groundSprite = function (x, y, slope, z) {
+    var t = x + y * this.size, u = (y - x) * 32, v = (x + y) * 16 - z * 8, s;
+    if (this.road[t]) {
+      var offset = slope === SLOPE_FLAT ? ROAD_FLAT_OFFSET[this.roadBits[t]] : ROAD_SLOPE_OFFSET[slope];
+      s = this.town.sprites[this.town.roads[this.paved[t] ? "paved" : "grass"][offset]];
+      return [ATLAS_TOWN, s[0], s[1], s[2], s[3], u + s[4], v + s[5]];
+    }
+    if (this.house[t] >= 0) {
+      s = this.town.sprites[this.houseTile(x, y)[0]];
+      return [ATLAS_TOWN, s[0], s[1], s[2], s[3], u + s[4], v + s[5]];
+    }
+    var sp = this.sprite(x, y, slope), col = sp[1];
+    return [ATLAS_TERRAIN, col * CELL_W, sp[0] * CELL_H, CELL_W, SPRITE_H[col], u - 31, v + SPRITE_Y[col]];
+  };
+
+  /* The building on a house tile, placed like AddSortableSpriteToDraw(). */
+  World.prototype.houseSprites = function (x, y, z) {
+    if (this.house[x + y * this.size] < 0) return [];
+    var tile = this.houseTile(x, y);
+    if (tile[1] < 0) return [];
+    var s = this.town.sprites[tile[1]], wx = x * 16 + tile[2], wy = y * 16 + tile[3];
+    return [[ATLAS_TOWN, s[0], s[1], s[2], s[3], (wy - wx) * 2 + s[4], wx + wy - z * 8 + s[5]]];
+  };
 
   /* --- Aircraft -------------------------------------------------------- */
 
@@ -737,56 +1060,208 @@
     return h * 8;
   };
 
+  /* --- Money text (texteff.cpp, misc_gui.cpp) ------------------------- */
+
+  /* Every second a pair of ShowCostOrIncomeAnimation()-style texts rise
+   * from the town: an ad bought for shoppers at a home (a cost, in red), and
+   * an order at a shop (income, in green). The base set's only shop house is
+   * shops and offices, and it is rare in small towns, so town houses (rows
+   * with shopfronts), offices, warehouses, cinemas and theatres count as
+   * merchants too; houses and flats are the shoppers. */
+  var MONEY_INTERVAL = 1000;                     // ms
+  /* Display and social ad CPMs mostly fall between $3 and $15. */
+  var CPM_RANGE = [3, 15];
+  /* Orders: log-normal around a typical online store order of about $80. */
+  var GMV_MEDIAN = 80, GMV_SIGMA = 0.6, GMV_RANGE = [12, 600];
+  var SHOP_HOUSES = /SHOPS|TOWN_HOUSES|OFFICE|WAREHOUSE|CINEMA|THEATER/, HOME_HOUSES = /HOUSES|FLATS/;
+  /* move_all_text_effects_interval: up 1 px every 30 ms for Ticks::DAY_TICKS. */
+  var TEXT_STEP_MS = 30, TEXT_STEPS = 74;
+  /* {TINY_FONT} at 2x so it stays readable; TextColour::Red and ::Green. */
+  var TEXT_FONT = '12px "OpenTTD Small"', TEXT_HEIGHT = 14;
+  var TEXT_COST = "#fc0000", TEXT_INCOME = "#90e05c", TEXT_SHADOW = "#101010";
+
+  function randomGmv() {
+    /* Box-Muller */
+    var z = Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
+    var v = Math.round(GMV_MEDIAN * Math.exp(GMV_SIGMA * z));
+    return Math.min(Math.max(v, GMV_RANGE[0]), GMV_RANGE[1]);
+  }
+
+  /* Money text is drawn from a glyph sheet per colour, made once: every
+   * character the texts use, side by side, so showing text never makes new
+   * canvases. Each glyph is the font drawn at 1x with its antialiasing
+   * dropped, over a black shadow 1 px down and right. */
+  var TEXT_CHARS = "0123456789$+- CPMGV";
+  var glyphSheets = {};
+
+  function glyphSheet(colour) {
+    if (glyphSheets[colour]) return glyphSheets[colour];
+    var c = document.createElement("canvas"), ctx = c.getContext("2d");
+    ctx.font = TEXT_FONT;
+    var glyphs = {}, x = 0;
+    for (var k = 0; k < TEXT_CHARS.length; k++) {
+      var ch = TEXT_CHARS[k], advance = Math.round(ctx.measureText(ch).width);
+      glyphs[ch] = { sx: x, advance: advance };
+      x += advance + 2;
+    }
+    c.width = x;
+    c.height = TEXT_HEIGHT + 1;
+    ctx.font = TEXT_FONT;
+    ctx.textBaseline = "top";
+    ctx.fillStyle = "#fff";
+    for (k = 0; k < TEXT_CHARS.length; k++) ctx.fillText(TEXT_CHARS[k], glyphs[TEXT_CHARS[k]].sx, 0);
+    var img = ctx.getImageData(0, 0, c.width, c.height), d = img.data;
+    var mask = new Uint8Array(c.width * c.height), i;
+    for (i = 0; i < mask.length; i++) mask[i] = d[i * 4 + 3] >= 128 ? 1 : 0;
+    var fg = hexRgb(colour), sh = hexRgb(TEXT_SHADOW);
+    for (i = 0; i < mask.length; i++) {
+      var px = i % c.width, py = (i - px) / c.width;
+      var shadow = px > 0 && py > 0 && mask[i - c.width - 1];
+      var rgb = mask[i] ? fg : shadow ? sh : null;
+      d[i * 4 + 3] = rgb ? 255 : 0;
+      if (rgb) { d[i * 4] = rgb[0]; d[i * 4 + 1] = rgb[1]; d[i * 4 + 2] = rgb[2]; }
+    }
+    ctx.putImageData(img, 0, 0);
+    glyphSheets[colour] = { canvas: c, glyphs: glyphs };
+    return glyphSheets[colour];
+  }
+
+  function textWidth(sheet, text) {
+    var w = 0;
+    for (var k = 0; k < text.length; k++) w += sheet.glyphs[text[k]].advance;
+    return w;
+  }
+
+  function hexRgb(hex) {
+    var n = parseInt(hex.slice(1), 16);
+    return [n >> 16, (n >> 8) & 255, n & 255];
+  }
+
   /* --- Viewport -------------------------------------------------------- */
 
   /* Keep this many tiles between the screen edge and the map edge; hills
    * lift edge tiles by up to MAX_HEIGHT_LEVEL * 8 px. */
   var EDGE_MARGIN = 6;
+  /* Sprite entries: atlas, sx, sy, w, h, left, top. */
+  /* MILLISECONDS_PER_TICK */
+  var TICK_MS = 27;
+  var SPRITE_FIELDS = 7;
 
-  function Viewport(canvas, world, atlas, treeAtlas) {
+  /* atlases: images indexed by ATLAS_TERRAIN, ATLAS_TREES and ATLAS_TOWN. */
+  function Viewport(canvas, world, atlases) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
     this.world = world;
-    this.atlas = atlas;
-    this.treeAtlas = treeAtlas;
+    this.atlases = atlases;
     var start = world.startTile();
     /* Camera centre in OpenTTD screen pixels at 1x zoom (RemapCoords()). */
     this.cu = (start[1] - start[0]) * 32;
     this.cv = (start[0] + start[1]) * 16 - world.tileHeight(start[0], start[1]) * 8;
+    this.start = start;
     this.dirty = false;
     /* Terrain is drawn once per camera move into this canvas; frames copy it. */
     this.ground = document.createElement("canvas");
     this.groundDirty = true;
     this.aircraft = [];
+    this.trucks = [];
+    this.texts = [];
     this.lastFrame = 0;
     this.paused = false;
     this.cacheTiles();
+    this.findMerchants();
   }
 
-  /* Precompute each tile's sprite and screen position, and the trees on it. */
+  /* The house tiles that buy ads (homes) and sell (shops). */
+  Viewport.prototype.findMerchants = function () {
+    var w = this.world, homes = [], shops = [];
+    for (var t = 0; t < w.house.length; t++) {
+      if (w.house[t] < 0) continue;
+      var name = w.town.houses[w.house[t]].name;
+      if (SHOP_HOUSES.test(name)) shops.push(t);
+      else if (HOME_HOUSES.test(name)) homes.push(t);
+    }
+    this.homes = homes;
+    this.shops = shops;
+  };
+
+  /* Screen pixel (from the map origin) above the middle of a tile, as
+   * ShowCostOrIncomeAnimation() places its text. */
+  Viewport.prototype.tileTextPoint = function (t) {
+    var w = this.world, x = t % w.size, y = (t - x) / w.size;
+    var wx = x * 16 + 8, wy = y * 16 + 8;
+    return [(wy - wx) * 2, wx + wy - w.tileHeight(x, y) * 8];
+  };
+
+  /* Pick a tile from the list that is on screen, not behind the window and
+   * without text rising from it yet, or null. */
+  Viewport.prototype.visibleTile = function (tiles) {
+    var s = this.scale, o = this.origin(), W = this.canvas.width, H = this.canvas.height, self = this;
+    var dpr = window.devicePixelRatio || 1, holster = document.getElementById("holster");
+    var cover = holster ? holster.getBoundingClientRect() : null;
+    var busy = this.texts.map(function (e) { return e.tile; });
+    var seen = tiles.filter(function (t) {
+      var p = self.tileTextPoint(t), x = o[0] + p[0] * s, y = o[1] + p[1] * s;
+      if (x < 40 * s || x > W - 40 * s || y < TEXT_STEPS * s || y > H) return false;
+      /* The text rises TEXT_STEPS px; it must not end up behind the window. */
+      var rise = TEXT_STEPS * s / dpr;
+      if (cover && x / dpr > cover.left && x / dpr < cover.right && y / dpr > cover.top && y / dpr - rise < cover.bottom) return false;
+      return busy.indexOf(t) < 0;
+    });
+    return seen.length ? seen[Math.floor(Math.random() * seen.length)] : null;
+  };
+
+  Viewport.prototype.addText = function (t, text, colour) {
+    if (t === null) return;
+    var p = this.tileTextPoint(t), sheet = glyphSheet(colour);
+    this.texts.push({ tile: t, text: text, sheet: sheet, x: p[0] - (textWidth(sheet, text) >> 1), y: p[1], age: 0 });
+    this.lastFrame = 0;
+    this.requestFrame();
+  };
+
+  Viewport.prototype.showMoney = function () {
+    var cpm = CPM_RANGE[0] + Math.floor(Math.random() * (CPM_RANGE[1] - CPM_RANGE[0] + 1));
+    this.addText(this.visibleTile(this.homes), "-$" + cpm + " CPM", TEXT_COST);
+    this.addText(this.visibleTile(this.shops), "+$" + randomGmv() + " GMV", TEXT_INCOME);
+  };
+
+  Viewport.prototype.updateTexts = function (dt) {
+    this.texts = this.texts.filter(function (e) {
+      e.age += dt * 1000;
+      return e.age < TEXT_STEPS * TEXT_STEP_MS;
+    });
+  };
+
+  Viewport.prototype.drawTexts = function () {
+    var ctx = this.ctx, s = this.scale, o = this.origin();
+    ctx.imageSmoothingEnabled = false;
+    this.texts.forEach(function (e) {
+      var y = o[1] + (e.y - Math.floor(e.age / TEXT_STEP_MS)) * s, x = o[0] + e.x * s;
+      var c = e.sheet.canvas, h = c.height;
+      for (var k = 0; k < e.text.length; k++) {
+        var g = e.sheet.glyphs[e.text[k]];
+        ctx.drawImage(c, g.sx, 0, g.advance + 1, h, x, y, (g.advance + 1) * s, h * s);
+        x += g.advance * s;
+      }
+    });
+  };
+
+  /* Precompute every sprite to draw: each tile's ground sprite, then the
+   * trees and buildings standing on the tiles, both back to front. */
   Viewport.prototype.cacheTiles = function () {
     var w = this.world, n = w.size - 1;
-    var count = n * n;
-    this.tiles = new Int32Array(count * 5);
-    var trees = [];
-    var k = 0;
+    var ground = [], parents = [];
     /* Back to front: increasing x + y. */
     for (var sum = 0; sum <= 2 * (n - 1); sum++) {
       for (var x = Math.max(0, sum - (n - 1)); x <= Math.min(sum, n - 1); x++) {
         var y = sum - x;
         var sz = w.slope(x, y);
-        var sp = w.sprite(x, y, sz[0]);
-        var col = sp[1];
-        this.tiles[k++] = (y - x) * 32 - 31;                  // left
-        this.tiles[k++] = (x + y) * 16 - sz[1] * 8 + SPRITE_Y[col]; // top
-        this.tiles[k++] = sp[0];
-        this.tiles[k++] = col;
-        this.tiles[k++] = SPRITE_H[col];
-        Array.prototype.push.apply(trees, w.treeSprites(x, y, sz[0], sz[1]));
+        ground.push(w.groundSprite(x, y, sz[0], sz[1]));
+        Array.prototype.push.apply(parents, w.treeSprites(x, y, sz[0], sz[1]));
+        Array.prototype.push.apply(parents, w.houseSprites(x, y, sz[1]));
       }
     }
-    this.trees = new Int32Array(trees.length * 4);
-    for (var i = 0; i < trees.length; i++) this.trees.set(trees[i], i * 4);
+    this.sprites = new Int32Array((ground.length + parents.length) * SPRITE_FIELDS);
+    ground.concat(parents).forEach(function (e, i) { this.sprites.set(e, i * SPRITE_FIELDS); }, this);
   };
 
   Viewport.prototype.resize = function () {
@@ -817,6 +1292,19 @@
     this.cu = Math.min(Math.max(this.cu, -lim), lim);
   };
 
+  /* Put the start tile in the middle of the screen below the window, so the
+   * town is not hidden behind it (on phones the window fills the top). */
+  Viewport.prototype.showStartBelow = function (topCss) {
+    var dpr = window.devicePixelRatio || 1, H = this.canvas.height;
+    var y = (topCss * dpr + H) / 2;
+    if (topCss * dpr > H * 0.8) return;
+    var st = this.start;
+    var v = (st[0] + st[1]) * 16 - this.world.tileHeight(st[0], st[1]) * 8;
+    this.cv = v - (y - H / 2) / this.scale;
+    this.clamp();
+    this.invalidate();
+  };
+
   Viewport.prototype.pan = function (dxCss, dyCss) {
     var k = (window.devicePixelRatio || 1) / this.scale;
     this.cu -= dxCss * k;
@@ -842,46 +1330,51 @@
     return [Math.round(this.canvas.width / 2 - this.cu * s), Math.round(this.canvas.height / 2 - this.cv * s)];
   };
 
+  /* Ground sprites first, then trees and buildings on top of them, as
+   * OpenTTD draws parent sprites after the ground (ViewportDrawParentSprites()). */
   Viewport.prototype.drawGround = function () {
-    var ctx = this.ground.getContext("2d"), s = this.scale, t = this.tiles;
+    var ctx = this.ground.getContext("2d"), s = this.scale, t = this.sprites;
     var w = this.ground.width, h = this.ground.height;
     var o = this.origin();
     ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = "#000";
     ctx.fillRect(0, 0, w, h);
-    for (var i = 0; i < t.length; i += 5) {
-      var dx = o[0] + t[i] * s, dy = o[1] + t[i + 1] * s;
-      var sh = t[i + 4];
-      if (dx + CELL_W * s < 0 || dx > w || dy + sh * s < 0 || dy > h) continue;
-      ctx.drawImage(this.atlas, t[i + 3] * CELL_W, t[i + 2] * CELL_H, CELL_W, sh, dx, dy, CELL_W * s, sh * s);
-    }
-    /* Trees go on top of all ground sprites, as OpenTTD draws them after the
-     * ground in ViewportDrawParentSprites(). */
-    t = this.trees;
-    for (i = 0; i < t.length; i += 4) {
-      var v = TREE_VIEWS[t[i + 2]];
-      dx = o[0] + t[i] * s;
-      dy = o[1] + t[i + 1] * s;
-      if (dx + v[0] * s < 0 || dx > w || dy + v[1] * s < 0 || dy > h) continue;
-      ctx.drawImage(this.treeAtlas, t[i + 3] * TREE_CELL_W, t[i + 2] * TREE_CELL_H, v[0], v[1], dx, dy, v[0] * s, v[1] * s);
+    for (var i = 0; i < t.length; i += SPRITE_FIELDS) {
+      var sw = t[i + 3], sh = t[i + 4];
+      var dx = o[0] + t[i + 5] * s, dy = o[1] + t[i + 6] * s;
+      if (dx + sw * s < 0 || dx > w || dy + sh * s < 0 || dy > h) continue;
+      ctx.drawImage(this.atlases[t[i]], t[i + 1], t[i + 2], sw, sh, dx, dy, sw * s, sh * s);
     }
     this.groundDirty = false;
   };
 
   Viewport.prototype.frame = function (now) {
-    var moving = this.aircraft.length && !this.paused;
+    var moving = (this.aircraft.length || this.trucks.length || this.texts.length) && !this.paused;
+    /* Move things at OpenTTD's tick rate rather than every display frame,
+     * which saves battery; camera moves still draw at once. */
+    if (moving && !this.groundDirty && this.lastFrame && now - this.lastFrame < TICK_MS) {
+      this.requestFrame();
+      return;
+    }
     var dt = this.lastFrame ? Math.min((now - this.lastFrame) / 1000, 0.1) : 0;
     this.lastFrame = moving ? now : 0;
     if (this.groundDirty) this.drawGround();
     this.ctx.drawImage(this.ground, 0, 0);
     /* Fade in once the first frame is on the canvas (see #terrain.ready in css/main.css). */
     this.canvas.classList.add("ready");
-    if (moving) this.updateAircraft(dt);
+    if (moving) {
+      this.updateTrucks(dt);
+      this.updateAircraft(dt);
+      this.updateTexts(dt);
+    }
+    this.drawTrucks();
     this.drawAircraft();
+    this.drawTexts();
     if (moving) this.requestFrame();
   };
 
-  /* Freeze aircraft where they are, like OpenTTD's pause button; panning still works. */
+  /* Freeze trucks, aircraft and money text where they are, like OpenTTD's pause
+   * button; panning still works. */
   Viewport.prototype.setPaused = function (paused) {
     this.paused = paused;
     this.lastFrame = 0;
@@ -961,6 +1454,126 @@
     this.aircraft.forEach(function (a) { blit(self.planes, a, a.x, a.y, a.z); });
   };
 
+  /* --- Trucks (roadveh_cmd.cpp) ---------------------------------------- */
+
+  /* Mail and goods trucks of 1985 wander the roads: at each tile a truck
+   * picks a random way on, never back unless the road ends. They keep to
+   * the right of the road and cut across a tile's corner when turning, the
+   * way OpenTTD's road vehicles follow _road_drive_data. Per truck, the
+   * OpenGFX views for Direction N..NW as [w, h, xoffs, yoffs]; printed by
+   * tools/build_opengfx_trucks.py. */
+  var TRUCK_VIEWS = [[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]],[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]],[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]],[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]]];
+  var TRUCK_CELL_W = 32, TRUCK_CELL_H = 32;
+  var TRUCK_SPEED = 24;              // world units per second, about 1.5 tiles
+  var TRUCK_LANE = 4;                // world units right of the road's middle
+  var ROAD_TILES_PER_TRUCK = 12, MAX_TRUCKS = 24;
+
+  /* Direction (N..NW) of a world movement, by the signs of its steps. */
+  function directionOf(dx, dy) {
+    var sx = Math.sign(Math.round(dx * 100)), sy = Math.sign(Math.round(dy * 100));
+    for (var i = 0; i < DIR_DELTA.length; i++) {
+      if (DIR_DELTA[i][0] === sx && DIR_DELTA[i][1] === sy) return i;
+    }
+    return -1;
+  }
+
+  /* The ways a truck can leave a road tile: road bits that lead to a road
+   * tile connecting back. Indexes into ROAD_DIRS. */
+  World.prototype.roadExits = function (x, y) {
+    var size = this.size, t = x + y * size, out = [];
+    for (var d = 0; d < 4; d++) {
+      var dir = ROAD_DIRS[d], back = ROAD_DIRS[(d + 2) % 4][0];
+      var nt = x + dir[1] + (y + dir[2]) * size;
+      if ((this.roadBits[t] & dir[0]) && this.road[nt] && (this.roadBits[nt] & back)) out.push(d);
+    }
+    return out;
+  };
+
+  /* A world point on the truck's lane: from the tile middle, `along` units
+   * in direction d and TRUCK_LANE units to its right. */
+  function lanePoint(x, y, d, along) {
+    var dir = ROAD_DIRS[d];
+    return [x * 16 + 8 + dir[1] * along + dir[2] * TRUCK_LANE, y * 16 + 8 + dir[2] * along - dir[1] * TRUCK_LANE];
+  }
+
+  /* Waypoints through tile (x, y) for a truck heading `from`, leaving by `to`. */
+  function truckRoute(x, y, from, to) {
+    if (to === from) return [lanePoint(x, y, to, 8)];
+    var a = ROAD_DIRS[from], b = ROAD_DIRS[to];
+    if (to === (from + 2) % 4) return [lanePoint(x, y, from, 0), lanePoint(x, y, to, 0), lanePoint(x, y, to, 8)];
+    /* Where the two lanes cross. */
+    var corner = [x * 16 + 8 + (a[2] + b[2]) * TRUCK_LANE, y * 16 + 8 - (a[1] + b[1]) * TRUCK_LANE];
+    return [corner, lanePoint(x, y, to, 8)];
+  }
+
+  Viewport.prototype.attachTrucks = function (sprites) {
+    this.truckSprites = sprites;
+    var w = this.world, tiles = [];
+    for (var t = 0; t < w.road.length; t++) {
+      if (w.road[t] && w.roadExits(t % w.size, Math.floor(t / w.size)).length) tiles.push(t);
+    }
+    var count = Math.min(MAX_TRUCKS, Math.round(tiles.length / ROAD_TILES_PER_TRUCK));
+    this.trucks = [];
+    for (var i = 0; i < count; i++) {
+      var tile = tiles[Math.floor(Math.random() * tiles.length)];
+      var x = tile % w.size, y = (tile - x) / w.size, exits = w.roadExits(x, y);
+      var d = exits[Math.floor(Math.random() * exits.length)];
+      var p = lanePoint(x, y, d, 0);
+      this.trucks.push({
+        type: Math.floor(Math.random() * TRUCK_VIEWS.length),
+        x: p[0], y: p[1], dir: directionOf(ROAD_DIRS[d][1], ROAD_DIRS[d][2]),
+        tx: x, ty: y, heading: d, route: [lanePoint(x, y, d, 8)],
+      });
+    }
+    this.lastFrame = 0;
+    this.requestFrame();
+  };
+
+  Viewport.prototype.updateTrucks = function (dt) {
+    var w = this.world;
+    this.trucks.forEach(function (k) {
+      var left = TRUCK_SPEED * dt;
+      while (left > 0) {
+        if (!k.route.length) {
+          /* Entering the next tile: pick a way on. */
+          var h = ROAD_DIRS[k.heading];
+          k.tx += h[1];
+          k.ty += h[2];
+          var exits = w.roadExits(k.tx, k.ty).filter(function (d) { return d !== (k.heading + 2) % 4; });
+          var to = exits.length ? exits[Math.floor(Math.random() * exits.length)] : (k.heading + 2) % 4;
+          k.route = truckRoute(k.tx, k.ty, k.heading, to);
+          k.heading = to;
+        }
+        var target = k.route[0], dx = target[0] - k.x, dy = target[1] - k.y;
+        var dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist > 0) k.dir = directionOf(dx, dy);
+        if (dist <= left) {
+          k.x = target[0];
+          k.y = target[1];
+          left -= dist;
+          k.route.shift();
+        } else {
+          k.x += dx / dist * left;
+          k.y += dy / dist * left;
+          left = 0;
+        }
+      }
+    });
+  };
+
+  Viewport.prototype.drawTrucks = function () {
+    var ctx = this.ctx, s = this.scale, o = this.origin(), w = this.world, self = this;
+    var W = this.canvas.width, H = this.canvas.height;
+    ctx.imageSmoothingEnabled = false;
+    this.trucks.forEach(function (k) {
+      var v = TRUCK_VIEWS[k.type][k.dir], z = w.pixelZ(k.x, k.y);
+      var dx = o[0] + Math.round((k.y - k.x) * 2 + v[2]) * s;
+      var dy = o[1] + Math.round(k.x + k.y - z + v[3]) * s;
+      if (dx + v[0] * s < 0 || dx > W || dy + v[1] * s < 0 || dy > H) return;
+      ctx.drawImage(self.truckSprites, k.dir * TRUCK_CELL_W, k.type * TRUCK_CELL_H, v[0], v[1], dx, dy, v[0] * s, v[1] * s);
+    });
+  };
+
   /* --- Page wiring ----------------------------------------------------- */
 
   function seedFromUrl() {
@@ -1020,19 +1633,48 @@
     if (!canvas || !canvas.getContext) return;
     var view = null;
     var paused = attachPauseButton(function () { return view; });
-    var atlas = new Image(), treeAtlas = new Image(), pending = 2;
+    var atlases = [ATLAS_URL, TREES_URL, TOWN_URL].map(function () { return new Image(); });
+    var town = null, pending = atlases.length + 1;
     function loaded() {
       if (--pending) return;
-      view = new Viewport(canvas, new World(seedFromUrl()), atlas, treeAtlas);
+      view = new Viewport(canvas, new World(seedFromUrl(), town), atlases);
       view.paused = paused();
       view.resize();
+      var holster = document.getElementById("holster");
+      if (holster) view.showStartBelow(holster.getBoundingClientRect().bottom);
       window.addEventListener("resize", function () { view.resize(); });
       attachPanning(canvas, view);
       startFlights(view);
+      startMoney(view);
+      startTrucks(view);
     }
-    atlas.onload = treeAtlas.onload = loaded;
-    atlas.src = ATLAS_URL;
-    treeAtlas.src = TREES_URL;
+    [ATLAS_URL, TREES_URL, TOWN_URL].forEach(function (url, i) {
+      atlases[i].onload = loaded;
+      atlases[i].src = url;
+    });
+    fetch(TOWN_DATA_URL).then(function (r) { return r.json(); }).then(function (data) {
+      town = data;
+      loaded();
+    });
+  }
+
+  /* Show a CPM and a GMV every second while the page is visible and running. */
+  function startMoney(view) {
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    function run() {
+      window.setInterval(function () {
+        if (!document.hidden && !view.paused) view.showMoney();
+      }, MONEY_INTERVAL);
+    }
+    if (document.fonts && document.fonts.load) document.fonts.load(TEXT_FONT).then(run, run);
+    else run();
+  }
+
+  function startTrucks(view) {
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    var sprites = new Image();
+    sprites.onload = function () { view.attachTrucks(sprites); };
+    sprites.src = TRUCKS_URL;
   }
 
   /* Send an aircraft across the screen every now and then. */

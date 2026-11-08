@@ -29,7 +29,7 @@ li, p { margin-bottom: 2rem; padding-top: 0.4rem; font-size: 2rem; font-weight: 
  * a caption bar (close box, caption in the company colour) above a raised grey panel with the
  * manager face and details, and a row of push buttons. Bevel colours as in #toolbar below; the
  * company colour is green (palette 0x55), the closest of OpenTTD's company colours to Shopify green;
- * the face gradient (tools/build_manager_portrait.py) and the bus (tools/build_opengfx_bus.py) use it too. Text uses
+ * the face gradient (tools/build_manager_portrait.py) uses it too. Text uses
  * TextColour::White (15) and TextColour::Green (209) with the sprite font's black shadow. */
 #holster { margin: 5.6rem 1.2rem 2.4rem; font-family: "OpenTTD Sans", "Helvetica Neue", Helvetica, sans-serif; font-size: 20px; line-height: 24px; -webkit-font-smoothing: none; }
 @media (min-width: 700px) { #holster { margin: 4.8rem auto; width: 660px; } }
@@ -48,7 +48,6 @@ li, p { margin-bottom: 2rem; padding-top: 0.4rem; font-size: 2rem; font-weight: 
 #bio dt { margin: 0; color: #90e05c; }
 #bio dd { margin: 0; overflow-wrap: anywhere; }
 #bio .gap { margin-top: 24px; }
-#bio .bus { display: block; width: 40px; height: 32px; image-rendering: pixelated; }
 
 #social-media-links { margin: 0; }
 #social-media-links ul { display: flex; margin: 0; padding: 0; list-style: none; }
@@ -66,8 +65,10 @@ html { touch-action: pan-x pan-y; }
 #terrain.dragging { cursor: grabbing; }
 #holster { position: relative; z-index: 1; }
 
-/* Font: OpenTTD Sans (https://github.com/zephyris/openttd-ttf), pixel-perfect at multiples of 10px. */
+/* Fonts: OpenTTD Sans and OpenTTD Small (https://github.com/zephyris/openttd-ttf), pixel-perfect at multiples
+ * of 10px and 6px. OpenTTD Small draws the rising money text on the map (assets/js/terrain.js). */
 @font-face { font-family: "OpenTTD Sans"; src: url(/assets/fonts/openttd/OpenTTD-Sans.ttf) format("truetype"); font-display: swap; }
+@font-face { font-family: "OpenTTD Small"; src: url(/assets/fonts/openttd/OpenTTD-Small.ttf) format("truetype"); font-display: swap; }
 
 /* OpenTTD-style main toolbar at 2x interface scale: image buttons (widget.cpp DrawImageButtons()) with
  * OpenGFX's 2x pause and help sprites (tools/build_opengfx_toolbar.py), lowered while pressed. The help
