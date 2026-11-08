@@ -29,8 +29,9 @@ var SPRITE_FIELDS = 7;
  *                   after a camera move or a resize.
  *   MODE_ANIMATING  something moves; frames keep coming and things advance
  *                   once per tick, timed from the previous tick (lastTick).
- *   MODE_PAUSED     the pause button is down; nothing advances, and frames
- *                   are drawn only when asked for.
+ *   MODE_PAUSED     the pause button is down or the tab is in the
+ *                   background; nothing advances, and frames are drawn
+ *                   only when asked for.
  * updateMode() moves to the mode the scene is in. Entering MODE_ANIMATING
  * restarts the tick clock, so time spent still or paused never turns into
  * movement. */
@@ -63,6 +64,7 @@ export function Viewport(canvas, world, atlases, pause) {
   this.texts = [];
   var self = this;
   this.pause.onChange(function () { self.updateMode(); });
+  document.addEventListener("visibilitychange", function () { self.updateMode(); });
   this.cacheTiles();
   this.findMerchants();
 }
@@ -148,7 +150,7 @@ Viewport.prototype.requestFrame = function () {
 };
 
 Viewport.prototype.nextMode = function () {
-  if (this.pause.isPaused()) return MODE_PAUSED;
+  if (this.pause.isPaused() || document.hidden) return MODE_PAUSED;
   return this.aircraft.length || this.trucks.length || this.ships.length || this.texts.length ? MODE_ANIMATING : MODE_STILL;
 };
 

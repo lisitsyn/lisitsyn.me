@@ -98,5 +98,16 @@ function headline(v) {
   win.querySelector(".closebox").addEventListener("click", function () { set(NEWS_HIDDEN); });
   var panel = document.getElementById("statusbar-news");
   if (panel) panel.addEventListener("click", function () { set(NEWS_SHOWN); });
-  window.setTimeout(function () { set(NEWS_SHOWN); }, NEWS_DELAY);
+  /* Slide up only while the tab is in front, so the visitor sees it. */
+  function showWhenVisible() {
+    if (document.hidden) {
+      document.addEventListener("visibilitychange", showWhenVisible, { once: true });
+      return;
+    }
+    window.setTimeout(function () {
+      if (document.hidden) showWhenVisible();
+      else set(NEWS_SHOWN);
+    }, NEWS_DELAY);
+  }
+  showWhenVisible();
 })();
