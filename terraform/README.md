@@ -26,6 +26,13 @@ Your AWS credentials need the following permissions:
 - Route53: (Optional) Access to manage DNS records
 - ACM: (Optional) Access to SSL certificates
 
+## State
+
+State is kept in S3, in `s3://lisitsyn-me-terraform-state/terraform.tfstate`
+(us-east-1), with S3 native locking (`use_lockfile`). The bucket is private,
+versioned and encrypted, and was created by hand, outside this configuration.
+`terraform init` connects to it; `terraform.tfvars` stays local.
+
 ## Quick Start
 
 1. **Setup configuration**:
