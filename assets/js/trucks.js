@@ -14,17 +14,18 @@ import { ROAD_DIRS } from "./towns.js";
 
 export var truckMethods = {};
 
-/* Mail and goods trucks of 1985 wander the roads: at each tile a truck
- * picks a random way on, never back unless the road ends. They keep to
- * the right of the road and cut across a tile's corner when turning, the
- * way OpenTTD's road vehicles follow _road_drive_data. Per truck, the
- * OpenGFX views for Direction N..NW as [w, h, xoffs, yoffs]; printed by
- * tools/build_opengfx_trucks.py. */
-var TRUCK_VIEWS = [[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]],[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]],[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]],[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]]];
+/* Mail and goods trucks and buses of 1985 wander the roads: at each tile
+ * a vehicle picks a random way on, never back unless the road ends. They
+ * keep to the right of the road and cut across a tile's corner when
+ * turning, the way OpenTTD's road vehicles follow _road_drive_data. Per
+ * vehicle, trucks first, then buses, the OpenGFX views for Direction
+ * N..NW as [w, h, xoffs, yoffs]; printed by tools/build_opengfx_trucks.py. */
+var TRUCK_VIEWS = [[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]],[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]],[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]],[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]],[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]],[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]]];
 var TRUCK_CELL_W = 32, TRUCK_CELL_H = 32;
 var TRUCK_SPEED = 24;              // world units per second, about 1.5 tiles
 var TRUCK_LANE = 4;                // world units right of the road's middle
 var ROAD_TILES_PER_TRUCK = 12, MAX_TRUCKS = 24;
+var TRUCK_TYPES = 4, ROAD_TILES_PER_BUS = 24, MAX_BUSES = 12;
 
 /* Direction (N..NW) of a world movement, by the signs of its steps. */
 function directionOf(dx, dy) {
@@ -58,15 +59,17 @@ truckMethods.attachTrucks = function (sprites) {
   for (var t = 0; t < w.road.length; t++) {
     if (w.road[t] && w.roadExits(t % w.size, Math.floor(t / w.size)).length) tiles.push(t);
   }
-  var count = Math.min(MAX_TRUCKS, Math.round(tiles.length / ROAD_TILES_PER_TRUCK));
+  var trucks = Math.min(MAX_TRUCKS, Math.round(tiles.length / ROAD_TILES_PER_TRUCK));
+  var buses = Math.min(MAX_BUSES, Math.round(tiles.length / ROAD_TILES_PER_BUS));
   this.trucks = [];
-  for (var i = 0; i < count; i++) {
+  for (var i = 0; i < trucks + buses; i++) {
     var tile = tiles[Math.floor(Math.random() * tiles.length)];
     var x = tile % w.size, y = (tile - x) / w.size, exits = w.roadExits(x, y);
     var d = exits[Math.floor(Math.random() * exits.length)];
     var p = lanePoint(x, y, d, 0);
     this.trucks.push({
-      type: Math.floor(Math.random() * TRUCK_VIEWS.length),
+      type: i < trucks ? Math.floor(Math.random() * TRUCK_TYPES)
+        : TRUCK_TYPES + Math.floor(Math.random() * (TRUCK_VIEWS.length - TRUCK_TYPES)),
       x: p[0], y: p[1], dir: directionOf(ROAD_DIRS[d][1], ROAD_DIRS[d][2]),
       tx: x, ty: y, heading: d, route: [lanePoint(x, y, d, 8)],
     });

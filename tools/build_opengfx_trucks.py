@@ -1,10 +1,11 @@
-"""Build the truck atlas used by assets/js/trucks.js.
+"""Build the truck and bus atlas used by assets/js/trucks.js.
 
 Takes OpenGFX's sprites (sprites/base/base-3092-road-vehicles.pnml) for the
-temperate mail and goods trucks OpenTTD sells in 1985 (src/table/engines.h)
-and recolours them into the company colour. Each atlas row is one truck; its
-eight columns are the views for Direction N, NE, E, SE, S, SW, W, NW, as
-RoadVehicle::GetImage() picks them: _roadveh_images[image_index] + direction.
+temperate mail and goods trucks and the buses OpenTTD sells in 1985
+(src/table/engines.h) and recolours them into the company colour. Each atlas
+row is one vehicle, trucks first, then buses; its eight columns are the views
+for Direction N, NE, E, SE, S, SW, W, NW, as RoadVehicle::GetImage() picks
+them: _roadveh_images[image_index] + direction.
 
 Writes <out_dir>/trucks.png and prints the sprite table for trucks.js.
 
@@ -25,6 +26,8 @@ TRUCKS = [
     (0xC24, "Reynard Mail Truck"),
     (0xCFC, "Balogh Goods Truck"),
     (0xC3C, "Craighead Goods Truck"),
+    (0xCD4, "MPS Regal Bus"),
+    (0xC14, "Hereford Leopard Bus"),
 ]
 # The site's company colour (see css/main.css).
 COLOUR = "green"
