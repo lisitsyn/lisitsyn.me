@@ -24,6 +24,7 @@ var TOWN_MIN_DISTANCE = 20;         // IsCloseToTown()
 var TOWN_SITE_ATTEMPTS = 20;        // CreateRandomTown()
 var TOWN_EDGE_MARGIN = 8;
 var HOUSE_GAP_CHANCE = 6;           // 1 in N roadside tiles stays empty
+var TOWN_MIN_HOUSES = 15;           // a site with room for fewer is given up
 var ROAD_NEW_COST = 3, ROAD_EXISTING_COST = 1, ROAD_SLOPE_COST = 2;
 
 /* road_type.h RoadBits, and per bit the neighbour it leads to. */
@@ -102,10 +103,7 @@ townMethods.generateTowns = function (rnd) {
       var r = rnd.next();
       x = r & mask;
       y = (r >>> MAP_LOG) & mask;
-      if (this.canFoundTown(x, y)) {
-        this.buildTown(rnd, x, y);
-        break;
-      }
+      if (this.canFoundTown(x, y) && this.buildTown(rnd, x, y)) break;
     }
   }
   this.connectTowns();
@@ -126,7 +124,9 @@ townMethods.inTown = function (x, y) {
   });
 };
 
-/* DoCreateTown() with a Grid2x2 or Grid3x3 layout (GetTownRoadGridElement()). */
+/* DoCreateTown() with a Grid2x2 or Grid3x3 layout (GetTownRoadGridElement()).
+ * A town that gets fewer than TOWN_MIN_HOUSES houses is taken down again;
+ * returns whether the town stays. */
 townMethods.buildTown = function (rnd, cx, cy) {
   var size = this.size, houses = this.town.houses;
   var spacing = rnd.range(2) ? 3 : 4;
@@ -138,6 +138,7 @@ townMethods.buildTown = function (rnd, cx, cy) {
   /* Roads: follow the grid lines out from the centre. */
   var t = cx + cy * size, d, x, y;
   this.road[t] = this.paved[t] = 1;
+  var roads = [t], built = [];
   var queue = [[cx, cy]];
   for (var q = 0; q < queue.length; q++) {
     var p = queue[q];
@@ -151,6 +152,7 @@ townMethods.buildTown = function (rnd, cx, cy) {
       if (!onGrid(dir[1] ? y - cy : x - cx)) continue;
       if (!(this.roadAxes[p[0] + p[1] * size] & axis) || !this.canBuildRoad(x, y, axis)) continue;
       this.road[t] = this.paved[t] = 1;
+      roads.push(t);
       queue.push([x, y]);
     }
   }
@@ -187,7 +189,13 @@ townMethods.buildTown = function (rnd, cx, cy) {
     var k = allowed[rnd.range(allowed.length)];
     if (houses[k].church) town.church = true;
     this.house[site[0] + site[1] * size] = k;
+    built.push(site[0] + site[1] * size);
   }, this);
+  if (built.length >= TOWN_MIN_HOUSES) return true;
+  roads.forEach(function (t) { this.road[t] = this.paved[t] = 0; }, this);
+  built.forEach(function (t) { this.house[t] = -1; }, this);
+  this.towns.pop();
+  return false;
 };
 
 /* Join the towns along a minimum spanning tree, nearest towns first. */
