@@ -66,18 +66,24 @@
           <li class="divider" role="separator"></li>
           <li><a href="https://github.com/OpenTTD/OpenTTD">Map generator ported from OpenTTD</a></li>
           <li class="divider" role="separator"></li>
-          <li><a href="https://github.com/zephyris/openttd-ttf">Fonts: OpenTTD Sans and Small</a></li>
+          <li><a href="https://github.com/zephyris/openttd-ttf">Fonts: OpenTTD Sans, Serif and Small</a></li>
           <li><a href="/assets/fonts/openttd/LICENSE.txt">&copy; Richard Wheeler (Zephyris), GPL v2</a></li>
           <li><a href="/assets/fonts/openttd/OFL.txt">Font licence: OFL 1.1</a></li>
         </ul>
       </details>
     </nav>
+    <div id="news" class="news" role="status" hidden>
+      <button class="closebox" type="button" aria-label="Close">&times;</button>
+      <span class="news-date"></span>
+      <p class="news-headline"><span class="news-celebrate"></span><br><span class="news-line"></span></p>
+    </div>
     <footer id="statusbar">
       <div class="panel date" id="statusbar-date"></div>
-      <div class="panel news" id="statusbar-news"></div>
+      <button class="panel news" id="statusbar-news" type="button" title="Show the last news"></button>
     </footer>
     <script type="module" src="/assets/js/main.js"></script>
-    <script src="/assets/js/toolbar.js"></script>
+    <script type="module" src="/assets/js/toolbar.js"></script>
+    <script type="module" src="/assets/js/news.js"></script>
     <!-- Yandex.Metrika counter -->
     <script type="text/javascript" >
        (function(m,e,t,r,i,k,a){m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};

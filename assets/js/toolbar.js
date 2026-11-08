@@ -1,25 +1,21 @@
+/*
+ * The page's OpenTTD-style chrome: status bar, manager window and help menu.
+ */
+import { longDate } from "./date.js";
+
 /* The status bar: today's date in OpenTTD's long date format, updated at
  * midnight, and the news panel, blank unless the game is paused
  * (STR_STATUSBAR_PAUSED). The pause state lives in assets/js/pause.js
- * (PauseControl), which announces changes with a "pausechange" event. */
+ * (PauseControl), which announces changes with a "pausechange" event;
+ * clicking the panel shows the last news (assets/js/news.js). */
 (function () {
-  "use strict";
-  var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   var PAUSED_TEXT = "*  *  PAUSED  *  *";
-
-  /* STR_DAY_NUMBER_1ST .. 31ST */
-  function ordinal(day) {
-    if (day % 10 === 1 && day !== 11) return day + "st";
-    if (day % 10 === 2 && day !== 12) return day + "nd";
-    if (day % 10 === 3 && day !== 13) return day + "rd";
-    return day + "th";
-  }
 
   var date = document.getElementById("statusbar-date");
   if (date) {
     (function update() {
       var now = new Date();
-      date.textContent = ordinal(now.getDate()) + " " + MONTHS[now.getMonth()] + " " + now.getFullYear();
+      date.textContent = longDate(now);
       var midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
       window.setTimeout(update, midnight - now + 1000);
     })();
@@ -38,7 +34,6 @@
  * company button opens the company window in OpenTTD. Focus moves to the
  * control that brings it back. */
 (function () {
-  "use strict";
   var WINDOW_OPEN = "open", WINDOW_CLOSED = "closed";
   var win = document.getElementById("holster");
   var closeBox = win && win.querySelector(".closebox"), opener = document.getElementById("manager-button");
@@ -64,7 +59,6 @@
  * screen and the status bar, also when the browser window is resized; a
  * window too big to fit is pinned to the top left. */
 (function () {
-  "use strict";
   var DRAG_IDLE = "idle", DRAG_MOVING = "moving";
   var win = document.getElementById("holster");
   var caption = win && win.querySelector(".caption");
@@ -115,7 +109,6 @@
 /* Close the toolbar's help menu (a <details> dropdown) on a click outside it
  * or on Escape, like OpenTTD's dropdown menus. */
 (function () {
-  "use strict";
   var menu = document.getElementById("help-menu");
   if (!menu) return;
   document.addEventListener("click", function (e) {

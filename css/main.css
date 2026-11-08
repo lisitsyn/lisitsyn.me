@@ -70,10 +70,12 @@ html { touch-action: pan-x pan-y; }
 #terrain.dragging { cursor: grabbing; }
 #holster { position: relative; z-index: 1; }
 
-/* Fonts: OpenTTD Sans and OpenTTD Small (https://github.com/zephyris/openttd-ttf), pixel-perfect at multiples
- * of 10px and 6px. OpenTTD Small draws the rising money text on the map (assets/js/money.js). */
+/* Fonts: OpenTTD Sans, Serif and Small (https://github.com/zephyris/openttd-ttf), pixel-perfect at multiples
+ * of 10px, 18px and 6px. OpenTTD Small draws the rising money text on the map (assets/js/money.js); OpenTTD
+ * Serif, OpenTTD's large font, the news headline. */
 @font-face { font-family: "OpenTTD Sans"; src: url(/assets/fonts/openttd/OpenTTD-Sans.ttf) format("truetype"); font-display: swap; }
 @font-face { font-family: "OpenTTD Small"; src: url(/assets/fonts/openttd/OpenTTD-Small.ttf) format("truetype"); font-display: swap; }
+@font-face { font-family: "OpenTTD Serif"; src: url(/assets/fonts/openttd/OpenTTD-Serif.ttf) format("truetype"); font-display: swap; }
 
 /* OpenTTD-style main toolbar at 2x interface scale: image buttons (widget.cpp DrawImageButtons()) with
  * OpenGFX's 2x pause, companies (a manager's face) and help sprites (tools/build_opengfx_toolbar.py), lowered while pressed. The help
@@ -94,7 +96,21 @@ body { padding-bottom: 28px; }
 #statusbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; display: flex; font-family: "OpenTTD Sans", "Helvetica Neue", Helvetica, sans-serif; font-size: 20px; line-height: 24px; -webkit-font-smoothing: none; text-shadow: 2px 2px 0 #101010; }
 #statusbar .panel { box-sizing: border-box; height: 28px; border: 2px solid; border-color: #a8a8a8 #626562 #626562 #a8a8a8; background: #838583; text-align: center; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
 #statusbar .date { flex: none; width: 280px; color: #fcfcfc; }
-#statusbar .news { flex: 1; min-width: 0; color: #fcf880; }
+#statusbar .news { flex: 1; min-width: 0; margin: 0; padding: 0; border-radius: 0; color: #fcf880; font: inherit; letter-spacing: normal; text-transform: none; cursor: pointer; }
+#statusbar .news:active { border-color: #626562 #a8a8a8 #a8a8a8 #626562; }
+
+/* OpenTTD news window (_nested_normal_news_widgets in news_gui.cpp) at 1x interface scale: a panel in the
+ * white widget colour (shades #e8e8e8 / #c8c8c8 / #a8a8a8, palette 14 / 12 / 10), a close box, the date
+ * top right in the small font and the headline in the large font, TextColour::Black. It slides up above the
+ * status bar like NewsWindow does. */
+#news { position: fixed; left: 50%; bottom: 28px; z-index: 2; box-sizing: border-box; width: 400px; max-width: calc(100vw - 16px); min-height: 160px; padding: 4px 12px 12px; border: 2px solid; border-color: #e8e8e8 #a8a8a8 #a8a8a8 #e8e8e8; background: #c8c8c8; color: #101010; text-align: center; -webkit-font-smoothing: none; transform: translateX(-50%); animation: news-slide 0.5s ease-out; }
+#news[hidden] { display: none; }
+@keyframes news-slide { from { transform: translate(-50%, 100%); } to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { #news { animation: none; } }
+#news .closebox { position: absolute; top: 2px; left: 2px; box-sizing: content-box; width: 20px; height: 20px; margin: 0; padding: 0; border: 2px solid; border-color: #e8e8e8 #a8a8a8 #a8a8a8 #e8e8e8; border-radius: 0; background: #c8c8c8; color: #101010; font: 20px/20px "OpenTTD Sans", "Helvetica Neue", Helvetica, sans-serif; letter-spacing: normal; text-transform: none; cursor: pointer; }
+#news .closebox:active { border-color: #a8a8a8 #e8e8e8 #e8e8e8 #a8a8a8; }
+#news .news-date { display: block; text-align: right; font: 12px/14px "OpenTTD Small", "Helvetica Neue", Helvetica, sans-serif; }
+#news .news-headline { margin: 16px 0 12px; padding: 0; font: 18px/22px "OpenTTD Serif", Georgia, serif; -webkit-font-smoothing: none; }
 @media (max-width: 480px) { #statusbar .date { width: auto; padding: 0 12px; } }
 
 #help-menu { position: relative; }
