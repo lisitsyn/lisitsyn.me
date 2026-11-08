@@ -1,5 +1,5 @@
 /*
- * The view of the map: camera, drawing and the render loop; money text, aircraft and trucks add their methods from their modules.
+ * The view of the map: camera, drawing and the render loop; money text, aircraft, trucks and ships add their methods from their modules.
  *
  * Part of the OpenTTD-style map on the home page, ported from OpenTTD
  * (https://github.com/OpenTTD/OpenTTD) and drawn with OpenGFX sprites
@@ -12,6 +12,7 @@
 import { aircraftMethods } from "./aircraft.js";
 import { moneyMethods } from "./money.js";
 import { PauseControl } from "./pause.js";
+import { shipMethods } from "./ships.js";
 import { truckMethods } from "./trucks.js";
 
 /* Keep this many tiles between the screen edge and the map edge; hills
@@ -58,6 +59,7 @@ export function Viewport(canvas, world, atlases, pause) {
   this.groundDirty = true;
   this.aircraft = [];
   this.trucks = [];
+  this.ships = [];
   this.texts = [];
   var self = this;
   this.pause.onChange(function () { self.updateMode(); });
@@ -147,7 +149,7 @@ Viewport.prototype.requestFrame = function () {
 
 Viewport.prototype.nextMode = function () {
   if (this.pause.isPaused()) return MODE_PAUSED;
-  return this.aircraft.length || this.trucks.length || this.texts.length ? MODE_ANIMATING : MODE_STILL;
+  return this.aircraft.length || this.trucks.length || this.ships.length || this.texts.length ? MODE_ANIMATING : MODE_STILL;
 };
 
 Viewport.prototype.updateMode = function () {
@@ -197,12 +199,14 @@ Viewport.prototype.frame = function (now) {
     var dt = this.lastTick === null ? 0 : Math.min((now - this.lastTick) / 1000, 0.1);
     this.lastTick = now;
     this.updateTrucks(dt);
+    this.updateShips(dt);
     this.updateAircraft(dt);
     this.updateTexts(dt);
   }
   if (this.groundDirty) this.drawGround();
   this.ctx.drawImage(this.ground, 0, 0);
   this.drawTrucks();
+  this.drawShips();
   this.drawAircraft();
   this.drawTexts();
   if (!this.shown) {
@@ -213,4 +217,4 @@ Viewport.prototype.frame = function (now) {
   this.updateMode();
 };
 
-Object.assign(Viewport.prototype, moneyMethods, aircraftMethods, truckMethods);
+Object.assign(Viewport.prototype, moneyMethods, aircraftMethods, truckMethods, shipMethods);

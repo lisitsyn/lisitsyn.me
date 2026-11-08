@@ -1,6 +1,6 @@
 /*
  * Random OpenTTD-style map drawn with OpenGFX sprites: an island with towns,
- * roads, trees, trucks and aircraft. This module wires up the page: it loads
+ * roads, trees, trucks, ships and aircraft. This module wires up the page: it loads
  * the sprites, generates the world, and starts the view, panning and timers.
  *
  * The generator and drawing rules are ported from OpenTTD
@@ -21,13 +21,15 @@ import { World } from "./world.js";
 
 /* Atlases built from OpenGFX by tools/build_opengfx_atlas.py,
  * tools/build_opengfx_trees.py, tools/build_opengfx_town.py,
- * tools/build_opengfx_aircraft.py and tools/build_opengfx_trucks.py. */
+ * tools/build_opengfx_aircraft.py, tools/build_opengfx_trucks.py and
+ * tools/build_opengfx_ships.py. */
 var ATLAS_URL = "/assets/images/opengfx/terrain.png";
 var TREES_URL = "/assets/images/opengfx/trees.png";
 var TOWN_URL = "/assets/images/opengfx/town.png";
 var TOWN_DATA_URL = "/assets/images/opengfx/town.json";
 var AIRCRAFT_URL = "/assets/images/opengfx/aircraft.png";
 var TRUCKS_URL = "/assets/images/opengfx/trucks.png";
+var SHIPS_URL = "/assets/images/opengfx/ships.png";
 
 function seedFromUrl() {
   var m = /[?&]seed=(\d+)/.exec(window.location.search);
@@ -101,6 +103,7 @@ function start() {
     startFlights(view);
     startMoney(view);
     startTrucks(view);
+    startShips(view);
   });
 }
 
@@ -121,6 +124,13 @@ function startTrucks(view) {
   var sprites = new Image();
   sprites.onload = function () { view.attachTrucks(sprites); };
   sprites.src = TRUCKS_URL;
+}
+
+function startShips(view) {
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  var sprites = new Image();
+  sprites.onload = function () { view.attachShips(sprites); };
+  sprites.src = SHIPS_URL;
 }
 
 /* Send an aircraft across the screen every now and then. */

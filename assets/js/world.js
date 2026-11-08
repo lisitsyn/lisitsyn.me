@@ -131,6 +131,10 @@ World.prototype.makeWater = function () {
   }
 };
 
+World.prototype.isSea = function (x, y) {
+  return this.isInner(x, y) && this.ground[x + y * this.size] === GROUND_SEA;
+};
+
 World.prototype.isClear = function (x, y) {
   if (!this.isInner(x, y)) return false;
   var g = this.ground[x + y * this.size];
