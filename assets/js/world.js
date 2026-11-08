@@ -1,5 +1,5 @@
 /*
- * The map: terrain, water, rough land and rocks, the start tile and ground sprites; trees and towns add their methods from trees.js and towns.js.
+ * The map: terrain, water, rough land and rocks, the start tile and ground sprites; trees, towns and railways add their methods from trees.js, towns.js and rails.js.
  *
  * Part of the OpenTTD-style map on the home page, ported from OpenTTD
  * (https://github.com/OpenTTD/OpenTTD) and drawn with OpenGFX sprites
@@ -10,6 +10,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { ATLAS_TERRAIN, ATLAS_TOWN, CELL_H, CELL_W, DIAG, FLOOD_FROM, GROUND_ROCKS, GROUND_ROUGH, GROUND_SEA, GROUND_SHORE, MAP_HEIGHT_LIMIT, MAP_SIZE, MAX_HEIGHT_LEVEL, ROUGH_FLAT, ROW_GRASS, ROW_ROCKS, ROW_ROUGH, ROW_WATER, SEA_BORDER, SLOPE_E, SLOPE_FLAT, SLOPE_N, SLOPE_S, SLOPE_STEEP, SLOPE_TO_SPRITE, SLOPE_W, SMOOTHNESS, SPRITE_H, SPRITE_Y, scaleBySize, tileHash } from "./map.js";
+import { railMethods } from "./rails.js";
 import { makeRandom } from "./random.js";
 import { H2I, I2H, adjustWaterLevel, coastLines, generateHeightMap, sineTransform, smoothCoasts, smoothSlopes } from "./tgp.js";
 import { ROAD_FLAT_OFFSET, ROAD_SLOPE_OFFSET, townMethods } from "./towns.js";
@@ -46,6 +47,7 @@ export function World(seed, town) {
   this.makeWater();
   this.generateClearTiles(rnd);
   this.generateTowns(rnd);
+  this.generateRails();
   this.generateTrees(rnd);
 }
 
@@ -249,9 +251,12 @@ World.prototype.seaBorderSprites = function () {
 
 /* The ground sprite of a tile as [atlas, sx, sy, w, h, left, top], left
  * and top in screen pixels from the map origin, following DrawTile_Road(),
- * DrawTile_Town(), DrawTile_Clear() and DrawTile_Water(). */
+ * DrawTile_Town(), DrawTile_Clear() and DrawTile_Water(), and for rail
+ * railGroundSprite(). */
 World.prototype.groundSprite = function (x, y, slope, z) {
   var t = x + y * this.size, u = (y - x) * 32, v = (x + y) * 16 - z * 8, s;
+  var rail = this.railGroundSprite(x, y, slope, u, v);
+  if (rail) return rail;
   if (this.road[t]) {
     var offset = slope === SLOPE_FLAT ? ROAD_FLAT_OFFSET[this.roadBits[t]] : ROAD_SLOPE_OFFSET[slope];
     s = this.town.sprites[this.town.roads[this.paved[t] ? "paved" : "grass"][offset]];
@@ -277,4 +282,4 @@ World.prototype.pixelZ = function (wx, wy) {
   return h * 8;
 };
 
-Object.assign(World.prototype, treeMethods, townMethods);
+Object.assign(World.prototype, treeMethods, townMethods, railMethods);

@@ -1,5 +1,5 @@
 /*
- * The view of the map: camera, drawing and the render loop; money text, aircraft, trucks, ships and the cat add their methods from their modules.
+ * The view of the map: camera, drawing and the render loop; money text, aircraft, trucks, ships, trains and the cat add their methods from their modules.
  *
  * Part of the OpenTTD-style map on the home page, ported from OpenTTD
  * (https://github.com/OpenTTD/OpenTTD) and drawn with OpenGFX sprites
@@ -14,6 +14,7 @@ import { catMethods } from "./cat.js";
 import { moneyMethods } from "./money.js";
 import { PauseControl } from "./pause.js";
 import { shipMethods } from "./ships.js";
+import { trainMethods } from "./trains.js";
 import { truckMethods } from "./trucks.js";
 
 /* Sprite entries: atlas, sx, sy, w, h, left, top. */
@@ -38,7 +39,7 @@ var OCCLUDER_REACH = 4;
  * movement. */
 var MODE_STILL = "still", MODE_ANIMATING = "animating", MODE_PAUSED = "paused";
 
-/* atlases: images indexed by ATLAS_TERRAIN, ATLAS_TREES and ATLAS_TOWN;
+/* atlases: images indexed by ATLAS_TERRAIN, ATLAS_TREES, ATLAS_TOWN and ATLAS_RAIL;
  * pause: the PauseControl the toolbar's pause button drives. */
 export function Viewport(canvas, world, atlases, pause) {
   this.canvas = canvas;
@@ -62,6 +63,7 @@ export function Viewport(canvas, world, atlases, pause) {
   this.aircraft = [];
   this.trucks = [];
   this.ships = [];
+  this.trains = [];
   this.cat = null;
   this.texts = [];
   var self = this;
@@ -72,8 +74,8 @@ export function Viewport(canvas, world, atlases, pause) {
 }
 
 /* Precompute every sprite to draw: the sea around the map, each tile's
- * ground sprite, then the trees and buildings standing on the tiles, all
- * back to front. The sea around the map is flat, so it can go first.
+ * ground sprite, then the station platforms, trees and buildings standing
+ * on the tiles, all back to front. The sea around the map is flat, so it can go first.
  * parentStart and parentEnd hold where each tile's trees and buildings
  * are in sprites, for drawing them again over vehicles behind them. */
 Viewport.prototype.cacheTiles = function () {
@@ -87,6 +89,8 @@ Viewport.prototype.cacheTiles = function () {
       var sz = w.slope(x, y);
       ground.push(w.groundSprite(x, y, sz[0], sz[1]));
       start[x + y * w.size] = parents.length;
+      Array.prototype.push.apply(parents, w.stationFrontSprites(x, y));
+      Array.prototype.push.apply(parents, w.stationRearSprites(x, y, sz[1]));
       Array.prototype.push.apply(parents, w.treeSprites(x, y, sz[0], sz[1]));
       Array.prototype.push.apply(parents, w.houseSprites(x, y, sz[1]));
       end[x + y * w.size] = parents.length;
@@ -158,7 +162,7 @@ Viewport.prototype.requestFrame = function () {
 
 Viewport.prototype.nextMode = function () {
   if (this.pause.isPaused() || document.hidden) return MODE_PAUSED;
-  return this.aircraft.length || this.trucks.length || this.ships.length || this.texts.length ? MODE_ANIMATING : MODE_STILL;
+  return this.aircraft.length || this.trucks.length || this.ships.length || this.trains.length || this.texts.length ? MODE_ANIMATING : MODE_STILL;
 };
 
 Viewport.prototype.updateMode = function () {
@@ -197,7 +201,7 @@ Viewport.prototype.drawGround = function () {
   this.groundDirty = false;
 };
 
-/* Trucks, buses, ships and the cat back to front, each followed by the trees and
+/* Trucks, buses, ships, rail vehicles and the cat back to front, each followed by the trees and
  * buildings nearer the viewer that cover it, as OpenTTD sorts vehicles in
  * among the parent sprites (ViewportSortParentSprites()). The ground
  * layer already has those trees and buildings; drawing them again over
@@ -206,6 +210,9 @@ Viewport.prototype.drawVehicles = function () {
   var list = [];
   this.trucks.forEach(function (k) { list.push([k, this.drawTruck]); }, this);
   this.ships.forEach(function (k) { list.push([k, this.drawShip]); }, this);
+  this.trains.forEach(function (train) {
+    train.cars.forEach(function (k) { list.push([k, this.drawCar]); }, this);
+  }, this);
   if (this.cat) list.push([this.cat, this.drawCat]);
   /* By tile depth first, as drawOccluders() goes by tiles. */
   function depth(k) { return Math.floor(k.x / 16) + Math.floor(k.y / 16); }
@@ -254,6 +261,7 @@ Viewport.prototype.frame = function (now) {
     this.lastTick = now;
     this.updateTrucks(dt);
     this.updateShips(dt);
+    this.updateTrains(dt);
     this.updateAircraft(dt);
     this.updateTexts(dt);
   }
@@ -270,4 +278,4 @@ Viewport.prototype.frame = function (now) {
   this.updateMode();
 };
 
-Object.assign(Viewport.prototype, moneyMethods, aircraftMethods, truckMethods, shipMethods, catMethods);
+Object.assign(Viewport.prototype, moneyMethods, aircraftMethods, truckMethods, shipMethods, trainMethods, catMethods);

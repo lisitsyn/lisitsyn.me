@@ -39,7 +39,7 @@ COMPANY_PALETTES = list(COMPANY_COLOURS)
 
 
 def strip_comments(text):
-    return re.sub(r"//[^\n]*", "", text)
+    return re.sub(r"//[^\n]*", "", re.sub(r"/\*.*?\*/", "", text, flags=re.S))
 
 
 def matching_brace(text, start):
@@ -81,7 +81,8 @@ class Pnml:
         self.templates = {}
         self.sprites = {}
         self.recolours = {}
-        files = sorted((src / "sprites/templates").glob("*.pnml")) + sorted((src / "sprites/base").glob("*.pnml"))
+        templates = src / "sprites/templates"
+        files = sorted(templates.glob("*.pnml")) + sorted(templates.glob("*.nml")) + sorted((src / "sprites/base").glob("*.pnml"))
         texts = [strip_comments(f.read_text()) for f in files]
         for text in texts:
             for m in re.finditer(r"template\s+(\w+)\s*\(([^)]*)\)\s*\{", text):

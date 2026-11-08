@@ -35,7 +35,7 @@ catMethods.attachCat = function (sprite, topCss, bottomCss) {
   for (var y = 0; y < w.size; y++) {
     for (var x = 0; x < w.size; x++) {
       var t = x + y * w.size;
-      if (!w.isClear(x, y) || w.road[t] || w.house[t] >= 0 || w.treeType[t] !== NO_TREE || w.slope(x, y)[0]) continue;
+      if (!w.isClear(x, y) || w.road[t] || w.rail[t] || w.house[t] >= 0 || w.treeType[t] !== NO_TREE || w.slope(x, y)[0]) continue;
       var wx = x * 16 + 8, wy = y * 16 + 8;
       var px = o[0] + (wy - wx) * 2 * s, py = o[1] + (wx + wy - w.pixelZ(wx, wy)) * s;
       if (px - sprite.width * s < 0 || px + sprite.width * s > this.canvas.width) continue;

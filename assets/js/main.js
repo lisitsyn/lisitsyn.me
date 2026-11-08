@@ -1,6 +1,6 @@
 /*
  * Random OpenTTD-style map drawn with OpenGFX sprites: an island with towns,
- * roads, trees, trucks, ships, aircraft and a cat. This module wires up the page: it loads
+ * roads, railways, trees, trucks, trains, ships, aircraft and a cat. This module wires up the page: it loads
  * the sprites, generates the world, and starts the view, panning and timers.
  *
  * The generator and drawing rules are ported from OpenTTD
@@ -22,15 +22,17 @@ import { World } from "./world.js";
 
 /* Atlases built from OpenGFX by tools/build_opengfx_atlas.py,
  * tools/build_opengfx_trees.py, tools/build_opengfx_town.py,
- * tools/build_opengfx_aircraft.py, tools/build_opengfx_trucks.py and
- * tools/build_opengfx_ships.py. */
+ * tools/build_opengfx_aircraft.py, tools/build_opengfx_trucks.py,
+ * tools/build_opengfx_ships.py and tools/build_opengfx_rail.py. */
 var ATLAS_URL = "/assets/images/opengfx/terrain.png";
 var TREES_URL = "/assets/images/opengfx/trees.png";
 var TOWN_URL = "/assets/images/opengfx/town.png";
 var TOWN_DATA_URL = "/assets/images/opengfx/town.json";
+var RAIL_URL = "/assets/images/opengfx/rail.png";
 var AIRCRAFT_URL = "/assets/images/opengfx/aircraft.png";
 var TRUCKS_URL = "/assets/images/opengfx/trucks.png";
 var SHIPS_URL = "/assets/images/opengfx/ships.png";
+var TRAINS_URL = "/assets/images/opengfx/trains.png";
 /* Drawn from a photo by tools/build_cat_sprite.py. */
 var CAT_SPRITE_URL = "/assets/images/cat.png";
 
@@ -106,10 +108,10 @@ function start() {
   if (!canvas || !canvas.getContext) return;
   var pause = new PauseControl(document.getElementById("pause-button"));
   Promise.all([
-    loadImage(ATLAS_URL), loadImage(TREES_URL), loadImage(TOWN_URL),
+    loadImage(ATLAS_URL), loadImage(TREES_URL), loadImage(TOWN_URL), loadImage(RAIL_URL),
     fetch(TOWN_DATA_URL).then(function (r) { return r.json(); }),
   ]).then(function (loaded) {
-    var view = new Viewport(canvas, new World(seedFromUrl(), loaded[3]), loaded.slice(0, 3), pause);
+    var view = new Viewport(canvas, new World(seedFromUrl(), loaded[4]), loaded.slice(0, 4), pause);
     view.resize();
     var holster = document.getElementById("holster");
     var statusbar = document.getElementById("statusbar");
@@ -122,6 +124,7 @@ function start() {
     startMoney(view);
     startTrucks(view);
     startShips(view);
+    startTrains(view);
     startCat(view, top, bottom);
   });
 }
@@ -143,6 +146,13 @@ function startTrucks(view) {
   var sprites = new Image();
   sprites.onload = function () { view.attachTrucks(sprites); };
   sprites.src = TRUCKS_URL;
+}
+
+function startTrains(view) {
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  var sprites = new Image();
+  sprites.onload = function () { view.attachTrains(sprites); };
+  sprites.src = TRAINS_URL;
 }
 
 function startShips(view) {

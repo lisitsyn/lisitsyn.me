@@ -23,7 +23,7 @@ export var MAP_HEIGHT_LIMIT = 30;       // FixSlopes() rock chance denominator
 export var SEA_BORDER = 25;
 
 /* Atlases: images indexed by these, built from OpenGFX by the tools/build_opengfx_*.py scripts. */
-export var ATLAS_TERRAIN = 0, ATLAS_TREES = 1, ATLAS_TOWN = 2;
+export var ATLAS_TERRAIN = 0, ATLAS_TREES = 1, ATLAS_TOWN = 2, ATLAS_RAIL = 3;
 export var CELL_W = 64, CELL_H = 48;
 export var ROW_GRASS = 0, ROW_ROUGH = 1, ROW_ROCKS = 2, ROW_WATER = 3;
 
