@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/skeleton/2.0.4/skeleton.min.css">
     <link rel="stylesheet" href="https://use.fontawesome.com/releases/v5.0.7/css/all.css">
@@ -18,7 +18,7 @@
     <div id="holster">
       <div id="titlebar">
         <span class="closebox" aria-hidden="true">&times;</span>
-        <div class="caption">Shopify</div>
+        <div class="caption"></div>
       </div>
       <section id="bio">
         <figure class="manager">
@@ -29,29 +29,46 @@
           </figcaption>
         </figure>
         <dl class="details">
+          <dt>Company:</dt>
+          <dd>Shopify</dd>
           <dt>Joined:</dt>
           <dd>2026</dd>
           <dt>Colour Scheme:</dt>
           <dd><img class="bus" src="/assets/images/opengfx/bus.png" width="20" height="16" alt="Green bus"></dd>
+          <dt class="gap">Previously:</dt>
+          <dd class="gap">Yango, Yandex</dd>
         </dl>
       </section>
       <section id="social-media-links">
         <ul>
           <li class="social-github"><a href="https://github.com/lisitsyn">GitHub</a></li>
+          <li class="social-linkedin"><a href="https://www.linkedin.com/in/sergey-lisitsyn/">LinkedIn</a></li>
           <li class="social-email"><a href="mailto:lisitsyn@hey.com">Email</a></li>
         </ul>
       </section>
     </div>
-    <footer id="statusbar">
-      <p>
-        Terrain graphics: <a href="https://github.com/OpenTTD/OpenGFX">OpenGFX</a>, &copy; the OpenGFX team,
-        <a href="/assets/images/opengfx/LICENSE.txt">GPL v2</a>.
-        Terrain generator ported from <a href="https://github.com/OpenTTD/OpenTTD">OpenTTD</a>.
-        Font: <a href="https://github.com/zephyris/openttd-ttf">OpenTTD Sans</a>, &copy; Richard Wheeler (Zephyris),
-        <a href="/assets/fonts/openttd/LICENSE.txt">GPL v2</a> / <a href="/assets/fonts/openttd/OFL.txt">OFL 1.1</a>.
-      </p>
-    </footer>
+    <nav id="toolbar" aria-label="Toolbar">
+      <button id="pause-button" class="tool" type="button" aria-pressed="false" title="Pause">
+        <img src="/assets/images/opengfx/pause.png" width="40" height="40" alt="Pause">
+      </button>
+      <details id="help-menu">
+        <summary class="tool" title="Credits">
+          <img src="/assets/images/opengfx/help.png" width="40" height="40" alt="Credits">
+        </summary>
+        <ul class="dropdown">
+          <li><a href="https://github.com/OpenTTD/OpenGFX">Terrain graphics: OpenGFX</a></li>
+          <li><a href="/assets/images/opengfx/LICENSE.txt">&copy; the OpenGFX team, GPL v2</a></li>
+          <li class="divider" role="separator"></li>
+          <li><a href="https://github.com/OpenTTD/OpenTTD">Terrain generator ported from OpenTTD</a></li>
+          <li class="divider" role="separator"></li>
+          <li><a href="https://github.com/zephyris/openttd-ttf">Font: OpenTTD Sans</a></li>
+          <li><a href="/assets/fonts/openttd/LICENSE.txt">&copy; Richard Wheeler (Zephyris), GPL v2</a></li>
+          <li><a href="/assets/fonts/openttd/OFL.txt">Font licence: OFL 1.1</a></li>
+        </ul>
+      </details>
+    </nav>
     <script src="/assets/js/terrain.js"></script>
+    <script src="/assets/js/toolbar.js"></script>
     <!-- Yandex.Metrika counter -->
     <script type="text/javascript" >
        (function(m,e,t,r,i,k,a){m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};

@@ -27,12 +27,12 @@ li, p { margin-bottom: 2rem; padding-top: 0.4rem; font-size: 2rem; font-weight: 
 
 /* OpenTTD-style company window, drawn like widget.cpp and company_gui.cpp at 2x interface scale:
  * a caption bar (close box, caption in the company colour) above a raised grey panel with the
- * manager face and details, and a row of push buttons. Bevel colours as in #statusbar below; the
+ * manager face and details, and a row of push buttons. Bevel colours as in #toolbar below; the
  * company colour is green (palette 0x55), the closest of OpenTTD's company colours to Shopify green;
  * the face gradient (tools/build_manager_portrait.py) and the bus (tools/build_opengfx_bus.py) use it too. Text uses
  * TextColour::White (15) and TextColour::Green (209) with the sprite font's black shadow. */
-#holster { margin: 2.4rem 1.2rem; font-family: "OpenTTD Sans", "Helvetica Neue", Helvetica, sans-serif; font-size: 20px; line-height: 24px; -webkit-font-smoothing: none; }
-@media (min-width: 640px) { #holster { margin: 4.8rem auto; width: 600px; } }
+#holster { margin: 5.6rem 1.2rem 2.4rem; font-family: "OpenTTD Sans", "Helvetica Neue", Helvetica, sans-serif; font-size: 20px; line-height: 24px; -webkit-font-smoothing: none; }
+@media (min-width: 700px) { #holster { margin: 4.8rem auto; width: 660px; } }
 
 #titlebar { display: flex; }
 #titlebar .closebox, #titlebar .caption, #bio, #social-media-links a { border: 2px solid; border-color: #a8a8a8 #626562 #626562 #a8a8a8; background: #838583; }
@@ -47,6 +47,7 @@ li, p { margin-bottom: 2rem; padding-top: 0.4rem; font-size: 2rem; font-weight: 
 #bio .details { flex: 1; min-width: 200px; display: grid; grid-template-columns: auto 1fr; gap: 12px; align-content: start; margin: 0; }
 #bio dt { margin: 0; color: #90e05c; }
 #bio dd { margin: 0; overflow-wrap: anywhere; }
+#bio .gap { margin-top: 24px; }
 #bio .bus { display: block; width: 40px; height: 32px; image-rendering: pixelated; }
 
 #social-media-links { margin: 0; }
@@ -55,6 +56,9 @@ li, p { margin-bottom: 2rem; padding-top: 0.4rem; font-size: 2rem; font-weight: 
 #social-media-links a { display: block; color: #101010; text-align: center; text-decoration: none; }
 #social-media-links a:active { border-color: #626562 #a8a8a8 #a8a8a8 #626562; background: #949594; }
 
+/* No pinch or double-tap zoom: the page is a game screen, and pinching the map should not scale it. */
+html { touch-action: pan-x pan-y; }
+
 #terrain { position: fixed; top: 0; left: 0; width: 100%; height: 100%; display: block; z-index: 0; cursor: grab; touch-action: none; image-rendering: pixelated; }
 #terrain { opacity: 0; transition: opacity 0.8s ease-out; }
 #terrain.ready { opacity: 1; }
@@ -62,14 +66,24 @@ li, p { margin-bottom: 2rem; padding-top: 0.4rem; font-size: 2rem; font-weight: 
 #terrain.dragging { cursor: grabbing; }
 #holster { position: relative; z-index: 1; }
 
-/* OpenTTD-style status bar: a raised grey panel at OpenTTD's 1x interface scale. Font: OpenTTD Sans
- * (https://github.com/zephyris/openttd-ttf), pixel-perfect at multiples of 10px. Colours are OpenTTD
- * palette entries: grey panel shades 10/8/6, TextColour::Black 1 and TextColour::White 15 for links. */
+/* Font: OpenTTD Sans (https://github.com/zephyris/openttd-ttf), pixel-perfect at multiples of 10px. */
 @font-face { font-family: "OpenTTD Sans"; src: url(/assets/fonts/openttd/OpenTTD-Sans.ttf) format("truetype"); font-display: swap; }
 
-body { padding-bottom: 6rem; }
+/* OpenTTD-style main toolbar at 2x interface scale: image buttons (widget.cpp DrawImageButtons()) with
+ * OpenGFX's 2x pause and help sprites (tools/build_opengfx_toolbar.py), lowered while pressed. The help
+ * button opens a dropdown menu like dropdown.cpp: grey panel, black text, the hovered item on a black bar
+ * in white, and divider items drawn as a dark line over a light one. Colours are OpenTTD palette entries:
+ * grey panel shades 10/8/6, TextColour::Black 1 and TextColour::White 15. */
+#toolbar { position: fixed; top: 0; right: 0; z-index: 2; display: flex; font-family: "OpenTTD Sans", "Helvetica Neue", Helvetica, sans-serif; font-size: 20px; line-height: 24px; -webkit-font-smoothing: none; }
+#toolbar .tool { display: block; box-sizing: border-box; width: 44px; height: 44px; margin: 0; padding: 0; border: 2px solid; border-color: #a8a8a8 #626562 #626562 #a8a8a8; border-radius: 0; background: #838583; line-height: 0; cursor: pointer; list-style: none; }
+#toolbar .tool img { display: block; width: 40px; height: 40px; image-rendering: pixelated; }
+#toolbar summary::-webkit-details-marker { display: none; }
+#toolbar .tool:active, #toolbar .tool[aria-pressed="true"], #help-menu[open] > summary { border-color: #626562 #a8a8a8 #a8a8a8 #626562; }
+#toolbar .tool:active img, #toolbar .tool[aria-pressed="true"] img, #help-menu[open] > summary img { transform: translate(2px, 2px); }
 
-#statusbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; padding: 3px 6px; background: #838583; border-style: solid; border-width: 1px; border-color: #a8a8a8 #626562 #626562 #a8a8a8; }
-#statusbar p { margin: 0; padding: 0; color: #101010; font-family: "OpenTTD Sans", "Helvetica Neue", Helvetica, sans-serif; font-size: 10px; line-height: 12px; text-align: center; -webkit-font-smoothing: none; }
-#statusbar a { color: #fcfcfc; text-decoration: underline; }
-#statusbar a:hover { color: #101010; }
+#help-menu { position: relative; }
+#help-menu .dropdown { position: absolute; top: 100%; right: 0; width: max-content; max-width: calc(100vw - 16px); margin: 0; padding: 2px 0; list-style: none; border: 2px solid; border-color: #a8a8a8 #626562 #626562 #a8a8a8; background: #838583; }
+#help-menu li { margin: 0; padding: 0; font: inherit; -webkit-font-smoothing: none; }
+#help-menu a { display: block; padding: 0 8px; color: #101010; text-decoration: none; }
+#help-menu a:hover, #help-menu a:focus { background: #101010; color: #fcfcfc; outline: none; }
+#help-menu .divider { margin: 4px 2px; border-top: 2px solid #626562; border-bottom: 2px solid #a8a8a8; }

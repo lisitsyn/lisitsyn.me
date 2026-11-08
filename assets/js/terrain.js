@@ -3,7 +3,8 @@
  *
  * The generator and drawing rules are ported from OpenTTD
  * (https://github.com/OpenTTD/OpenTTD): src/tgp.cpp, src/heightmap.cpp,
- * src/tile_map.cpp, src/landscape.cpp, src/clear_cmd.cpp and src/water_cmd.cpp.
+ * src/tile_map.cpp, src/landscape.cpp, src/clear_cmd.cpp, src/water_cmd.cpp and
+ * src/tree_cmd.cpp.
  * Sprites come from OpenGFX (https://github.com/OpenTTD/OpenGFX).
  *
  * This file is free software; you can redistribute it and/or modify it under
@@ -13,18 +14,20 @@
 (function () {
   "use strict";
 
-  /* Map and generator settings: OpenTTD's default 256x256 map, temperate,
-   * "Hilly" terrain, "Smooth" smoothness, "Low" sea level. */
-  var MAP_LOG = 8;
+  /* Map and generator settings: a 128x128 temperate map, small enough that
+   * its island shows when panning, with "Hilly" terrain, "Smooth" smoothness
+   * and "Medium" sea level, which leaves a lake now and then. */
+  var MAP_LOG = 7;
   var MAP_SIZE = 1 << MAP_LOG;
   var SMOOTHNESS = 1;
-  var MAX_HEIGHT_LEVEL = 10;       // tgp.cpp max_height table: Hilly, 256 tiles
-  var WATER_PERCENT = 170;         // tgp.cpp _water_percent: Low
+  var MAX_HEIGHT_LEVEL = 9;        // tgp.cpp max_height table: Hilly, 128 tiles
+  var WATER_PERCENT = 270;         // tgp.cpp _water_percent: Medium
   var MAP_HEIGHT_LIMIT = 30;       // FixSlopes() rock chance denominator
 
-  /* Atlases built from OpenGFX by tools/build_opengfx_atlas.py and
-   * tools/build_opengfx_aircraft.py. */
+  /* Atlases built from OpenGFX by tools/build_opengfx_atlas.py,
+   * tools/build_opengfx_trees.py and tools/build_opengfx_aircraft.py. */
   var ATLAS_URL = "/assets/images/opengfx/terrain.png";
+  var TREES_URL = "/assets/images/opengfx/trees.png";
   var AIRCRAFT_URL = "/assets/images/opengfx/aircraft.png";
   var CELL_W = 64, CELL_H = 48;
   var ROW_GRASS = 0, ROW_ROUGH = 1, ROW_ROCKS = 2, ROW_WATER = 3;
@@ -55,6 +58,9 @@
   var DIAG = [NE, SE, SW, NW];
 
   var GROUND_GRASS = 0, GROUND_ROUGH = 1, GROUND_ROCKS = 2, GROUND_SEA = 3, GROUND_SHORE = 4;
+
+  /* map_func.h Map::ScaleBySize(): scale a count meant for a 256x256 map. */
+  function scaleBySize(n) { return Math.ceil((n << (2 * MAP_LOG - 12)) / 16); }
 
   /* --- Random numbers -------------------------------------------------- */
 
@@ -196,6 +202,99 @@
     }
   }
 
+  /* --- Coast lines (tgp.cpp) ------------------------------------------- */
+
+  /* IntNoise(): only the low 31 bits of the result matter, so 32-bit
+   * arithmetic gives the same values as OpenTTD's 64-bit longs. */
+  function intNoise(x, y, prime, seed) {
+    var n = (x + Math.imul(y, prime) + seed) | 0;
+    n = (n << 13) ^ n;
+    var v = (Math.imul(n, (Math.imul(Math.imul(n, n), 15731) + 789221) | 0) + 1376312589) & 0x7fffffff;
+    return 1 - v / 1073741824;
+  }
+
+  /* InterpolatedNoise() */
+  function interpolatedNoise(x, y, prime, seed) {
+    var ix = Math.trunc(x), iy = Math.trunc(y);
+    var fx = x - ix, fy = y - iy;
+    var v1 = intNoise(ix, iy, prime, seed), v2 = intNoise(ix + 1, iy, prime, seed);
+    var v3 = intNoise(ix, iy + 1, prime, seed), v4 = intNoise(ix + 1, iy + 1, prime, seed);
+    var i1 = v1 + fx * (v2 - v1), i2 = v3 + fx * (v4 - v3);
+    return i1 + fy * (i2 - i1);
+  }
+
+  /* PerlinCoastNoise2D() */
+  function perlinCoastNoise(x, y, p, prime, seed) {
+    var OCTAVES = 6;
+    var total = 0, maxValue = 0, frequency = 1 / (1 << OCTAVES), amplitude = 1;
+    for (var i = 0; i < OCTAVES; i++) {
+      total += interpolatedNoise(x * frequency, y * frequency, prime, seed) * amplitude;
+      maxValue += amplitude;
+      frequency *= 2;
+      amplitude *= p;
+    }
+    return total / maxValue;
+  }
+
+  /* HeightMapCoastLines() with water on all four borders: sink a ragged
+   * strip along every edge to sea level. */
+  function coastLines(h, seed) {
+    var size = MAP_SIZE, dim = size + 1, x, y, d;
+    var jagged = Math.min(12 + Math.trunc(size * size / 4096) + 1, 64);
+    var smooth = Math.min(Math.trunc(size / 32), 32);
+    function depth(x, p1, p2, p3) {
+      return 2
+        + smooth * (1 + perlinCoastNoise(x, x, 0.2, p1, seed))
+        + jagged * Math.abs(perlinCoastNoise(x, x, 0.5, p2, seed))
+        + 8 * Math.abs(perlinCoastNoise(x, x, 0.8, p3, seed));
+    }
+    for (y = 0; y <= size; y++) {
+      d = depth(y, 67, 179, 53);
+      for (x = 0; x < d; x++) h[x + y * dim] = 0;
+      d = depth(y, 199, 67, 101);
+      for (x = size; x > size - 1 - d; x--) h[x + y * dim] = 0;
+    }
+    for (x = 0; x <= size; x++) {
+      d = depth(x, 179, 211, 167);
+      for (y = 0; y < d; y++) h[x + y * dim] = 0;
+      d = depth(x, 101, 193, 71);
+      for (y = size; y > size - 1 - d; y--) h[x + y * dim] = 0;
+    }
+  }
+
+  /* HeightMapSmoothCoastInDirection(): find the coast going inland from
+   * the edge and let the land rise gently from it. */
+  function smoothCoastInDirection(h, orgX, orgY, dirX, dirY) {
+    var size = MAP_SIZE, dim = size + 1;
+    var MAX_COAST_DIST_FROM_EDGE = 100, MAX_COAST_SMOOTH_DEPTH = 35;
+    function valid(x, y) { return x >= 0 && x < size && y >= 0 && y < size; }
+    var x = orgX, y = orgY, ed = 0, depth;
+    for (; valid(x, y) && ed < MAX_COAST_DIST_FROM_EDGE; x += dirX, y += dirY, ed++) {
+      if (h[x + y * dim] >= I2H(1)) break;
+      if (valid(x + dirY, y + dirX) && h[x + dirY + (y + dirX) * dim] > 0) break;
+      if (valid(x - dirY, y - dirX) && h[x - dirY + (y - dirX) * dim] > 0) break;
+    }
+    var prev = I2H(1);
+    for (depth = 0; valid(x, y) && depth <= MAX_COAST_SMOOTH_DEPTH; depth++, x += dirX, y += dirY) {
+      var v = Math.min(h[x + y * dim], prev + 4 + depth);
+      h[x + y * dim] = v;
+      prev = v;
+    }
+  }
+
+  /* HeightMapSmoothCoasts() with water on all four borders. */
+  function smoothCoasts(h) {
+    var size = MAP_SIZE, i;
+    for (i = 0; i < size; i++) {
+      smoothCoastInDirection(h, i, 0, 0, 1);
+      smoothCoastInDirection(h, i, size - 1, 0, -1);
+    }
+    for (i = 0; i < size; i++) {
+      smoothCoastInDirection(h, 0, i, 1, 0);
+      smoothCoastInDirection(h, size - 1, i, -1, 0);
+    }
+  }
+
   /* --- World ----------------------------------------------------------- */
 
   function World(seed) {
@@ -203,12 +302,14 @@
     var size = MAP_SIZE, dim = size + 1;
     var hMaxNew = I2H(MAX_HEIGHT_LEVEL);
 
-    /* GenerateTerrainPerlin() without the coast line passes: the page only
-     * shows the middle of the map, so the borders are never visible. */
+    /* GenerateTerrainPerlin() with water on every map border, so the land
+     * is an island; low ground inland stays as lakes. */
     var hm = generateHeightMap(rnd);
     adjustWaterLevel(hm, hMaxNew);
     var roughness = 7 + 3 * SMOOTHNESS;
+    coastLines(hm, seed);
     smoothSlopes(hm, roughness);
+    smoothCoasts(hm);
     smoothSlopes(hm, roughness);
     sineTransform(hm, I2H(1), hMaxNew);
 
@@ -224,6 +325,7 @@
     this.fixSlopes(rnd);
     this.makeWater();
     this.generateClearTiles(rnd);
+    this.generateTrees(rnd);
   }
 
   World.prototype.isInner = function (x, y) {
@@ -335,7 +437,6 @@
   /* clear_cmd.cpp GenerateClearTile() */
   World.prototype.generateClearTiles = function (rnd) {
     var self = this;
-    function scaleBySize(n) { return Math.ceil((n << (2 * MAP_LOG - 12)) / 16); }
     function isClear(x, y) { return self.isClear(x, y); }
     function mayHaveRocks(x, y) { return self.isInner(x, y); }
 
@@ -350,6 +451,163 @@
       r = rnd.next();
       this.cluster(rnd, rnd.range(this.size), rnd.range(this.size), ((r >>> 24) & 15) + 5, GROUND_ROCKS, mayHaveRocks);
     }
+  };
+
+  /* The tile nearest the map centre with mostly land around it, so the page
+   * does not open on a lake or the sea. */
+  var START_RADIUS = 8, START_LAND = 0.75;
+  World.prototype.startTile = function () {
+    var size = this.size, dim = size + 1, x, y;
+    /* Prefix sums of land tiles. */
+    var land = new Int32Array(dim * dim);
+    for (y = 0; y < size; y++) {
+      for (x = 0; x < size; x++) {
+        var g = this.ground[x + y * size];
+        var isLand = this.isInner(x, y) && g !== GROUND_SEA && g !== GROUND_SHORE ? 1 : 0;
+        land[x + 1 + (y + 1) * dim] = isLand + land[x + (y + 1) * dim] + land[x + 1 + y * dim] - land[x + y * dim];
+      }
+    }
+    var r = START_RADIUS, need = START_LAND * (2 * r + 1) * (2 * r + 1);
+    var mid = (size - 1) / 2, best = [Math.round(mid), Math.round(mid)], bestDist = Infinity;
+    for (y = r; y < size - r; y++) {
+      for (x = r; x < size - r; x++) {
+        var count = land[x + r + 1 + (y + r + 1) * dim] - land[x - r + (y + r + 1) * dim]
+          - land[x + r + 1 + (y - r) * dim] + land[x - r + (y - r) * dim];
+        var dist = (x - mid) * (x - mid) + (y - mid) * (y - mid);
+        if (count >= need && dist < bestDist) {
+          best = [x, y];
+          bestDist = dist;
+        }
+      }
+    }
+    return best;
+  };
+
+  /* --- Trees (tree_cmd.cpp) ------------------------------------------- */
+
+  var NO_TREE = 255;
+  var TREE_COUNT_TEMPERATE = 12;
+  var TREE_GROWN = 3, TREE_DEAD = 6;
+  var DEFAULT_TREE_STEPS = 1000;
+  var GROVE_SEGMENTS = 16, GROVE_RADIUS = 16;
+  var MAP_HEIGHT_LIMIT_ORIGINAL = 15;
+
+  /* CanPlantTreesOnTile(): clear land without rocks, or coast that is not a
+   * single raised corner. */
+  World.prototype.canPlantTree = function (x, y) {
+    if (!this.isInner(x, y)) return false;
+    var t = x + y * this.size;
+    if (this.treeType[t] !== NO_TREE) return false;
+    switch (this.ground[t]) {
+      case GROUND_ROCKS: case GROUND_SEA: return false;
+      case GROUND_SHORE:
+        var slope = this.slope(x, y)[0];
+        return slope !== SLOPE_N && slope !== SLOPE_E && slope !== SLOPE_S && slope !== SLOPE_W;
+      default: return true;
+    }
+  };
+
+  /* PlaceTree(): type, count and growth come from the random bits. */
+  World.prototype.placeTree = function (x, y, r) {
+    var t = x + y * this.size;
+    this.treeType[t] = ((r >>> 24) & 0xFF) * TREE_COUNT_TEMPERATE >> 8;
+    this.treeCount[t] = ((r >>> 22) & 3) + 1;
+    this.treeGrowth[t] = Math.min((r >>> 16) & 7, TREE_DEAD);
+    /* Rerandomise the ground to grass or rough, except on the shore. */
+    if (this.ground[t] !== GROUND_SHORE) this.ground[t] = (r >>> 28) & 1 ? GROUND_ROUGH : GROUND_GRASS;
+  };
+
+  /* CreateRandomStarShapedPolygon(): the outline of a tree group. */
+  function randomGrove(rnd) {
+    var PHASE_DIVISOR = 2147483647 / Math.PI * 2;
+    var harmonics = [
+      [GROVE_RADIUS / 2, rnd.next() / PHASE_DIVISOR, 1],
+      [GROVE_RADIUS / 4, rnd.next() / PHASE_DIVISOR, 2],
+      [GROVE_RADIUS / 8, rnd.next() / PHASE_DIVISOR, 3],
+      [GROVE_RADIUS / 16, rnd.next() / PHASE_DIVISOR, 4],
+    ];
+    var shape = [], theta = 0, step = Math.PI * 2 / GROVE_SEGMENTS;
+    for (var i = 0; i < GROVE_SEGMENTS; i++) {
+      var deviation = 0;
+      for (var k = 0; k < harmonics.length; k++) {
+        deviation += Math.sin((theta + harmonics[k][1]) * harmonics[k][2]) * harmonics[k][0];
+      }
+      var radius = GROVE_RADIUS / 2 + deviation / 2;
+      shape.push([Math.trunc(Math.cos(theta) * radius), Math.trunc(Math.sin(theta) * radius)]);
+      theta += step;
+    }
+    return shape;
+  }
+
+  /* IsPointInTriangle() */
+  function inTriangle(x, y, v1, v2, v3) {
+    var s = (v1[0] - v3[0]) * (y - v3[1]) - (v1[1] - v3[1]) * (x - v3[0]);
+    var t = (v2[0] - v1[0]) * (y - v1[1]) - (v2[1] - v1[1]) * (x - v1[0]);
+    if ((s < 0) !== (t < 0) && s !== 0 && t !== 0) return false;
+    var d = (v3[0] - v2[0]) * (y - v2[1]) - (v3[1] - v2[1]) * (x - v2[0]);
+    return (d < 0) === (s + t <= 0);
+  }
+
+  /* IsPointInStarShapedPolygon() */
+  function inGrove(x, y, shape) {
+    for (var i = 0; i < shape.length; i++) {
+      if (inTriangle(x, y, shape[i], shape[(i + 1) % shape.length], [0, 0])) return true;
+    }
+    return false;
+  }
+
+  /* PlaceTreeGroups() */
+  World.prototype.placeTreeGroups = function (rnd, groups) {
+    var mask = this.size - 1;
+    do {
+      var c = rnd.next();
+      var cx = c & mask, cy = (c >>> MAP_LOG) & mask;
+      var grove = randomGrove(rnd);
+      for (var i = 0; i < DEFAULT_TREE_STEPS; i++) {
+        var r = rnd.next();
+        var dx = (r & 31) - GROVE_RADIUS, dy = ((r >>> 8) & 31) - GROVE_RADIUS;
+        if (!this.canPlantTree(cx + dx, cy + dy) || !inGrove(dx, dy, grove)) continue;
+        this.placeTree(cx + dx, cy + dy, r);
+      }
+    } while (--groups);
+  };
+
+  /* PlaceTreeAtSameHeight() */
+  World.prototype.placeTreeAtSameHeight = function (rnd, x, y, height) {
+    for (var i = 0; i < DEFAULT_TREE_STEPS; i++) {
+      var r = rnd.next();
+      var dx = (r & 31) - 16, dy = ((r >>> 8) & 31) - 16;
+      if (Math.abs(dx) + Math.abs(dy) > 16) continue;
+      if (!this.canPlantTree(x + dx, y + dy)) continue;
+      if (Math.abs(this.slope(x + dx, y + dy)[1] - height) > 2) continue;
+      this.placeTree(x + dx, y + dy, r);
+      break;
+    }
+  };
+
+  /* PlaceTreesRandomly() with the "Improved" tree placer. */
+  World.prototype.placeTreesRandomly = function (rnd) {
+    var mask = this.size - 1;
+    var i = scaleBySize(DEFAULT_TREE_STEPS);
+    do {
+      var r = rnd.next();
+      var x = r & mask, y = (r >>> MAP_LOG) & mask;
+      if (!this.canPlantTree(x, y)) continue;
+      this.placeTree(x, y, r);
+      var ht = this.slope(x, y)[1];
+      var j = Math.trunc(ht * 2 * MAP_HEIGHT_LIMIT_ORIGINAL / MAP_HEIGHT_LIMIT);
+      while (j--) this.placeTreeAtSameHeight(rnd, x, y, ht);
+    } while (--i);
+  };
+
+  /* GenerateTrees() for a temperate map with the "Improved" tree placer. */
+  World.prototype.generateTrees = function (rnd) {
+    var n = this.size * this.size;
+    this.treeType = new Uint8Array(n).fill(NO_TREE);
+    this.treeCount = new Uint8Array(n);
+    this.treeGrowth = new Uint8Array(n);
+    this.placeTreeGroups(rnd, scaleBySize((rnd.next() & 31) + 25));
+    for (var i = 2; i; i--) this.placeTreesRandomly(rnd);
   };
 
   /* Atlas row and column for a tile, following DrawTile_Clear() and
@@ -367,6 +625,70 @@
         return [ROW_ROUGH, ROUGH_FLAT[tileHash(x * 16, y * 16) & 7]];
       default: return [ROW_GRASS, offset];
     }
+  };
+
+  /* tree_land.h _tree_layout_xy */
+  var TREE_LAYOUT_XY = [
+    [[9, 3], [1, 8], [0, 0], [8, 9]],
+    [[4, 4], [9, 1], [6, 9], [0, 9]],
+    [[9, 1], [0, 9], [6, 6], [3, 0]],
+    [[3, 9], [8, 2], [9, 9], [1, 5]],
+  ];
+
+  /* tree_land.h _tree_layout_sprite for the temperate tree types, as rows of
+   * the tree atlas (sprite 1576 + 7 * row). */
+  var TREE_LAYOUT_SPRITE = [
+    [6,7,8,9], [6,9,10,11], [6,10,7,11], [6,6,8,10],
+    [8,9,7,6], [8,11,8,8], [8,6,6,10], [8,11,9,7],
+    [11,8,11,11], [11,7,6,6], [11,10,6,6], [11,9,7,9],
+    [0,6,8,1], [0,2,11,4], [0,6,3,10], [0,9,4,6],
+    [4,7,8,0], [4,5,7,2], [4,11,6,3], [4,3,10,6],
+    [2,2,0,2], [2,3,2,2], [2,5,2,2], [2,2,2,2],
+    [5,0,1,2], [5,3,4,2], [5,2,3,0], [5,5,2,3],
+    [1,4,4,2], [1,1,2,0], [1,5,2,2], [1,2,1,2],
+    [12,11,13,12], [12,17,12,7], [12,12,12,18], [12,15,10,14],
+    [14,14,16,14], [14,16,13,14], [14,12,15,14], [14,13,18,17],
+    [16,14,16,6], [16,16,8,9], [16,12,18,16], [16,16,16,15],
+    [18,18,12,8], [18,17,18,6], [18,12,18,15], [18,15,17,18],
+  ];
+
+  /* Per tree atlas row, the OpenGFX sprite [w, h, xoffs, yoffs]; printed by
+   * tools/build_opengfx_trees.py. */
+  var TREE_VIEWS = [[45,80,-24,-73],[45,80,-24,-73],[45,80,-24,-73],[35,80,-19,-73],[45,80,-24,-73],[35,80,-19,-73],[45,80,-24,-73],[35,80,-19,-73],[35,80,-19,-73],[35,80,-19,-73],[45,80,-24,-73],[45,80,-24,-73],[45,80,-24,-73],[35,80,-19,-73],[45,80,-24,-73],[45,80,-24,-73],[45,80,-24,-73],[45,80,-24,-73],[45,80,-24,-73]];
+  var TREE_CELL_W = 48, TREE_CELL_H = 80;
+
+  function countBits(v) {
+    var n = 0;
+    for (; v; v &= v - 1) n++;
+    return n;
+  }
+
+  /* DrawTile_Trees(): the tree sprites on a tile, back to front, each as
+   * [left, top, atlas row, growth stage] relative to the map origin. */
+  World.prototype.treeSprites = function (x, y, slope, z) {
+    var t = x + y * this.size;
+    if (this.treeType[t] === NO_TREE) return [];
+    var tmp = countBits((y << MAP_LOG | x) + x * 16 + y * 16);
+    var s = TREE_LAYOUT_SPRITE[(tmp & 3) + (this.treeType[t] << 2)];
+    var d = TREE_LAYOUT_XY[(tmp >> 2) & 3];
+    var trees = this.treeCount[t], list = [], i;
+    for (i = 0; i < trees; i++) {
+      list.push({ row: s[i], growth: i === trees - 1 ? this.treeGrowth[t] : TREE_GROWN, x: d[i][0], y: d[i][1] });
+    }
+    /* GetSlopeMaxPixelZ() / 2 */
+    var pz = z * 8 + (slope === SLOPE_FLAT ? 0 : slope & SLOPE_STEEP ? 16 : 8) / 2;
+    var out = [];
+    for (; trees > 0; trees--) {
+      var mi = 0;
+      for (i = 1; i < trees; i++) {
+        if (list[i].x + list[i].y < list[mi].x + list[mi].y) mi = i;
+      }
+      var e = list[mi], v = TREE_VIEWS[e.row];
+      var wx = x * 16 + e.x, wy = y * 16 + e.y;
+      out.push([(wy - wx) * 2 + v[2], wx + wy - pz + v[3], e.row, e.growth]);
+      list[mi] = list[trees - 1];
+    }
+    return out;
   };
 
   /* tile_map.h TileHash() */
@@ -421,29 +743,32 @@
    * lift edge tiles by up to MAX_HEIGHT_LEVEL * 8 px. */
   var EDGE_MARGIN = 6;
 
-  function Viewport(canvas, world, atlas) {
+  function Viewport(canvas, world, atlas, treeAtlas) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
     this.world = world;
     this.atlas = atlas;
-    var mid = (world.size - 1) / 2;
+    this.treeAtlas = treeAtlas;
+    var start = world.startTile();
     /* Camera centre in OpenTTD screen pixels at 1x zoom (RemapCoords()). */
-    this.cu = 0;
-    this.cv = mid * 32;
+    this.cu = (start[1] - start[0]) * 32;
+    this.cv = (start[0] + start[1]) * 16 - world.tileHeight(start[0], start[1]) * 8;
     this.dirty = false;
     /* Terrain is drawn once per camera move into this canvas; frames copy it. */
     this.ground = document.createElement("canvas");
     this.groundDirty = true;
     this.aircraft = [];
     this.lastFrame = 0;
+    this.paused = false;
     this.cacheTiles();
   }
 
-  /* Precompute each tile's sprite and screen position. */
+  /* Precompute each tile's sprite and screen position, and the trees on it. */
   Viewport.prototype.cacheTiles = function () {
     var w = this.world, n = w.size - 1;
     var count = n * n;
     this.tiles = new Int32Array(count * 5);
+    var trees = [];
     var k = 0;
     /* Back to front: increasing x + y. */
     for (var sum = 0; sum <= 2 * (n - 1); sum++) {
@@ -457,8 +782,11 @@
         this.tiles[k++] = sp[0];
         this.tiles[k++] = col;
         this.tiles[k++] = SPRITE_H[col];
+        Array.prototype.push.apply(trees, w.treeSprites(x, y, sz[0], sz[1]));
       }
     }
+    this.trees = new Int32Array(trees.length * 4);
+    for (var i = 0; i < trees.length; i++) this.trees.set(trees[i], i * 4);
   };
 
   Viewport.prototype.resize = function () {
@@ -527,19 +855,37 @@
       if (dx + CELL_W * s < 0 || dx > w || dy + sh * s < 0 || dy > h) continue;
       ctx.drawImage(this.atlas, t[i + 3] * CELL_W, t[i + 2] * CELL_H, CELL_W, sh, dx, dy, CELL_W * s, sh * s);
     }
+    /* Trees go on top of all ground sprites, as OpenTTD draws them after the
+     * ground in ViewportDrawParentSprites(). */
+    t = this.trees;
+    for (i = 0; i < t.length; i += 4) {
+      var v = TREE_VIEWS[t[i + 2]];
+      dx = o[0] + t[i] * s;
+      dy = o[1] + t[i + 1] * s;
+      if (dx + v[0] * s < 0 || dx > w || dy + v[1] * s < 0 || dy > h) continue;
+      ctx.drawImage(this.treeAtlas, t[i + 3] * TREE_CELL_W, t[i + 2] * TREE_CELL_H, v[0], v[1], dx, dy, v[0] * s, v[1] * s);
+    }
     this.groundDirty = false;
   };
 
   Viewport.prototype.frame = function (now) {
+    var moving = this.aircraft.length && !this.paused;
     var dt = this.lastFrame ? Math.min((now - this.lastFrame) / 1000, 0.1) : 0;
-    this.lastFrame = this.aircraft.length ? now : 0;
+    this.lastFrame = moving ? now : 0;
     if (this.groundDirty) this.drawGround();
     this.ctx.drawImage(this.ground, 0, 0);
     /* Fade in once the first frame is on the canvas (see #terrain.ready in css/main.css). */
     this.canvas.classList.add("ready");
-    this.updateAircraft(dt);
+    if (moving) this.updateAircraft(dt);
     this.drawAircraft();
-    if (this.aircraft.length) this.requestFrame();
+    if (moving) this.requestFrame();
+  };
+
+  /* Freeze aircraft where they are, like OpenTTD's pause button; panning still works. */
+  Viewport.prototype.setPaused = function (paused) {
+    this.paused = paused;
+    this.lastFrame = 0;
+    this.requestFrame();
   };
 
   /* --- Flights --------------------------------------------------------- */
@@ -646,18 +992,47 @@
     canvas.addEventListener("pointercancel", end);
   }
 
+  /* iOS Safari ignores user-scalable=no in the viewport meta tag; cancel its
+   * pinch gestures so the page cannot be zoomed. */
+  function preventZoom() {
+    ["gesturestart", "gesturechange", "gestureend"].forEach(function (type) {
+      document.addEventListener(type, function (e) { e.preventDefault(); }, { passive: false });
+    });
+  }
+
+  /* The toolbar's pause button: aria-pressed holds the state, so it works
+   * before the terrain has loaded too. */
+  function attachPauseButton(getView) {
+    var button = document.getElementById("pause-button");
+    if (!button) return function () { return false; };
+    function paused() { return button.getAttribute("aria-pressed") === "true"; }
+    button.addEventListener("click", function () {
+      button.setAttribute("aria-pressed", String(!paused()));
+      var view = getView();
+      if (view) view.setPaused(paused());
+    });
+    return paused;
+  }
+
   function start() {
+    preventZoom();
     var canvas = document.getElementById("terrain");
     if (!canvas || !canvas.getContext) return;
-    var atlas = new Image();
-    atlas.onload = function () {
-      var view = new Viewport(canvas, new World(seedFromUrl()), atlas);
+    var view = null;
+    var paused = attachPauseButton(function () { return view; });
+    var atlas = new Image(), treeAtlas = new Image(), pending = 2;
+    function loaded() {
+      if (--pending) return;
+      view = new Viewport(canvas, new World(seedFromUrl()), atlas, treeAtlas);
+      view.paused = paused();
       view.resize();
       window.addEventListener("resize", function () { view.resize(); });
       attachPanning(canvas, view);
       startFlights(view);
-    };
+    }
+    atlas.onload = treeAtlas.onload = loaded;
     atlas.src = ATLAS_URL;
+    treeAtlas.src = TREES_URL;
   }
 
   /* Send an aircraft across the screen every now and then. */
@@ -668,7 +1043,7 @@
       view.attachAircraft(planes);
       function next(delay) {
         window.setTimeout(function () {
-          if (!document.hidden) view.launchAircraft();
+          if (!document.hidden && !view.paused) view.launchAircraft();
           next(randomBetween(FLIGHT_INTERVAL));
         }, delay);
       }
