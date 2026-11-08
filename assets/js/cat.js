@@ -1,6 +1,7 @@
 /*
- * A cat sitting somewhere in view; clicking it opens Butler, a cat
- * management app.
+ * A cat sitting somewhere in view, now and then flown elsewhere by
+ * helicopter (helicopter.js); clicking it opens Butler, a cat management
+ * app.
  *
  * Part of the OpenTTD-style map on the home page, ported from OpenTTD
  * (https://github.com/OpenTTD/OpenTTD) and drawn with OpenGFX sprites
@@ -22,13 +23,25 @@ var CAT_FOOT = 2;
  * this many, so the cat is not always in the same spot. */
 var CAT_CHOICES = 12;
 
-/* Seat the cat on a flat, empty tile of land that is in view between
- * screen rows topCss and bottomCss (the window above and the status bar
- * below), near their middle. */
+/* Seat the cat on a free spot in view between screen rows topCss and
+ * bottomCss (the window above and the status bar below). */
 catMethods.attachCat = function (sprite, topCss, bottomCss) {
-  var w = this.world, s = this.scale, o = this.origin();
+  this.catSprite = sprite;
+  this.catView = [topCss, bottomCss];
+  var spots = this.catSpots();
+  if (!spots.length) return;
+  var pick = spots[Math.floor(Math.random() * spots.length)];
+  this.cat = { x: pick[0], y: pick[1], z: null };
+  this.requestFrame();
+};
+
+/* Flat, empty tiles of land in view, below the window and above the
+ * status bar: the CAT_CHOICES nearest the middle of that space, as world
+ * points [x, y] in the tiles' middles. */
+catMethods.catSpots = function () {
+  var w = this.world, s = this.scale, o = this.origin(), sprite = this.catSprite;
   var dpr = window.devicePixelRatio || 1;
-  var top = topCss * dpr, bottom = Math.min(bottomCss * dpr, this.canvas.height);
+  var top = this.catView[0] * dpr, bottom = Math.min(this.catView[1] * dpr, this.canvas.height);
   if (top > bottom * 0.8) top = 0;
   var midX = this.canvas.width / 2, midY = (top + bottom) / 2;
   var free = [];
@@ -43,18 +56,20 @@ catMethods.attachCat = function (sprite, topCss, bottomCss) {
       free.push([Math.abs(px - midX) + Math.abs(py - midY), wx, wy]);
     }
   }
-  if (!free.length) return;
   free.sort(function (a, b) { return a[0] - b[0]; });
-  var pick = free[Math.floor(Math.random() * Math.min(CAT_CHOICES, free.length))];
-  this.catSprite = sprite;
-  this.cat = { x: pick[1], y: pick[2] };
-  this.requestFrame();
+  return free.slice(0, CAT_CHOICES).map(function (f) { return [f[1], f[2]]; });
 };
 
-/* The cat's screen rectangle as [x, y, w, h]. */
+/* How far the cat stands up from its paws, in world units. */
+catMethods.catHeight = function () {
+  return this.catSprite.height - CAT_FOOT;
+};
+
+/* The cat's screen rectangle as [x, y, w, h]. Its paws are on the
+ * ground, or at height z while a helicopter carries it. */
 catMethods.catRect = function () {
   var k = this.cat, img = this.catSprite, s = this.scale, o = this.origin();
-  var z = this.world.pixelZ(k.x, k.y);
+  var z = k.z === null ? this.world.pixelZ(k.x, k.y) : k.z;
   var dx = o[0] + Math.round((k.y - k.x) * 2 - img.width / 2) * s;
   var dy = o[1] + Math.round(k.x + k.y - z - img.height + CAT_FOOT) * s;
   return [dx, dy, img.width * s, img.height * s];

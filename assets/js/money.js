@@ -1,5 +1,6 @@
 /*
- * The rising CPM and GMV text over the towns (texteff.cpp, misc_gui.cpp).
+ * The rising CPM and GMV text over the towns, and the cat's MEOW
+ * (texteff.cpp, misc_gui.cpp).
  *
  * Part of the OpenTTD-style map on the home page, ported from OpenTTD
  * (https://github.com/OpenTTD/OpenTTD) and drawn with OpenGFX sprites
@@ -40,7 +41,7 @@ function randomGmv() {
  * character the texts use, side by side, so showing text never makes new
  * canvases. Each glyph is the font drawn at 1x with its antialiasing
  * dropped, over a black shadow 1 px down and right. */
-var TEXT_CHARS = "0123456789$+- CPMGV";
+var TEXT_CHARS = "0123456789$+- CPMGVEOW";
 var glyphSheets = {};
 
 function glyphSheet(colour) {
@@ -129,9 +130,22 @@ moneyMethods.visibleTile = function (tiles) {
 
 moneyMethods.addText = function (t, text, colour) {
   if (t === null) return;
-  var p = this.tileTextPoint(t), sheet = glyphSheet(colour);
-  this.texts.push({ tile: t, text: text, sheet: sheet, x: p[0] - (textWidth(sheet, text) >> 1), y: p[1], age: 0 });
+  this.addTextAt(this.tileTextPoint(t), text, colour, t);
+};
+
+/* Text rising from screen pixel p (from the map origin); tile is the
+ * tile it belongs to, or -1. */
+moneyMethods.addTextAt = function (p, text, colour, tile) {
+  var sheet = glyphSheet(colour);
+  this.texts.push({ tile: tile, text: text, sheet: sheet, x: p[0] - (textWidth(sheet, text) >> 1), y: p[1], age: 0 });
   this.updateMode();
+};
+
+/* The cat, just set down by the helicopter (helicopter.js), says so above
+ * its head, in the green of income. */
+moneyMethods.showMeow = function () {
+  var k = this.cat, z = this.world.pixelZ(k.x, k.y);
+  this.addTextAt([(k.y - k.x) * 2, k.x + k.y - z - this.catHeight()], "MEOW", TEXT_INCOME, -1);
 };
 
 moneyMethods.showMoney = function () {

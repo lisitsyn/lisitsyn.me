@@ -1,5 +1,5 @@
 /*
- * The view of the map: camera, drawing and the render loop; money text, aircraft, trucks, ships, trains and the cat add their methods from their modules.
+ * The view of the map: camera, drawing and the render loop; money text, aircraft, trucks, ships, trains, the cat and its helicopter add their methods from their modules.
  *
  * Part of the OpenTTD-style map on the home page, ported from OpenTTD
  * (https://github.com/OpenTTD/OpenTTD) and drawn with OpenGFX sprites
@@ -11,6 +11,7 @@
  */
 import { aircraftMethods } from "./aircraft.js";
 import { catMethods } from "./cat.js";
+import { helicopterMethods } from "./helicopter.js";
 import { moneyMethods } from "./money.js";
 import { PauseControl } from "./pause.js";
 import { shipMethods } from "./ships.js";
@@ -65,6 +66,7 @@ export function Viewport(canvas, world, atlases, pause) {
   this.ships = [];
   this.trains = [];
   this.cat = null;
+  this.helicopter = null;
   this.texts = [];
   var self = this;
   this.pause.onChange(function () { self.updateMode(); });
@@ -162,7 +164,7 @@ Viewport.prototype.requestFrame = function () {
 
 Viewport.prototype.nextMode = function () {
   if (this.pause.isPaused() || document.hidden) return MODE_PAUSED;
-  return this.aircraft.length || this.trucks.length || this.ships.length || this.trains.length || this.texts.length ? MODE_ANIMATING : MODE_STILL;
+  return this.aircraft.length || this.trucks.length || this.ships.length || this.trains.length || this.helicopter || this.texts.length ? MODE_ANIMATING : MODE_STILL;
 };
 
 Viewport.prototype.updateMode = function () {
@@ -213,7 +215,7 @@ Viewport.prototype.drawVehicles = function () {
   this.trains.forEach(function (train) {
     train.cars.forEach(function (k) { list.push([k, this.drawCar]); }, this);
   }, this);
-  if (this.cat) list.push([this.cat, this.drawCat]);
+  if (this.cat && this.cat.z === null) list.push([this.cat, this.drawCat]);
   /* By tile depth first, as drawOccluders() goes by tiles. */
   function depth(k) { return Math.floor(k.x / 16) + Math.floor(k.y / 16); }
   list.sort(function (a, b) { return depth(a[0]) - depth(b[0]) || a[0].x + a[0].y - b[0].x - b[0].y; });
@@ -262,12 +264,14 @@ Viewport.prototype.frame = function (now) {
     this.updateTrucks(dt);
     this.updateShips(dt);
     this.updateTrains(dt);
+    this.updateHelicopter(dt);
     this.updateAircraft(dt);
     this.updateTexts(dt);
   }
   if (this.groundDirty) this.drawGround();
   this.ctx.drawImage(this.ground, 0, 0);
   this.drawVehicles();
+  this.drawHelicopter();
   this.drawAircraft();
   this.drawTexts();
   if (!this.shown) {
@@ -278,4 +282,4 @@ Viewport.prototype.frame = function (now) {
   this.updateMode();
 };
 
-Object.assign(Viewport.prototype, moneyMethods, aircraftMethods, truckMethods, shipMethods, trainMethods, catMethods);
+Object.assign(Viewport.prototype, moneyMethods, aircraftMethods, truckMethods, shipMethods, trainMethods, catMethods, helicopterMethods);

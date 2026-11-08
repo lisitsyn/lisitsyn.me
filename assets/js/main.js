@@ -1,6 +1,7 @@
 /*
  * Random OpenTTD-style map drawn with OpenGFX sprites: an island with towns,
- * roads, railways, trees, trucks, trains, ships, aircraft and a cat. This module wires up the page: it loads
+ * roads, railways, trees, trucks, trains, ships, aircraft and a cat that a
+ * helicopter moves about. This module wires up the page: it loads
  * the sprites, generates the world, and starts the view, panning and timers.
  *
  * The generator and drawing rules are ported from OpenTTD
@@ -14,6 +15,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { CAT_URL } from "./cat.js";
+import { CAT_MOVE_INTERVAL, FIRST_CAT_MOVE_DELAY } from "./helicopter.js";
 import { FIRST_FLIGHT_DELAY, FLIGHT_INTERVAL, randomBetween } from "./aircraft.js";
 import { MONEY_INTERVAL, TEXT_FONT } from "./money.js";
 import { PauseControl } from "./pause.js";
@@ -35,6 +37,7 @@ var SHIPS_URL = "/assets/images/opengfx/ships.png";
 var TRAINS_URL = "/assets/images/opengfx/trains.png";
 /* Drawn from a photo by tools/build_cat_sprite.py. */
 var CAT_SPRITE_URL = "/assets/images/cat.png";
+var HELICOPTER_URL = "/assets/images/opengfx/helicopter.png";
 
 function seedFromUrl() {
   var m = /[?&]seed=(\d+)/.exec(window.location.search);
@@ -162,10 +165,36 @@ function startShips(view) {
   sprites.src = SHIPS_URL;
 }
 
-/* The cat sits still, so it shows with reduced motion too. */
+/* The cat sits still, so it shows with reduced motion too; only then
+ * does the helicopter never come for it. */
 function startCat(view, top, bottom) {
   var sprite = new Image();
-  sprite.onload = function () { view.attachCat(sprite, top, bottom); };
+  sprite.onload = function () {
+    view.attachCat(sprite, top, bottom);
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    var helicopter = new Image();
+    helicopter.onload = function () {
+      view.attachHelicopter(helicopter);
+      /* Later visits: if the helicopter is still busy with the last one,
+       * try again every FIRST_CAT_MOVE_DELAY. */
+      function next(delay) {
+        window.setTimeout(function () {
+          if (view.canSpawn() && view.launchHelicopter(false)) next(randomBetween(CAT_MOVE_INTERVAL));
+          else next(FIRST_CAT_MOVE_DELAY);
+        }, delay);
+      }
+      /* The first visit comes as soon as the page is in view. */
+      function first() {
+        window.setTimeout(function () {
+          if (!view.canSpawn()) return first();
+          view.launchHelicopter(true);
+          next(randomBetween(CAT_MOVE_INTERVAL));
+        }, FIRST_CAT_MOVE_DELAY);
+      }
+      first();
+    };
+    helicopter.src = HELICOPTER_URL;
+  };
   sprite.src = CAT_SPRITE_URL;
 }
 
