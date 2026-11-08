@@ -19,8 +19,8 @@ import { truckMethods } from "./trucks.js";
 /* MILLISECONDS_PER_TICK */
 var TICK_MS = 27;
 var SPRITE_FIELDS = 7;
-/* Trees and buildings up to this many tiles in front of a vehicle, in x
- * and in y, can hide it; the tallest OpenGFX houses reach about 3 tiles up. */
+/* Trees and buildings up to this many tiles away from a vehicle, in x and
+ * in y, can hide it; the tallest OpenGFX houses reach about 3 tiles up. */
 var OCCLUDER_REACH = 4;
 
 /* The render loop is in one of three modes, and independently a frame is
@@ -196,7 +196,7 @@ Viewport.prototype.drawGround = function () {
 };
 
 /* Trucks, buses and ships back to front, each followed by the trees and
- * buildings in front of it that cover it, as OpenTTD sorts vehicles in
+ * buildings nearer the viewer that cover it, as OpenTTD sorts vehicles in
  * among the parent sprites (ViewportSortParentSprites()). The ground
  * layer already has those trees and buildings; drawing them again over
  * the vehicle puts it behind them. Aircraft fly above everything. */
@@ -204,7 +204,9 @@ Viewport.prototype.drawVehicles = function () {
   var list = [];
   this.trucks.forEach(function (k) { list.push([k, this.drawTruck]); }, this);
   this.ships.forEach(function (k) { list.push([k, this.drawShip]); }, this);
-  list.sort(function (a, b) { return a[0].x + a[0].y - b[0].x - b[0].y; });
+  /* By tile depth first, as drawOccluders() goes by tiles. */
+  function depth(k) { return Math.floor(k.x / 16) + Math.floor(k.y / 16); }
+  list.sort(function (a, b) { return depth(a[0]) - depth(b[0]) || a[0].x + a[0].y - b[0].x - b[0].y; });
   this.ctx.imageSmoothingEnabled = false;
   list.forEach(function (e) {
     var rect = e[1].call(this, e[0]);
@@ -212,12 +214,19 @@ Viewport.prototype.drawVehicles = function () {
   }, this);
 };
 
-/* Draw again, back to front, the trees and buildings on the tiles in
- * front of tile (tx, ty) that overlap the screen rectangle rect. */
+/* Draw again, back to front and only inside the screen rectangle rect,
+ * the trees and buildings nearer the viewer than tile (tx, ty), that is
+ * on tiles with a bigger x + y. Clipping keeps a redrawn tree from
+ * covering a nearer one beside the vehicle. */
 Viewport.prototype.drawOccluders = function (tx, ty, rect) {
   var w = this.world, t = this.sprites, ctx = this.ctx, s = this.scale, o = this.origin();
-  for (var d = 1; d <= 2 * OCCLUDER_REACH; d++) {
-    for (var dx = Math.max(0, d - OCCLUDER_REACH); dx <= Math.min(d, OCCLUDER_REACH); dx++) {
+  var r = OCCLUDER_REACH;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(rect[0], rect[1], rect[2], rect[3]);
+  ctx.clip();
+  for (var d = 1; d <= 2 * r; d++) {
+    for (var dx = Math.max(-r, d - r); dx <= r; dx++) {
       var x = tx + dx, y = ty + d - dx;
       if (!w.isInner(x, y)) continue;
       for (var i = this.parentStart[x + y * w.size]; i < this.parentEnd[x + y * w.size]; i += SPRITE_FIELDS) {
@@ -227,6 +236,7 @@ Viewport.prototype.drawOccluders = function (tx, ty, rect) {
       }
     }
   }
+  ctx.restore();
 };
 
 Viewport.prototype.frame = function (now) {
