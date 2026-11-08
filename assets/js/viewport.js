@@ -1,5 +1,5 @@
 /*
- * The view of the map: camera, drawing and the render loop; money text, aircraft, trucks and ships add their methods from their modules.
+ * The view of the map: camera, drawing and the render loop; money text, aircraft, trucks, ships and the cat add their methods from their modules.
  *
  * Part of the OpenTTD-style map on the home page, ported from OpenTTD
  * (https://github.com/OpenTTD/OpenTTD) and drawn with OpenGFX sprites
@@ -10,6 +10,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { aircraftMethods } from "./aircraft.js";
+import { catMethods } from "./cat.js";
 import { moneyMethods } from "./money.js";
 import { PauseControl } from "./pause.js";
 import { shipMethods } from "./ships.js";
@@ -61,6 +62,7 @@ export function Viewport(canvas, world, atlases, pause) {
   this.aircraft = [];
   this.trucks = [];
   this.ships = [];
+  this.cat = null;
   this.texts = [];
   var self = this;
   this.pause.onChange(function () { self.updateMode(); });
@@ -195,7 +197,7 @@ Viewport.prototype.drawGround = function () {
   this.groundDirty = false;
 };
 
-/* Trucks, buses and ships back to front, each followed by the trees and
+/* Trucks, buses, ships and the cat back to front, each followed by the trees and
  * buildings nearer the viewer that cover it, as OpenTTD sorts vehicles in
  * among the parent sprites (ViewportSortParentSprites()). The ground
  * layer already has those trees and buildings; drawing them again over
@@ -204,6 +206,7 @@ Viewport.prototype.drawVehicles = function () {
   var list = [];
   this.trucks.forEach(function (k) { list.push([k, this.drawTruck]); }, this);
   this.ships.forEach(function (k) { list.push([k, this.drawShip]); }, this);
+  if (this.cat) list.push([this.cat, this.drawCat]);
   /* By tile depth first, as drawOccluders() goes by tiles. */
   function depth(k) { return Math.floor(k.x / 16) + Math.floor(k.y / 16); }
   list.sort(function (a, b) { return depth(a[0]) - depth(b[0]) || a[0].x + a[0].y - b[0].x - b[0].y; });
@@ -267,4 +270,4 @@ Viewport.prototype.frame = function (now) {
   this.updateMode();
 };
 
-Object.assign(Viewport.prototype, moneyMethods, aircraftMethods, truckMethods, shipMethods);
+Object.assign(Viewport.prototype, moneyMethods, aircraftMethods, truckMethods, shipMethods, catMethods);

@@ -13,7 +13,7 @@ import { ATLAS_TREES, GROUND_GRASS, GROUND_ROCKS, GROUND_ROUGH, GROUND_SEA, GROU
 
 export var treeMethods = {};
 
-var NO_TREE = 255;
+export var NO_TREE = 255;
 var TREE_COUNT_TEMPERATE = 12;
 var TREE_GROWN = 3, TREE_DEAD = 6;
 var DEFAULT_TREE_STEPS = 1000;

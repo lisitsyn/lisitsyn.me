@@ -1,6 +1,6 @@
 /*
  * Random OpenTTD-style map drawn with OpenGFX sprites: an island with towns,
- * roads, trees, trucks, ships and aircraft. This module wires up the page: it loads
+ * roads, trees, trucks, ships, aircraft and a cat. This module wires up the page: it loads
  * the sprites, generates the world, and starts the view, panning and timers.
  *
  * The generator and drawing rules are ported from OpenTTD
@@ -13,6 +13,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
+import { CAT_URL } from "./cat.js";
 import { FIRST_FLIGHT_DELAY, FLIGHT_INTERVAL, randomBetween } from "./aircraft.js";
 import { MONEY_INTERVAL, TEXT_FONT } from "./money.js";
 import { PauseControl } from "./pause.js";
@@ -30,6 +31,8 @@ var TOWN_DATA_URL = "/assets/images/opengfx/town.json";
 var AIRCRAFT_URL = "/assets/images/opengfx/aircraft.png";
 var TRUCKS_URL = "/assets/images/opengfx/trucks.png";
 var SHIPS_URL = "/assets/images/opengfx/ships.png";
+/* Drawn from a photo by tools/build_cat_sprite.py. */
+var CAT_SPRITE_URL = "/assets/images/cat.png";
 
 function seedFromUrl() {
   var m = /[?&]seed=(\d+)/.exec(window.location.search);
@@ -39,26 +42,39 @@ function seedFromUrl() {
 
 /* Dragging the map: IDLE until the primary button or a finger goes down,
  * then DRAGGING with that pointer until it is released or cancelled. Other
- * pointers are ignored while dragging. */
+ * pointers are ignored while dragging. A press that barely moves is a
+ * click: on the cat it opens CAT_URL. */
 var DRAG_IDLE = "idle", DRAG_DRAGGING = "dragging";
+var CLICK_SLOP = 4;                // CSS pixels a click may wander
 function attachPanning(canvas, view) {
-  var drag = { state: DRAG_IDLE, id: null, x: 0, y: 0 };
+  var drag = { state: DRAG_IDLE, id: null, x: 0, y: 0, moved: 0 };
+  function onCat(e) {
+    var dpr = window.devicePixelRatio || 1;
+    return view.hitsCat(e.clientX * dpr, e.clientY * dpr);
+  }
   canvas.addEventListener("pointerdown", function (e) {
     if (drag.state !== DRAG_IDLE || e.button !== 0) return;
-    drag = { state: DRAG_DRAGGING, id: e.pointerId, x: e.clientX, y: e.clientY };
+    drag = { state: DRAG_DRAGGING, id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0 };
     canvas.setPointerCapture(e.pointerId);
     canvas.classList.add("dragging");
   });
   canvas.addEventListener("pointermove", function (e) {
-    if (drag.state !== DRAG_DRAGGING || e.pointerId !== drag.id) return;
+    if (drag.state !== DRAG_DRAGGING) {
+      canvas.classList.toggle("on-cat", onCat(e));
+      return;
+    }
+    if (e.pointerId !== drag.id) return;
+    drag.moved += Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y);
     view.pan(e.clientX - drag.x, e.clientY - drag.y);
     drag.x = e.clientX;
     drag.y = e.clientY;
   });
   function end(e) {
     if (drag.state !== DRAG_DRAGGING || e.pointerId !== drag.id) return;
-    drag = { state: DRAG_IDLE, id: null, x: 0, y: 0 };
+    var click = e.type === "pointerup" && drag.moved <= CLICK_SLOP;
+    drag = { state: DRAG_IDLE, id: null, x: 0, y: 0, moved: 0 };
     canvas.classList.remove("dragging");
+    if (click && onCat(e)) window.location.assign(CAT_URL);
   }
   canvas.addEventListener("pointerup", end);
   canvas.addEventListener("pointercancel", end);
@@ -97,13 +113,16 @@ function start() {
     view.resize();
     var holster = document.getElementById("holster");
     var statusbar = document.getElementById("statusbar");
-    if (holster) view.showStartBelow(holster.getBoundingClientRect().bottom, statusbar ? statusbar.getBoundingClientRect().top : Infinity);
+    var top = holster ? holster.getBoundingClientRect().bottom : 0;
+    var bottom = statusbar ? statusbar.getBoundingClientRect().top : Infinity;
+    if (holster) view.showStartBelow(top, bottom);
     window.addEventListener("resize", function () { view.resize(); });
     attachPanning(canvas, view);
     startFlights(view);
     startMoney(view);
     startTrucks(view);
     startShips(view);
+    startCat(view, top, bottom);
   });
 }
 
@@ -131,6 +150,13 @@ function startShips(view) {
   var sprites = new Image();
   sprites.onload = function () { view.attachShips(sprites); };
   sprites.src = SHIPS_URL;
+}
+
+/* The cat sits still, so it shows with reduced motion too. */
+function startCat(view, top, bottom) {
+  var sprite = new Image();
+  sprite.onload = function () { view.attachCat(sprite, top, bottom); };
+  sprite.src = CAT_SPRITE_URL;
 }
 
 /* Send an aircraft across the screen every now and then. */

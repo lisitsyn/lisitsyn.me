@@ -1,0 +1,77 @@
+/*
+ * A cat sitting somewhere in view; clicking it opens Butler, a cat
+ * management app.
+ *
+ * Part of the OpenTTD-style map on the home page, ported from OpenTTD
+ * (https://github.com/OpenTTD/OpenTTD) and drawn with OpenGFX sprites
+ * (https://github.com/OpenTTD/OpenGFX); see main.js.
+ *
+ * This file is free software; you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free Software
+ * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+ */
+import { NO_TREE } from "./trees.js";
+
+export var catMethods = {};
+
+export var CAT_URL = "https://apps.apple.com/gb/app/butler-cat-management-system/id6824330762";
+/* The sprite, built by tools/build_cat_sprite.py, stands with its paws
+ * CAT_FOOT pixels above its bottom edge at the tile's middle. */
+var CAT_FOOT = 2;
+/* Of the free tiles nearest the middle of the free screen, pick one of
+ * this many, so the cat is not always in the same spot. */
+var CAT_CHOICES = 12;
+
+/* Seat the cat on a flat, empty tile of land that is in view between
+ * screen rows topCss and bottomCss (the window above and the status bar
+ * below), near their middle. */
+catMethods.attachCat = function (sprite, topCss, bottomCss) {
+  var w = this.world, s = this.scale, o = this.origin();
+  var dpr = window.devicePixelRatio || 1;
+  var top = topCss * dpr, bottom = Math.min(bottomCss * dpr, this.canvas.height);
+  if (top > bottom * 0.8) top = 0;
+  var midX = this.canvas.width / 2, midY = (top + bottom) / 2;
+  var free = [];
+  for (var y = 0; y < w.size; y++) {
+    for (var x = 0; x < w.size; x++) {
+      var t = x + y * w.size;
+      if (!w.isClear(x, y) || w.road[t] || w.house[t] >= 0 || w.treeType[t] !== NO_TREE || w.slope(x, y)[0]) continue;
+      var wx = x * 16 + 8, wy = y * 16 + 8;
+      var px = o[0] + (wy - wx) * 2 * s, py = o[1] + (wx + wy - w.pixelZ(wx, wy)) * s;
+      if (px - sprite.width * s < 0 || px + sprite.width * s > this.canvas.width) continue;
+      if (py - sprite.height * s < top || py > bottom) continue;
+      free.push([Math.abs(px - midX) + Math.abs(py - midY), wx, wy]);
+    }
+  }
+  if (!free.length) return;
+  free.sort(function (a, b) { return a[0] - b[0]; });
+  var pick = free[Math.floor(Math.random() * Math.min(CAT_CHOICES, free.length))];
+  this.catSprite = sprite;
+  this.cat = { x: pick[1], y: pick[2] };
+  this.requestFrame();
+};
+
+/* The cat's screen rectangle as [x, y, w, h]. */
+catMethods.catRect = function () {
+  var k = this.cat, img = this.catSprite, s = this.scale, o = this.origin();
+  var z = this.world.pixelZ(k.x, k.y);
+  var dx = o[0] + Math.round((k.y - k.x) * 2 - img.width / 2) * s;
+  var dy = o[1] + Math.round(k.x + k.y - z - img.height + CAT_FOOT) * s;
+  return [dx, dy, img.width * s, img.height * s];
+};
+
+/* Draw the cat; returns its screen rectangle, or null when it is off screen. */
+catMethods.drawCat = function () {
+  var r = this.catRect();
+  if (r[0] + r[2] < 0 || r[0] > this.canvas.width || r[1] + r[3] < 0 || r[1] > this.canvas.height) return null;
+  this.ctx.drawImage(this.catSprite, r[0], r[1], r[2], r[3]);
+  return r;
+};
+
+/* Is canvas pixel (px, py) on the cat? The whole rectangle counts, as
+ * the sprite is small to aim at. */
+catMethods.hitsCat = function (px, py) {
+  if (!this.cat) return false;
+  var r = this.catRect();
+  return px >= r[0] && py >= r[1] && px < r[0] + r[2] && py < r[1] + r[3];
+};
