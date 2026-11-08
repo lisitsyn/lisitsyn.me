@@ -116,6 +116,7 @@ function start() {
   ]).then(function (loaded) {
     var view = new Viewport(canvas, new World(seedFromUrl(), loaded[4]), loaded.slice(0, 4), pause);
     view.resize();
+    if (!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) view.attachWater(loaded[0]);
     var holster = document.getElementById("holster");
     var statusbar = document.getElementById("statusbar");
     var top = holster ? holster.getBoundingClientRect().bottom : 0;

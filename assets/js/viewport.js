@@ -11,12 +11,14 @@
  */
 import { aircraftMethods } from "./aircraft.js";
 import { catMethods } from "./cat.js";
+import { ATLAS_TERRAIN } from "./map.js";
 import { helicopterMethods } from "./helicopter.js";
 import { moneyMethods } from "./money.js";
 import { PauseControl } from "./pause.js";
 import { shipMethods } from "./ships.js";
 import { trainMethods } from "./trains.js";
 import { truckMethods } from "./trucks.js";
+import { waterMethods } from "./water.js";
 
 /* Sprite entries: atlas, sx, sy, w, h, left, top. */
 /* MILLISECONDS_PER_TICK */
@@ -68,6 +70,7 @@ export function Viewport(canvas, world, atlases, pause) {
   this.cat = null;
   this.helicopter = null;
   this.texts = [];
+  this.water = null;
   var self = this;
   this.pause.onChange(function () { self.updateMode(); });
   document.addEventListener("visibilitychange", function () { self.updateMode(); });
@@ -164,7 +167,7 @@ Viewport.prototype.requestFrame = function () {
 
 Viewport.prototype.nextMode = function () {
   if (this.pause.isPaused() || document.hidden) return MODE_PAUSED;
-  return this.aircraft.length || this.trucks.length || this.ships.length || this.trains.length || this.helicopter || this.texts.length ? MODE_ANIMATING : MODE_STILL;
+  return this.aircraft.length || this.trucks.length || this.ships.length || this.trains.length || this.helicopter || this.texts.length || this.water ? MODE_ANIMATING : MODE_STILL;
 };
 
 Viewport.prototype.updateMode = function () {
@@ -191,6 +194,8 @@ Viewport.prototype.drawGround = function () {
   var ctx = this.ground.getContext("2d"), s = this.scale, t = this.sprites;
   var w = this.ground.width, h = this.ground.height;
   var o = this.origin();
+  var atlases = this.atlases.slice();
+  atlases[ATLAS_TERRAIN] = this.terrainAtlas();
   ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, w, h);
@@ -198,7 +203,7 @@ Viewport.prototype.drawGround = function () {
     var sw = t[i + 3], sh = t[i + 4];
     var dx = o[0] + t[i + 5] * s, dy = o[1] + t[i + 6] * s;
     if (dx + sw * s < 0 || dx > w || dy + sh * s < 0 || dy > h) continue;
-    ctx.drawImage(this.atlases[t[i]], t[i + 1], t[i + 2], sw, sh, dx, dy, sw * s, sh * s);
+    ctx.drawImage(atlases[t[i]], t[i + 1], t[i + 2], sw, sh, dx, dy, sw * s, sh * s);
   }
   this.groundDirty = false;
 };
@@ -267,6 +272,7 @@ Viewport.prototype.frame = function (now) {
     this.updateHelicopter(dt);
     this.updateAircraft(dt);
     this.updateTexts(dt);
+    this.updateWater(dt);
   }
   if (this.groundDirty) this.drawGround();
   this.ctx.drawImage(this.ground, 0, 0);
@@ -282,4 +288,4 @@ Viewport.prototype.frame = function (now) {
   this.updateMode();
 };
 
-Object.assign(Viewport.prototype, moneyMethods, aircraftMethods, truckMethods, shipMethods, trainMethods, catMethods, helicopterMethods);
+Object.assign(Viewport.prototype, moneyMethods, aircraftMethods, truckMethods, shipMethods, trainMethods, catMethods, helicopterMethods, waterMethods);
