@@ -194,6 +194,14 @@ resource "aws_cloudfront_distribution" "website" {
     response_page_path = "/error.html"
   }
 
+  # S3 answers 403 for a missing object when the bucket is private to
+  # CloudFront, so serve those as 404s with the error page too.
+  custom_error_response {
+    error_code         = 403
+    response_code      = 404
+    response_page_path = "/error.html"
+  }
+
   price_class = var.cloudfront_price_class
 
   restrictions {
@@ -226,11 +234,13 @@ resource "aws_route53_record" "website" {
   }
 }
 
-# Upload website files (only assets, css, and html files)
+# Upload website files (html, assets, css and the root files clients ask
+# for by name)
 locals {
   # Define patterns for files to include
   website_files = setunion(
     fileset("${path.module}/../", "*.html"),
+    fileset("${path.module}/../", "{favicon.ico,apple-touch-icon.png,robots.txt}"),
     fileset("${path.module}/../", "assets/**"),
     fileset("${path.module}/../", "css/**")
   )

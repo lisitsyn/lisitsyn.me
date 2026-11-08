@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <link rel="stylesheet" href="/css/main.css">
+    <link rel="icon" href="/favicon.ico" sizes="32x32 48x48">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <!-- An OpenTTD error message window (error_gui.cpp): red caption and
+         panel, white text, the two lines "Can't ..." and "...why". -->
+    <style>
+      body { display: flex; min-height: 100vh; align-items: center; justify-content: center; padding: 0; }
+      .errmsg { width: 420px; max-width: calc(100vw - 24px); font-family: "OpenTTD Sans", "Helvetica Neue", Helvetica, sans-serif; font-size: 20px; line-height: 24px; color: #fcfcfc; text-align: center; text-shadow: 2px 2px 0 #101010; -webkit-font-smoothing: none; }
+      .errmsg .titlebar { display: flex; }
+      .errmsg .closebox, .errmsg .caption, .errmsg .panel { border: 2px solid; border-color: #d43c1c #6c0c00 #6c0c00 #d43c1c; background: #a42000; }
+      .errmsg .closebox { flex: none; width: 24px; height: 24px; color: #101010; text-decoration: none; text-shadow: none; }
+      .errmsg .caption { flex: 1; padding: 0 8px; box-shadow: inset 2px 2px 0 #6c0c00, inset -2px -2px 0 #d43c1c; }
+      .errmsg .panel { padding: 16px 12px; }
+      .errmsg p { margin: 0; font: inherit; }
+      .errmsg a { color: #fcf880; }
+    </style>
+    <title>Page not found · Sergey Lisitsyn</title>
+  </head>
+  <body>
+    <div class="errmsg" role="alert">
+      <div class="titlebar">
+        <a class="closebox" href="/" aria-label="Close">&times;</a>
+        <div class="caption">Message</div>
+      </div>
+      <div class="panel">
+        <p>Can't find this page...</p>
+        <p>...no road leads here</p>
+        <p><br><a href="/">Back to the map</a></p>
+      </div>
+    </div>
+  </body>
+</html>
