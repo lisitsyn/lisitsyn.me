@@ -269,6 +269,7 @@ resource "aws_s3_object" "website_files" {
     "ico"  = "image/x-icon"
     "txt"  = "text/plain"
     "webp" = "image/webp"
+    "ttf"  = "font/ttf"
   }, split(".", each.value)[length(split(".", each.value)) - 1], "binary/octet-stream")
   
   etag = filemd5("${path.module}/../${each.value}")

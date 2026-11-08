@@ -7,34 +7,51 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/skeleton/2.0.4/skeleton.min.css">
     <link rel="stylesheet" href="https://use.fontawesome.com/releases/v5.0.7/css/all.css">
     <link rel="stylesheet" href="css/main.css">
+    <link rel="preload" href="/assets/fonts/openttd/OpenTTD-Sans.ttf" as="font" type="font/ttf" crossorigin>
 
     <meta name="yandex-verification" content="85467dc764fd17ce" />
 
     <title>Sergey Lisitsyn</title>
   </head>
   <body>
+    <canvas id="terrain" aria-hidden="true"></canvas>
     <div id="holster">
+      <div id="titlebar">
+        <span class="closebox" aria-hidden="true">&times;</span>
+        <div class="caption">Shopify</div>
+      </div>
       <section id="bio">
-        <h1 id="sergey-lisitsyn">Sergey Lisitsyn</h1>
-        
-
+        <figure class="manager">
+          <img src="/assets/images/manager.png" width="92" height="119" alt="Pixel-art portrait of Sergey Lisitsyn">
+          <figcaption>
+            <h1 id="sergey-lisitsyn">Sergey Lisitsyn</h1>
+            <span class="role">(Director of Engineering)</span>
+          </figcaption>
+        </figure>
+        <dl class="details">
+          <dt>Joined:</dt>
+          <dd>2026</dd>
+          <dt>Colour Scheme:</dt>
+          <dd><img class="bus" src="/assets/images/opengfx/bus.png" width="20" height="16" alt="Green bus"></dd>
+        </dl>
       </section>
-      <div class="u-cf"></div>
       <section id="social-media-links">
         <ul>
-          <li class="social-github">
-            <a href="https://github.com/lisitsyn">
-              <i class="fab fa-github"></i>
-            </a>
-          </li>
-          <li class="social-email">
-            <a href="mailto:lisitsyn@hey.com">
-              <i class="fas fa-envelope"></i>
-            </a>
-          </li>
+          <li class="social-github"><a href="https://github.com/lisitsyn">GitHub</a></li>
+          <li class="social-email"><a href="mailto:lisitsyn@hey.com">Email</a></li>
         </ul>
       </section>
     </div>
+    <footer id="statusbar">
+      <p>
+        Terrain graphics: <a href="https://github.com/OpenTTD/OpenGFX">OpenGFX</a>, &copy; the OpenGFX team,
+        <a href="/assets/images/opengfx/LICENSE.txt">GPL v2</a>.
+        Terrain generator ported from <a href="https://github.com/OpenTTD/OpenTTD">OpenTTD</a>.
+        Font: <a href="https://github.com/zephyris/openttd-ttf">OpenTTD Sans</a>, &copy; Richard Wheeler (Zephyris),
+        <a href="/assets/fonts/openttd/LICENSE.txt">GPL v2</a> / <a href="/assets/fonts/openttd/OFL.txt">OFL 1.1</a>.
+      </p>
+    </footer>
+    <script src="/assets/js/terrain.js"></script>
     <!-- Yandex.Metrika counter -->
     <script type="text/javascript" >
        (function(m,e,t,r,i,k,a){m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};

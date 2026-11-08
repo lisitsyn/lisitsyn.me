@@ -1,6 +1,7 @@
 html, body { margin: 0; }
 
-body { background: url(/assets/images/trianglify.svg) no-repeat center center fixed; -webkit-background-size: cover; -moz-background-size: cover; -o-background-size: cover; background-size: cover; }
+/* Black like OpenTTD's void until the terrain canvas fades in. */
+body { background: #000; }
 
 #bio ul { list-style: none; margin-bottom: 1em; margin-left: 1.25em; }
 
@@ -20,29 +21,55 @@ h3 { margin-top: -0.4rem; margin-bottom: 1.6rem; font-size: 2.4rem; font-weight:
 
 li, p { margin-bottom: 2rem; padding-top: 0.4rem; font-size: 2rem; font-weight: 400; line-height: 2.5rem; }
 
-#bio h1 { color: #555; }
-#bio a, #bio a:hover { padding-bottom: 2px; color: #555; text-decoration: none; border-bottom: 1px dashed #555; }
-#bio em { color: #555; font-style: normal; font-weight: 500; }
-@media (min-width: 800px) { #bio { margin-right: 2%; width: 54%; float: left; } }
-
-#holster { margin: 2.4rem 1.2rem 2.4rem 1.2rem; padding: 2.4rem; background-color: #FFF; border-radius: 5px; }
-@media (min-width: 600px) { #holster { margin: 4.8rem; } }
-@media (min-width: 800px) { #holster { margin: 4.8rem auto 4.8rem auto; width: 800px; box-shadow: 0px 0px 15px -1px rgba(128, 128, 128, 0.61); } }
-
 #pic { display: none; }
 @media (min-width: 800px) { #pic { width: 44%; display: block; float: left; } }
 #pic img { height: auto; max-width: 100%; display: block; }
 
-#social-media-links { margin-top: 2.4rem; padding-top: 1.2rem; border-top: 1px dashed #DDD; }
-#social-media-links ul { margin: 0 !important; width: 100%; display: table; table-layout: fixed; }
-#social-media-links li { display: table-cell; font-size: 3rem; font-weight: 400; line-height: 4.8rem; list-style-type: none; }
-#social-media-links a { padding: 0; display: block; color: #888; text-align: center; text-decoration: none; }
-@media (min-width: 600px) { #social-media-links li { font-size: 3.6rem; } }
+/* OpenTTD-style company window, drawn like widget.cpp and company_gui.cpp at 2x interface scale:
+ * a caption bar (close box, caption in the company colour) above a raised grey panel with the
+ * manager face and details, and a row of push buttons. Bevel colours as in #statusbar below; the
+ * company colour is green (palette 0x55), the closest of OpenTTD's company colours to Shopify green;
+ * the face gradient (tools/build_manager_portrait.py) and the bus (tools/build_opengfx_bus.py) use it too. Text uses
+ * TextColour::White (15) and TextColour::Green (209) with the sprite font's black shadow. */
+#holster { margin: 2.4rem 1.2rem; font-family: "OpenTTD Sans", "Helvetica Neue", Helvetica, sans-serif; font-size: 20px; line-height: 24px; -webkit-font-smoothing: none; }
+@media (min-width: 640px) { #holster { margin: 4.8rem auto; width: 600px; } }
 
-.social-email a:hover { color: #EB3F1E !important; }
+#titlebar { display: flex; }
+#titlebar .closebox, #titlebar .caption, #bio, #social-media-links a { border: 2px solid; border-color: #a8a8a8 #626562 #626562 #a8a8a8; background: #838583; }
+#titlebar .closebox { flex: none; width: 24px; height: 24px; color: #101010; text-align: center; }
+#titlebar .caption { flex: 1; min-width: 0; padding: 0 8px; background: #548414; box-shadow: inset 2px 2px 0 #626562, inset -2px -2px 0 #a8a8a8; color: #fcfcfc; text-align: center; text-shadow: 2px 2px 0 #101010; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.social-github a:hover { color: #9ADAF1 !important; }
+#bio { display: flex; flex-wrap: wrap; gap: 12px 24px; padding: 12px; color: #fcfcfc; text-shadow: 2px 2px 0 #101010; }
+#bio .manager { margin: 0 auto; text-align: center; }
+#bio .manager img { display: block; margin: 0 auto; width: 184px; height: 238px; image-rendering: pixelated; }
+#bio h1 { margin: 6px 0 0; padding: 0; color: #fcfcfc; font: inherit; }
+#bio .role { color: #90e05c; }
+#bio .details { flex: 1; min-width: 200px; display: grid; grid-template-columns: auto 1fr; gap: 12px; align-content: start; margin: 0; }
+#bio dt { margin: 0; color: #90e05c; }
+#bio dd { margin: 0; overflow-wrap: anywhere; }
+#bio .bus { display: block; width: 40px; height: 32px; image-rendering: pixelated; }
 
-.social-twitter a:hover { color: #00ABEE !important; }
+#social-media-links { margin: 0; }
+#social-media-links ul { display: flex; margin: 0; padding: 0; list-style: none; }
+#social-media-links li { flex: 1; margin: 0; padding: 0; font: inherit; }
+#social-media-links a { display: block; color: #101010; text-align: center; text-decoration: none; }
+#social-media-links a:active { border-color: #626562 #a8a8a8 #a8a8a8 #626562; background: #949594; }
 
-.social-telegram a:hover { color: #0088cc !important; }
+#terrain { position: fixed; top: 0; left: 0; width: 100%; height: 100%; display: block; z-index: 0; cursor: grab; touch-action: none; image-rendering: pixelated; }
+#terrain { opacity: 0; transition: opacity 0.8s ease-out; }
+#terrain.ready { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { #terrain { transition: none; } }
+#terrain.dragging { cursor: grabbing; }
+#holster { position: relative; z-index: 1; }
+
+/* OpenTTD-style status bar: a raised grey panel at OpenTTD's 1x interface scale. Font: OpenTTD Sans
+ * (https://github.com/zephyris/openttd-ttf), pixel-perfect at multiples of 10px. Colours are OpenTTD
+ * palette entries: grey panel shades 10/8/6, TextColour::Black 1 and TextColour::White 15 for links. */
+@font-face { font-family: "OpenTTD Sans"; src: url(/assets/fonts/openttd/OpenTTD-Sans.ttf) format("truetype"); font-display: swap; }
+
+body { padding-bottom: 6rem; }
+
+#statusbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; padding: 3px 6px; background: #838583; border-style: solid; border-width: 1px; border-color: #a8a8a8 #626562 #626562 #a8a8a8; }
+#statusbar p { margin: 0; padding: 0; color: #101010; font-family: "OpenTTD Sans", "Helvetica Neue", Helvetica, sans-serif; font-size: 10px; line-height: 12px; text-align: center; -webkit-font-smoothing: none; }
+#statusbar a { color: #fcfcfc; text-decoration: underline; }
+#statusbar a:hover { color: #101010; }
