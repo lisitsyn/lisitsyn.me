@@ -8,6 +8,35 @@
     <link rel="preload" href="/assets/fonts/openttd/OpenTTD-Sans.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/assets/fonts/openttd/OpenTTD-Small.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/assets/fonts/openttd/OpenTTD-Serif.woff2" as="font" type="font/woff2" crossorigin>
+    <!-- The map's sprite sheets, town table and modules start downloading
+         with the page instead of after the scripts that ask for them; keep
+         in step with the URLs in assets/js/main.js and its imports. -->
+    <link rel="preload" href="/assets/images/opengfx/terrain.png" as="image">
+    <link rel="preload" href="/assets/images/opengfx/trees.png" as="image">
+    <link rel="preload" href="/assets/images/opengfx/town.png" as="image">
+    <link rel="preload" href="/assets/images/opengfx/rail.png" as="image">
+    <link rel="preload" href="/assets/images/opengfx/town.json" as="fetch" crossorigin>
+    <link rel="modulepreload" href="/assets/js/main.js">
+    <link rel="modulepreload" href="/assets/js/toolbar.js">
+    <link rel="modulepreload" href="/assets/js/news.js">
+    <link rel="modulepreload" href="/assets/js/cat.js">
+    <link rel="modulepreload" href="/assets/js/helicopter.js">
+    <link rel="modulepreload" href="/assets/js/aircraft.js">
+    <link rel="modulepreload" href="/assets/js/money.js">
+    <link rel="modulepreload" href="/assets/js/pause.js">
+    <link rel="modulepreload" href="/assets/js/viewport.js">
+    <link rel="modulepreload" href="/assets/js/world.js">
+    <link rel="modulepreload" href="/assets/js/date.js">
+    <link rel="modulepreload" href="/assets/js/timezones.js">
+    <link rel="modulepreload" href="/assets/js/trees.js">
+    <link rel="modulepreload" href="/assets/js/map.js">
+    <link rel="modulepreload" href="/assets/js/ships.js">
+    <link rel="modulepreload" href="/assets/js/trains.js">
+    <link rel="modulepreload" href="/assets/js/trucks.js">
+    <link rel="modulepreload" href="/assets/js/rails.js">
+    <link rel="modulepreload" href="/assets/js/random.js">
+    <link rel="modulepreload" href="/assets/js/tgp.js">
+    <link rel="modulepreload" href="/assets/js/towns.js">
     <link rel="icon" href="/favicon.ico" sizes="32x32 48x48">
     <link rel="icon" type="image/png" sizes="32x32" href="/assets/images/opengfx/favicon-32.png">
     <link rel="icon" type="image/png" sizes="48x48" href="/assets/images/opengfx/favicon-48.png">

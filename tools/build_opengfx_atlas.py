@@ -1,7 +1,7 @@
 """Build the OpenGFX terrain atlas used by assets/js/world.js.
 
 Reads 8-bit palettized OpenGFX PNGs (https://github.com/OpenTTD/OpenGFX) and
-writes one RGBA atlas: a row per ground type, a 64x48 cell per sprite, palette
+writes one palette PNG atlas: a row per ground type, a 64x48 cell per sprite, palette
 index 0 transparent as in OpenTTD. Sprite heights and offsets are hardcoded in
 map.js.
 
@@ -95,19 +95,38 @@ def assert_drawable(rows, palette):
     assert not bad, f"placeholder palette indices {sorted(bad)}"
 
 
+def png_chunk(kind, body):
+    return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+
+
+def write_png(path, w, h, rows, palette):
+    """An 8-bit palette PNG of the rows, index 0 transparent: the same
+    pixels as write_rgba_png() at about 70% of the size."""
+    raw = b"".join(b"\x00" + bytes(r) for r in rows)
+    # Only up to the highest index used, which keeps small icons small.
+    plte = b"".join(bytes(palette[i]) for i in range(max(max(r, default=0) for r in rows) + 1))
+    path.write_bytes(
+        b"\x89PNG\r\n\x1a\n"
+        + png_chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 3, 0, 0, 0))
+        + png_chunk(b"PLTE", plte)
+        + png_chunk(b"tRNS", b"\x00")
+        + png_chunk(b"IDAT", zlib.compress(raw, 9))
+        + png_chunk(b"IEND", b"")
+    )
+
+
 def write_rgba_png(path, w, h, rows, palette):
+    """An RGBA PNG of the rows, index 0 transparent, for where a palette
+    PNG will not do: icons inside favicon.ico must be 32-bit, and on tiny
+    icons using high palette indices the palette costs more than it saves."""
     lut = [bytes(palette[i]) + (b"\x00" if i == 0 else b"\xff") for i in range(256)]
     lut[0] = b"\x00\x00\x00\x00"
     raw = b"".join(b"\x00" + b"".join(lut[v] for v in r) for r in rows)
-
-    def chunk(kind, body):
-        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
-
     path.write_bytes(
         b"\x89PNG\r\n\x1a\n"
-        + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
-        + chunk(b"IDAT", zlib.compress(raw, 9))
-        + chunk(b"IEND", b"")
+        + png_chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+        + png_chunk(b"IDAT", zlib.compress(raw, 9))
+        + png_chunk(b"IEND", b"")
     )
 
 
@@ -128,7 +147,7 @@ def main(src, out):
                 dst[col * CELL_W:(col + 1) * CELL_W] = src_line[1 + sx:1 + sx + CELL_W]
     assert_drawable(atlas, palette)
     out.mkdir(parents=True, exist_ok=True)
-    write_rgba_png(out / "terrain.png", cols * CELL_W, len(ROWS) * CELL_H, atlas, palette)
+    write_png(out / "terrain.png", cols * CELL_W, len(ROWS) * CELL_H, atlas, palette)
 
 
 if __name__ == "__main__":

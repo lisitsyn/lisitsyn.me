@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from build_opengfx_atlas import assert_drawable, read_png, write_rgba_png  # noqa: E402
+from build_opengfx_atlas import assert_drawable, read_png, write_png  # noqa: E402
 from build_opengfx_face import COMPANY_COLOURS  # noqa: E402
 
 # The aircraft are from the 1980s, so the town is too.
@@ -284,7 +284,7 @@ def main(src, ottd, out):
         palette[i] = rgb
     assert_drawable(atlas, palette)
     out.mkdir(parents=True, exist_ok=True)
-    write_rgba_png(out / "town.png", ATLAS_W, len(atlas), atlas, palette)
+    write_png(out / "town.png", ATLAS_W, len(atlas), atlas, palette)
     (out / "town.json").write_text(json.dumps({"sprites": sprites, "roads": roads, "houses": houses}, separators=(",", ":")) + "\n")
     print(f"{len(sprites)} sprites, {len(houses)} houses, atlas {ATLAS_W}x{len(atlas)}")
 

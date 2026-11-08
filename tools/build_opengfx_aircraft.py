@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from build_opengfx_atlas import assert_drawable, read_png, write_rgba_png  # noqa: E402
+from build_opengfx_atlas import assert_drawable, read_png, write_png  # noqa: E402
 from build_opengfx_face import COMPANY_COLOURS  # noqa: E402
 
 # _aircraft_sprite[image_index] for the 1980s temperate planes.
@@ -77,7 +77,7 @@ def main(src, out):
                         rows_out[top + j][d * CELL_W + i] = v
     assert_drawable(rows_out, palette)
     out.mkdir(parents=True, exist_ok=True)
-    write_rgba_png(out / "aircraft.png", 8 * CELL_W, len(rows_out), rows_out, palette)
+    write_png(out / "aircraft.png", 8 * CELL_W, len(rows_out), rows_out, palette)
     print("COLOURS =", json.dumps(COLOURS))
     print("AIRCRAFT_VIEWS =", json.dumps(table, separators=(",", ":")))
 

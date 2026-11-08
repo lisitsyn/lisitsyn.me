@@ -293,6 +293,13 @@ resource "aws_s3_object" "website_files" {
     "webp"  = "image/webp"
     "woff2" = "font/woff2"
   }, split(".", each.value)[length(split(".", each.value)) - 1], "binary/octet-stream")
-  
+
+  # File names carry no version, so browsers check pages, scripts, styles
+  # and data on every load (a cheap 304 when unchanged) and never run a
+  # mix of old and new scripts. Images and fonts change rarely and keep
+  # for a day. CloudFront keeps everything for a day (s-maxage), as
+  # tools/deploy.sh clears its cache on every deploy.
+  cache_control = contains(["png", "jpg", "jpeg", "gif", "svg", "ico", "webp", "woff2"], lower(split(".", each.value)[length(split(".", each.value)) - 1])) ? "public, max-age=86400" : "public, max-age=0, s-maxage=86400, must-revalidate"
+
   etag = filemd5("${path.module}/../${each.value}")
 }

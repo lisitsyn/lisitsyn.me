@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from build_opengfx_atlas import assert_drawable, read_png, write_rgba_png  # noqa: E402
+from build_opengfx_atlas import assert_drawable, read_png, write_png  # noqa: E402
 from build_opengfx_face import COMPANY_COLOURS  # noqa: E402
 from build_opengfx_town import Pnml  # noqa: E402
 
@@ -90,7 +90,7 @@ def main(src, out):
         table[sid] = [sx, sy, w, h, xo, yo]
     assert_drawable(rows, sprites.palette)
     out.mkdir(parents=True, exist_ok=True)
-    write_rgba_png(out / "rail.png", RAIL_COLUMNS * RAIL_CELL_W, height, rows, sprites.palette)
+    write_png(out / "rail.png", RAIL_COLUMNS * RAIL_CELL_W, height, rows, sprites.palette)
     print("RAIL_SPRITES =", json.dumps(table, separators=(",", ":")))
 
     vehicles = ENGINES + WAGONS
@@ -105,7 +105,7 @@ def main(src, out):
             row_views.append([w, h, xo, yo])
         views.append(row_views)
     assert_drawable(rows, sprites.palette)
-    write_rgba_png(out / "trains.png", VIEWS * TRAIN_CELL_W, len(rows), rows, sprites.palette)
+    write_png(out / "trains.png", VIEWS * TRAIN_CELL_W, len(rows), rows, sprites.palette)
     print("TRAIN_VIEWS =", json.dumps(views, separators=(",", ":")))
 
 

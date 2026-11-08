@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from build_opengfx_atlas import assert_drawable, read_png, write_rgba_png  # noqa: E402
+from build_opengfx_atlas import assert_drawable, read_png, write_png  # noqa: E402
 
 FIRST_SPRITE, LAST_SPRITE = 1576, 1702
 GROWTH_STAGES = 7
@@ -51,7 +51,7 @@ def main(src, out):
                 rows_out[row * CELL_H + j][stage * CELL_W:stage * CELL_W + w] = img[j][stage * step:stage * step + w]
     assert_drawable(rows_out, palette)
     out.mkdir(parents=True, exist_ok=True)
-    write_rgba_png(out / "trees.png", GROWTH_STAGES * CELL_W, len(rows_out), rows_out, palette)
+    write_png(out / "trees.png", GROWTH_STAGES * CELL_W, len(rows_out), rows_out, palette)
     print("TREE_VIEWS =", json.dumps(table, separators=(",", ":")))
 
 
