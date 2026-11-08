@@ -39,6 +39,9 @@ li, p { margin-bottom: 2rem; padding-top: 0.4rem; font-size: 2rem; font-weight: 
 #titlebar .closebox { flex: none; box-sizing: content-box; width: 24px; height: 24px; margin: 0; padding: 0; border-radius: 0; color: #101010; font: inherit; line-height: 24px; letter-spacing: normal; text-align: center; text-transform: none; cursor: pointer; }
 #titlebar .closebox:active { border-color: #626562 #a8a8a8 #a8a8a8 #626562; }
 #holster[hidden] { display: none; }
+/* Moved by its caption (assets/js/toolbar.js): fixed where it was dropped. */
+#holster.floating { position: fixed; margin: 0; }
+#titlebar .caption { cursor: move; touch-action: none; user-select: none; }
 #titlebar .caption { flex: 1; min-width: 0; padding: 0 8px; background: #548414; box-shadow: inset 2px 2px 0 #626562, inset -2px -2px 0 #a8a8a8; color: #fcfcfc; text-align: center; text-shadow: 2px 2px 0 #101010; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 #bio { display: flex; flex-wrap: wrap; gap: 12px 24px; padding: 12px; color: #fcfcfc; text-shadow: 2px 2px 0 #101010; }

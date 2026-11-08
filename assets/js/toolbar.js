@@ -56,6 +56,62 @@
   if (opener) opener.addEventListener("click", function () { set(WINDOW_OPEN); });
 })();
 
+/* Moving the manager window by its caption, as in OpenTTD: DRAG_IDLE until
+ * the primary button or a finger goes down on the caption, then DRAG_MOVING
+ * with that pointer until it is released or cancelled. The first move takes
+ * the window out of the page flow (the "floating" class, position: fixed)
+ * where it stands. The whole window stays on screen, between the top of the
+ * screen and the status bar, also when the browser window is resized; a
+ * window too big to fit is pinned to the top left. */
+(function () {
+  "use strict";
+  var DRAG_IDLE = "idle", DRAG_MOVING = "moving";
+  var win = document.getElementById("holster");
+  var caption = win && win.querySelector(".caption");
+  if (!caption) return;
+  var statusbar = document.getElementById("statusbar");
+  var drag = { state: DRAG_IDLE, id: null, dx: 0, dy: 0 };
+
+  function moveTo(left, top) {
+    var maxLeft = window.innerWidth - win.offsetWidth;
+    var maxTop = window.innerHeight - (statusbar ? statusbar.offsetHeight : 0) - win.offsetHeight;
+    left = Math.max(Math.min(left, maxLeft), 0);
+    top = Math.max(Math.min(top, maxTop), 0);
+    win.style.left = Math.round(left) + "px";
+    win.style.top = Math.round(top) + "px";
+  }
+
+  function float() {
+    if (win.classList.contains("floating")) return;
+    var r = win.getBoundingClientRect();
+    win.style.width = r.width + "px";
+    win.classList.add("floating");
+    moveTo(r.left, r.top);
+  }
+
+  caption.addEventListener("pointerdown", function (e) {
+    if (drag.state !== DRAG_IDLE || e.button !== 0) return;
+    float();
+    var r = win.getBoundingClientRect();
+    drag = { state: DRAG_MOVING, id: e.pointerId, dx: e.clientX - r.left, dy: e.clientY - r.top };
+    caption.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  caption.addEventListener("pointermove", function (e) {
+    if (drag.state !== DRAG_MOVING || e.pointerId !== drag.id) return;
+    moveTo(e.clientX - drag.dx, e.clientY - drag.dy);
+  });
+  function end(e) {
+    if (drag.state !== DRAG_MOVING || e.pointerId !== drag.id) return;
+    drag = { state: DRAG_IDLE, id: null, dx: 0, dy: 0 };
+  }
+  caption.addEventListener("pointerup", end);
+  caption.addEventListener("pointercancel", end);
+  window.addEventListener("resize", function () {
+    if (win.classList.contains("floating")) moveTo(win.offsetLeft, win.offsetTop);
+  });
+})();
+
 /* Close the toolbar's help menu (a <details> dropdown) on a click outside it
  * or on Escape, like OpenTTD's dropdown menus. */
 (function () {
