@@ -18,6 +18,9 @@ export var SMOOTHNESS = 1;
 export var MAX_HEIGHT_LEVEL = 9;        // tgp.cpp max_height table: Hilly, 128 tiles
 export var WATER_PERCENT = 270;         // tgp.cpp _water_percent: Medium
 export var MAP_HEIGHT_LIMIT = 30;       // FixSlopes() rock chance denominator
+/* Open sea drawn around the map, as deep as the camera can't scroll, so
+ * scrolling to the map's edge shows water beyond it rather than black. */
+export var SEA_BORDER = 25;
 
 /* Atlases: images indexed by these, built from OpenGFX by the tools/build_opengfx_*.py scripts. */
 export var ATLAS_TERRAIN = 0, ATLAS_TREES = 1, ATLAS_TOWN = 2;

@@ -9,7 +9,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_TERRAIN, ATLAS_TOWN, CELL_H, CELL_W, DIAG, FLOOD_FROM, GROUND_ROCKS, GROUND_ROUGH, GROUND_SEA, GROUND_SHORE, MAP_HEIGHT_LIMIT, MAP_SIZE, MAX_HEIGHT_LEVEL, ROUGH_FLAT, ROW_GRASS, ROW_ROCKS, ROW_ROUGH, ROW_WATER, SLOPE_E, SLOPE_FLAT, SLOPE_N, SLOPE_S, SLOPE_STEEP, SLOPE_TO_SPRITE, SLOPE_W, SMOOTHNESS, SPRITE_H, SPRITE_Y, scaleBySize, tileHash } from "./map.js";
+import { ATLAS_TERRAIN, ATLAS_TOWN, CELL_H, CELL_W, DIAG, FLOOD_FROM, GROUND_ROCKS, GROUND_ROUGH, GROUND_SEA, GROUND_SHORE, MAP_HEIGHT_LIMIT, MAP_SIZE, MAX_HEIGHT_LEVEL, ROUGH_FLAT, ROW_GRASS, ROW_ROCKS, ROW_ROUGH, ROW_WATER, SEA_BORDER, SLOPE_E, SLOPE_FLAT, SLOPE_N, SLOPE_S, SLOPE_STEEP, SLOPE_TO_SPRITE, SLOPE_W, SMOOTHNESS, SPRITE_H, SPRITE_Y, scaleBySize, tileHash } from "./map.js";
 import { makeRandom } from "./random.js";
 import { H2I, I2H, adjustWaterLevel, coastLines, generateHeightMap, sineTransform, smoothCoasts, smoothSlopes } from "./tgp.js";
 import { ROAD_FLAT_OFFSET, ROAD_SLOPE_OFFSET, townMethods } from "./towns.js";
@@ -231,6 +231,20 @@ World.prototype.sprite = function (x, y, slope) {
       return [ROW_ROUGH, ROUGH_FLAT[tileHash(x * 16, y * 16) & 7]];
     default: return [ROW_GRASS, offset];
   }
+};
+
+/* Ground sprites of the flat sea SEA_BORDER tiles deep around the map,
+ * back to front, as groundSprite() gives them. */
+World.prototype.seaBorderSprites = function () {
+  var n = this.size - 1, out = [];
+  for (var sum = -2 * SEA_BORDER; sum <= 2 * (n - 1 + SEA_BORDER); sum++) {
+    for (var x = Math.max(-SEA_BORDER, sum - (n - 1 + SEA_BORDER)); x <= Math.min(sum + SEA_BORDER, n - 1 + SEA_BORDER); x++) {
+      var y = sum - x;
+      if (x >= 0 && y >= 0 && x < n && y < n) continue;
+      out.push([ATLAS_TERRAIN, 0, ROW_WATER * CELL_H, CELL_W, SPRITE_H[0], (y - x) * 32 - 31, (x + y) * 16 + SPRITE_Y[0]]);
+    }
+  }
+  return out;
 };
 
 /* The ground sprite of a tile as [atlas, sx, sy, w, h, left, top], left

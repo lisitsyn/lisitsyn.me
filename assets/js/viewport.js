@@ -15,9 +15,6 @@ import { PauseControl } from "./pause.js";
 import { shipMethods } from "./ships.js";
 import { truckMethods } from "./trucks.js";
 
-/* Keep this many tiles between the screen edge and the map edge; hills
- * lift edge tiles by up to MAX_HEIGHT_LEVEL * 8 px. */
-var EDGE_MARGIN = 6;
 /* Sprite entries: atlas, sx, sy, w, h, left, top. */
 /* MILLISECONDS_PER_TICK */
 var TICK_MS = 27;
@@ -69,11 +66,12 @@ export function Viewport(canvas, world, atlases, pause) {
   this.findMerchants();
 }
 
-/* Precompute every sprite to draw: each tile's ground sprite, then the
- * trees and buildings standing on the tiles, both back to front. */
+/* Precompute every sprite to draw: the sea around the map, each tile's
+ * ground sprite, then the trees and buildings standing on the tiles, all
+ * back to front. The sea around the map is flat, so it can go first. */
 Viewport.prototype.cacheTiles = function () {
   var w = this.world, n = w.size - 1;
-  var ground = [], parents = [];
+  var ground = w.seaBorderSprites(), parents = [];
   /* Back to front: increasing x + y. */
   for (var sum = 0; sum <= 2 * (n - 1); sum++) {
     for (var x = Math.max(0, sum - (n - 1)); x <= Math.min(sum, n - 1); x++) {
@@ -99,21 +97,18 @@ Viewport.prototype.resize = function () {
   this.invalidate();
 };
 
-/* Keep the screen inside the map diamond so the black void never shows. */
+/* viewport.cpp ClampViewportToMap(): the centre of the screen stays over
+ * the map. Its world x and y are clamped one at a time, so pushing against
+ * an edge slides along it, and the sea around the map (SEA_BORDER) shows
+ * beyond. The map's edges are at sea level, so the inverse of
+ * RemapCoords() at height 0 is exact where clamping happens. */
 Viewport.prototype.clamp = function () {
-  var n = this.world.size - 1 - EDGE_MARGIN;
-  var a = this.canvas.width / this.scale / 2, b = this.canvas.height / this.scale / 2;
-  var m = EDGE_MARGIN;
-  var vMin = b + 16 * m + a / 2;
-  var vMax = 16 * (2 * n) - b - a / 2;
-  if (vMin > vMax) {
-    this.cu = 0;
-    this.cv = (this.world.size - 1) * 16;
-    return;
-  }
-  this.cv = Math.min(Math.max(this.cv, vMin), vMax);
-  var lim = Math.min(32 * ((this.cv - b) / 16 - m) - a, 32 * (2 * n - (this.cv + b) / 16) - a);
-  this.cu = Math.min(Math.max(this.cu, -lim), lim);
+  var max = (this.world.size - 1) * 16 - 1;
+  var x = (this.cv - this.cu / 2) / 2, y = (this.cv + this.cu / 2) / 2;
+  var cx = Math.min(Math.max(x, 0), max), cy = Math.min(Math.max(y, 0), max);
+  if (cx === x && cy === y) return;
+  this.cu = (cy - cx) * 2;
+  this.cv = cx + cy;
 };
 
 /* Put the start tile midway between the window and the status bar, so the
