@@ -57,6 +57,12 @@ versioned and encrypted, and was created by hand, outside this configuration.
    make deploy
    ```
 
+4. **Update the site** after committing changes:
+   ```bash
+   make update
+   ```
+   This runs `tools/deploy.sh`: it uploads the site files through Terraform, clears the CloudFront cache and checks every file served live matches the commit.
+
 ## Configuration Options
 
 ### Required Variables

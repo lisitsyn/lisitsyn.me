@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Deploy the committed site to https://lisitsyn.me.
+#
+# Uploads the site files through Terraform (aws_s3_object.website_files),
+# so new files are created, changed ones replaced and removed ones deleted,
+# and the state matches what is live. Then clears the CloudFront cache and
+# checks every file served live is byte-for-byte the local one.
+#
+# Refuses to run with uncommitted changes to the site, so what is live is
+# always a commit.
+#
+# Usage: tools/deploy.sh   (or: make update)
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+SITE_PATHS=('*.html' favicon.ico apple-touch-icon.png robots.txt assets css)
+
+if [ -n "$(git status --porcelain -- "${SITE_PATHS[@]}")" ]; then
+  echo "Uncommitted site changes; commit them first:" >&2
+  git status --short -- "${SITE_PATHS[@]}" >&2
+  exit 1
+fi
+
+cd terraform
+terraform init -input=false >/dev/null
+terraform plan -input=false -no-color -target=aws_s3_object.website_files -out=deploy.tfplan |
+  grep -E '^  # |^Plan:|^No changes' || true
+terraform apply -input=false -no-color deploy.tfplan | grep -E '^Apply complete' || true
+rm -f deploy.tfplan
+distribution=$(terraform output -raw cloudfront_distribution_id)
+url=$(terraform output -raw website_url)
+cd ..
+
+echo "Clearing the CloudFront cache..."
+invalidation=$(aws cloudfront create-invalidation --distribution-id "$distribution" \
+  --paths '/*' --query Invalidation.Id --output text)
+aws cloudfront wait invalidation-completed --distribution-id "$distribution" --id "$invalidation"
+
+echo "Checking $url..."
+checked=0 different=0
+while IFS= read -r file; do
+  checked=$((checked + 1))
+  if [ "$(curl -sf "$url/$file" | shasum)" != "$(shasum < "$file")" ]; then
+    echo "DIFFERENT: $url/$file" >&2
+    different=$((different + 1))
+  fi
+done < <(git ls-files -- "${SITE_PATHS[@]}")
+
+if [ "$different" -gt 0 ]; then
+  echo "$different of $checked files served live differ from $(git rev-parse --short HEAD)" >&2
+  exit 1
+fi
+echo "Live: all $checked files match $(git rev-parse --short HEAD)"

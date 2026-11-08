@@ -95,7 +95,5 @@ dev-apply: ## Quick apply for development (auto-approve)
 	cd $(TERRAFORM_DIR) && terraform apply -auto-approve
 
 # Update website content
-update: ## Update website files and apply changes
-	@echo "🔄 Updating website content..."
-	cd $(TERRAFORM_DIR) && terraform apply -target=aws_s3_object.website_files -auto-approve
-	@echo "🎉 Website content updated!"
+update: ## Upload the committed site, clear the CloudFront cache and check it live
+	tools/deploy.sh

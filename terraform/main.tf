@@ -260,6 +260,7 @@ locals {
   filtered_files = toset([
     for file in local.website_files : file
     if !startswith(file, "terraform/") && 
+       !startswith(basename(file), ".") &&
        !startswith(file, ".git/") &&
        !startswith(file, "Makefile") &&
        !endswith(file, ".tf") &&
