@@ -1,4 +1,4 @@
-"""Build the town atlas used by assets/js/terrain.js: roads and houses.
+"""Build the town atlas used by assets/js/towns.js: roads and houses.
 
 Reads OpenTTD's house tables (src/table/town_land.h: _town_draw_tile_data and
 _original_house_specs) and sprite constants (src/table/sprites.h), looks the

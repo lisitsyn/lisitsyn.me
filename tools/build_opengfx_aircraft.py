@@ -1,4 +1,4 @@
-"""Build the aircraft atlas used by assets/js/terrain.js.
+"""Build the aircraft atlas used by assets/js/aircraft.js.
 
 Takes OpenGFX's sprites (sprites/base/base-3741-aircraft.pnml) for the
 temperate aircraft OpenTTD introduces in the 1980s (src/table/engines.h) and
@@ -6,7 +6,7 @@ recolours them into the company colour. Each atlas row is one aircraft in
 one colour; its eight columns are the views for Direction N, NE, E, SE, S, SW,
 W, NW, as Aircraft::GetImage() picks them.
 
-Writes <out_dir>/aircraft.png and prints the sprite table for terrain.js.
+Writes <out_dir>/aircraft.png and prints the sprite table for aircraft.js.
 
 Usage: python3 -I tools/build_opengfx_aircraft.py <opengfx_dir> <out_dir>
 """

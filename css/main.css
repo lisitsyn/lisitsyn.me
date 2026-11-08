@@ -36,7 +36,9 @@ li, p { margin-bottom: 2rem; padding-top: 0.4rem; font-size: 2rem; font-weight: 
 
 #titlebar { display: flex; }
 #titlebar .closebox, #titlebar .caption, #bio, #social-media-links a { border: 2px solid; border-color: #a8a8a8 #626562 #626562 #a8a8a8; background: #838583; }
-#titlebar .closebox { flex: none; width: 24px; height: 24px; color: #101010; text-align: center; }
+#titlebar .closebox { flex: none; box-sizing: content-box; width: 24px; height: 24px; margin: 0; padding: 0; border-radius: 0; color: #101010; font: inherit; line-height: 24px; letter-spacing: normal; text-align: center; text-transform: none; cursor: pointer; }
+#titlebar .closebox:active { border-color: #626562 #a8a8a8 #a8a8a8 #626562; }
+#holster[hidden] { display: none; }
 #titlebar .caption { flex: 1; min-width: 0; padding: 0 8px; background: #548414; box-shadow: inset 2px 2px 0 #626562, inset -2px -2px 0 #a8a8a8; color: #fcfcfc; text-align: center; text-shadow: 2px 2px 0 #101010; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 #bio { display: flex; flex-wrap: wrap; gap: 12px 24px; padding: 12px; color: #fcfcfc; text-shadow: 2px 2px 0 #101010; }
@@ -66,12 +68,12 @@ html { touch-action: pan-x pan-y; }
 #holster { position: relative; z-index: 1; }
 
 /* Fonts: OpenTTD Sans and OpenTTD Small (https://github.com/zephyris/openttd-ttf), pixel-perfect at multiples
- * of 10px and 6px. OpenTTD Small draws the rising money text on the map (assets/js/terrain.js). */
+ * of 10px and 6px. OpenTTD Small draws the rising money text on the map (assets/js/money.js). */
 @font-face { font-family: "OpenTTD Sans"; src: url(/assets/fonts/openttd/OpenTTD-Sans.ttf) format("truetype"); font-display: swap; }
 @font-face { font-family: "OpenTTD Small"; src: url(/assets/fonts/openttd/OpenTTD-Small.ttf) format("truetype"); font-display: swap; }
 
 /* OpenTTD-style main toolbar at 2x interface scale: image buttons (widget.cpp DrawImageButtons()) with
- * OpenGFX's 2x pause and help sprites (tools/build_opengfx_toolbar.py), lowered while pressed. The help
+ * OpenGFX's 2x pause, companies (a manager's face) and help sprites (tools/build_opengfx_toolbar.py), lowered while pressed. The help
  * button opens a dropdown menu like dropdown.cpp: grey panel, black text, the hovered item on a black bar
  * in white, and divider items drawn as a dark line over a light one. Colours are OpenTTD palette entries:
  * grey panel shades 10/8/6, TextColour::Black 1 and TextColour::White 15. */
@@ -81,6 +83,16 @@ html { touch-action: pan-x pan-y; }
 #toolbar summary::-webkit-details-marker { display: none; }
 #toolbar .tool:active, #toolbar .tool[aria-pressed="true"], #help-menu[open] > summary { border-color: #626562 #a8a8a8 #a8a8a8 #626562; }
 #toolbar .tool:active img, #toolbar .tool[aria-pressed="true"] img, #help-menu[open] > summary img { transform: translate(2px, 2px); }
+
+/* OpenTTD-style status bar (statusbar_gui.cpp) at 2x interface scale: the date panel (140 px at 1x) in
+ * TextColour::White and the news panel, blank except for "*  *  PAUSED  *  *" in TextColour::Yellow (68)
+ * while paused. The money panel is left out. */
+body { padding-bottom: 28px; }
+#statusbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; display: flex; font-family: "OpenTTD Sans", "Helvetica Neue", Helvetica, sans-serif; font-size: 20px; line-height: 24px; -webkit-font-smoothing: none; text-shadow: 2px 2px 0 #101010; }
+#statusbar .panel { box-sizing: border-box; height: 28px; border: 2px solid; border-color: #a8a8a8 #626562 #626562 #a8a8a8; background: #838583; text-align: center; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+#statusbar .date { flex: none; width: 280px; color: #fcfcfc; }
+#statusbar .news { flex: 1; min-width: 0; color: #fcf880; }
+@media (max-width: 480px) { #statusbar .date { width: auto; padding: 0 12px; } }
 
 #help-menu { position: relative; }
 #help-menu .dropdown { position: absolute; top: 100%; right: 0; width: max-content; max-width: calc(100vw - 16px); margin: 0; padding: 2px 0; list-style: none; border: 2px solid; border-color: #a8a8a8 #626562 #626562 #a8a8a8; background: #838583; }

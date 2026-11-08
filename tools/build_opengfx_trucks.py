@@ -1,4 +1,4 @@
-"""Build the truck atlas used by assets/js/terrain.js.
+"""Build the truck atlas used by assets/js/trucks.js.
 
 Takes OpenGFX's sprites (sprites/base/base-3092-road-vehicles.pnml) for the
 temperate mail and goods trucks OpenTTD sells in 1985 (src/table/engines.h)
@@ -6,7 +6,7 @@ and recolours them into the company colour. Each atlas row is one truck; its
 eight columns are the views for Direction N, NE, E, SE, S, SW, W, NW, as
 RoadVehicle::GetImage() picks them: _roadveh_images[image_index] + direction.
 
-Writes <out_dir>/trucks.png and prints the sprite table for terrain.js.
+Writes <out_dir>/trucks.png and prints the sprite table for trucks.js.
 
 Usage: python3 -I tools/build_opengfx_trucks.py <opengfx_dir> <out_dir>
 """

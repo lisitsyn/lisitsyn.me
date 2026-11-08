@@ -1,11 +1,11 @@
-"""Build the tree atlas used by assets/js/terrain.js.
+"""Build the tree atlas used by assets/js/trees.js.
 
 Takes OpenGFX's temperate tree sprites 1576-1708 (sprites/base/base-1576-trees.pnml),
 the ones OpenTTD's _tree_layout_sprite uses for temperate tree types. Each atlas
 row is one tree; its seven columns are the TreeGrowthStage views (growing 1-3,
 grown, dying 1-2, dead), each in a 48x80 cell.
 
-Writes <out_dir>/trees.png and prints the sprite table for terrain.js.
+Writes <out_dir>/trees.png and prints the sprite table for trees.js.
 
 Usage: python3 -I tools/build_opengfx_trees.py <opengfx_dir> <out_dir>
 """

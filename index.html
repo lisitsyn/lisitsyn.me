@@ -17,7 +17,7 @@
     <canvas id="terrain" aria-hidden="true"></canvas>
     <div id="holster">
       <div id="titlebar">
-        <span class="closebox" aria-hidden="true">&times;</span>
+        <button class="closebox" type="button" aria-label="Close" aria-controls="holster">&times;</button>
         <div class="caption"></div>
       </div>
       <section id="bio">
@@ -33,6 +33,8 @@
           <dd>Shopify</dd>
           <dt>Area:</dt>
           <dd>Merchant Marketing</dd>
+          <dt>Location:</dt>
+          <dd>London, UK</dd>
           <dt>Joined:</dt>
           <dd>2026</dd>
           <dt class="gap">Previously:</dt>
@@ -51,6 +53,9 @@
       <button id="pause-button" class="tool" type="button" aria-pressed="false" title="Pause">
         <img src="/assets/images/opengfx/pause.png" width="40" height="40" alt="Pause">
       </button>
+      <button id="manager-button" class="tool" type="button" aria-controls="holster" aria-expanded="true" title="Manager">
+        <img src="/assets/images/opengfx/company.png" width="40" height="40" alt="Manager">
+      </button>
       <details id="help-menu">
         <summary class="tool" title="Credits">
           <img src="/assets/images/opengfx/help.png" width="40" height="40" alt="Credits">
@@ -67,7 +72,11 @@
         </ul>
       </details>
     </nav>
-    <script src="/assets/js/terrain.js"></script>
+    <footer id="statusbar">
+      <div class="panel date" id="statusbar-date"></div>
+      <div class="panel news" id="statusbar-news"></div>
+    </footer>
+    <script type="module" src="/assets/js/main.js"></script>
     <script src="/assets/js/toolbar.js"></script>
     <!-- Yandex.Metrika counter -->
     <script type="text/javascript" >

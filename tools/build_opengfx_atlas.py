@@ -1,9 +1,9 @@
-"""Build the OpenGFX terrain atlas used by assets/js/terrain.js.
+"""Build the OpenGFX terrain atlas used by assets/js/world.js.
 
 Reads 8-bit palettized OpenGFX PNGs (https://github.com/OpenTTD/OpenGFX) and
 writes one RGBA atlas: a row per ground type, a 64x48 cell per sprite, palette
 index 0 transparent as in OpenTTD. Sprite heights and offsets are hardcoded in
-terrain.js.
+map.js.
 
 Usage: python3 -I tools/build_opengfx_atlas.py <opengfx_dir> assets/images/opengfx
 """
