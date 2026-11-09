@@ -19,6 +19,7 @@ import { CAT_MOVE_INTERVAL, FIRST_CAT_MOVE_DELAY } from "./helicopter.js";
 import { FIRST_FLIGHT_DELAY, FLIGHT_INTERVAL, randomBetween } from "./aircraft.js";
 import { MONEY_INTERVAL, TEXT_FONT } from "./money.js";
 import { PauseControl } from "./pause.js";
+import { MAIL_URL } from "./trucks.js";
 import { TOWN_DATA } from "./towndata.js";
 import { Viewport } from "./viewport.js";
 import { World } from "./world.js";
@@ -63,14 +64,19 @@ function attachNewMap(button) {
 /* Dragging the map: IDLE until the primary button or a finger goes down,
  * then DRAGGING with that pointer until it is released or cancelled. Other
  * pointers are ignored while dragging. A press that barely moves is a
- * click: on the cat it opens CAT_URL. */
+ * click: on the cat it opens CAT_URL, on the mail truck or its sign MAIL_URL,
+ * and on the planned factory it shows or hides the factory's explainer. */
 var DRAG_IDLE = "idle", DRAG_DRAGGING = "dragging";
 var CLICK_SLOP = 4;                // CSS pixels a click may wander
 function attachPanning(canvas, view) {
   var drag = { state: DRAG_IDLE, id: null, x: 0, y: 0, moved: 0 };
-  function onCat(e) {
+  function linkAt(e) {
+    var dpr = window.devicePixelRatio || 1, x = e.clientX * dpr, y = e.clientY * dpr;
+    return view.hitsCat(x, y) ? CAT_URL : view.hitsMailTruck(x, y) ? MAIL_URL : null;
+  }
+  function onFactory(e) {
     var dpr = window.devicePixelRatio || 1;
-    return view.hitsCat(e.clientX * dpr, e.clientY * dpr);
+    return view.hitsFactory(e.clientX * dpr, e.clientY * dpr);
   }
   canvas.addEventListener("pointerdown", function (e) {
     if (drag.state !== DRAG_IDLE || e.button !== 0) return;
@@ -80,7 +86,7 @@ function attachPanning(canvas, view) {
   });
   canvas.addEventListener("pointermove", function (e) {
     if (drag.state !== DRAG_DRAGGING) {
-      canvas.classList.toggle("on-cat", onCat(e));
+      canvas.classList.toggle("on-link", linkAt(e) !== null || onFactory(e));
       return;
     }
     if (e.pointerId !== drag.id) return;
@@ -94,7 +100,9 @@ function attachPanning(canvas, view) {
     var click = e.type === "pointerup" && drag.moved <= CLICK_SLOP;
     drag = { state: DRAG_IDLE, id: null, x: 0, y: 0, moved: 0 };
     canvas.classList.remove("dragging");
-    if (click && onCat(e)) window.location.assign(CAT_URL);
+    var link = click ? linkAt(e) : null;
+    if (link) window.location.assign(link);
+    else if (click && onFactory(e)) view.toggleFactoryPanel();
   }
   canvas.addEventListener("pointerup", end);
   canvas.addEventListener("pointercancel", end);
@@ -130,6 +138,7 @@ function start() {
     loadImage(ATLAS_URL), loadImage(TREES_URL), loadImage(TOWN_URL), loadImage(RAIL_URL),
   ]).then(function (loaded) {
     var view = new Viewport(canvas, new World(seedFromUrl(), TOWN_DATA), loaded, pause);
+    view.attachFactory(document.getElementById("factory"));
     view.resize();
     if (!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) view.attachWater(loaded[0]);
     var holster = document.getElementById("holster");
@@ -160,11 +169,11 @@ function startMoney(view) {
   else run();
 }
 
+/* The mail truck's sign is drawn in TEXT_FONT, so wait for it too. */
 function startTrucks(view) {
   if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  var sprites = new Image();
-  sprites.onload = function () { view.attachTrucks(sprites); };
-  sprites.src = TRUCKS_URL;
+  var font = document.fonts && document.fonts.load ? document.fonts.load(TEXT_FONT).catch(function () {}) : null;
+  Promise.all([loadImage(TRUCKS_URL), font]).then(function (loaded) { view.attachTrucks(loaded[0]); });
 }
 
 function startTrains(view) {

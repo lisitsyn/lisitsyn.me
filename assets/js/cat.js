@@ -11,6 +11,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
+import { FOOTPRINT } from "./factory.js";
 import { NO_TREE } from "./trees.js";
 
 export var catMethods = {};
@@ -22,6 +23,7 @@ var CAT_FOOT = 2;
 /* Of the free tiles nearest the middle of the free screen, pick one of
  * this many, so the cat is not always in the same spot. */
 var CAT_CHOICES = 12;
+var CAT_FACTORY_GAP = 2;
 
 /* Seat the cat on a free spot in view between screen rows topCss and
  * bottomCss (the window above and the status bar below). */
@@ -44,6 +46,8 @@ catMethods.catSpots = function () {
   var top = this.catView[0] * dpr, bottom = Math.min(this.catView[1] * dpr, this.canvas.height);
   if (top > bottom * 0.8) top = 0;
   var midX = this.canvas.width / 2, midY = (top + bottom) / 2;
+  /* Never within CAT_FACTORY_GAP tiles of the planned factory (factory.js), nor in front of it. */
+  var factory = this.factory ? this.factoryRect() : null, fx = this.factory ? this.factory.x : 0, fy = this.factory ? this.factory.y : 0;
   var free = [];
   for (var y = 0; y < w.size; y++) {
     for (var x = 0; x < w.size; x++) {
@@ -53,6 +57,11 @@ catMethods.catSpots = function () {
       var px = o[0] + (wy - wx) * 2 * s, py = o[1] + (wx + wy - w.pixelZ(wx, wy)) * s;
       if (px - sprite.width * s < 0 || px + sprite.width * s > this.canvas.width) continue;
       if (py - sprite.height * s < top || py > bottom) continue;
+      if (factory && x >= fx - CAT_FACTORY_GAP && x < fx + FOOTPRINT + CAT_FACTORY_GAP && y >= fy - CAT_FACTORY_GAP && y < fy + FOOTPRINT + CAT_FACTORY_GAP) continue;
+      if (factory) {
+        var cx = px - sprite.width / 2 * s, cy = py - (sprite.height - CAT_FOOT) * s;
+        if (cx < factory[0] + factory[2] && cx + sprite.width * s > factory[0] && cy < factory[1] + factory[3] && cy + sprite.height * s > factory[1]) continue;
+      }
       free.push([Math.abs(px - midX) + Math.abs(py - midY), wx, wy]);
     }
   }

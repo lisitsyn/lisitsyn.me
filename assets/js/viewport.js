@@ -18,6 +18,7 @@ import { PauseControl } from "./pause.js";
 import { shipMethods } from "./ships.js";
 import { trainMethods } from "./trains.js";
 import { truckMethods } from "./trucks.js";
+import { factoryMethods } from "./factory.js";
 import { waterMethods } from "./water.js";
 
 /* Sprite entries: atlas, sx, sy, w, h, left, top. */
@@ -49,11 +50,7 @@ export function Viewport(canvas, world, atlases, pause) {
   this.ctx = canvas.getContext("2d");
   this.world = world;
   this.atlases = atlases;
-  var start = world.startTile();
-  /* Camera centre in OpenTTD screen pixels at 1x zoom (RemapCoords()). */
-  this.cu = (start[1] - start[0]) * 32;
-  this.cv = (start[0] + start[1]) * 16 - world.tileHeight(start[0], start[1]) * 8;
-  this.start = start;
+  this.centreOn(world.startTile());
   this.pause = pause || new PauseControl(null);
   /* Render loop state, see MODE_STILL. */
   this.mode = MODE_STILL;
@@ -65,6 +62,8 @@ export function Viewport(canvas, world, atlases, pause) {
   this.groundDirty = true;
   this.aircraft = [];
   this.trucks = [];
+  this.mailTruck = null;
+  this.factory = null;
   this.ships = [];
   this.trains = [];
   this.cat = null;
@@ -134,6 +133,14 @@ Viewport.prototype.clamp = function () {
 
 /* Put the start tile midway between the window and the status bar, so the
  * town is not hidden behind it (on phones the window fills the top). */
+/* Make tile start the start tile and put the camera centre on it, in
+ * OpenTTD screen pixels at 1x zoom (RemapCoords()). */
+Viewport.prototype.centreOn = function (start) {
+  this.cu = (start[1] - start[0]) * 32;
+  this.cv = (start[0] + start[1]) * 16 - this.world.tileHeight(start[0], start[1]) * 8;
+  this.start = start;
+};
+
 Viewport.prototype.showStartBelow = function (topCss, bottomCss) {
   var dpr = window.devicePixelRatio || 1, H = this.canvas.height;
   var y = (topCss * dpr + Math.min(bottomCss * dpr, H)) / 2;
@@ -277,6 +284,8 @@ Viewport.prototype.frame = function (now) {
   if (this.groundDirty) this.drawGround();
   this.ctx.drawImage(this.ground, 0, 0);
   this.drawVehicles();
+  this.drawFactory();
+  this.drawMailSign();
   this.drawHelicopter();
   this.drawAircraft();
   this.drawTexts();
@@ -288,4 +297,4 @@ Viewport.prototype.frame = function (now) {
   this.updateMode();
 };
 
-Object.assign(Viewport.prototype, moneyMethods, aircraftMethods, truckMethods, shipMethods, trainMethods, catMethods, helicopterMethods, waterMethods);
+Object.assign(Viewport.prototype, factoryMethods, moneyMethods, aircraftMethods, truckMethods, shipMethods, trainMethods, catMethods, helicopterMethods, waterMethods);

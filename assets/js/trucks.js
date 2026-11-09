@@ -10,9 +10,19 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { DIR_DELTA } from "./map.js";
+import { glyphSheet, textWidth } from "./money.js";
 import { ROAD_DIRS } from "./towns.js";
 
 export var truckMethods = {};
+
+/* One MPS Mail Truck carries a sign with the email address, like a
+ * station sign in OpenTTD: white small text on the company colour. It
+ * starts on the road nearest the start tile, so it is in view, and a
+ * click on it or its sign opens MAIL_URL (see main.js). */
+export var MAIL_ADDRESS = "lisitsyn@hey.com", MAIL_URL = "mailto:" + MAIL_ADDRESS;
+var MAIL_TRUCK = 0;                // row of the MPS Mail Truck in TRUCK_VIEWS
+var SIGN_TEXT = "#fcfcfc", SIGN_FILL = "#548414", SIGN_EDGE = "#101010";
+var SIGN_PAD = 3, SIGN_GAP = 2;    // px around the text, and above the truck
 
 /* Mail and goods trucks and buses of 1985 wander the roads: at each tile
  * a vehicle picks a random way on, never back unless the road ends. They
@@ -53,6 +63,36 @@ function truckRoute(x, y, from, to) {
   return [corner, lanePoint(x, y, to, 8)];
 }
 
+/* A truck of the given type on road tile t, about to drive on. */
+function newTruck(w, t, type) {
+  var x = t % w.size, y = (t - x) / w.size, exits = w.roadExits(x, y);
+  var d = exits[Math.floor(Math.random() * exits.length)];
+  var p = lanePoint(x, y, d, 0);
+  return {
+    type: type, x: p[0], y: p[1], dir: directionOf(ROAD_DIRS[d][1], ROAD_DIRS[d][2]),
+    tx: x, ty: y, heading: d, route: [lanePoint(x, y, d, 8)],
+  };
+}
+
+/* The mail truck's sign, drawn once at 1x: the address over the company
+ * colour in a dark frame. */
+function mailSign() {
+  var sheet = glyphSheet(SIGN_TEXT), glyphs = sheet.canvas;
+  var c = document.createElement("canvas"), ctx = c.getContext("2d");
+  c.width = textWidth(sheet, MAIL_ADDRESS) + 1 + 2 * SIGN_PAD + 2;
+  c.height = glyphs.height + 2;
+  ctx.fillStyle = SIGN_EDGE;
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.fillStyle = SIGN_FILL;
+  ctx.fillRect(1, 1, c.width - 2, c.height - 2);
+  for (var k = 0, x = 1 + SIGN_PAD; k < MAIL_ADDRESS.length; k++) {
+    var g = sheet.glyphs[MAIL_ADDRESS[k]];
+    ctx.drawImage(glyphs, g.sx, 0, g.advance + 1, glyphs.height, x, 1, g.advance + 1, glyphs.height);
+    x += g.advance;
+  }
+  return c;
+}
+
 truckMethods.attachTrucks = function (sprites) {
   this.truckSprites = sprites;
   var w = this.world, tiles = [];
@@ -63,16 +103,17 @@ truckMethods.attachTrucks = function (sprites) {
   var buses = Math.min(MAX_BUSES, Math.round(tiles.length / ROAD_TILES_PER_BUS));
   this.trucks = [];
   for (var i = 0; i < trucks + buses; i++) {
-    var tile = tiles[Math.floor(Math.random() * tiles.length)];
-    var x = tile % w.size, y = (tile - x) / w.size, exits = w.roadExits(x, y);
-    var d = exits[Math.floor(Math.random() * exits.length)];
-    var p = lanePoint(x, y, d, 0);
-    this.trucks.push({
-      type: i < trucks ? Math.floor(Math.random() * TRUCK_TYPES)
-        : TRUCK_TYPES + Math.floor(Math.random() * (TRUCK_VIEWS.length - TRUCK_TYPES)),
-      x: p[0], y: p[1], dir: directionOf(ROAD_DIRS[d][1], ROAD_DIRS[d][2]),
-      tx: x, ty: y, heading: d, route: [lanePoint(x, y, d, 8)],
-    });
+    this.trucks.push(newTruck(w, tiles[Math.floor(Math.random() * tiles.length)], i < trucks
+      ? Math.floor(Math.random() * TRUCK_TYPES)
+      : TRUCK_TYPES + Math.floor(Math.random() * (TRUCK_VIEWS.length - TRUCK_TYPES))));
+  }
+  this.mailTruck = null;
+  if (tiles.length) {
+    var st = this.start, near = function (t) { return Math.abs(t % w.size - st[0]) + Math.abs(Math.floor(t / w.size) - st[1]); };
+    var nearest = tiles.reduce(function (a, b) { return near(b) < near(a) ? b : a; });
+    this.mailTruck = newTruck(w, nearest, MAIL_TRUCK);
+    this.mailSign = mailSign();
+    this.trucks.push(this.mailTruck);
   }
   this.updateMode();
 };
@@ -113,14 +154,45 @@ truckMethods.updateTrucks = function (dt) {
   });
 };
 
+/* A truck's screen rectangle as [x, y, w, h]. */
+truckMethods.truckRect = function (k) {
+  var s = this.scale, o = this.origin();
+  var v = TRUCK_VIEWS[k.type][k.dir], z = this.world.pixelZ(k.x, k.y);
+  return [o[0] + Math.round((k.y - k.x) * 2 + v[2]) * s, o[1] + Math.round(k.x + k.y - z + v[3]) * s, v[0] * s, v[1] * s];
+};
+
+function offScreen(r, canvas) {
+  return r[0] + r[2] < 0 || r[0] > canvas.width || r[1] + r[3] < 0 || r[1] > canvas.height;
+}
+
 /* Draw one truck or bus; returns its screen rectangle as [x, y, w, h],
  * or null when it is off screen. */
 truckMethods.drawTruck = function (k) {
-  var s = this.scale, o = this.origin();
-  var v = TRUCK_VIEWS[k.type][k.dir], z = this.world.pixelZ(k.x, k.y);
-  var dx = o[0] + Math.round((k.y - k.x) * 2 + v[2]) * s;
-  var dy = o[1] + Math.round(k.x + k.y - z + v[3]) * s;
-  if (dx + v[0] * s < 0 || dx > this.canvas.width || dy + v[1] * s < 0 || dy > this.canvas.height) return null;
-  this.ctx.drawImage(this.truckSprites, k.dir * TRUCK_CELL_W, k.type * TRUCK_CELL_H, v[0], v[1], dx, dy, v[0] * s, v[1] * s);
-  return [dx, dy, v[0] * s, v[1] * s];
+  var r = this.truckRect(k), v = TRUCK_VIEWS[k.type][k.dir];
+  if (offScreen(r, this.canvas)) return null;
+  this.ctx.drawImage(this.truckSprites, k.dir * TRUCK_CELL_W, k.type * TRUCK_CELL_H, v[0], v[1], r[0], r[1], r[2], r[3]);
+  return r;
+};
+
+/* The mail truck's sign, centred above it. */
+truckMethods.mailSignRect = function () {
+  var s = this.scale, r = this.truckRect(this.mailTruck), c = this.mailSign;
+  return [Math.round(r[0] + (r[2] - c.width * s) / 2), r[1] - (c.height + SIGN_GAP) * s, c.width * s, c.height * s];
+};
+
+/* Signs go over the vehicles and trees, as OpenTTD draws them last. */
+truckMethods.drawMailSign = function () {
+  if (!this.mailTruck) return;
+  var r = this.mailSignRect();
+  if (offScreen(r, this.canvas)) return;
+  this.ctx.imageSmoothingEnabled = false;
+  this.ctx.drawImage(this.mailSign, r[0], r[1], r[2], r[3]);
+};
+
+/* Is canvas pixel (px, py) on the mail truck or its sign? */
+truckMethods.hitsMailTruck = function (px, py) {
+  if (!this.mailTruck) return false;
+  return [this.truckRect(this.mailTruck), this.mailSignRect()].some(function (r) {
+    return px >= r[0] && py >= r[1] && px < r[0] + r[2] && py < r[1] + r[3];
+  });
 };

@@ -37,14 +37,14 @@ function randomGmv() {
   return Math.min(Math.max(v, GMV_RANGE[0]), GMV_RANGE[1]);
 }
 
-/* Money text is drawn from a glyph sheet per colour, made once: every
- * character the texts use, side by side, so showing text never makes new
+/* Money text, and the mail truck's sign (trucks.js), is drawn from a
+ * glyph sheet per colour, made once: every character the texts use, side by side, so showing text never makes new
  * canvases. Each glyph is the font drawn at 1x with its antialiasing
  * dropped, over a black shadow 1 px down and right. */
-var TEXT_CHARS = "0123456789$+- CPMGVEOW";
+var TEXT_CHARS = "0123456789$+- CPMGVEOW@.cehilmnosty";
 var glyphSheets = {};
 
-function glyphSheet(colour) {
+export function glyphSheet(colour) {
   if (glyphSheets[colour]) return glyphSheets[colour];
   var c = document.createElement("canvas"), ctx = c.getContext("2d");
   ctx.font = TEXT_FONT;
@@ -76,7 +76,7 @@ function glyphSheet(colour) {
   return glyphSheets[colour];
 }
 
-function textWidth(sheet, text) {
+export function textWidth(sheet, text) {
   var w = 0;
   for (var k = 0; k < text.length; k++) w += sheet.glyphs[text[k]].advance;
   return w;
@@ -108,21 +108,24 @@ moneyMethods.tileTextPoint = function (t) {
   return [(wy - wx) * 2, wx + wy - w.tileHeight(x, y) * 8];
 };
 
-/* Pick a tile from the list that is on screen, not behind the window and
- * without text rising from it yet, or null. */
+/* Pick a tile from the list that is on screen, not behind the manager
+ * window or the factory's explainer, and without text rising from it
+ * yet, or null. */
 moneyMethods.visibleTile = function (tiles) {
   var s = this.scale, o = this.origin(), W = this.canvas.width, H = this.canvas.height, self = this;
-  var dpr = window.devicePixelRatio || 1, holster = document.getElementById("holster");
-  var cover = holster ? holster.getBoundingClientRect() : null;
+  var dpr = window.devicePixelRatio || 1;
+  var covers = ["holster", "factory"].map(function (id) { return document.getElementById(id); })
+    .filter(function (el) { return el && !el.hidden; })
+    .map(function (el) { return el.getBoundingClientRect(); });
   var statusbar = document.getElementById("statusbar");
   var floor = statusbar ? statusbar.getBoundingClientRect().top : Infinity;
   var busy = this.texts.map(function (e) { return e.tile; });
   var seen = tiles.filter(function (t) {
     var p = self.tileTextPoint(t), x = o[0] + p[0] * s, y = o[1] + p[1] * s;
     if (x < 40 * s || x > W - 40 * s || y < TEXT_STEPS * s || y > H || y / dpr > floor - TEXT_HEIGHT) return false;
-    /* The text rises TEXT_STEPS px; it must not end up behind the window. */
+    /* The text rises TEXT_STEPS px; it must not end up behind either. */
     var rise = TEXT_STEPS * s / dpr;
-    if (cover && x / dpr > cover.left && x / dpr < cover.right && y / dpr > cover.top && y / dpr - rise < cover.bottom) return false;
+    if (covers.some(function (c) { return x / dpr > c.left && x / dpr < c.right && y / dpr > c.top && y / dpr - rise < c.bottom; })) return false;
     return busy.indexOf(t) < 0;
   });
   return seen.length ? seen[Math.floor(Math.random() * seen.length)] : null;
