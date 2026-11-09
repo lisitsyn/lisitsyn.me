@@ -19,6 +19,7 @@ import { CAT_MOVE_INTERVAL, FIRST_CAT_MOVE_DELAY } from "./helicopter.js";
 import { FIRST_FLIGHT_DELAY, FLIGHT_INTERVAL, randomBetween } from "./aircraft.js";
 import { MONEY_INTERVAL, TEXT_FONT } from "./money.js";
 import { PauseControl } from "./pause.js";
+import { TOWN_DATA } from "./towndata.js";
 import { Viewport } from "./viewport.js";
 import { World } from "./world.js";
 
@@ -29,7 +30,6 @@ import { World } from "./world.js";
 var ATLAS_URL = "/assets/images/opengfx/terrain.png";
 var TREES_URL = "/assets/images/opengfx/trees.png";
 var TOWN_URL = "/assets/images/opengfx/town.png";
-var TOWN_DATA_URL = "/assets/images/opengfx/town.json";
 var RAIL_URL = "/assets/images/opengfx/rail.png";
 var AIRCRAFT_URL = "/assets/images/opengfx/aircraft.png";
 var TRUCKS_URL = "/assets/images/opengfx/trucks.png";
@@ -102,7 +102,7 @@ function loadImage(url) {
   });
 }
 
-/* Startup: LOADING while the sprite sheets and town tables download, then
+/* Startup: LOADING while the sprite sheets download, then
  * the world is generated once and the page RUNNING. If any of them fails,
  * the page stays on its black background. */
 function start() {
@@ -112,9 +112,8 @@ function start() {
   var pause = new PauseControl(document.getElementById("pause-button"));
   Promise.all([
     loadImage(ATLAS_URL), loadImage(TREES_URL), loadImage(TOWN_URL), loadImage(RAIL_URL),
-    fetch(TOWN_DATA_URL).then(function (r) { return r.json(); }),
   ]).then(function (loaded) {
-    var view = new Viewport(canvas, new World(seedFromUrl(), loaded[4]), loaded.slice(0, 4), pause);
+    var view = new Viewport(canvas, new World(seedFromUrl(), TOWN_DATA), loaded, pause);
     view.resize();
     if (!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) view.attachWater(loaded[0]);
     var holster = document.getElementById("holster");

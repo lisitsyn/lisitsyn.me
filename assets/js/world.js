@@ -16,7 +16,7 @@ import { H2I, I2H, adjustWaterLevel, coastLines, generateHeightMap, sineTransfor
 import { ROAD_FLAT_OFFSET, ROAD_SLOPE_OFFSET, townMethods } from "./towns.js";
 import { treeMethods } from "./trees.js";
 
-/* town: the sprite and house tables from town.json. */
+/* town: the sprite and house tables from towndata.js. */
 export function World(seed, town) {
   var rnd = makeRandom(seed);
   this.town = town;

@@ -294,7 +294,7 @@ townMethods.setRoadBits = function () {
 };
 
 /* _town_draw_tile_data entry for a house tile: TileHash2Bit() picks one of
- * four variants. [ground, building or -1, dx, dy] in town.json. */
+ * four variants. [ground, building or -1, dx, dy] in towndata.js. */
 townMethods.houseTile = function (x, y) {
   return this.town.houses[this.house[x + y * this.size]].tiles[tileHash(x * 16, y * 16) & 3];
 };
