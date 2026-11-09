@@ -39,10 +39,25 @@ var TRAINS_URL = "/assets/images/opengfx/trains.png";
 var CAT_SPRITE_URL = "/assets/images/cat.png";
 var HELICOPTER_URL = "/assets/images/opengfx/helicopter.png";
 
+function randomSeed() {
+  return (Math.random() * 4294967296) >>> 0;
+}
+
 function seedFromUrl() {
   var m = /[?&]seed=(\d+)/.exec(window.location.search);
   if (m) return parseInt(m[1], 10) >>> 0;
-  return (Math.random() * 4294967296) >>> 0;
+  return randomSeed();
+}
+
+/* The toolbar's map button opens the page on a new random seed, so every
+ * map has its own link and Back returns to the one before. */
+function attachNewMap(button) {
+  if (!button) return;
+  button.addEventListener("click", function () {
+    var params = new URLSearchParams(window.location.search);
+    params.set("seed", String(randomSeed()));
+    window.location.assign("?" + params.toString());
+  });
 }
 
 /* Dragging the map: IDLE until the primary button or a finger goes down,
@@ -107,6 +122,7 @@ function loadImage(url) {
  * the page stays on its black background. */
 function start() {
   preventZoom();
+  attachNewMap(document.getElementById("new-map-button"));
   var canvas = document.getElementById("terrain");
   if (!canvas || !canvas.getContext) return;
   var pause = new PauseControl(document.getElementById("pause-button"));
