@@ -248,12 +248,18 @@ resource "aws_route53_record" "website" {
 # Upload website files (html, assets, css and the root files clients ask
 # for by name)
 locals {
+  # The site as `make build` leaves it in build/: the committed files, with
+  # the styles and scripts inlined into the pages by tools/build_site.py.
+  # Reading build/index.html fails the plan when there is no build, rather
+  # than planning to delete the live site.
+  site_dir = length(file("${path.module}/../build/index.html")) > 0 ? "${path.module}/../build" : ""
+
   # Define patterns for files to include
   website_files = setunion(
-    fileset("${path.module}/../", "*.html"),
-    fileset("${path.module}/../", "{favicon.ico,apple-touch-icon.png,robots.txt}"),
-    fileset("${path.module}/../", "assets/**"),
-    fileset("${path.module}/../", "css/**")
+    fileset(local.site_dir, "*.html"),
+    fileset(local.site_dir, "{favicon.ico,apple-touch-icon.png,robots.txt}"),
+    fileset(local.site_dir, "assets/**"),
+    fileset(local.site_dir, "css/**")
   )
   
   # Filter out any unwanted files that might have been included
@@ -275,7 +281,7 @@ resource "aws_s3_object" "website_files" {
   
   bucket = aws_s3_bucket.website.id
   key    = each.value
-  source = "${path.module}/../${each.value}"
+  source = "${local.site_dir}/${each.value}"
   
   # Set content type based on file extension
   content_type = lookup({
@@ -301,5 +307,5 @@ resource "aws_s3_object" "website_files" {
   # tools/deploy.sh clears its cache on every deploy.
   cache_control = contains(["png", "jpg", "jpeg", "gif", "svg", "ico", "webp", "woff2"], lower(split(".", each.value)[length(split(".", each.value)) - 1])) ? "public, max-age=86400" : "public, max-age=0, s-maxage=86400, must-revalidate"
 
-  etag = filemd5("${path.module}/../${each.value}")
+  etag = filemd5("${local.site_dir}/${each.value}")
 }

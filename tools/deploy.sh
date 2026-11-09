@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Deploy the committed site to https://lisitsyn.me.
 #
-# Uploads the site files through Terraform (aws_s3_object.website_files),
-# so new files are created, changed ones replaced and removed ones deleted,
-# and the state matches what is live. Then clears the CloudFront cache and
-# checks every file served live is byte-for-byte the local one.
+# Builds the committed site into build/ (make build: the styles and scripts
+# inlined into the pages by tools/build_site.py) and uploads it through
+# Terraform (aws_s3_object.website_files), so new files are created, changed
+# ones replaced and removed ones deleted, and the state matches what is live.
+# Then clears the CloudFront cache and checks every file served live is
+# byte-for-byte the built one.
 #
 # Refuses to run with uncommitted changes to the site, so what is live is
 # always a commit.
@@ -15,11 +17,16 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 SITE_PATHS=('*.html' favicon.ico apple-touch-icon.png robots.txt assets css)
 
-if [ -n "$(git status --porcelain -- "${SITE_PATHS[@]}")" ]; then
+# The build script shapes what goes live, so it must be committed too.
+CHECKED_PATHS=("${SITE_PATHS[@]}" tools/build_site.py)
+
+if [ -n "$(git status --porcelain -- "${CHECKED_PATHS[@]}")" ]; then
   echo "Uncommitted site changes; commit them first:" >&2
-  git status --short -- "${SITE_PATHS[@]}" >&2
+  git status --short -- "${CHECKED_PATHS[@]}" >&2
   exit 1
 fi
+
+make -s build
 
 cd terraform
 terraform init -input=false >/dev/null
@@ -40,11 +47,11 @@ echo "Checking $url..."
 checked=0 different=0
 while IFS= read -r file; do
   checked=$((checked + 1))
-  if [ "$(curl -sf "$url/$file" | shasum)" != "$(shasum < "$file")" ]; then
+  if [ "$(curl -sf "$url/$file" | shasum)" != "$(shasum < "build/$file")" ]; then
     echo "DIFFERENT: $url/$file" >&2
     different=$((different + 1))
   fi
-done < <(git ls-files -- "${SITE_PATHS[@]}")
+done < <(cd build && find . -type f | sed 's|^\./||' | sort)
 
 if [ "$different" -gt 0 ]; then
   echo "$different of $checked files served live differ from $(git rev-parse --short HEAD)" >&2

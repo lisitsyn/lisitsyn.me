@@ -1,4 +1,4 @@
-.PHONY: help init plan apply destroy validate fmt check clean status
+.PHONY: help build init plan apply destroy validate fmt check clean status
 
 # Default target
 help: ## Show this help message
@@ -17,11 +17,16 @@ check-tfvars:
 		exit 1; \
 	fi
 
+build: ## Build the committed site into build/, styles and scripts inlined into the pages
+	rm -rf build && mkdir build
+	git archive HEAD -- '*.html' favicon.ico apple-touch-icon.png robots.txt assets css | tar -x -C build
+	python3 -I tools/build_site.py build
+
 init: ## Initialize Terraform
 	@echo "🚀 Initializing Terraform..."
 	cd $(TERRAFORM_DIR) && terraform init
 
-validate: init ## Validate Terraform configuration
+validate: init build ## Validate Terraform configuration
 	@echo "✅ Validating Terraform configuration..."
 	cd $(TERRAFORM_DIR) && terraform validate
 
@@ -45,11 +50,11 @@ apply-auto: check-tfvars validate ## Apply Terraform configuration without confi
 	@echo "🚀 Applying Terraform configuration (auto-approve)..."
 	cd $(TERRAFORM_DIR) && terraform apply -auto-approve
 
-destroy: check-tfvars ## Destroy Terraform-managed infrastructure
+destroy: check-tfvars build ## Destroy Terraform-managed infrastructure
 	@echo "💥 Destroying Terraform-managed infrastructure..."
 	cd $(TERRAFORM_DIR) && terraform destroy
 
-destroy-auto: check-tfvars ## Destroy Terraform-managed infrastructure without confirmation
+destroy-auto: check-tfvars build ## Destroy Terraform-managed infrastructure without confirmation
 	@echo "💥 Destroying Terraform-managed infrastructure (auto-approve)..."
 	cd $(TERRAFORM_DIR) && terraform destroy -auto-approve
 
@@ -61,7 +66,7 @@ output: ## Show Terraform outputs
 	@echo "📤 Showing Terraform outputs..."
 	cd $(TERRAFORM_DIR) && terraform output
 
-refresh: check-tfvars ## Refresh Terraform state
+refresh: check-tfvars build ## Refresh Terraform state
 	@echo "🔄 Refreshing Terraform state..."
 	cd $(TERRAFORM_DIR) && terraform refresh
 
@@ -88,10 +93,10 @@ deploy: setup init plan apply ## Complete deployment workflow
 	@cd $(TERRAFORM_DIR) && terraform output website_url
 
 # Development helpers
-dev-plan: ## Quick plan for development (skips some checks)
+dev-plan: build ## Quick plan for development (skips some checks)
 	cd $(TERRAFORM_DIR) && terraform plan
 
-dev-apply: ## Quick apply for development (auto-approve)
+dev-apply: build ## Quick apply for development (auto-approve)
 	cd $(TERRAFORM_DIR) && terraform apply -auto-approve
 
 # Update website content
