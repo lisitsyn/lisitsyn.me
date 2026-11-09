@@ -73,7 +73,7 @@
       </div>
       <section id="bio">
         <figure class="manager">
-          <img src="/assets/images/manager.png" width="92" height="119" alt="Pixel-art portrait of Sergey Lisitsyn">
+          <img src="/assets/images/manager.png" width="92" height="119" fetchpriority="high" alt="Pixel-art portrait of Sergey Lisitsyn">
           <figcaption>
             <h1 id="sergey-lisitsyn">Sergey Lisitsyn</h1>
             <span class="role">(Director of Engineering)</span>
@@ -135,17 +135,20 @@
     <script type="module" src="/assets/js/main.js"></script>
     <script type="module" src="/assets/js/toolbar.js"></script>
     <script type="module" src="/assets/js/news.js"></script>
-    <!-- Yandex.Metrika counter -->
+    <!-- Yandex.Metrika counter, loaded after the page so its 70 KiB
+         script does not compete with the portrait, fonts and map. -->
     <script type="text/javascript" >
+     window.addEventListener("load", function () {
        (function(m,e,t,r,i,k,a){m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};
        m[i].l=1*new Date();k=e.createElement(t),a=e.getElementsByTagName(t)[0],k.async=1,k.src=r,a.parentNode.insertBefore(k,a)})
        (window, document, "script", "https://mc.yandex.ru/metrika/tag.js", "ym");
-    
+
        ym(64875448, "init", {
     	clickmap:true,
     	trackLinks:true,
     	accurateTrackBounce:true
        });
+     });
     </script>
     <noscript><div><img src="https://mc.yandex.ru/watch/64875448" style="position:absolute; left:-9999px;" alt="" /></div></noscript>
     <!-- /Yandex.Metrika counter -->
