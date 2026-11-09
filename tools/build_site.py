@@ -8,6 +8,14 @@ request instead of one per stylesheet and module:
   <script type="module" src="...">       -> one <script type="module"> with
                                             the entry modules and everything
                                             they import
+  <img src="/assets/images/x.png">,       -> a data: URL of the image as
+  "/assets/images/x.png" in the scripts     lossless WebP (cwebp -exact, so
+                                            canvas reads the same pixels),
+                                            or the PNG when that is smaller
+  <link rel="preload" ... as="image">    -> dropped, the images are inline
+
+Favicons and the link preview image stay URLs: browsers and crawlers ask
+for them on their own.
 
 Each module becomes a function that runs once and returns the names other
 modules import from it, in the order the browser would evaluate them:
@@ -20,10 +28,15 @@ is not checked (importers get a copy, not a live binding).
 The original files stay in <site_dir>, so pages still cached from before
 keep working.
 
-Usage: python3 -I tools/build_site.py <site_dir>
+Usage: python3 -I tools/build_site.py <site_dir>   (needs cwebp)
 """
+import base64
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
+from functools import cache
 from pathlib import Path
 
 STYLESHEET = re.compile(r'<link rel="stylesheet" href="/?([^"]+\.css)">')
@@ -31,6 +44,26 @@ MODULEPRELOAD = re.compile(r'[ \t]*<link rel="modulepreload" href="[^"]+">\n')
 MODULE_SCRIPT = re.compile(r'([ \t]*)<script type="module" src="/?([^"]+\.js)"></script>\n')
 IMPORT = re.compile(r'^import \{([^}]*)\} from "\./([\w-]+\.js)";\n', re.M)
 EXPORT = re.compile(r"^export (var|function) ", re.M)
+IMAGE_PRELOAD = re.compile(r'[ \t]*<link rel="preload" href="[^"]+" as="image">\n')
+IMG_SRC = re.compile(r'(<img src=)"(/assets/images/[^"]+\.png)"')
+SCRIPT_IMAGE = re.compile(r'()"(/assets/images/[^"]+\.png)"')
+
+
+@cache
+def data_url(site_dir, path):
+    """The image at path as a data: URL, WebP when that is smaller."""
+    png = (site_dir / path.lstrip("/")).read_bytes()
+    with tempfile.TemporaryDirectory() as tmp:
+        src, out = Path(tmp) / "in.png", Path(tmp) / "out.webp"
+        src.write_bytes(png)
+        subprocess.run(["cwebp", "-quiet", "-lossless", "-z", "9", "-exact", str(src), "-o", str(out)], check=True)
+        webp = out.read_bytes()
+    kind, data = ("webp", webp) if len(webp) < len(png) else ("png", png)
+    return f"data:image/{kind};base64,{base64.b64encode(data).decode()}"
+
+
+def inline_images(pattern, text, site_dir):
+    return pattern.sub(lambda m: f'{m.group(1)}"{data_url(site_dir, m.group(2))}"', text)
 
 
 def module_var(name):
@@ -88,12 +121,14 @@ def build_page(page, site_dir):
     html = page.read_text()
     html = STYLESHEET.sub(lambda m: "<style>\n%s</style>" % (site_dir / m.group(1)).read_text(), html)
     html = MODULEPRELOAD.sub("", html)
+    html = IMAGE_PRELOAD.sub("", html)
+    html = inline_images(IMG_SRC, html, site_dir)
     scripts = MODULE_SCRIPT.findall(html)
     if scripts:
         js_dir = site_dir / Path(scripts[0][1]).parent
         if any(site_dir / Path(src).parent != js_dir for _, src in scripts):
             sys.exit(f"{page.name}: module scripts in more than one directory")
-        code = bundle(js_dir, [Path(src).name for _, src in scripts])
+        code = inline_images(SCRIPT_IMAGE, bundle(js_dir, [Path(src).name for _, src in scripts]), site_dir)
         first = True
 
         def replace(m):
@@ -108,6 +143,8 @@ def build_page(page, site_dir):
 
 
 def main(site_dir):
+    if not shutil.which("cwebp"):
+        sys.exit("cwebp not found (brew install webp)")
     for page in sorted(site_dir.glob("*.html")):
         build_page(page, site_dir)
 
