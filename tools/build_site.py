@@ -12,7 +12,9 @@ request instead of one per stylesheet and module:
   "/assets/images/x.png" in the scripts     lossless WebP (cwebp -exact, so
                                             canvas reads the same pixels),
                                             or the PNG when that is smaller
-  <link rel="preload" ... as="image">    -> dropped, the images are inline
+  url(/assets/fonts/x.woff2) in styles  -> a data: URL of the font
+  <link rel="preload" ... as="image">,   -> dropped, the images and fonts
+  <link rel="preload" ... as="font">        are inline
 
 Favicons and the link preview image stay URLs: browsers and crawlers ask
 for them on their own.
@@ -44,7 +46,8 @@ MODULEPRELOAD = re.compile(r'[ \t]*<link rel="modulepreload" href="[^"]+">\n')
 MODULE_SCRIPT = re.compile(r'([ \t]*)<script type="module" src="/?([^"]+\.js)"></script>\n')
 IMPORT = re.compile(r'^import \{([^}]*)\} from "\./([\w-]+\.js)";\n', re.M)
 EXPORT = re.compile(r"^export (var|function) ", re.M)
-IMAGE_PRELOAD = re.compile(r'[ \t]*<link rel="preload" href="[^"]+" as="image">\n')
+ASSET_PRELOAD = re.compile(r'[ \t]*<link rel="preload" href="[^"]+" as="(image|font)"[^>]*>\n')
+FONT_URL = re.compile(r"url\((/assets/fonts/[^)]+\.woff2)\)")
 IMG_SRC = re.compile(r'(<img src=)"(/assets/images/[^"]+\.png)"')
 SCRIPT_IMAGE = re.compile(r'()"(/assets/images/[^"]+\.png)"')
 
@@ -60,6 +63,11 @@ def data_url(site_dir, path):
         webp = out.read_bytes()
     kind, data = ("webp", webp) if len(webp) < len(png) else ("png", png)
     return f"data:image/{kind};base64,{base64.b64encode(data).decode()}"
+
+
+def inline_fonts(css, site_dir):
+    return FONT_URL.sub(lambda m: "url(data:font/woff2;base64,%s)"
+                        % base64.b64encode((site_dir / m.group(1).lstrip("/")).read_bytes()).decode(), css)
 
 
 def inline_images(pattern, text, site_dir):
@@ -119,9 +127,9 @@ def bundle(js_dir, entries):
 
 def build_page(page, site_dir):
     html = page.read_text()
-    html = STYLESHEET.sub(lambda m: "<style>\n%s</style>" % (site_dir / m.group(1)).read_text(), html)
+    html = STYLESHEET.sub(lambda m: "<style>\n%s</style>" % inline_fonts((site_dir / m.group(1)).read_text(), site_dir), html)
     html = MODULEPRELOAD.sub("", html)
-    html = IMAGE_PRELOAD.sub("", html)
+    html = ASSET_PRELOAD.sub("", html)
     html = inline_images(IMG_SRC, html, site_dir)
     scripts = MODULE_SCRIPT.findall(html)
     if scripts:
