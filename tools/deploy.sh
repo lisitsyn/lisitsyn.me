@@ -15,7 +15,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-SITE_PATHS=('*.html' favicon.ico apple-touch-icon.png robots.txt assets css)
+SITE_PATHS=('*.html' favicon.ico apple-touch-icon.png robots.txt sitemap.xml assets css)
 
 # The build script shapes what goes live, so it must be committed too.
 CHECKED_PATHS=("${SITE_PATHS[@]}" tools/build_site.py)

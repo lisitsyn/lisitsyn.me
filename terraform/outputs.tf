@@ -58,3 +58,12 @@ output "logs_bucket_domain_name" {
   description = "Domain name of the S3 bucket for CloudFront access logs"
   value       = aws_s3_bucket.logs.bucket_domain_name
 }
+
+output "certificate_validation_records" {
+  description = "CNAME records to add at the DNS host so ACM can validate the certificate"
+  value = [for o in aws_acm_certificate.website.domain_validation_options : {
+    name  = o.resource_record_name
+    type  = o.resource_record_type
+    value = o.resource_record_value
+  }]
+}

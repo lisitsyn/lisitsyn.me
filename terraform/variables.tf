@@ -10,19 +10,18 @@ variable "bucket_name" {
 }
 
 variable "domain_name" {
-  description = "Custom domain name for the website (optional)"
+  description = "Domain name of the website"
   type        = string
-  default     = ""
+}
+
+variable "redirect_domain_names" {
+  description = "Other names that redirect to domain_name, such as www (DNS for them points at CloudFront by hand)"
+  type        = list(string)
+  default     = []
 }
 
 variable "hosted_zone_id" {
   description = "Route53 hosted zone ID for the domain (required if domain_name is set)"
-  type        = string
-  default     = ""
-}
-
-variable "ssl_certificate_arn" {
-  description = "ARN of the SSL certificate in ACM (required if domain_name is set, must be in us-east-1)"
   type        = string
   default     = ""
 }

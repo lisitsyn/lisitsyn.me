@@ -68,14 +68,32 @@ versioned and encrypted, and was created by hand, outside this configuration.
 ### Required Variables
 
 - `bucket_name`: Globally unique S3 bucket name
+- `domain_name`: Domain name of the website
 
 ### Optional Variables
 
 - `aws_region`: AWS region (default: us-east-1)
-- `domain_name`: Custom domain name
-- `hosted_zone_id`: Route53 hosted zone ID (required if using custom domain)
-- `ssl_certificate_arn`: ACM certificate ARN (required if using custom domain, must be in us-east-1)
+- `redirect_domain_names`: Other names, such as `www.lisitsyn.me`, that answer with a 301 redirect to `domain_name` (default: none)
+- `hosted_zone_id`: Route53 hosted zone ID, for an A record (optional)
 - `cloudfront_price_class`: CloudFront price class (default: PriceClass_100)
+
+### Certificate, redirects and headers
+
+Terraform makes the ACM certificate (`aws_acm_certificate.website`) for
+`domain_name` and `redirect_domain_names`. DNS for lisitsyn.me is at
+Namecheap, so after a change to the names:
+
+1. `terraform apply -target=aws_acm_certificate.website`, then
+   `terraform output certificate_validation_records`.
+2. Add those CNAME records at Namecheap, and a CNAME from each redirect
+   name to `terraform output -raw cloudfront_domain_name`.
+3. `terraform apply`. It waits until ACM has validated the certificate.
+
+A CloudFront function (`aws_cloudfront_function.redirect`) redirects
+every other name to `domain_name`, keeping the path and query. A
+response headers policy adds HSTS, a Content-Security-Policy and other
+security headers; a page that loads from a new origin needs it added to
+the policy. The cache policy compresses with Brotli and gzip.
 
 ### CloudFront Price Classes
 

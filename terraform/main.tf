@@ -67,7 +67,7 @@ resource "aws_s3_bucket_public_access_block" "website" {
 }
 
 resource "aws_s3_bucket_policy" "website" {
-  bucket = aws_s3_bucket.website.id
+  bucket     = aws_s3_bucket.website.id
   depends_on = [aws_s3_bucket_public_access_block.website]
 
   policy = jsonencode({
@@ -118,7 +118,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "logs" {
     }
 
     expiration {
-      days = 90  # Keep logs for 90 days
+      days = 90 # Keep logs for 90 days
     }
 
     noncurrent_version_expiration {
@@ -144,10 +144,121 @@ resource "aws_s3_bucket_ownership_controls" "logs" {
 resource "aws_s3_bucket_public_access_block" "logs" {
   bucket = aws_s3_bucket.logs.id
 
-  block_public_acls       = false  # CloudFront needs ACL access
+  block_public_acls       = false # CloudFront needs ACL access
   block_public_policy     = true
-  ignore_public_acls      = false  # CloudFront needs ACL access
+  ignore_public_acls      = false # CloudFront needs ACL access
   restrict_public_buckets = true
+}
+
+# The certificate for the domain and the names that redirect to it. DNS
+# is at the registrar, not Route53, so the validation records in the
+# certificate_validation_records output are added there by hand;
+# aws_acm_certificate_validation waits until ACM sees them.
+resource "aws_acm_certificate" "website" {
+  domain_name               = var.domain_name
+  subject_alternative_names = var.redirect_domain_names
+  validation_method         = "DNS"
+  tags                      = var.tags
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+resource "aws_acm_certificate_validation" "website" {
+  certificate_arn = aws_acm_certificate.website.arn
+}
+
+# Answers requests for any other name, such as www, with a permanent
+# redirect to the same path and query on the domain.
+resource "aws_cloudfront_function" "redirect" {
+  name    = "${var.bucket_name}-redirect"
+  runtime = "cloudfront-js-2.0"
+  comment = "Redirect other names to ${var.domain_name}"
+  publish = true
+  code    = <<-EOT
+    function handler(event) {
+      var request = event.request;
+      if (request.headers.host.value === "${var.domain_name}") return request;
+      var query = Object.keys(request.querystring).map(function (name) {
+        var q = request.querystring[name];
+        var values = q.multiValue ? q.multiValue : [q];
+        return values.map(function (v) { return v.value === "" ? name : name + "=" + v.value; }).join("&");
+      }).join("&");
+      return {
+        statusCode: 301,
+        statusDescription: "Moved Permanently",
+        headers: { location: { value: "https://${var.domain_name}" + request.uri + (query ? "?" + query : "") } },
+      };
+    }
+  EOT
+}
+
+# Pages and files are compressed with Brotli for browsers that take it,
+# gzip otherwise. TTLs follow each object's Cache-Control (see
+# aws_s3_object.website_files) within these bounds.
+resource "aws_cloudfront_cache_policy" "website" {
+  name        = "${var.bucket_name}-cache"
+  min_ttl     = 0
+  default_ttl = 3600
+  max_ttl     = 86400
+
+  parameters_in_cache_key_and_forwarded_to_origin {
+    enable_accept_encoding_brotli = true
+    enable_accept_encoding_gzip   = true
+
+    cookies_config {
+      cookie_behavior = "none"
+    }
+    headers_config {
+      header_behavior = "none"
+    }
+    query_strings_config {
+      query_string_behavior = "none"
+    }
+  }
+}
+
+# Security headers on every response. The pages carry their scripts and
+# styles inline (tools/build_site.py) and images and fonts as data: URLs;
+# the Google tag loads from googletagmanager.com and reports to Google
+# Analytics.
+resource "aws_cloudfront_response_headers_policy" "website" {
+  name = "${var.bucket_name}-security"
+
+  security_headers_config {
+    strict_transport_security {
+      access_control_max_age_sec = 31536000
+      include_subdomains         = true
+      override                   = true
+    }
+    content_type_options {
+      override = true
+    }
+    frame_options {
+      frame_option = "DENY"
+      override     = true
+    }
+    referrer_policy {
+      referrer_policy = "strict-origin-when-cross-origin"
+      override        = true
+    }
+    content_security_policy {
+      content_security_policy = join("; ", [
+        "default-src 'self'",
+        "script-src 'self' 'unsafe-inline' https://*.googletagmanager.com",
+        "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data: https://*.google-analytics.com https://*.googletagmanager.com",
+        "font-src 'self' data:",
+        "connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+      ])
+      override = true
+    }
+  }
 }
 
 # CloudFront distribution
@@ -171,7 +282,7 @@ resource "aws_cloudfront_distribution" "website" {
   comment             = "CloudFront distribution for ${var.bucket_name}"
   default_root_object = "index.html"
 
-  aliases = var.domain_name != "" ? [var.domain_name] : []
+  aliases = concat([var.domain_name], var.redirect_domain_names)
 
   # Enable access logging
   logging_config {
@@ -185,18 +296,15 @@ resource "aws_cloudfront_distribution" "website" {
     cached_methods   = ["GET", "HEAD"]
     target_origin_id = "S3-${var.bucket_name}"
 
-    forwarded_values {
-      query_string = false
-      cookies {
-        forward = "none"
-      }
-    }
+    cache_policy_id            = aws_cloudfront_cache_policy.website.id
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.website.id
+    viewer_protocol_policy     = "redirect-to-https"
+    compress                   = true
 
-    viewer_protocol_policy = "redirect-to-https"
-    min_ttl                = 0
-    default_ttl            = 3600
-    max_ttl                = 86400
-    compress               = true
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.redirect.arn
+    }
   }
 
   custom_error_response {
@@ -222,10 +330,9 @@ resource "aws_cloudfront_distribution" "website" {
   }
 
   viewer_certificate {
-    cloudfront_default_certificate = var.domain_name == "" ? true : false
-    acm_certificate_arn            = var.domain_name != "" ? var.ssl_certificate_arn : null
-    ssl_support_method             = var.domain_name != "" ? "sni-only" : null
-    minimum_protocol_version       = var.domain_name != "" ? "TLSv1.2_2021" : null
+    acm_certificate_arn      = aws_acm_certificate_validation.website.certificate_arn
+    ssl_support_method       = "sni-only"
+    minimum_protocol_version = "TLSv1.2_2021"
   }
 
   tags = var.tags
@@ -257,32 +364,32 @@ locals {
   # Define patterns for files to include
   website_files = setunion(
     fileset(local.site_dir, "*.html"),
-    fileset(local.site_dir, "{favicon.ico,apple-touch-icon.png,robots.txt}"),
+    fileset(local.site_dir, "{favicon.ico,apple-touch-icon.png,robots.txt,sitemap.xml}"),
     fileset(local.site_dir, "assets/**"),
     fileset(local.site_dir, "css/**")
   )
-  
+
   # Filter out any unwanted files that might have been included
   filtered_files = toset([
     for file in local.website_files : file
-    if !startswith(file, "terraform/") && 
-       !startswith(basename(file), ".") &&
-       !startswith(file, ".git/") &&
-       !startswith(file, "Makefile") &&
-       !endswith(file, ".tf") &&
-       !endswith(file, ".tfvars") &&
-       !endswith(file, ".tfstate") &&
-       !endswith(file, ".md")
+    if !startswith(file, "terraform/") &&
+    !startswith(basename(file), ".") &&
+    !startswith(file, ".git/") &&
+    !startswith(file, "Makefile") &&
+    !endswith(file, ".tf") &&
+    !endswith(file, ".tfvars") &&
+    !endswith(file, ".tfstate") &&
+    !endswith(file, ".md")
   ])
 }
 
 resource "aws_s3_object" "website_files" {
   for_each = local.filtered_files
-  
+
   bucket = aws_s3_bucket.website.id
   key    = each.value
   source = "${local.site_dir}/${each.value}"
-  
+
   # Set content type based on file extension
   content_type = lookup({
     "html"  = "text/html"
@@ -296,6 +403,7 @@ resource "aws_s3_object" "website_files" {
     "svg"   = "image/svg+xml"
     "ico"   = "image/x-icon"
     "txt"   = "text/plain"
+    "xml"   = "application/xml"
     "webp"  = "image/webp"
     "woff2" = "font/woff2"
   }, split(".", each.value)[length(split(".", each.value)) - 1], "binary/octet-stream")
