@@ -1,5 +1,6 @@
 /*
- * Trains running the railway lines (train_cmd.cpp).
+ * Trains running the railway network, kept apart by path reservation and
+ * path signals (train_cmd.cpp, pbs.cpp, signal.cpp).
  *
  * Part of the OpenTTD-style map on the home page, ported from OpenTTD
  * (https://github.com/OpenTTD/OpenTTD) and drawn with OpenGFX sprites
@@ -9,14 +10,35 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { DIR_DELTA } from "./map.js";
+import { ATLAS_RAIL, DIR_DELTA } from "./map.js";
+import { TRACK_LEFT, TRACK_LOWER, TRACK_RIGHT, TRACK_UPPER, TRACK_X, TRACK_Y } from "./rails.js";
 
 export var trainMethods = {};
 
-/* One train shuttles along each line (rails.js) between its two terminus
- * stations: it speeds up, slows down to stop at the buffers, waits, and
- * goes back. As in OpenTTD a train turning round at a terminus does not
- * run round: it reverses, so on the way back the engine is at the rear.
+/* Trains run between the terminus stations of the network (rails.js): a
+ * train waits at its platform, then leaves for a station it can reach
+ * without reversing, speeds up, slows down to stop at the buffers there,
+ * and waits again. As in OpenTTD a train turning round at a terminus does
+ * not run round: it reverses, so on the next trip the engine is at the
+ * rear.
+ *
+ * As with path signals in OpenTTD, a train only leaves once it has
+ * reserved every track piece to the far platform, which is its next safe
+ * waiting position (TryPathReserve(), IsSafeWaitingPosition()). A piece
+ * cannot be reserved while another train holds it or a piece on the same
+ * tile it would cross (TracksOverlap()). The one-way path signal at the
+ * platform's exit stays red until then, shows green for the reserved
+ * path, and goes red again once the train passes it. Each piece is freed
+ * once the last vehicle has left it (ClearPathReservation()). With one
+ * train fewer than stations, some station always has its platform free,
+ * so some waiting train can always go: the trains never lock each other
+ * out.
+ *
+ * So that a train with a long way to go is not kept waiting for ever by
+ * trains on short trips, trains ready to leave try in the order they got
+ * ready, and the first of them that is held only by moving trains claims
+ * the tiles of its path: no train after it may reserve them meanwhile.
+ *
  * Diesel engines of 1985 with passenger carriages, or mail and goods vans.
  * Per vehicle, the OpenGFX views for Direction N..E as [w, h, xoffs,
  * yoffs]; S..W use the same sprites (_engine_sprite_and is 3). Printed by
@@ -33,6 +55,9 @@ var BUFFER_GAP = 4;                // world units left before the buffers
 var TRAIN_SPEED = 32;              // world units per second, two tiles
 var TRAIN_ACCELERATION = 12;       // world units per second squared
 var STATION_WAIT = [3, 6];         // seconds at a platform
+var ALL_PIECES = [TRACK_X, TRACK_Y, TRACK_UPPER, TRACK_LOWER, TRACK_LEFT, TRACK_RIGHT];
+var TRACK_HORZ = TRACK_UPPER | TRACK_LOWER, TRACK_VERT = TRACK_LEFT | TRACK_RIGHT;
+var PLATFORM_PIECES = 3;           // a trip's first pieces are its platform
 
 /* Direction (N..NW) of a world movement, by the signs of its steps. */
 function directionOf(dx, dy) {
@@ -72,49 +97,168 @@ function waitTime() {
 }
 
 trainMethods.attachTrains = function (sprites) {
+  var w = this.world;
   this.trainSprites = sprites;
-  this.trains = this.world.railLines.map(function (points, i) {
-    var route = routeOf(points), cars = CONSISTS[i % CONSISTS.length];
-    var min = BUFFER_GAP + (cars.length - 1) * VEHICLE_LENGTH, max = route.length - BUFFER_GAP;
+  this.reserved = new Map();
+  this.trips = w.railStations.map(function (st, i) {
+    return w.railTrips(i).map(function (trip) {
+      return { to: trip.to, pieces: trip.pieces, route: routeOf(w.tripPoints(trip.pieces)) };
+    });
+  });
+  this.signals = w.railStations.map(function (st) {
+    var tx = st.signal.tile % w.size, ty = (st.signal.tile - tx) / w.size;
+    return { x: tx * 16 + 8, y: ty * 16 + 8, green: false, sprites: [w.signalSprite(st.signal, false), w.signalSprite(st.signal, true)] };
+  });
+  this.trains = [];
+  this.railClock = 0;
+  for (var i = 0; i + 1 < w.railStations.length && this.trips[i].length; i++) {
+    var cars = CONSISTS[i % CONSISTS.length], trip = this.trips[i][0];
     var train = {
-      route: route, min: min, max: max, head: min, heading: 1, speed: 0, wait: Math.random() * STATION_WAIT[1],
+      station: i, trip: trip, moving: false, head: headAtStart(cars.length), speed: 0, wait: Math.random() * STATION_WAIT[1], ready: 0, held: [], signal: null,
       cars: cars.map(function (type) { return { type: type, x: 0, y: 0, dir: 0 }; }),
     };
+    this.reservePath(train, trip, PLATFORM_PIECES);
     placeCars(train);
-    return train;
-  });
+    this.trains.push(train);
+  }
   this.updateMode();
 };
 
-/* Car i sits i vehicle lengths behind the end of the train nearest
- * station b, facing the way the train is going. */
+/* Where the leading vehicle stands at the start of a trip, the last one
+ * BUFFER_GAP from the buffers behind. */
+function headAtStart(count) { return BUFFER_GAP + (count - 1) * VEHICLE_LENGTH; }
+
+/* Car i sits i vehicle lengths behind the leading one, facing the way the
+ * train is going. */
 function placeCars(train) {
   train.cars.forEach(function (car, i) {
-    var p = pointAt(train.route, train.head - i * VEHICLE_LENGTH);
+    var p = pointAt(train.trip.route, train.head - i * VEHICLE_LENGTH);
     car.x = p[0];
     car.y = p[1];
-    car.dir = train.heading > 0 ? p[2] : (p[2] + 4) % 8;
+    car.dir = p[2];
   });
 }
 
+function pieceKey(tile, piece) { return tile * 64 + piece; }
+
+/* The trains holding pieces the train would need for the trip's first
+ * `count` pieces, or claimed tiles (a Set) it may not take; stops at the
+ * first when `any`. */
+trainMethods.blockers = function (train, trip, count, claimed, any) {
+  var out = [];
+  for (var j = 0; j < count && !(any && out.length); j++) {
+    var tile = trip.pieces[j][0], piece = trip.pieces[j][1];
+    if (claimed && claimed.has(tile)) out.push(null);
+    for (var k = 0; k < ALL_PIECES.length; k++) {
+      var other = ALL_PIECES[k], owner = this.reserved.get(pieceKey(tile, other));
+      if (!owner || owner === train) continue;
+      var both = other | piece;
+      if (other === piece || (both !== TRACK_HORZ && both !== TRACK_VERT)) out.push(owner);
+    }
+  }
+  return out;
+};
+
+/* Give up what the train holds and reserve the trip's first `count`
+ * pieces, each to be freed once the train's tail is past its end. */
+trainMethods.reservePath = function (train, trip, count) {
+  this.release(train, Infinity);
+  var along = trip.route.along;
+  for (var j = 0; j < count; j++) {
+    var key = pieceKey(trip.pieces[j][0], trip.pieces[j][1]);
+    this.reserved.set(key, train);
+    train.held.push({ key: key, end: along[j + 1] });
+  }
+};
+
+/* Free the pieces the train has left behind: those ending before `tail`. */
+trainMethods.release = function (train, tail) {
+  var reserved = this.reserved;
+  train.held = train.held.filter(function (h) {
+    if (h.end > tail) return true;
+    reserved.delete(h.key);
+    return false;
+  });
+};
+
+/* A waiting train picks, at random, a trip whose path it can reserve,
+ * keeping off claimed tiles. */
+trainMethods.depart = function (train, claimed) {
+  var trips = this.trips[train.station].slice();
+  for (var i = trips.length - 1; i > 0; i--) {
+    var j = Math.floor(Math.random() * (i + 1)), tmp = trips[i];
+    trips[i] = trips[j];
+    trips[j] = tmp;
+  }
+  var trip = trips.find(function (t) { return !this.blockers(train, t, t.pieces.length, claimed, true).length; }, this);
+  if (!trip) return false;
+  this.reservePath(train, trip, trip.pieces.length);
+  train.trip = trip;
+  train.head = headAtStart(train.cars.length);
+  train.moving = true;
+  train.signal = this.signals[train.station];
+  train.signal.green = true;
+  return true;
+};
+
+/* The tiles of a trip the train could take once the trains now moving
+ * are out of the way, or null. */
+trainMethods.claimFor = function (train) {
+  var trip = this.trips[train.station].find(function (t) {
+    return this.blockers(train, t, t.pieces.length, null, false).every(function (o) { return o.moving; });
+  }, this);
+  return trip ? new Set(trip.pieces.map(function (p) { return p[0]; })) : null;
+};
+
 trainMethods.updateTrains = function (dt) {
-  this.trains.forEach(function (train) {
+  this.railClock += dt;
+  var ready = this.trains.filter(function (train) {
+    if (train.moving) return false;
     if (train.wait > 0) {
       train.wait -= dt;
-      return;
+      train.ready = this.railClock;
     }
-    var left = train.heading > 0 ? train.max - train.head : train.head - train.min;
+    return train.wait <= 0;
+  }, this);
+  ready.sort(function (a, b) { return a.ready - b.ready; });
+  var claimed = null;
+  ready.forEach(function (train) {
+    if (!this.depart(train, claimed) && !claimed) claimed = this.claimFor(train);
+  }, this);
+  this.trains.forEach(function (train) {
+    if (!train.moving) return;
+    var route = train.trip.route, max = route.length - BUFFER_GAP, left = max - train.head;
     /* Brake in time to stop at the buffers. */
     train.speed = Math.min(train.speed + TRAIN_ACCELERATION * dt, TRAIN_SPEED, Math.sqrt(2 * TRAIN_ACCELERATION * left) + 1);
     var step = Math.min(train.speed * dt, left);
-    train.head += step * train.heading;
+    train.head += step;
+    /* The signal turns red once the train is past it. */
+    if (train.signal && train.head + VEHICLE_LENGTH / 2 > route.along[PLATFORM_PIECES]) {
+      train.signal.green = false;
+      train.signal = null;
+    }
+    this.release(train, train.head - (train.cars.length - 0.5) * VEHICLE_LENGTH);
     if (step === left) {
-      train.heading = -train.heading;
+      train.moving = false;
+      train.station = train.trip.to;
       train.speed = 0;
       train.wait = waitTime();
+      placeCars(train);
+      train.cars.reverse();
+      return;
     }
     placeCars(train);
-  });
+  }, this);
+};
+
+/* Draw a signal like a vehicle, as it changes; returns its screen
+ * rectangle as [x, y, w, h], or null when it is off screen. */
+trainMethods.drawSignal = function (signal) {
+  var s = this.scale, o = this.origin(), e = signal.sprites[signal.green ? 1 : 0];
+  var dx = o[0] + e[5] * s, dy = o[1] + e[6] * s;
+  if (dx + e[3] * s < 0 || dx > this.canvas.width || dy + e[4] * s < 0 || dy > this.canvas.height) return null;
+  this.ctx.drawImage(this.atlases[ATLAS_RAIL], e[1], e[2], e[3], e[4], dx, dy, e[3] * s, e[4] * s);
+  return [dx, dy, e[3] * s, e[4] * s];
 };
 
 /* Draw one rail vehicle; returns its screen rectangle as [x, y, w, h],

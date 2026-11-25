@@ -66,6 +66,7 @@ export function Viewport(canvas, world, atlases, pause) {
   this.factory = null;
   this.ships = [];
   this.trains = [];
+  this.signals = [];
   this.cat = null;
   this.helicopter = null;
   this.texts = [];
@@ -92,6 +93,7 @@ Viewport.prototype.cacheTiles = function () {
       var y = sum - x;
       var sz = w.slope(x, y);
       ground.push(w.groundSprite(x, y, sz[0], sz[1]));
+      Array.prototype.push.apply(ground, w.railJunctionSprites(x, y, (y - x) * 32, (x + y) * 16 - sz[1] * 8));
       start[x + y * w.size] = parents.length;
       Array.prototype.push.apply(parents, w.stationFrontSprites(x, y));
       Array.prototype.push.apply(parents, w.stationRearSprites(x, y, sz[1]));
@@ -215,7 +217,7 @@ Viewport.prototype.drawGround = function () {
   this.groundDirty = false;
 };
 
-/* Trucks, buses, ships, rail vehicles and the cat back to front, each followed by the trees and
+/* Trucks, buses, ships, rail vehicles, signals and the cat back to front, each followed by the trees and
  * buildings nearer the viewer that cover it, as OpenTTD sorts vehicles in
  * among the parent sprites (ViewportSortParentSprites()). The ground
  * layer already has those trees and buildings; drawing them again over
@@ -227,6 +229,7 @@ Viewport.prototype.drawVehicles = function () {
   this.trains.forEach(function (train) {
     train.cars.forEach(function (k) { list.push([k, this.drawCar]); }, this);
   }, this);
+  this.signals.forEach(function (k) { list.push([k, this.drawSignal]); }, this);
   if (this.cat && this.cat.z === null) list.push([this.cat, this.drawCat]);
   /* By tile depth first, as drawOccluders() goes by tiles. */
   function depth(k) { return Math.floor(k.x / 16) + Math.floor(k.y / 16); }
