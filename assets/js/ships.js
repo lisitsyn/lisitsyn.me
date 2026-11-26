@@ -25,12 +25,29 @@ var SHIP_SPEED = 12;               // world units per second, under a tile
 var SEA_TILES_PER_SHIP = 200, MAX_SHIPS = 40;
 var KEEP_COURSE = 0.75;            // chance to sail straight on when it can
 
+/* Is tile (x, y) open sea? The map wraps around (see
+ * Viewport.prototype.period()), so ships sail off one edge and come back
+ * on at the opposite one. */
+function isSea(w, x, y) {
+  var n = w.size - 1;
+  return w.isSea(x - Math.floor(x / n) * n, y - Math.floor(y / n) * n);
+}
+
 /* Can a ship sail from tile (x, y) in direction d? Cutting a corner
  * diagonally needs open sea on both sides too. */
 function canSail(w, x, y, d) {
   var dd = DIR_DELTA[d];
-  if (!w.isSea(x + dd[0], y + dd[1])) return false;
-  return dd[0] === 0 || dd[1] === 0 || (w.isSea(x + dd[0], y) && w.isSea(x, y + dd[1]));
+  if (!isSea(w, x + dd[0], y + dd[1])) return false;
+  return dd[0] === 0 || dd[1] === 0 || (isSea(w, x + dd[0], y) && isSea(w, x, y + dd[1]));
+}
+
+/* Move ship k off the map's edge to the same place on the map. */
+function wrapShip(w, k) {
+  var n = w.size - 1, kx = Math.floor(k.tx / n) * n, ky = Math.floor(k.ty / n) * n;
+  k.tx -= kx;
+  k.ty -= ky;
+  k.x -= kx * 16;
+  k.y -= ky * 16;
 }
 
 /* The direction to leave tile (x, y) by, coming in direction d. */
@@ -80,6 +97,7 @@ shipMethods.updateShips = function (dt) {
         k.y = gy;
         k.tx += dd[0];
         k.ty += dd[1];
+        wrapShip(w, k);
         left -= dist;
         k.dir = nextCourse(w, k.tx, k.ty, k.dir);
       } else {
@@ -95,7 +113,7 @@ shipMethods.updateShips = function (dt) {
  * when it is off screen. */
 shipMethods.drawShip = function (k) {
   if (k.dir < 0) return null;
-  var s = this.scale, o = this.origin();
+  var s = this.scale, o = this.originAt(k.x, k.y);
   var v = SHIP_VIEWS[k.type][k.dir];
   var dx = o[0] + Math.round((k.y - k.x) * 2 + v[2]) * s;
   var dy = o[1] + Math.round(k.x + k.y + v[3]) * s;

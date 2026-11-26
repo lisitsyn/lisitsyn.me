@@ -68,6 +68,15 @@ helicopterMethods.launchHelicopter = function (nearby) {
   var cat = this.cat, h = this.helicopter;
   if (!cat || cat.z !== null || !this.helicopterSprites) return false;
   if (h && (h.carrying || h.steps.length > 1)) return false;
+  /* Fly within the copy of the map in view (Viewport.prototype.period()). */
+  var near = this.nearCamera(cat.x, cat.y);
+  cat.x = near[0];
+  cat.y = near[1];
+  if (h) {
+    near = this.nearCamera(h.x, h.y);
+    h.x = near[0];
+    h.y = near[1];
+  }
   var spots = this.catSpots().filter(function (p) { return Math.hypot(p[0] - cat.x, p[1] - cat.y) >= MIN_HOP; });
   if (!spots.length) return false;
   var to = spots[Math.floor(Math.random() * spots.length)];
@@ -153,7 +162,7 @@ helicopterMethods.updateHelicopter = function (dt) {
 /* Draw a helicopter sprite or its shadow: row 0 the body in view `col`,
  * row 1 the rotor in frame `col`, at world (x, y, z). */
 helicopterMethods.blitHelicopter = function (img, row, col, x, y, z) {
-  var v = (row ? ROTOR_VIEWS : HELICOPTER_VIEWS)[col], s = this.scale, o = this.origin();
+  var v = (row ? ROTOR_VIEWS : HELICOPTER_VIEWS)[col], s = this.scale, o = this.originAt(this.helicopter.x, this.helicopter.y);
   var dx = o[0] + Math.round((y - x) * 2 + v[2]) * s;
   var dy = o[1] + Math.round(x + y - z + v[3]) * s;
   this.ctx.drawImage(img, col * HELICOPTER_CELL_W, row * HELICOPTER_CELL_H, v[0], v[1], dx, dy, v[0] * s, v[1] * s);
@@ -171,7 +180,7 @@ helicopterMethods.drawHelicopter = function () {
   this.blitHelicopter(this.helicopterShadow, 0, h.dir, h.x, gy, w.pixelZ(h.x, gy));
   ctx.globalAlpha = 1;
   if (h.carrying) {
-    var r = this.catRect(), s = this.scale, o = this.origin();
+    var r = this.catRect(), s = this.scale, o = this.originAt(h.x, h.y);
     ctx.fillStyle = "#101010";
     ctx.fillRect(Math.round(r[0] + r[2] / 2 - s / 2), o[1] + Math.round((h.x + h.y - h.z) * s), s, r[1] - o[1] - Math.round((h.x + h.y - h.z) * s));
     this.drawCat();

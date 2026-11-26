@@ -84,10 +84,10 @@ aircraftMethods.updateAircraft = function (dt) {
 };
 
 aircraftMethods.drawAircraft = function () {
-  var ctx = this.ctx, s = this.scale, o = this.origin(), w = this.world;
+  var ctx = this.ctx, s = this.scale, w = this.world;
   var self = this;
   function blit(img, a, x, y, z) {
-    var v = AIRCRAFT_VIEWS[a.type][a.dir];
+    var v = AIRCRAFT_VIEWS[a.type][a.dir], o = self.originAt(a.x, a.y);
     var sx = a.dir * AIRCRAFT_CELL_W, sy = a.type * AIRCRAFT_CELL_H;
     var dx = o[0] + Math.round((y - x) * 2 + v[2]) * s;
     var dy = o[1] + Math.round(x + y - z + v[3]) * s;

@@ -39,7 +39,7 @@ catMethods.attachCat = function (sprite, topCss, bottomCss) {
 
 /* Flat, empty tiles of land in view, below the window and above the
  * status bar: the CAT_CHOICES nearest the middle of that space, as world
- * points [x, y] in the tiles' middles. */
+ * points [x, y] in the tiles' middles, on the copy of the map in view. */
 catMethods.catSpots = function () {
   var w = this.world, s = this.scale, o = this.origin(), sprite = this.catSprite;
   var dpr = window.devicePixelRatio || 1;
@@ -53,7 +53,8 @@ catMethods.catSpots = function () {
     for (var x = 0; x < w.size; x++) {
       var t = x + y * w.size;
       if (!w.isClear(x, y) || w.road[t] || w.rail[t] || w.house[t] >= 0 || w.treeType[t] !== NO_TREE || w.slope(x, y)[0]) continue;
-      var wx = x * 16 + 8, wy = y * 16 + 8;
+      /* The copy of the tile nearest the camera. */
+      var p = this.nearCamera(x * 16 + 8, y * 16 + 8), wx = p[0], wy = p[1];
       var px = o[0] + (wy - wx) * 2 * s, py = o[1] + (wx + wy - w.pixelZ(wx, wy)) * s;
       if (px - sprite.width * s < 0 || px + sprite.width * s > this.canvas.width) continue;
       if (py - sprite.height * s < top || py > bottom) continue;
@@ -77,7 +78,7 @@ catMethods.catHeight = function () {
 /* The cat's screen rectangle as [x, y, w, h]. Its paws are on the
  * ground, or at height z while a helicopter carries it. */
 catMethods.catRect = function () {
-  var k = this.cat, img = this.catSprite, s = this.scale, o = this.origin();
+  var k = this.cat, img = this.catSprite, s = this.scale, o = this.originAt(k.x, k.y);
   var z = k.z === null ? this.world.pixelZ(k.x, k.y) : k.z;
   var dx = o[0] + Math.round((k.y - k.x) * 2 - img.width / 2) * s;
   var dy = o[1] + Math.round(k.x + k.y - z - img.height + CAT_FOOT) * s;

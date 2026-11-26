@@ -254,7 +254,7 @@ trainMethods.updateTrains = function (dt) {
 /* Draw a signal like a vehicle, as it changes; returns its screen
  * rectangle as [x, y, w, h], or null when it is off screen. */
 trainMethods.drawSignal = function (signal) {
-  var s = this.scale, o = this.origin(), e = signal.sprites[signal.green ? 1 : 0];
+  var s = this.scale, o = this.originAt(signal.x, signal.y), e = signal.sprites[signal.green ? 1 : 0];
   var dx = o[0] + e[5] * s, dy = o[1] + e[6] * s;
   if (dx + e[3] * s < 0 || dx > this.canvas.width || dy + e[4] * s < 0 || dy > this.canvas.height) return null;
   this.ctx.drawImage(this.atlases[ATLAS_RAIL], e[1], e[2], e[3], e[4], dx, dy, e[3] * s, e[4] * s);
@@ -264,7 +264,7 @@ trainMethods.drawSignal = function (signal) {
 /* Draw one rail vehicle; returns its screen rectangle as [x, y, w, h],
  * or null when it is off screen. */
 trainMethods.drawCar = function (k) {
-  var s = this.scale, o = this.origin(), view = k.dir & 3;
+  var s = this.scale, o = this.originAt(k.x, k.y), view = k.dir & 3;
   var v = TRAIN_VIEWS[k.type][view], z = this.world.pixelZ(k.x, k.y);
   var dx = o[0] + Math.round((k.y - k.x) * 2 + v[2]) * s;
   var dy = o[1] + Math.round(k.x + k.y - z + v[3]) * s;

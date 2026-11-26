@@ -78,14 +78,15 @@ export function Viewport(canvas, world, atlases, pause) {
   this.findMerchants();
 }
 
-/* Precompute every sprite to draw: the sea around the map, each tile's
- * ground sprite, then the station platforms, trees and buildings standing
- * on the tiles, all back to front. The sea around the map is flat, so it can go first.
- * parentStart and parentEnd hold where each tile's trees and buildings
- * are in sprites, for drawing them again over vehicles behind them. */
+/* Precompute every sprite to draw: each tile's ground sprite, then the
+ * station platforms, trees and buildings standing on the tiles, all back
+ * to front. parentStart and parentEnd hold where each tile's trees and
+ * buildings are in sprites, for drawing them again over vehicles behind
+ * them; groundEnd is where the ground sprites end, and bounds is the
+ * screen rectangle all sprites fit in, from the map origin at 1x. */
 Viewport.prototype.cacheTiles = function () {
   var w = this.world, n = w.size - 1;
-  var ground = w.seaBorderSprites(), parents = [];
+  var ground = [], parents = [];
   var start = new Int32Array(w.size * w.size), end = new Int32Array(w.size * w.size);
   /* Back to front: increasing x + y. */
   for (var sum = 0; sum <= 2 * (n - 1); sum++) {
@@ -103,7 +104,14 @@ Viewport.prototype.cacheTiles = function () {
     }
   }
   this.sprites = new Int32Array((ground.length + parents.length) * SPRITE_FIELDS);
-  ground.concat(parents).forEach(function (e, i) { this.sprites.set(e, i * SPRITE_FIELDS); }, this);
+  var lo = [Infinity, Infinity], hi = [-Infinity, -Infinity];
+  ground.concat(parents).forEach(function (e, i) {
+    this.sprites.set(e, i * SPRITE_FIELDS);
+    lo = [Math.min(lo[0], e[5]), Math.min(lo[1], e[6])];
+    hi = [Math.max(hi[0], e[5] + e[3]), Math.max(hi[1], e[6] + e[4])];
+  }, this);
+  this.groundEnd = ground.length * SPRITE_FIELDS;
+  this.bounds = [lo[0], lo[1], hi[0] - lo[0], hi[1] - lo[1]];
   this.parentStart = start.map(function (i) { return (ground.length + i) * SPRITE_FIELDS; });
   this.parentEnd = end.map(function (i) { return (ground.length + i) * SPRITE_FIELDS; });
 };
@@ -115,22 +123,65 @@ Viewport.prototype.resize = function () {
   this.canvas.height = this.ground.height = Math.round(cssH * dpr);
   /* Whole device pixels per sprite pixel keeps the pixel art crisp. */
   this.scale = Math.max(1, Math.round(dpr));
-  this.clamp();
+  this.wrap();
   this.invalidate();
 };
 
-/* viewport.cpp ClampViewportToMap(): the centre of the screen stays over
- * the map. Its world x and y are clamped one at a time, so pushing against
- * an edge slides along it, and the sea around the map (SEA_BORDER) shows
- * beyond. The map's edges are at sea level, so the inverse of
- * RemapCoords() at height 0 is exact where clamping happens. */
-Viewport.prototype.clamp = function () {
-  var max = (this.world.size - 1) * 16 - 1;
-  var x = (this.cv - this.cu / 2) / 2, y = (this.cv + this.cu / 2) / 2;
-  var cx = Math.min(Math.max(x, 0), max), cy = Math.min(Math.max(y, 0), max);
-  if (cx === x && cy === y) return;
-  this.cu = (cy - cx) * 2;
-  this.cv = cx + cy;
+/* The map wraps around in x and in y, like the earth around its axis:
+ * going off one edge comes back on at the opposite one. The world repeats
+ * every period() world units along both axes, and the map's edges are
+ * always open sea at height 0 (coastLines() in tgp.js), so copies of the
+ * map side by side meet without a seam. */
+Viewport.prototype.period = function () {
+  return (this.world.size - 1) * 16;
+};
+
+/* The world point under the middle of the screen, at height 0: the
+ * inverse of RemapCoords(). */
+Viewport.prototype.cameraPoint = function () {
+  return [(this.cv - this.cu / 2) / 2, (this.cv + this.cu / 2) / 2];
+};
+
+/* Keep the camera over the map itself rather than one of its copies. */
+Viewport.prototype.wrap = function () {
+  var P = this.period(), c = this.cameraPoint();
+  var x = c[0] - Math.floor(c[0] / P) * P, y = c[1] - Math.floor(c[1] / P) * P;
+  if (x === c[0] && y === c[1]) return;
+  this.cu = (y - x) * 2;
+  this.cv = x + y;
+};
+
+/* The copy of world point (wx, wy) nearest the camera, as the number of
+ * periods [k, m] to add to it in x and in y. */
+Viewport.prototype.nearestCopy = function (wx, wy) {
+  var P = this.period(), c = this.cameraPoint();
+  return [Math.round((c[0] - wx) / P), Math.round((c[1] - wy) / P)];
+};
+
+/* World point (wx, wy) moved to its copy nearest the camera. */
+Viewport.prototype.nearCamera = function (wx, wy) {
+  var P = this.period(), k = this.nearestCopy(wx, wy);
+  return [wx + k[0] * P, wy + k[1] * P];
+};
+
+/* The origin of copy [k, m] of the map, in canvas pixels. */
+Viewport.prototype.copyOrigin = function (k, m) {
+  var P = this.period(), s = this.scale, o = this.origin();
+  return [o[0] + (m - k) * 2 * P * s, o[1] + (k + m) * P * s];
+};
+
+/* The origin to draw world point (wx, wy) from, so it shows at its copy
+ * nearest the camera. Things on the map are drawn once, there: the screen
+ * is smaller than the map, so no other copy of them is in view. */
+Viewport.prototype.originAt = function (wx, wy) {
+  var k = this.nearestCopy(wx, wy);
+  return this.copyOrigin(k[0], k[1]);
+};
+
+/* originAt() for a point given in screen pixels from the map origin at 1x,
+ * taken at height 0. */
+Viewport.prototype.originAtScreen = function (u, v) {
+  return this.originAt((v - u / 2) / 2, (v + u / 2) / 2);
 };
 
 /* Put the start tile midway between the window and the status bar, so the
@@ -150,7 +201,7 @@ Viewport.prototype.showStartBelow = function (topCss, bottomCss) {
   var st = this.start;
   var v = (st[0] + st[1]) * 16 - this.world.tileHeight(st[0], st[1]) * 8;
   this.cv = v - (y - H / 2) / this.scale;
-  this.clamp();
+  this.wrap();
   this.invalidate();
 };
 
@@ -158,7 +209,7 @@ Viewport.prototype.pan = function (dxCss, dyCss) {
   var k = (window.devicePixelRatio || 1) / this.scale;
   this.cu -= dxCss * k;
   this.cv -= dyCss * k;
-  this.clamp();
+  this.wrap();
   this.invalidate();
 };
 
@@ -197,23 +248,40 @@ Viewport.prototype.origin = function () {
   return [Math.round(this.canvas.width / 2 - this.cu * s), Math.round(this.canvas.height / 2 - this.cv * s)];
 };
 
+/* The copies [k, m] of the map that reach into the screen, back to front. */
+Viewport.prototype.copiesInView = function () {
+  var s = this.scale, b = this.bounds, W = this.ground.width, H = this.ground.height, out = [];
+  for (var k = -2; k <= 2; k++) {
+    for (var m = -2; m <= 2; m++) {
+      var o = this.copyOrigin(k, m), x = o[0] + b[0] * s, y = o[1] + b[1] * s;
+      if (x + b[2] * s >= 0 && x <= W && y + b[3] * s >= 0 && y <= H) out.push([k, m]);
+    }
+  }
+  return out.sort(function (a, b) { return a[0] + a[1] - b[0] - b[1]; });
+};
+
 /* Ground sprites first, then trees and buildings on top of them, as
- * OpenTTD draws parent sprites after the ground (ViewportDrawParentSprites()). */
+ * OpenTTD draws parent sprites after the ground (ViewportDrawParentSprites()),
+ * each layer in every copy of the map in view. */
 Viewport.prototype.drawGround = function () {
   var ctx = this.ground.getContext("2d"), s = this.scale, t = this.sprites;
   var w = this.ground.width, h = this.ground.height;
-  var o = this.origin();
   var atlases = this.atlases.slice();
   atlases[ATLAS_TERRAIN] = this.terrainAtlas();
   ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, w, h);
-  for (var i = 0; i < t.length; i += SPRITE_FIELDS) {
-    var sw = t[i + 3], sh = t[i + 4];
-    var dx = o[0] + t[i + 5] * s, dy = o[1] + t[i + 6] * s;
-    if (dx + sw * s < 0 || dx > w || dy + sh * s < 0 || dy > h) continue;
-    ctx.drawImage(atlases[t[i]], t[i + 1], t[i + 2], sw, sh, dx, dy, sw * s, sh * s);
-  }
+  var copies = this.copiesInView().map(function (c) { return this.copyOrigin(c[0], c[1]); }, this);
+  [[0, this.groundEnd], [this.groundEnd, t.length]].forEach(function (layer) {
+    copies.forEach(function (o) {
+      for (var i = layer[0]; i < layer[1]; i += SPRITE_FIELDS) {
+        var sw = t[i + 3], sh = t[i + 4];
+        var dx = o[0] + t[i + 5] * s, dy = o[1] + t[i + 6] * s;
+        if (dx + sw * s < 0 || dx > w || dy + sh * s < 0 || dy > h) continue;
+        ctx.drawImage(atlases[t[i]], t[i + 1], t[i + 2], sw, sh, dx, dy, sw * s, sh * s);
+      }
+    });
+  });
   this.groundDirty = false;
 };
 
@@ -231,22 +299,27 @@ Viewport.prototype.drawVehicles = function () {
   }, this);
   this.signals.forEach(function (k) { list.push([k, this.drawSignal]); }, this);
   if (this.cat && this.cat.z === null) list.push([this.cat, this.drawCat]);
-  /* By tile depth first, as drawOccluders() goes by tiles. */
-  function depth(k) { return Math.floor(k.x / 16) + Math.floor(k.y / 16); }
-  list.sort(function (a, b) { return depth(a[0]) - depth(b[0]) || a[0].x + a[0].y - b[0].x - b[0].y; });
+  /* Each at its copy nearest the camera, by tile depth first, as
+   * drawOccluders() goes by tiles. */
+  list.forEach(function (e) {
+    var p = this.nearCamera(e[0].x, e[0].y);
+    e.push(Math.floor(p[0] / 16), Math.floor(p[1] / 16), p[0] + p[1]);
+  }, this);
+  list.sort(function (a, b) { return a[2] + a[3] - b[2] - b[3] || a[4] - b[4]; });
   this.ctx.imageSmoothingEnabled = false;
   list.forEach(function (e) {
     var rect = e[1].call(this, e[0]);
-    if (rect) this.drawOccluders(Math.floor(e[0].x / 16), Math.floor(e[0].y / 16), rect);
+    if (rect) this.drawOccluders(e[2], e[3], rect);
   }, this);
 };
 
 /* Draw again, back to front and only inside the screen rectangle rect,
  * the trees and buildings nearer the viewer than tile (tx, ty), that is
  * on tiles with a bigger x + y. Clipping keeps a redrawn tree from
- * covering a nearer one beside the vehicle. */
+ * covering a nearer one beside the vehicle. The tile may be on a copy of
+ * the map, and so may the tiles in front of it. */
 Viewport.prototype.drawOccluders = function (tx, ty, rect) {
-  var w = this.world, t = this.sprites, ctx = this.ctx, s = this.scale, o = this.origin();
+  var w = this.world, t = this.sprites, ctx = this.ctx, s = this.scale, n = w.size - 1;
   var r = OCCLUDER_REACH;
   ctx.save();
   ctx.beginPath();
@@ -254,8 +327,9 @@ Viewport.prototype.drawOccluders = function (tx, ty, rect) {
   ctx.clip();
   for (var d = 1; d <= 2 * r; d++) {
     for (var dx = Math.max(-r, d - r); dx <= r; dx++) {
-      var x = tx + dx, y = ty + d - dx;
-      if (!w.isInner(x, y)) continue;
+      var cx = tx + dx, cy = ty + d - dx;
+      var x = cx - Math.floor(cx / n) * n, y = cy - Math.floor(cy / n) * n;
+      var o = this.copyOrigin((cx - x) / n, (cy - y) / n);
       for (var i = this.parentStart[x + y * w.size]; i < this.parentEnd[x + y * w.size]; i += SPRITE_FIELDS) {
         var sw = t[i + 3] * s, sh = t[i + 4] * s, px = o[0] + t[i + 5] * s, py = o[1] + t[i + 6] * s;
         if (px >= rect[0] + rect[2] || px + sw <= rect[0] || py >= rect[1] + rect[3] || py + sh <= rect[1]) continue;

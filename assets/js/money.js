@@ -112,7 +112,7 @@ moneyMethods.tileTextPoint = function (t) {
  * window or the factory's explainer, and without text rising from it
  * yet, or null. */
 moneyMethods.visibleTile = function (tiles) {
-  var s = this.scale, o = this.origin(), W = this.canvas.width, H = this.canvas.height, self = this;
+  var s = this.scale, W = this.canvas.width, H = this.canvas.height, self = this;
   var dpr = window.devicePixelRatio || 1;
   var covers = ["holster", "factory"].map(function (id) { return document.getElementById(id); })
     .filter(function (el) { return el && !el.hidden; })
@@ -121,7 +121,7 @@ moneyMethods.visibleTile = function (tiles) {
   var floor = statusbar ? statusbar.getBoundingClientRect().top : Infinity;
   var busy = this.texts.map(function (e) { return e.tile; });
   var seen = tiles.filter(function (t) {
-    var p = self.tileTextPoint(t), x = o[0] + p[0] * s, y = o[1] + p[1] * s;
+    var p = self.tileTextPoint(t), o = self.originAtScreen(p[0], p[1]), x = o[0] + p[0] * s, y = o[1] + p[1] * s;
     if (x < 40 * s || x > W - 40 * s || y < TEXT_STEPS * s || y > H || y / dpr > floor - TEXT_HEIGHT) return false;
     /* The text rises TEXT_STEPS px; it must not end up behind either. */
     var rise = TEXT_STEPS * s / dpr;
@@ -165,9 +165,10 @@ moneyMethods.updateTexts = function (dt) {
 };
 
 moneyMethods.drawTexts = function () {
-  var ctx = this.ctx, s = this.scale, o = this.origin();
+  var ctx = this.ctx, s = this.scale, self = this;
   ctx.imageSmoothingEnabled = false;
   this.texts.forEach(function (e) {
+    var o = self.originAtScreen(e.x, e.y);
     var y = o[1] + (e.y - Math.floor(e.age / TEXT_STEP_MS)) * s, x = o[0] + e.x * s;
     var c = e.sheet.canvas, h = c.height;
     for (var k = 0; k < e.text.length; k++) {

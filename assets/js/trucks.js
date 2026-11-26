@@ -156,7 +156,7 @@ truckMethods.updateTrucks = function (dt) {
 
 /* A truck's screen rectangle as [x, y, w, h]. */
 truckMethods.truckRect = function (k) {
-  var s = this.scale, o = this.origin();
+  var s = this.scale, o = this.originAt(k.x, k.y);
   var v = TRUCK_VIEWS[k.type][k.dir], z = this.world.pixelZ(k.x, k.y);
   return [o[0] + Math.round((k.y - k.x) * 2 + v[2]) * s, o[1] + Math.round(k.x + k.y - z + v[3]) * s, v[0] * s, v[1] * s];
 };

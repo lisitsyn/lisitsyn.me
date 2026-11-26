@@ -219,9 +219,10 @@ factoryMethods.toggleFactoryPanel = function () {
   this.requestFrame();
 };
 
-/* Screen point of world point (wx, wy) at height z, in canvas pixels. */
+/* Screen point of world point (wx, wy) at height z, in canvas pixels, on
+ * the copy of the map where the factory is nearest the camera. */
 factoryMethods.screenPoint = function (wx, wy, z) {
-  var s = this.scale, o = this.origin();
+  var f = this.factory, s = this.scale, o = this.originAt((f.x + FOOTPRINT / 2) * 16, (f.y + FOOTPRINT / 2) * 16);
   return [o[0] + (wy - wx) * 2 * s, o[1] + (wx + wy - z) * s];
 };
 
