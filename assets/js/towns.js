@@ -13,14 +13,17 @@ import { ATLAS_TOWN, MAP_LOG, SLOPE_E, SLOPE_FLAT, SLOPE_N, SLOPE_S, SLOPE_W, ti
 
 export var townMethods = {};
 
-/* A few small towns with OpenTTD's grid road layouts, joined by roads.
+/* A few towns with OpenTTD's grid road layouts, joined by roads.
  * OpenTTD grows a town by a random walk along its roads (GrowTown()); this
  * lays the grid out from the centre instead, then lines its roads with
  * houses picked per town zone as BuildTownHouse() does. Roads only go on
  * flat land and on slopes they climb straight up, as foundations are not
  * drawn. */
 var TOWN_COUNT = [3, 6];            // at least, below
-var TOWN_MIN_DISTANCE = 20;         // IsCloseToTown()
+var TOWN_MIN_DISTANCE = 28;         // IsCloseToTown()
+/* The house count a town's zones are sized for (UpdateTownRadius()):
+ * 48 to 111, so a town gets about 70 houses. */
+var TOWN_HOUSES = [48, 0x3F];
 var TOWN_SITE_ATTEMPTS = 20;        // CreateRandomTown()
 var TOWN_EDGE_MARGIN = 8;
 var HOUSE_GAP_CHANCE = 6;           // 1 in N roadside tiles stays empty
@@ -130,7 +133,7 @@ townMethods.inTown = function (x, y) {
 townMethods.buildTown = function (rnd, cx, cy) {
   var size = this.size, houses = this.town.houses;
   var spacing = rnd.range(2) ? 3 : 4;
-  var town = { x: cx, y: cy, radii: townZoneRadii((rnd.next() & 0xF) + 8), church: false };
+  var town = { x: cx, y: cy, radii: townZoneRadii((rnd.next() & TOWN_HOUSES[1]) + TOWN_HOUSES[0]), church: false };
   this.towns.push(town);
   function onGrid(d) { return ((d % spacing) + spacing) % spacing === 0; }
   function inside(x, y) { var dx = x - cx, dy = y - cy; return dx * dx + dy * dy < town.radii[0]; }
