@@ -60,6 +60,8 @@ export function Viewport(canvas, world, atlases, pause) {
   /* Terrain is drawn once per camera move into this canvas; frames copy it. */
   this.ground = document.createElement("canvas");
   this.groundDirty = true;
+  /* Goes up each time the ground is redrawn, see waterMethods.groundLayer(). */
+  this.groundVersion = 0;
   this.aircraft = [];
   this.trucks = [];
   this.mailTruck = null;
@@ -283,6 +285,7 @@ Viewport.prototype.drawGround = function () {
     });
   });
   this.groundDirty = false;
+  this.groundVersion++;
 };
 
 /* Trucks, buses, ships, rail vehicles, signals and the cat back to front, each followed by the trees and
@@ -359,7 +362,7 @@ Viewport.prototype.frame = function (now) {
     this.updateWater(dt);
   }
   if (this.groundDirty) this.drawGround();
-  this.ctx.drawImage(this.ground, 0, 0);
+  this.ctx.drawImage(this.groundLayer(), 0, 0);
   this.drawVehicles();
   this.drawFactory();
   this.drawMailSign();
