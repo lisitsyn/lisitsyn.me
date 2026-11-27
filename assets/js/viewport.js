@@ -57,11 +57,10 @@ export function Viewport(canvas, world, atlases, pause) {
   this.framePending = false;
   this.lastTick = null;
   this.shown = false;
-  /* Terrain is drawn once per camera move into this canvas; frames copy it. */
+  /* Without WebGL (see waterMethods.attachWater()), terrain is drawn once
+   * per camera move into this canvas; frames copy it. */
   this.ground = document.createElement("canvas");
   this.groundDirty = true;
-  /* Goes up each time the ground is redrawn, see waterMethods.groundLayer(). */
-  this.groundVersion = 0;
   this.aircraft = [];
   this.trucks = [];
   this.mailTruck = null;
@@ -121,8 +120,11 @@ Viewport.prototype.cacheTiles = function () {
 Viewport.prototype.resize = function () {
   var dpr = window.devicePixelRatio || 1;
   var cssW = window.innerWidth, cssH = window.innerHeight;
-  this.canvas.width = this.ground.width = Math.round(cssW * dpr);
-  this.canvas.height = this.ground.height = Math.round(cssH * dpr);
+  this.canvas.width = Math.round(cssW * dpr);
+  this.canvas.height = Math.round(cssH * dpr);
+  /* WebGL draws the ground without it. */
+  this.ground.width = this.water ? 1 : this.canvas.width;
+  this.ground.height = this.water ? 1 : this.canvas.height;
   /* Whole device pixels per sprite pixel keeps the pixel art crisp. */
   this.scale = Math.max(1, Math.round(dpr));
   this.wrap();
@@ -252,7 +254,7 @@ Viewport.prototype.origin = function () {
 
 /* The copies [k, m] of the map that reach into the screen, back to front. */
 Viewport.prototype.copiesInView = function () {
-  var s = this.scale, b = this.bounds, W = this.ground.width, H = this.ground.height, out = [];
+  var s = this.scale, b = this.bounds, W = this.canvas.width, H = this.canvas.height, out = [];
   for (var k = -2; k <= 2; k++) {
     for (var m = -2; m <= 2; m++) {
       var o = this.copyOrigin(k, m), x = o[0] + b[0] * s, y = o[1] + b[1] * s;
@@ -285,7 +287,6 @@ Viewport.prototype.drawGround = function () {
     });
   });
   this.groundDirty = false;
-  this.groundVersion++;
 };
 
 /* Trucks, buses, ships, rail vehicles, signals and the cat back to front, each followed by the trees and
@@ -361,8 +362,10 @@ Viewport.prototype.frame = function (now) {
     this.updateTexts(dt);
     this.updateWater(dt);
   }
-  if (this.groundDirty) this.drawGround();
-  this.ctx.drawImage(this.groundLayer(), 0, 0);
+  if (!this.drawWater()) {
+    if (this.groundDirty) this.drawGround();
+    this.ctx.drawImage(this.ground, 0, 0);
+  }
   this.drawVehicles();
   this.drawFactory();
   this.drawMailSign();
@@ -373,6 +376,7 @@ Viewport.prototype.frame = function (now) {
     /* Fade in once the first frame is on the canvas (see #terrain.ready in css/main.css). */
     this.shown = true;
     this.canvas.classList.add("ready");
+    if (this.water) this.water.shader.canvas.classList.add("ready");
   }
   this.updateMode();
 };

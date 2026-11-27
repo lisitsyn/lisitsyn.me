@@ -69,6 +69,10 @@ html { touch-action: pan-x pan-y; }
 @media (prefers-reduced-motion: reduce) { #terrain { transition: none; } }
 #terrain.dragging { cursor: grabbing; }
 #terrain.on-link { cursor: pointer; }
+/* The ground and the sea, drawn by WebGL under #terrain, which then has only what moves (see water.js). */
+#terrain-gl { position: fixed; top: 0; left: 0; width: 100%; height: 100%; display: block; z-index: 0; pointer-events: none; image-rendering: pixelated; }
+#terrain-gl { opacity: 0; transition: opacity 0.8s ease-out; }
+#terrain-gl.ready { opacity: 1; }
 #holster { position: relative; z-index: 1; }
 
 /* Fonts: OpenTTD Sans, Serif and Small (https://github.com/zephyris/openttd-ttf), pixel-perfect at multiples

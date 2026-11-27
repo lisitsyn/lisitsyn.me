@@ -1,5 +1,7 @@
 /*
- * The sea, drawn by a WebGL 2 pixel shader instead of sprites: deep water
+ * The ground, drawn by WebGL 2 where it works: the ground sprites, trees
+ * and buildings from a list of them on the GPU, the grass with a surface
+ * (grass.js), and the sea, drawn by a pixel shader instead of sprites: deep water
  * darkens away from the shore, swell and ripples move across it, it
  * reflects the sky and glitters in the sun, light plays on the sand in
  * the shallows, and surf breaks along the coast.
@@ -12,7 +14,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_TERRAIN, CELL_H, ROW_WATER } from "./map.js";
+import { ATLAS_RAIL, ATLAS_TERRAIN, ATLAS_TOWN, ATLAS_TREES, CELL_H, ROW_WATER } from "./map.js";
 import { GRASS_GLSL, markGrass } from "./grass.js";
 import { makeRandom } from "./random.js";
 
@@ -289,6 +291,53 @@ var COMPOSITE_SHADER = [
   "}",
 ].join("\n");
 
+/* The ground: each ground sprite, then each tree and building, of every
+ * copy of the map in view, as Viewport.prototype.drawGround() draws them
+ * into a canvas, but from a list of them kept on the GPU (the viewport's
+ * sprites, see cacheTiles()), so moving the camera only moves where they
+ * are drawn from. Each sprite is two triangles, six vertices; its pixels
+ * are fetched from its atlas as they are, as OpenGFX sprites are either
+ * opaque or clear. Rows are as in a canvas: row 0 at the top. */
+var SPRITE_FIELDS = 7;
+var SPRITE_VERTEX_SHADER = [
+  "#version 300 es",
+  "in ivec3 aSource;",
+  "in ivec4 aRect;",
+  "uniform vec2 uOrigin;",
+  "uniform float uScale;",
+  "uniform vec2 uSize;",
+  "flat out ivec3 vSource;",
+  "out vec2 vAt;",
+  "void main() {",
+  "  int v = gl_VertexID;",
+  "  vec2 corner = vec2(v == 1 || v == 2 || v == 4 ? 1.0 : 0.0, v == 2 || v == 4 || v == 5 ? 1.0 : 0.0);",
+  "  vec2 size = vec2(aRect.xy);",
+  "  vec2 at = uOrigin + (vec2(aRect.zw) + corner * size) * uScale;",
+  "  gl_Position = vec4(at / uSize * 2.0 - 1.0, 0.0, 1.0);",
+  "  vAt = corner * size;",
+  "  vSource = aSource;",
+  "}",
+].join("\n");
+var SPRITE_SHADER = [
+  "#version 300 es",
+  "precision highp float;",
+  "precision highp int;",
+  "uniform highp sampler2D uAtlas[4];",
+  "flat in ivec3 vSource;",
+  "in vec2 vAt;",
+  "out vec4 fragColor;",
+  "void main() {",
+  "  ivec2 p = vSource.yz + ivec2(floor(vAt));",
+  "  vec4 c;",
+  "  if (vSource.x == " + ATLAS_TERRAIN + ") c = texelFetch(uAtlas[" + ATLAS_TERRAIN + "], p, 0);",
+  "  else if (vSource.x == " + ATLAS_TREES + ") c = texelFetch(uAtlas[" + ATLAS_TREES + "], p, 0);",
+  "  else if (vSource.x == " + ATLAS_TOWN + ") c = texelFetch(uAtlas[" + ATLAS_TOWN + "], p, 0);",
+  "  else c = texelFetch(uAtlas[" + ATLAS_RAIL + "], p, 0);",
+  "  if (c.a < 0.5) discard;",
+  "  fragColor = vec4(c.rgb, 1.0);",
+  "}",
+].join("\n");
+
 var VERTEX_SHADER = [
   "#version 300 es",
   "in vec2 aPos;",
@@ -557,13 +606,16 @@ function makeTexture(gl, unit, filter, wrap) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
 }
 
-function program(gl, fragment) {
-  var vs = compile(gl, gl.VERTEX_SHADER, VERTEX_SHADER), fs = compile(gl, gl.FRAGMENT_SHADER, fragment);
+/* A program of the vertex shader `vertex` (VERTEX_SHADER, one triangle
+ * covering the target, by default) and fragment shader `fragment`, its
+ * attributes at locations 0, 1, ... in the order of `attributes`. */
+function program(gl, fragment, vertex, attributes) {
+  var vs = compile(gl, gl.VERTEX_SHADER, vertex || VERTEX_SHADER), fs = compile(gl, gl.FRAGMENT_SHADER, fragment);
   if (!vs || !fs) return null;
   var p = gl.createProgram();
   gl.attachShader(p, vs);
   gl.attachShader(p, fs);
-  gl.bindAttribLocation(p, 0, "aPos");
+  (attributes || ["aPos"]).forEach(function (name, i) { gl.bindAttribLocation(p, i, name); });
   gl.linkProgram(p);
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return null;
   p.u = {};
@@ -589,9 +641,10 @@ function target(gl, unit, n, format, filter) {
 
 /* Texture units: the ground, the shore distances, each cascade's waves
  * at the last step and at the next, one the FFT reads from, the sea, the
- * ships' reflections, and the ground with its grass shaded. */
+ * ships' reflections, the ground with its grass shaded, and the atlases
+ * the ground's sprites come from. */
 var UNIT_GROUND = 0, UNIT_DEPTH = 1, UNIT_WAVES = 2, UNIT_WAVES_NEXT = UNIT_WAVES + CASCADES.length;
-var UNIT_FFT = UNIT_WAVES_NEXT + CASCADES.length, UNIT_SEA = UNIT_FFT + 1, UNIT_REFLECT = UNIT_SEA + 1, UNIT_SHADED = UNIT_REFLECT + 1;
+var UNIT_FFT = UNIT_WAVES_NEXT + CASCADES.length, UNIT_SEA = UNIT_FFT + 1, UNIT_REFLECT = UNIT_SEA + 1, UNIT_SHADED = UNIT_REFLECT + 1, UNIT_ATLAS = UNIT_SHADED + 1;
 
 /* The FFT is the most work the GPU does, so the waves are worked out
  * only WAVE_STEPS times per loop, ten times a second, and the sea shader
@@ -599,17 +652,20 @@ var UNIT_FFT = UNIT_WAVES_NEXT + CASCADES.length, UNIT_SEA = UNIT_FFT + 1, UNIT_
  * take over two seconds a cycle, so this does not blur them. */
 var WAVE_STEPS = LOOP_SECONDS * 10;
 
-/* A WebGL 2 canvas that draws the ground canvas with the sea on it, or
- * null without WebGL 2 or float render targets (EXT_color_buffer_float).
- * Its context can be lost at any time (the GPU is reset, or the browser
- * reclaims it), after which shader.lost is true. */
-function makeWaterShader(world, period) {
+/* A WebGL 2 canvas that draws the ground with the sea on it, or null
+ * without WebGL 2 or float render targets (EXT_color_buffer_float). The
+ * ground is drawn from `sprites` (Viewport.prototype.cacheTiles()), the
+ * ground sprites ending at groundEnd, out of `atlases`. Its context can
+ * be lost at any time (the GPU is reset, or the browser reclaims it),
+ * after which shader.lost is true. */
+function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   var canvas = document.createElement("canvas");
-  var gl = canvas.getContext && canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: true });
+  var gl = canvas.getContext && canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: false });
   if (!gl || !gl.getExtension("EXT_color_buffer_float")) return null;
   var sea = program(gl, fragmentShader(unresolvedSlopes())), spectrum = program(gl, SPECTRUM_SHADER), fft = program(gl, FFT_SHADER);
   var composite = program(gl, COMPOSITE_SHADER), grass = program(gl, GRASS_SHADER);
-  if (!sea || !spectrum || !fft || !composite || !grass) return null;
+  var sprite = program(gl, SPRITE_SHADER, SPRITE_VERTEX_SHADER, ["aPos", "aSource", "aRect"]);
+  if (!sea || !spectrum || !fft || !composite || !grass || !sprite) return null;
   /* One triangle covering the whole target. */
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -635,7 +691,27 @@ function makeWaterShader(world, period) {
     if (!ping || !pong || !waves[0] || !waves[1]) return null;
     cascades.push({ n: c.n, size: period / c.repeats, h0: h0, ping: ping, pong: pong, waves: waves });
   }
-  makeTexture(gl, UNIT_GROUND, gl.NEAREST, gl.CLAMP_TO_EDGE);
+  /* The sprites, as instances of a quad: their atlas and where in it
+   * (aSource), and their size and offset (aRect), as SPRITE_FIELDS
+   * integers each. They have a vertex array of their own, as the one
+   * triangle the other passes draw has only three vertices. */
+  var spriteArray = gl.createVertexArray();
+  gl.bindVertexArray(spriteArray);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, sprites, gl.STATIC_DRAW);
+  [1, 2].forEach(function (loc) {
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribDivisor(loc, 1);
+  });
+  gl.bindVertexArray(null);
+  var layers = [[0, groundEnd / SPRITE_FIELDS], [groundEnd / SPRITE_FIELDS, sprites.length / SPRITE_FIELDS]];
+  gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+  atlases.forEach(function (image, i) {
+    makeTexture(gl, UNIT_ATLAS + i, gl.NEAREST, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+  });
+  gl.useProgram(sprite);
+  gl.uniform1iv(sprite.u.uAtlas, atlases.map(function (_, i) { return UNIT_ATLAS + i; }));
   gl.useProgram(sea);
   gl.uniform1i(sea.u.uGround, UNIT_GROUND);
   gl.uniform1i(sea.u.uDepth, UNIT_DEPTH);
@@ -650,16 +726,16 @@ function makeWaterShader(world, period) {
   gl.useProgram(composite);
   gl.uniform1i(composite.u.uGround, UNIT_SHADED);
   gl.uniform1i(composite.u.uSea, UNIT_SEA);
-  /* The ground with its grass shaded, at full resolution, made to fit
-   * the canvas when it changes size. */
-  var shaded = null;
-  function shadedTarget(w, h) {
-    if (shaded && shaded.w === w && shaded.h === h) return shaded;
-    if (shaded) {
-      gl.deleteTexture(shaded.texture);
-      gl.deleteFramebuffer(shaded.fb);
+  /* The ground, and the ground with its grass shaded, at full
+   * resolution: a texture on `unit` and a framebuffer to draw into it,
+   * in `held`, made anew when the canvas changes size. */
+  function fullTarget(held, unit, w, h) {
+    if (held.target && held.target.w === w && held.target.h === h) return held.target;
+    if (held.target) {
+      gl.deleteTexture(held.target.texture);
+      gl.deleteFramebuffer(held.target.fb);
     }
-    makeTexture(gl, UNIT_SHADED, gl.NEAREST, gl.CLAMP_TO_EDGE);
+    makeTexture(gl, unit, gl.NEAREST, gl.CLAMP_TO_EDGE);
     var texture = gl.getParameter(gl.TEXTURE_BINDING_2D);
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
     var fb = gl.createFramebuffer();
@@ -667,8 +743,42 @@ function makeWaterShader(world, period) {
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.activeTexture(gl.TEXTURE0 + UNIT_GROUND);
-    shaded = { w: w, h: h, texture: texture, fb: fb };
-    return shaded;
+    held.target = { w: w, h: h, texture: texture, fb: fb };
+    drawnFor = null;
+    return held.target;
+  }
+  var groundHeld = {}, shadedHeld = {}, drawnFor = null;
+
+  /* The ground into its target: black, then each layer of sprites in
+   * every copy of the map in view (`copies`, their origins), and then
+   * the ground with its grass shaded. */
+  function drawGround(copies, scale) {
+    var w = canvas.width, h = canvas.height;
+    var ground = fullTarget(groundHeld, UNIT_GROUND, w, h), shaded = fullTarget(shadedHeld, UNIT_SHADED, w, h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, ground.fb);
+    gl.viewport(0, 0, w, h);
+    gl.clearColor(0, 0, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.useProgram(sprite);
+    gl.uniform2f(sprite.u.uSize, w, h);
+    gl.uniform1f(sprite.u.uScale, scale);
+    gl.bindVertexArray(spriteArray);
+    layers.forEach(function (layer) {
+      var bytes = layer[0] * SPRITE_FIELDS * 4, stride = SPRITE_FIELDS * 4;
+      gl.vertexAttribIPointer(1, 3, gl.INT, stride, bytes);
+      gl.vertexAttribIPointer(2, 4, gl.INT, stride, bytes + 12);
+      copies.forEach(function (o) {
+        gl.uniform2f(sprite.u.uOrigin, o[0], o[1]);
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, layer[1] - layer[0]);
+      });
+    });
+    gl.bindVertexArray(null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, shaded.fb);
+    gl.useProgram(grass);
+    gl.uniform2f(grass.u.uSize, w, h);
+    gl.uniform2f(grass.u.uOrigin, copies.origin[0], copies.origin[1]);
+    gl.uniform1f(grass.u.uScale, scale);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
   /* The sea at low resolution, made to fit the canvas when it changes size. */
   var low = null;
@@ -744,37 +854,30 @@ function makeWaterShader(world, period) {
     gl.activeTexture(gl.TEXTURE0 + UNIT_GROUND);
   }
 
-  var shader = { canvas: canvas, lost: false, version: null, shadedFor: null };
+  var shader = { canvas: canvas, lost: false };
   canvas.addEventListener("webglcontextlost", function (e) {
     e.preventDefault();
     shader.lost = true;
   });
-  /* Draw ground (a canvas, redrawn when version changes) from map origin
-   * at sprite scale, `seconds` into the sea's motion, with the ships'
-   * reflections (a canvas at one pixel per sprite pixel, or null when
-   * none is in view); returns the canvas to copy. */
-  shader.render = function (ground, version, origin, scale, seconds, reflection) {
-    if (canvas.width !== ground.width || canvas.height !== ground.height) {
-      canvas.width = ground.width;
-      canvas.height = ground.height;
-      shader.version = null;
+  /* Draw onto this canvas, `width` by `height`, the ground from map
+   * origin `origin` at sprite scale, with the copies of the map whose
+   * origins are `copies` in view, `seconds` into the sea's motion, with
+   * the ships' reflections (a canvas at one pixel per sprite pixel, or
+   * null when none is in view). The ground is drawn again only when the
+   * camera has moved or the canvas changed size. */
+  shader.render = function (width, height, origin, copies, scale, seconds, reflection) {
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
     }
-    gl.activeTexture(gl.TEXTURE0 + UNIT_GROUND);
-    if (version !== shader.version) {
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, ground);
-      shader.version = version;
-    }
-    /* The grass, when the ground or where it is drawn from has changed. */
-    var into = shadedTarget(canvas.width, canvas.height), key = [version, origin[0], origin[1], scale, into.texture].join();
-    if (shader.shadedFor !== key) {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, into.fb);
-      gl.viewport(0, 0, into.w, into.h);
-      gl.useProgram(grass);
-      gl.uniform2f(grass.u.uSize, canvas.width, canvas.height);
-      gl.uniform2f(grass.u.uOrigin, origin[0], origin[1]);
-      gl.uniform1f(grass.u.uScale, scale);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      shader.shadedFor = key;
+    var key = [width, height, scale, origin[0], origin[1]].join();
+    copies.origin = origin;
+    /* fullTarget() clears drawnFor when it makes a target anew. */
+    fullTarget(groundHeld, UNIT_GROUND, width, height);
+    fullTarget(shadedHeld, UNIT_SHADED, width, height);
+    if (drawnFor !== key) {
+      drawGround(copies, scale);
+      drawnFor = key;
     }
     var loop = (seconds % LOOP_SECONDS) / LOOP_SECONDS;
     var target = lowTarget(Math.ceil(canvas.width / scale), Math.ceil(canvas.height / scale));
@@ -807,7 +910,6 @@ function makeWaterShader(world, period) {
     gl.uniform2f(composite.u.uSeaSize, target.w, target.h);
     gl.uniform1f(composite.u.uSeaScale, scale);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    return canvas;
   };
   return shader;
 }
@@ -823,15 +925,25 @@ var SHIP_REFLECTANCE = 0.35;
 
 /* --- On the viewport ------------------------------------------------- */
 
-/* Draw the sea with the shader where WebGL 2 works; otherwise, and with
- * reduced motion, where this is not called, the sea is still water of one colour. */
+/* Draw the ground and the sea with WebGL where WebGL 2 works, on its own
+ * canvas under the viewport's, which then has only what moves on it;
+ * otherwise, and with reduced motion, where this is not called, the
+ * ground is drawn into a canvas (Viewport.prototype.drawGround()) and
+ * the sea is still water of one colour. */
 waterMethods.attachWater = function (atlas) {
-  var shader = makeWaterShader(this.world, this.period());
-  if (!shader) return;
   var marked = recolouredAtlas(atlas, MARK);
   markGrass(marked);
+  var atlases = this.atlases.slice();
+  atlases[ATLAS_TERRAIN] = marked;
+  var shader = makeWaterShader(this.world, this.period(), this.sprites, this.groundEnd, atlases);
+  if (!shader) return;
+  shader.canvas.id = "terrain-gl";
+  shader.canvas.setAttribute("aria-hidden", "true");
+  if (this.shown) shader.canvas.classList.add("ready");
+  this.canvas.parentNode.insertBefore(shader.canvas, this.canvas);
   this.water = { shader: shader, marked: marked, ms: 0 };
-  this.groundDirty = true;
+  /* Frees the ground canvas, which WebGL does without. */
+  this.resize();
   this.updateMode();
 };
 
@@ -846,18 +958,26 @@ waterMethods.terrainAtlas = function () {
   return this.stillAtlas;
 };
 
-/* The ground to copy into a frame, with the sea drawn on it by the
- * shader, afresh every frame. If WebGL's context is lost, the sea is
- * still from then on. */
-waterMethods.groundLayer = function () {
+/* Draw the ground and the sea with WebGL, afresh every frame, and clear
+ * the viewport's canvas for what moves; returns false when WebGL is not
+ * drawing, for the viewport to draw the ground itself. If WebGL's
+ * context is lost, the ground is drawn into a canvas, and the sea is
+ * still, from then on. */
+waterMethods.drawWater = function () {
   var water = this.water;
-  if (water && water.shader.lost) {
-    this.water = water = null;
-    this.drawGround();
+  if (!water) return false;
+  if (water.shader.lost) {
+    water.shader.canvas.remove();
+    this.water = null;
+    this.resize();
     this.updateMode();
+    return false;
   }
-  if (!water) return this.ground;
-  return water.shader.render(this.ground, this.groundVersion, this.origin(), this.scale, water.ms / 1000, this.reflectionLayer());
+  var copies = this.copiesInView().map(function (c) { return this.copyOrigin(c[0], c[1]); }, this);
+  water.shader.render(this.canvas.width, this.canvas.height, this.origin(), copies, this.scale, water.ms / 1000, this.reflectionLayer());
+  this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+  this.groundDirty = false;
+  return true;
 };
 
 /* The ships' reflections, at one pixel per sprite pixel, for the sea
