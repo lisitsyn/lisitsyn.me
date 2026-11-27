@@ -52,6 +52,7 @@ var CLOUD_RAMP = 0.12;
 var CLOUD_KEYS = 240;
 var CLOUD_BASE = 110;
 var CLOUD_THICKNESS = 70;
+export var CLOUD_MIDDLE = CLOUD_BASE + CLOUD_THICKNESS / 2;
 /* The clouds drift with the wind, (2, 1) map periods every
  * CLOUD_LOOP_SECONDS, about 9 m/s along the sea's wind, so time can
  * wrap and every copy of the map shows the same sky. */
@@ -65,6 +66,45 @@ var PERIOD = (MAP_SIZE - 1) * 16;
 var SUN = [-0.2307, -0.7305, 0.6428];
 /* How dark cloud shadow is, against sunlight: what the sky alone lights. */
 export var CLOUD_SHADE = 0.5;
+
+/* Contrails (aircraft.js), drawn with the clouds as thin clouds of their
+ * own. Aircraft fly straight at a steady speed and the wind is steady,
+ * so a whole contrail is a straight line, its age changing along it:
+ * where the engines would be now, E, plus a times V for the part a
+ * seconds old, for a from its youngest to its oldest. Each engine's
+ * trail is a tube of cloud along it, its two trails drawing together
+ * over TRAIL_MERGE seconds; a trail appears TRAIL_FORM seconds behind
+ * the engines, widens as the square root of its age, thins out as it
+ * widens, breaks into puffs after TRAIL_PUFFS seconds, and dissolves
+ * into the wisps of the clouds' lumps as it fades over TRAIL_LIFE.
+ * Up to MAX_TRAILS are drawn, each as three vec4s: (E, youngest age),
+ * (V, oldest age), (the way across the trail, half the gap between the
+ * engines, a random number). */
+export var MAX_TRAILS = 6;
+export var TRAIL_LIFE = 75;
+var TRAIL_FORM = 0.35, TRAIL_MERGE = 6, TRAIL_PUFFS = 30;
+/* Optical depth through the middle of a young trail, seen across it. */
+var TRAIL_DEPTH = 0.9;
+
+/* Pushes: pressing on the map pushes the clouds away from the point
+ * under the finger, at CLOUD_MIDDLE up (waterMethods.pushClouds() in
+ * water.js), as if blowing a hole in them: they are moved out from it
+ * by up to PUSH_SHIFT and cleared in the middle, over a patch
+ * PUSH_RADIUS across that widens by PUSH_SPREAD times the square root
+ * of the seconds since the push began; after the finger lifts, the push
+ * drifts with the wind and the clouds flow back over PUSH_RECOVER
+ * seconds. Contrails are left as they are. Up to MAX_PUSHES, each a
+ * vec4: (centre, seconds since it began, seconds since the finger last
+ * held it). */
+export var MAX_PUSHES = 6;
+export var PUSH_LIFE = 12;
+var PUSH_RADIUS = 20, PUSH_SPREAD = 25, PUSH_SHIFT = 35, PUSH_RECOVER = 5;
+
+/* The wind the clouds drift with, in world units a second, for things
+ * that drift with them (aircraft.js). */
+export function cloudWind(period) {
+  return [CLOUD_DRIFT[0] * period / CLOUD_LOOP_SECONDS, CLOUD_DRIFT[1] * period / CLOUD_LOOP_SECONDS];
+}
 
 /* Where the clouds have drifted to `seconds` in, in world units. */
 export function cloudDrift(seconds, period) {
@@ -260,26 +300,114 @@ export function cloudKeys(gl, unit) {
  * the sunlight on their tops, and their lumps), cloudShadow(w) for world
  * point w on the ground at height 0, 1 in the
  * sun and down to CLOUD_SHADE under thick cloud, its edges soft as the
- * sun is not a point; and cloudSeen(w, r) for the cloud, as its colour
- * (premultiplied) and cover, along ray r up from w, for reflections.
+ * sun is not a point, and the contrails' shadows; and cloudSeen(w, r)
+ * for the clouds and contrails, as their colour (premultiplied) and
+ * cover, along ray r up from w, for reflections. Contrails are in
+ * uTrails, uTrailCount of them (see MAX_TRAILS).
  * Water at the angle the map is seen at reflects about 3% of light
  * (Fresnel), which would leave the clouds' reflections all but
  * invisible; CLOUD_GLOSS more is added, as the eye expects to see them,
  * as the ships' are (SHIP_REFLECTANCE in water.js). */
 export var CLOUD_GLOSS = 0.1;
 export var CLOUD_GLSL = [
+  "uniform vec4 uTrails[" + 3 * MAX_TRAILS + "];",
+  "uniform int uTrailCount;",
+  "uniform vec4 uPushes[" + MAX_PUSHES + "];",
+  "uniform int uPushCount;",
   THICKNESS_GLSL,
+  /* How far the pushes have moved what is over world point w at height z,
+   * and how much of it they have cleared (see MAX_PUSHES). A push is
+   * centred under the finger: at CLOUD_MIDDLE, and, higher or lower,
+   * along the line of sight from there (screen v = x + y - z). */
+  "vec2 pushAt(vec2 w, float z, out float clear) {",
+  "  vec2 moved = vec2(0.0);",
+  "  clear = 0.0;",
+  "  for (int k = 0; k < " + MAX_PUSHES + "; k++) {",
+  "    if (k >= uPushCount) break;",
+  "    vec4 p = uPushes[k];",
+  "    vec2 d = w - p.xy - (z - " + glslFloat(CLOUD_MIDDLE) + ") * 0.5;",
+  "    float r = length(d), size = " + glslFloat(PUSH_RADIUS) + " + " + glslFloat(PUSH_SPREAD) + " * sqrt(p.z);",
+  "    float strength = (1.0 - exp(-p.z / 0.3)) * exp(-p.w / " + glslFloat(PUSH_RECOVER) + ");",
+  "    float x = r / size;",
+  /* x e^(-x^2) peaks at 0.43, a little way out from the middle. */
+  "    moved += d / max(r, 1e-3) * strength * " + glslFloat(PUSH_SHIFT / 0.43) + " * x * exp(-x * x);",
+  "    clear = max(clear, strength * exp(-2.0 * x * x));",
+  "  }",
+  "  return moved;",
+  "}",
+  /* Where the cloud now over world point w was before the pushes moved
+   * it, and how much of it they have cleared. */
+  "vec2 pushed(vec2 w, out float clear) {",
+  "  return w - pushAt(w, " + glslFloat(CLOUD_MIDDLE) + ", clear);",
+  "}",
   /* The clouds over world point w: their thickness and the sunlight on
    * them, at mipmap level lod. */
   "vec4 cloudAt(vec2 w, float lod) {",
+  "  float clear = 0.0;",
+  "  if (uPushCount > 0) w = pushed(w, clear);",
   "  vec2 uv = (w - uCloudDrift) / uPeriod;",
   "  vec4 c = mix(textureLod(uClouds, uv, lod), textureLod(uCloudsNext, uv, lod), uCloudBlend);",
-  "  return vec4(cloudThickness(c.r), c.g, c.b, 0.0);",
+  "  return vec4(cloudThickness(c.r) * (1.0 - clear), c.g, c.b, 0.0);",
+  "}",
+  /* Optical depth through the contrails along the line through o in
+   * direction d (a unit vector): for each, the point of its line nearest
+   * this one, and how far this line passes from either engine's trail
+   * there. */
+  /* Smooth value noise in two dimensions, 0 to 1, for along a trail. */
+  "float trailNoise(vec2 p) {",
+  "  vec2 i = floor(p), f = p - i, u = f * f * (3.0 - 2.0 * f);",
+  "  float a = fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5453), b = fract(sin(dot(i + vec2(1.0, 0.0), vec2(127.1, 311.7))) * 43758.5453);",
+  "  float c = fract(sin(dot(i + vec2(0.0, 1.0), vec2(127.1, 311.7))) * 43758.5453), e = fract(sin(dot(i + 1.0, vec2(127.1, 311.7))) * 43758.5453);",
+  "  return mix(mix(a, b, u.x), mix(c, e, u.x), u.y);",
+  "}",
+  "float trailDepth(vec3 o, vec3 d) {",
+  "  float depth = 0.0;",
+  "  for (int k = 0; k < " + MAX_TRAILS + "; k++) {",
+  "    if (k >= uTrailCount) break;",
+  "    vec4 A = uTrails[3 * k], B = uTrails[3 * k + 1], C = uTrails[3 * k + 2];",
+  "    vec3 v = B.xyz, w0 = A.xyz - o;",
+  "    float vv = dot(v, v), vd = dot(v, d), den = vv - vd * vd;",
+  "    float age = clamp(den > 1e-6 ? (vd * dot(d, w0) - dot(v, w0)) / den : A.w, A.w, B.w);",
+  "    if (age < " + glslFloat(TRAIL_FORM * 0.4) + ") continue;",
+  "    vec3 p = A.xyz + age * v;",
+  "    vec3 off = p - o;",
+  "    off -= dot(off, d) * d;",
+  "    vec3 apart = vec3(C.xy * C.z * exp(-age / " + glslFloat(TRAIL_MERGE) + "), 0.0);",
+  "    apart -= dot(apart, d) * d;",
+  /* Puffs along the trail: its width and density swell and shrink with
+   * noise along its length, a little at first, more as its vortices
+   * wobble and break into puffs. */
+  /* Aircraft fly 70 world units a second, so a second of age is 70
+   * units of trail: puffs about ten units long. */
+  "    float along = trailNoise(vec2(age * 7.0, C.w * 37.0)) - 0.5;",
+  "    float puffs = 0.25 + 0.75 * smoothstep(4.0, " + glslFloat(TRAIL_PUFFS) + ", age);",
+  "    float r = (0.4 + 0.7 * sqrt(age)) * (1.0 + 0.6 * along * puffs);",
+  "    float across = exp(-dot(off + apart, off + apart) / (r * r)) + exp(-dot(off - apart, off - apart) / (r * r));",
+  "    if (across < 0.002) continue;",
+  "    float form = smoothstep(" + glslFloat(TRAIL_FORM * 0.4) + ", " + glslFloat(TRAIL_FORM * 1.4) + ", age);",
+  /* Its texture, where the ray passes it, so it varies across the trail
+   * as well as along it: lumpy at once, fraying at the edges into wisps
+   * as it spreads, and, as it ages, worn away between the clouds' lumps. */
+  "    vec3 q = o + d * dot(p - o, d);",
+  "    vec2 tex = (q.xy - uCloudDrift) / uPeriod;",
+  "    float fine = textureLod(uClouds, tex * 4.0, 0.0).b, mid = textureLod(uClouds, tex * 2.0 + 0.37, 0.0).b;",
+  "    float grain = smoothstep(0.2, 0.8, 0.55 * fine + 0.45 * mid);",
+  "    float edge = clamp(across, 0.0, 1.0);",
+  "    float lumpy = mix(0.15, 1.7, grain) * max(1.0 + 1.6 * along * puffs, 0.1);",
+  /* Fraying: at the edges, only where the grain is high. */
+  "    lumpy *= smoothstep(0.15, 0.6, grain + edge * 0.6 - 0.25 * smoothstep(2.0, 25.0, age));",
+  "    float lumps = cloudAt(p.xy, 0.0).b;",
+  "    float dissolve = clamp(1.0 - (1.0 - lumps) * 1.8 * smoothstep(8.0, 50.0, age), 0.0, 1.0) * max(lumpy, 0.0);",
+  "    float sine = sqrt(max(1.0 - vd * vd / vv, 0.0));",
+  "    depth += " + glslFloat(TRAIL_DEPTH) + " * form * exp(-age / " + glslFloat(TRAIL_LIFE / 3) + ") * (1.1 / r) * across * dissolve / max(sine, 0.25);",
+  "  }",
+  "  return depth;",
   "}",
   "float cloudShadow(vec2 w) {",
   "  vec2 c = w + vec2(" + glslFloat(SUN[0] / SUN[2]) + ", " + glslFloat(SUN[1] / SUN[2]) + ") * " + glslFloat(CLOUD_BASE + 0.35 * CLOUD_THICKNESS) + ";",
   "  float t = cloudAt(c, 2.5).r;",
-  "  return mix(1.0, " + glslFloat(CLOUD_SHADE) + ", smoothstep(0.02, 0.45, t));",
+  "  float clear = (1.0 - smoothstep(0.02, 0.45, t)) * exp(-0.8 * trailDepth(vec3(w, 0.0), vec3(" + SUN.map(glslFloat).join(", ") + ")));",
+  "  return mix(1.0, " + glslFloat(CLOUD_SHADE) + ", 1.0 - clear);",
   "}",
   "vec4 cloudSeen(vec2 w, vec3 r, vec3 sunLight, vec3 skyLight) {",
   "  if (r.z < 0.05) return vec4(0.0);",
@@ -288,7 +416,10 @@ export var CLOUD_GLSL = [
    * than the sky where the sun is on it. */
   "  float cover = smoothstep(0.02, 0.35, c.r);",
   "  vec3 base = skyLight * 0.8 + sunLight * (0.45 + 0.35 * exp(-c.r * 3.0)) * c.g;",
-  "  return vec4(base * cover, cover);",
+  /* Contrails, higher up, behind the clouds from below. */
+  "  float trail = 1.0 - exp(-trailDepth(vec3(w, 0.0), r));",
+  "  vec3 seen = base * cover + (1.0 - cover) * trail * (skyLight * 0.8 + sunLight * 0.8);",
+  "  return vec4(seen, 1.0 - (1.0 - cover) * (1.0 - trail));",
   "}",
 ].join("\n");
 
@@ -335,6 +466,21 @@ var CLOUD_SHADER = [
   "vec3 toSrgb(vec3 c) {",
   "  return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));",
   "}",
+  /* Sunlight scattered toward the eye by cloud that light has reached
+   * through optical depth `depth`: a two-lobe phase function, and the
+   * light scattered many times summed as octaves, each reaching deeper
+   * and scattering more evenly (see the march below). */
+  "float sunScatter(float depth, float cosTheta) {",
+  "  float scattered = 0.0, a = 1.0, b = 1.0, g = 1.0;",
+  "  for (int o = 0; o < 3; o++) {",
+  "    float phase = mix(henyeyGreenstein(cosTheta, 0.8 * g), henyeyGreenstein(cosTheta, -0.3 * g), 0.3);",
+  "    scattered += b * exp(-a * depth) * phase * 12.566;",
+  "    a *= 0.5;",
+  "    b *= 0.5;",
+  "    g *= 0.5;",
+  "  }",
+  "  return scattered;",
+  "}",
   /* The world point at height z that screen point (u, v), in sprite
    * pixels from the map origin, shows: screen v = x + y - z. */
   "vec2 under(vec2 at, float z) {",
@@ -364,6 +510,16 @@ var CLOUD_SHADER = [
   "  float through = 1.0;",
   "  vec3 light = vec3(0.0);",
   "  float cosTheta = dot(-SUN, VIEW);",
+  /* Contrails first: they are higher than the clouds, so in front. Thin,
+   * so the sun reaches all of them. */
+  "  float trail = trailDepth(vec3(under(at, 0.0), 0.0), VIEW);",
+  "  if (trail > 0.001) {",
+  "    float powder = 1.0 - exp(-2.0 * trail);",
+  "    vec3 source = SUN_LIGHT * sunScatter(0.3 * trail, cosTheta) * powder * 1.9 + SKY_LIGHT * 0.8;",
+  "    float through0 = exp(-trail);",
+  "    light += source * (1.0 - through0);",
+  "    through = through0;",
+  "  }",
   "  for (int k = 0; k < " + MARCH_STEPS + "; k++) {",
   "    float z = BASE + THICK - (float(k) + jitter) * dz;",
   "    float h = (z - BASE) / THICK;",
@@ -383,14 +539,7 @@ var CLOUD_SHADER = [
   "      if (hl < 1.0) depth += cloud(w + SUN.xy * reach, hl).x * SIGMA * (reach - last);",
   "      last = reach;",
   "    }",
-  "    float scattered = 0.0, a = 1.0, b = 1.0, g = 1.0;",
-  "    for (int o = 0; o < 3; o++) {",
-  "      float phase = mix(henyeyGreenstein(cosTheta, 0.8 * g), henyeyGreenstein(cosTheta, -0.3 * g), 0.3);",
-  "      scattered += b * exp(-a * depth) * phase * 12.566;",
-  "      a *= 0.5;",
-  "      b *= 0.5;",
-  "      g *= 0.5;",
-  "    }",
+  "    float scattered = sunScatter(depth, cosTheta);",
   "    float powder = 1.0 - exp(-2.0 * sigma * 6.0);",
   "    vec3 source = SUN_LIGHT * scattered * powder * 1.9 + SKY_LIGHT * (0.2 + 0.5 * h) * exp(-SIGMA * max(c.y - h, 0.0) * THICK * 0.3);",
   "    float step = exp(-sigma * ds);",
@@ -409,6 +558,16 @@ var CLOUD_SHADER = [
 ].join("\n");
 
 var UNIT_CLOUDS = 0;
+
+/* Give program p of context gl the contrails and pushes in sky (see
+ * clouds.render()). */
+export function setSky(gl, p, sky) {
+  var trails = sky && sky.trails, pushes = sky && sky.pushes;
+  gl.uniform1i(p.u.uTrailCount, trails ? trails.count : 0);
+  if (trails && trails.count) gl.uniform4fv(p.u.uTrails, trails.data);
+  gl.uniform1i(p.u.uPushCount, pushes ? pushes.count : 0);
+  if (pushes && pushes.count) gl.uniform4fv(p.u.uPushes, pushes.data);
+}
 
 /* The clouds' own WebGL 2 canvas, to go over the page's, or null where
  * it cannot be made. render(width, height, origin, scale, seconds, period)
@@ -434,7 +593,9 @@ export function makeClouds(period) {
     e.preventDefault();
     clouds.lost = true;
   });
-  clouds.render = function (width, height, origin, scale, seconds) {
+  /* sky: the contrails and pushes, as { trails, pushes }, each
+   * { data, count } (see MAX_TRAILS and MAX_PUSHES), or null. */
+  clouds.render = function (width, height, origin, scale, seconds, sky) {
     var pixel = scale * CLOUD_PIXEL, w = Math.ceil(width / pixel), h = Math.ceil(height / pixel);
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;
@@ -443,6 +604,7 @@ export function makeClouds(period) {
     var drift = cloudDrift(seconds, period), blend = keys.update(seconds);
     gl.viewport(0, 0, w, h);
     gl.uniform1f(draw.u.uCloudBlend, blend);
+    setSky(gl, draw, sky);
     gl.uniform2f(draw.u.uCloudDrift, drift[0], drift[1]);
     gl.uniform2f(draw.u.uOrigin, origin[0], origin[1]);
     gl.uniform1f(draw.u.uScale, scale);

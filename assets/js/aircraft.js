@@ -1,5 +1,6 @@
 /*
- * Aircraft flying over the map now and then.
+ * Aircraft flying over the map now and then, above the clouds, leaving
+ * contrails.
  *
  * Part of the OpenTTD-style map on the home page, ported from OpenTTD
  * (https://github.com/OpenTTD/OpenTTD) and drawn with OpenGFX sprites
@@ -9,6 +10,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
+import { MAX_TRAILS, TRAIL_LIFE, cloudWind } from "./clouds.js";
 import { DIR_DELTA, MAX_HEIGHT_LEVEL } from "./map.js";
 
 export var aircraftMethods = {};
@@ -33,6 +35,14 @@ export var FLIGHT_INTERVAL = [4000, 12000];      // ms
 
 export function randomBetween(range) { return range[0] + Math.random() * (range[1] - range[0]); }
 
+/* Contrails, drawn with the clouds (see MAX_TRAILS in clouds.js): each
+ * aircraft leaves one from where its engines are, TRAIL_BACK behind its
+ * middle, from TRAIL_SPREAD apart, by aircraft type, in world units.
+ * Contrails sink TRAIL_SINK world units a second as their vortices do. */
+var TRAIL_BACK = [7, 8, 9, 10];
+var TRAIL_SPREAD = [5, 6, 7, 8];
+var TRAIL_SINK = 0.4;
+
 /* --- Flights --------------------------------------------------------- */
 
 aircraftMethods.attachAircraft = function (sprites) {
@@ -49,6 +59,15 @@ aircraftMethods.attachAircraft = function (sprites) {
   c.fillStyle = "#000";
   c.fillRect(0, 0, sil.width, sil.height);
   this.shadows = sil;
+  /* Aircraft fly above the clouds, so they go on a canvas over the
+   * clouds' (see waterMethods.attachWater()), which draws their
+   * contrails; their shadows stay on the ground. */
+  this.sky = document.createElement("canvas");
+  this.sky.id = "sky";
+  this.sky.setAttribute("aria-hidden", "true");
+  var clouds = document.getElementById("clouds");
+  this.canvas.parentNode.insertBefore(this.sky, (clouds || this.canvas).nextSibling);
+  this.wind = cloudWind(this.period());
 };
 
 /* Start a flight that crosses the screen through a random point near its middle. */
@@ -63,27 +82,70 @@ aircraftMethods.launchAircraft = function () {
   /* Screen pixels covered per world unit along this direction. */
   var perUnit = Math.sqrt(Math.pow((d[1] - d[0]) * 2, 2) + Math.pow(d[0] + d[1], 2));
   var reach = (Math.sqrt(halfW * halfW + halfH * halfH) + 80) / perUnit;
+  var type = Math.floor(Math.random() * AIRCRAFT_VIEWS.length);
+  var n = Math.hypot(d[0], d[1]), back = TRAIL_BACK[type];
+  /* Where the engines are as the flight starts, and when. */
+  var trail = {
+    type: type, dir: dir, seed: Math.random(), start: this.skyTime, end: null,
+    x: cx - d[0] * reach - d[0] / n * back, y: cy - d[1] * reach - d[1] / n * back, z: z,
+  };
+  this.contrails.push(trail);
   this.aircraft.push({
-    type: Math.floor(Math.random() * AIRCRAFT_VIEWS.length),
+    type: type,
     dir: dir,
     x: cx - d[0] * reach, y: cy - d[1] * reach, z: z,
     left: 2 * reach,
+    trail: trail,
   });
   this.updateMode();
 };
 
 aircraftMethods.updateAircraft = function (dt) {
-  var step = FLIGHT_SPEED * dt;
+  var step = FLIGHT_SPEED * dt, now = this.skyTime += dt;
   this.aircraft = this.aircraft.filter(function (a) {
     var d = DIR_DELTA[a.dir];
     a.x += d[0] * step;
     a.y += d[1] * step;
     a.left -= step;
-    return a.left > 0;
+    if (a.left > 0) return true;
+    a.trail.end = now;
+    return false;
   });
+  /* A contrail goes once the last of it has faded. */
+  this.contrails = this.contrails.filter(function (c) { return c.end === null || now - c.end < TRAIL_LIFE; });
+};
+
+/* The newest MAX_TRAILS contrails for the shaders, as { data, count }
+ * (see MAX_TRAILS in clouds.js), at the copy of the map nearest the
+ * camera. */
+aircraftMethods.contrailUniforms = function () {
+  var now = this.skyTime, wind = this.wind || [0, 0], list = this.contrails.slice(-MAX_TRAILS);
+  var data = this.trailData || (this.trailData = new Float32Array(MAX_TRAILS * 12));
+  list.forEach(function (c, i) {
+    var d = DIR_DELTA[c.dir], n = Math.hypot(d[0], d[1]), t = now - c.start;
+    /* Where the engines would be now; and how a part of the trail a
+     * second older lies from there: back along the flight, drifted by
+     * the wind, sunk. */
+    var ex = c.x + d[0] * FLIGHT_SPEED * t, ey = c.y + d[1] * FLIGHT_SPEED * t;
+    var vx = wind[0] - d[0] * FLIGHT_SPEED, vy = wind[1] - d[1] * FLIGHT_SPEED;
+    var young = c.end === null ? 0 : now - c.end, old = Math.min(t, TRAIL_LIFE);
+    var mid = (young + old) / 2, near = this.nearCamera(ex + vx * mid, ey + vy * mid);
+    ex += near[0] - (ex + vx * mid);
+    ey += near[1] - (ey + vy * mid);
+    data.set([ex, ey, c.z, young, vx, vy, -TRAIL_SINK, old, -d[1] / n, d[0] / n, TRAIL_SPREAD[c.type] / 2, c.seed], i * 12);
+  }, this);
+  return { data: data, count: list.length };
 };
 
 aircraftMethods.drawAircraft = function () {
+  var sky = this.sky;
+  if (!sky) return;
+  if (sky.width !== this.canvas.width || sky.height !== this.canvas.height) {
+    sky.width = this.canvas.width;
+    sky.height = this.canvas.height;
+  }
+  var skyCtx = sky.getContext("2d");
+  skyCtx.clearRect(0, 0, sky.width, sky.height);
   var ctx = this.ctx, s = this.scale, w = this.world;
   var self = this;
   function blit(img, a, x, y, z) {
@@ -102,5 +164,7 @@ aircraftMethods.drawAircraft = function () {
     blit(self.shadows, a, a.x, gy, w.pixelZ(a.x, gy));
   });
   ctx.globalAlpha = 1;
+  ctx = skyCtx;
+  ctx.imageSmoothingEnabled = false;
   this.aircraft.forEach(function (a) { blit(self.planes, a, a.x, a.y, a.z); });
 };

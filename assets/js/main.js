@@ -65,7 +65,8 @@ function attachNewMap(button) {
  * then DRAGGING with that pointer until it is released or cancelled. Other
  * pointers are ignored while dragging. A press that barely moves is a
  * click: on the cat it opens CAT_URL, on the mail truck or its sign MAIL_URL,
- * and on the planned factory it shows or hides the factory's explainer. */
+ * and on the planned factory it shows or hides the factory's explainer.
+ * Pressing and dragging also push the clouds away (waterMethods.pushClouds()). */
 var DRAG_IDLE = "idle", DRAG_DRAGGING = "dragging";
 var CLICK_SLOP = 4;                // CSS pixels a click may wander
 function attachPanning(canvas, view) {
@@ -83,6 +84,7 @@ function attachPanning(canvas, view) {
     drag = { state: DRAG_DRAGGING, id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0 };
     canvas.setPointerCapture(e.pointerId);
     canvas.classList.add("dragging");
+    view.pushClouds(e.clientX, e.clientY);
   });
   canvas.addEventListener("pointermove", function (e) {
     if (drag.state !== DRAG_DRAGGING) {
@@ -92,6 +94,7 @@ function attachPanning(canvas, view) {
     if (e.pointerId !== drag.id) return;
     drag.moved += Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y);
     view.pan(e.clientX - drag.x, e.clientY - drag.y);
+    view.pushClouds(e.clientX, e.clientY);
     drag.x = e.clientX;
     drag.y = e.clientY;
   });
@@ -100,6 +103,7 @@ function attachPanning(canvas, view) {
     var click = e.type === "pointerup" && drag.moved <= CLICK_SLOP;
     drag = { state: DRAG_IDLE, id: null, x: 0, y: 0, moved: 0 };
     canvas.classList.remove("dragging");
+    view.releaseClouds();
     var link = click ? linkAt(e) : null;
     if (link) window.location.assign(link);
     else if (click && onFactory(e)) view.toggleFactoryPanel();

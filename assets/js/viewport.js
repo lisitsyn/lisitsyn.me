@@ -62,6 +62,9 @@ export function Viewport(canvas, world, atlases, pause) {
   this.ground = document.createElement("canvas");
   this.groundDirty = true;
   this.aircraft = [];
+  /* Contrails, which outlast their aircraft, and the time they age by. */
+  this.contrails = [];
+  this.skyTime = 0;
   this.trucks = [];
   this.mailTruck = null;
   this.factory = null;
@@ -231,7 +234,7 @@ Viewport.prototype.requestFrame = function () {
 
 Viewport.prototype.nextMode = function () {
   if (this.pause.isPaused() || document.hidden) return MODE_PAUSED;
-  return this.aircraft.length || this.trucks.length || this.ships.length || this.trains.length || this.helicopter || this.texts.length || this.water ? MODE_ANIMATING : MODE_STILL;
+  return this.aircraft.length || (this.contrails && this.contrails.length) || this.trucks.length || this.ships.length || this.trains.length || this.helicopter || this.texts.length || this.water ? MODE_ANIMATING : MODE_STILL;
 };
 
 Viewport.prototype.updateMode = function () {

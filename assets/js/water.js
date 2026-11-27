@@ -16,7 +16,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { ATLAS_RAIL, ATLAS_TERRAIN, ATLAS_TOWN, ATLAS_TREES, CELL_H, ROW_WATER } from "./map.js";
-import { CLOUD_GLOSS, CLOUD_GLSL, CLOUD_SHADE, cloudDrift, cloudKeys, makeClouds } from "./clouds.js";
+import { CLOUD_GLOSS, CLOUD_GLSL, CLOUD_MIDDLE, CLOUD_SHADE, MAX_PUSHES, PUSH_LIFE, cloudDrift, cloudKeys, cloudWind, makeClouds, setSky } from "./clouds.js";
 import { BEACH_GLSL, BEACH_REACH, SWASH_GLSL, coastShaders, markBeach } from "./beach.js";
 import { GRASS_GLSL, markGrass } from "./grass.js";
 import { glslFloat, makeTexture, program } from "./gl.js";
@@ -65,6 +65,8 @@ var LOOP_SECONDS = 270;
  * tiles; how fast its phase grows out to sea, which puts crests about
  * half a tile apart at the shore and two tiles apart four tiles out; and
  * how steep and sharp its waves are. */
+/* The sea's contrast, about its middle tone (see the sea shader's end). */
+var SEA_CONTRAST = 1.45, SEA_PIVOT = 0.28;
 var SWELL_TILES = 5;
 var SWELL_K = 13;
 var SWELL_SLOPE = 0.16;
@@ -661,7 +663,11 @@ function fragmentShader(slopes) {
     /* Tone-map the sun's glitter softly, and dither, so the dark sea's
      * gradients do not band. */
     "  c = 1.0 - exp(-c * EXPOSURE);",
-    "  vec3 srgb = toSrgb(c) + (hash(at) + hash(at + 17.31) - 1.0) / 255.0;",
+    "  vec3 srgb = toSrgb(c);",
+    /* More contrast: an S-curve about the sea's middle tone, so deep water
+     * is darker and the waves' lit faces, glitter and foam brighter. */
+    "  srgb = clamp(" + glslFloat(SEA_PIVOT) + " + (srgb - " + glslFloat(SEA_PIVOT) + ") * " + glslFloat(SEA_CONTRAST) + ", 0.0, 1.0);",
+    "  srgb += (hash(at) + hash(at + 17.31) - 1.0) / 255.0;",
     "  fragColor = vec4(srgb, 1.0);",
     "}",
   ]).join("\n");
@@ -937,9 +943,10 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
    * origin `origin` at sprite scale, with the copies of the map whose
    * origins are `copies` in view, `seconds` into the sea's motion, with
    * the ships' reflections (a canvas at one pixel per sprite pixel, or
-   * null when none is in view). The ground is drawn again only when the
-   * camera has moved or the canvas changed size. */
-  shader.render = function (width, height, origin, copies, scale, seconds, reflection) {
+   * null when none is in view), and the contrails and pushes (see
+   * setSky()) for the clouds' shadows and reflections. The ground is drawn again only when
+   * the camera has moved or the canvas changed size. */
+  shader.render = function (width, height, origin, copies, scale, seconds, reflection, sky) {
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
@@ -966,6 +973,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     var drift = cloudDrift(seconds, period), cloudBlend = skies.update(seconds);
     gl.uniform2f(sea.u.uCloudDrift, drift[0], drift[1]);
     gl.uniform1f(sea.u.uCloudBlend, cloudBlend);
+    setSky(gl, sea, sky);
     gl.uniform2f(sea.u.uSize, canvas.width, canvas.height);
     gl.uniform2f(sea.u.uOrigin, origin[0], origin[1]);
     gl.uniform1f(sea.u.uScale, scale);
@@ -991,6 +999,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     gl.uniform1f(composite.u.uSurf, SURF_WAVES * 2 * Math.PI * loop);
     gl.uniform2f(composite.u.uCloudDrift, drift[0], drift[1]);
     gl.uniform1f(composite.u.uCloudBlend, cloudBlend);
+    setSky(gl, composite, sky);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
   return shader;
@@ -1066,12 +1075,13 @@ waterMethods.drawWater = function () {
     return false;
   }
   var copies = this.copiesInView().map(function (c) { return this.copyOrigin(c[0], c[1]); }, this);
-  water.shader.render(this.canvas.width, this.canvas.height, this.origin(), copies, this.scale, water.ms / 1000, this.reflectionLayer());
+  var sky = { trails: this.contrailUniforms ? this.contrailUniforms() : null, pushes: this.cloudPushes() };
+  water.shader.render(this.canvas.width, this.canvas.height, this.origin(), copies, this.scale, water.ms / 1000, this.reflectionLayer(), sky);
   if (water.clouds && water.clouds.lost) {
     water.clouds.canvas.remove();
     water.clouds = null;
   }
-  if (water.clouds) water.clouds.render(this.canvas.width, this.canvas.height, this.origin(), this.scale, water.ms / 1000);
+  if (water.clouds) water.clouds.render(this.canvas.width, this.canvas.height, this.origin(), this.scale, water.ms / 1000, sky);
   this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
   this.groundDirty = false;
   return true;
@@ -1092,4 +1102,46 @@ waterMethods.reflectionLayer = function () {
   ctx.clearRect(0, 0, w, h);
   ctx.imageSmoothingEnabled = false;
   return this.drawShipReflections(ctx) ? c : null;
+};
+
+/* Push the clouds away from the point of them under the page point
+ * (clientX, clientY), at CLOUD_MIDDLE up (see MAX_PUSHES in clouds.js).
+ * Pressing again near a push still held keeps that one going: dragging
+ * moves the map with the finger, so the point under it stays put. */
+waterMethods.pushClouds = function (clientX, clientY) {
+  var water = this.water;
+  if (!water || !water.clouds) return;
+  var dpr = window.devicePixelRatio || 1, o = this.origin(), now = water.ms / 1000;
+  var u = (clientX * dpr - o[0]) / this.scale, v = (clientY * dpr - o[1]) / this.scale;
+  var x = (v + CLOUD_MIDDLE - u / 2) / 2, y = (v + CLOUD_MIDDLE + u / 2) / 2;
+  water.holding = [clientX, clientY];
+  var pushes = water.pushes || (water.pushes = []);
+  var held = pushes.filter(function (p) { return now - p.last < 0.5 && Math.hypot(p.x - x, p.y - y) < 16; })[0];
+  if (held) {
+    held.last = now;
+    return;
+  }
+  pushes.push({ x: x, y: y, start: now, last: now });
+  if (pushes.length > MAX_PUSHES) pushes.shift();
+};
+
+/* The finger has lifted: the push under it is let go. */
+waterMethods.releaseClouds = function () {
+  if (this.water) this.water.holding = null;
+};
+
+/* The pushes for the shaders, as { data, count }, drifting with the wind
+ * once let go, at the copy of the map nearest the camera. A finger held
+ * still keeps pushing. */
+waterMethods.cloudPushes = function () {
+  var water = this.water, now = water.ms / 1000;
+  if (water.holding) this.pushClouds(water.holding[0], water.holding[1]);
+  var pushes = water.pushes = (water.pushes || []).filter(function (p) { return now - p.last < PUSH_LIFE; });
+  if (!pushes.length) return null;
+  var wind = cloudWind(this.period()), data = water.pushData || (water.pushData = new Float32Array(MAX_PUSHES * 4));
+  pushes.forEach(function (p, i) {
+    var gone = now - p.last, at = this.nearCamera(p.x + wind[0] * gone, p.y + wind[1] * gone);
+    data.set([at[0], at[1], now - p.start, gone], i * 4);
+  }, this);
+  return { data: data, count: pushes.length };
 };
