@@ -34,6 +34,8 @@ var TOWN_URL = "/assets/images/opengfx/town.png";
 var RAIL_URL = "/assets/images/opengfx/rail.png";
 var AIRCRAFT_URL = "/assets/images/opengfx/aircraft.png";
 var TRUCKS_URL = "/assets/images/opengfx/trucks.png";
+/* Drawn by OpenAI's image model through tools/build_cyclists_sprite.py. */
+var CYCLISTS_URL = "/assets/images/cyclists.png";
 var SHIPS_URL = "/assets/images/opengfx/ships.png";
 var TRAINS_URL = "/assets/images/opengfx/trains.png";
 /* Drawn from a photo by tools/build_cat_sprite.py. */
@@ -177,7 +179,9 @@ function startMoney(view) {
 function startTrucks(view) {
   if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   var font = document.fonts && document.fonts.load ? document.fonts.load(TEXT_FONT).catch(function () {}) : null;
-  Promise.all([loadImage(TRUCKS_URL), font]).then(function (loaded) { view.attachTrucks(loaded[0]); });
+  /* The trucks go out without the cyclists if their sprite fails to load. */
+  var cyclists = loadImage(CYCLISTS_URL).catch(function () { return null; });
+  Promise.all([loadImage(TRUCKS_URL), cyclists, font]).then(function (loaded) { view.attachTrucks(loaded[0], loaded[1]); });
 }
 
 function startTrains(view) {

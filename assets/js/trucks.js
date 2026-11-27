@@ -1,5 +1,5 @@
 /*
- * Trucks wandering the roads (roadveh_cmd.cpp).
+ * Trucks, buses and groups of cyclists wandering the roads (roadveh_cmd.cpp).
  *
  * Part of the OpenTTD-style map on the home page, ported from OpenTTD
  * (https://github.com/OpenTTD/OpenTTD) and drawn with OpenGFX sprites
@@ -36,6 +36,19 @@ var TRUCK_SPEED = 24;              // world units per second, about 1.5 tiles
 var TRUCK_LANE = 4;                // world units right of the road's middle
 var ROAD_TILES_PER_TRUCK = 12, MAX_TRUCKS = 24;
 var TRUCK_TYPES = 4, ROAD_TILES_PER_BUS = 24, MAX_BUSES = 12;
+
+/* Groups of road cyclists ride the roads the same way, slower. Their
+ * views, laid out like TRUCK_VIEWS in one row, are printed by
+ * tools/build_cyclists_sprite.py. */
+var CYCLIST_VIEWS = [[26,22,-13,-14],[26,22,-13,-14],[33,22,-16,-15],[33,22,-16,-15],[33,22,-16,-15],[33,22,-16,-15],[26,22,-13,-14],[26,22,-13,-14]];
+var CYCLIST_CELL_W = 40, CYCLIST_CELL_H = 32;
+var CYCLIST_SPEED = 14;
+var ROAD_TILES_PER_CYCLISTS = 48, MAX_CYCLISTS = 4;
+var CYCLISTS = -1;                 // the type of a group of cyclists
+
+function viewOf(k) {
+  return k.type === CYCLISTS ? CYCLIST_VIEWS[k.dir] : TRUCK_VIEWS[k.type][k.dir];
+}
 
 /* Direction (N..NW) of a world movement, by the signs of its steps. */
 function directionOf(dx, dy) {
@@ -93,8 +106,9 @@ function mailSign() {
   return c;
 }
 
-truckMethods.attachTrucks = function (sprites) {
+truckMethods.attachTrucks = function (sprites, cyclistSprites) {
   this.truckSprites = sprites;
+  this.cyclistSprites = cyclistSprites;
   var w = this.world, tiles = [];
   for (var t = 0; t < w.road.length; t++) {
     if (w.road[t] && w.roadExits(t % w.size, Math.floor(t / w.size)).length) tiles.push(t);
@@ -107,6 +121,8 @@ truckMethods.attachTrucks = function (sprites) {
       ? Math.floor(Math.random() * TRUCK_TYPES)
       : TRUCK_TYPES + Math.floor(Math.random() * (TRUCK_VIEWS.length - TRUCK_TYPES))));
   }
+  var cyclists = cyclistSprites ? Math.min(MAX_CYCLISTS, Math.round(tiles.length / ROAD_TILES_PER_CYCLISTS)) : 0;
+  for (i = 0; i < cyclists; i++) this.trucks.push(newTruck(w, tiles[Math.floor(Math.random() * tiles.length)], CYCLISTS));
   this.mailTruck = null;
   if (tiles.length) {
     var st = this.start, near = function (t) { return Math.abs(t % w.size - st[0]) + Math.abs(Math.floor(t / w.size) - st[1]); };
@@ -134,7 +150,7 @@ function enterNextTile(w, k) {
 truckMethods.updateTrucks = function (dt) {
   var w = this.world;
   this.trucks.forEach(function (k) {
-    var left = TRUCK_SPEED * dt;
+    var left = (k.type === CYCLISTS ? CYCLIST_SPEED : TRUCK_SPEED) * dt;
     while (left > 0) {
       if (!k.route.length) enterNextTile(w, k);
       var target = k.route[0], dx = target[0] - k.x, dy = target[1] - k.y;
@@ -157,7 +173,7 @@ truckMethods.updateTrucks = function (dt) {
 /* A truck's screen rectangle as [x, y, w, h]. */
 truckMethods.truckRect = function (k) {
   var s = this.scale, o = this.originAt(k.x, k.y);
-  var v = TRUCK_VIEWS[k.type][k.dir], z = this.world.pixelZ(k.x, k.y);
+  var v = viewOf(k), z = this.world.pixelZ(k.x, k.y);
   return [o[0] + Math.round((k.y - k.x) * 2 + v[2]) * s, o[1] + Math.round(k.x + k.y - z + v[3]) * s, v[0] * s, v[1] * s];
 };
 
@@ -165,12 +181,13 @@ function offScreen(r, canvas) {
   return r[0] + r[2] < 0 || r[0] > canvas.width || r[1] + r[3] < 0 || r[1] > canvas.height;
 }
 
-/* Draw one truck or bus; returns its screen rectangle as [x, y, w, h],
- * or null when it is off screen. */
+/* Draw one truck, bus or group of cyclists; returns its screen rectangle
+ * as [x, y, w, h], or null when it is off screen. */
 truckMethods.drawTruck = function (k) {
-  var r = this.truckRect(k), v = TRUCK_VIEWS[k.type][k.dir];
+  var r = this.truckRect(k), v = viewOf(k);
   if (offScreen(r, this.canvas)) return null;
-  this.ctx.drawImage(this.truckSprites, k.dir * TRUCK_CELL_W, k.type * TRUCK_CELL_H, v[0], v[1], r[0], r[1], r[2], r[3]);
+  if (k.type === CYCLISTS) this.ctx.drawImage(this.cyclistSprites, k.dir * CYCLIST_CELL_W, 0, v[0], v[1], r[0], r[1], r[2], r[3]);
+  else this.ctx.drawImage(this.truckSprites, k.dir * TRUCK_CELL_W, k.type * TRUCK_CELL_H, v[0], v[1], r[0], r[1], r[2], r[3]);
   return r;
 };
 
