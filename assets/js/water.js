@@ -19,7 +19,7 @@ import { ATLAS_RAIL, ATLAS_TERRAIN, ATLAS_TOWN, ATLAS_TREES, CELL_H, ROW_WATER }
 import { CLOUD_GLOSS, CLOUD_GLSL, CLOUD_MIDDLE, CLOUD_SHADE, MAX_PUSHES, PUSH_LIFE, cloudDrift, cloudKeys, cloudWind, makeClouds, setSky } from "./clouds.js";
 import { BEACH_GLSL, BEACH_REACH, SWASH_GLSL, coastShaders, markBeach } from "./beach.js";
 import { GRASS_GLSL, markGrass } from "./grass.js";
-import { glslFloat, makeTexture, program } from "./gl.js";
+import { P3_GLSL, glslFloat, makeTexture, program, useDisplayP3 } from "./gl.js";
 import { makeRandom } from "./random.js";
 
 export var waterMethods = {};
@@ -363,8 +363,10 @@ var COMPOSITE_SHADER = [
   "uniform sampler2D uCloudsNext;",
   "uniform float uCloudBlend;",
   "uniform vec2 uCloudDrift;",
+  "uniform bool uP3;",
   "out vec4 fragColor;",
   MARK_TEST,
+  P3_GLSL,
   NOISE_GLSL,
   GRASS_GLSL,
   SWASH_GLSL,
@@ -374,7 +376,7 @@ var COMPOSITE_SHADER = [
   "  vec4 ground = texture(uGround, xy / uSize);",
   /* The sea is shaded in the clouds' shadow by its own shader. */
   "  if (isWater(ground.rgb)) {",
-  "    fragColor = vec4(texture(uSea, gl_FragCoord.xy / (uSeaSize * uSeaScale)).rgb, 1.0);",
+  "    fragColor = vec4(toDisplay(texture(uSea, gl_FragCoord.xy / (uSeaSize * uSeaScale)).rgb, uP3), 1.0);",
   "    return;",
   "  }",
   "  vec2 at = floor((xy - uOrigin) / uSeaScale);",
@@ -382,7 +384,7 @@ var COMPOSITE_SHADER = [
   "  vec2 uv = w / uPeriod;",
   "  vec3 c = ground.rgb;",
   "  if (ground.a < 0.995) c = swash(c, at, ground.a * " + glslFloat(BEACH_REACH) + ", uv, surfAt(0.0, uv), uPeriod);",
-  "  fragColor = vec4(c * cloudShadow(w), 1.0);",
+  "  fragColor = vec4(toDisplay(c * cloudShadow(w), uP3), 1.0);",
   "}",
 ].join("\n");
 
@@ -728,6 +730,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   var canvas = document.createElement("canvas");
   var gl = canvas.getContext && canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: false });
   if (!gl || !gl.getExtension("EXT_color_buffer_float")) return null;
+  var p3 = useDisplayP3(gl);
   var sea = program(gl, fragmentShader(unresolvedSlopes())), spectrum = program(gl, SPECTRUM_SHADER), fft = program(gl, FFT_SHADER);
   var composite = program(gl, COMPOSITE_SHADER), grass = program(gl, GRASS_SHADER);
   var sprite = program(gl, SPRITE_SHADER, SPRITE_VERTEX_SHADER, ["aPos", "aSource", "aRect"]);
@@ -803,6 +806,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   gl.useProgram(composite);
   gl.uniform1i(composite.u.uGround, UNIT_SHADED);
   gl.uniform1i(composite.u.uSea, UNIT_SEA);
+  gl.uniform1i(composite.u.uP3, p3 ? 1 : 0);
   gl.uniform1f(composite.u.uPeriod, period);
   gl.uniform1i(composite.u.uClouds, UNIT_CLOUDS);
   gl.uniform1i(composite.u.uCloudsNext, UNIT_CLOUDS + 1);
@@ -1120,7 +1124,9 @@ waterMethods.reflectionLayer = function () {
 /* Push the clouds away from the point of them under the page point
  * (clientX, clientY), at CLOUD_MIDDLE up (see MAX_PUSHES in clouds.js).
  * Pressing again near a push still held keeps that one going: dragging
- * moves the map with the finger, so the point under it stays put. */
+ * moves the map with the finger, so the point under it stays put. With
+ * MAX_PUSHES going, a press is ignored: dropping one before it has
+ * faded away would make the clouds jump. */
 waterMethods.pushClouds = function (clientX, clientY) {
   var water = this.water;
   if (!water || !water.clouds) return;
@@ -1129,13 +1135,13 @@ waterMethods.pushClouds = function (clientX, clientY) {
   var x = (v + CLOUD_MIDDLE - u / 2) / 2, y = (v + CLOUD_MIDDLE + u / 2) / 2;
   water.holding = [clientX, clientY];
   var pushes = water.pushes || (water.pushes = []);
-  var held = pushes.filter(function (p) { return now - p.last < 0.5 && Math.hypot(p.x - x, p.y - y) < 16; })[0];
+  function near(p) { return Math.hypot(p.x - x, p.y - y) < 16; }
+  var held = pushes.filter(function (p) { return now - p.last < 0.5 && near(p); })[0];
   if (held) {
     held.last = now;
     return;
   }
-  pushes.push({ x: x, y: y, start: now, last: now });
-  if (pushes.length > MAX_PUSHES) pushes.shift();
+  if (pushes.length < MAX_PUSHES) pushes.push({ x: x, y: y, start: now, last: now });
 };
 
 /* The finger has lifted: the push under it is let go. */

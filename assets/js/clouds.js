@@ -11,7 +11,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { glslFloat, makeTexture, program } from "./gl.js";
+import { P3_GLSL, glslFloat, makeTexture, program, useDisplayP3 } from "./gl.js";
 import { MAP_SIZE } from "./map.js";
 
 /* The clouds' shape: noise over the map and over time, whose cells are
@@ -68,23 +68,31 @@ var SUN = [-0.2307, -0.7305, 0.6428];
 export var CLOUD_SHADE = 0.5;
 
 /* Contrails (aircraft.js), drawn with the clouds as thin clouds of their
- * own. Aircraft fly straight at a steady speed and the wind is steady,
- * so a whole contrail is a straight line, its age changing along it:
- * where the engines would be now, E, plus a times V for the part a
- * seconds old, for a from its youngest to its oldest. Each engine's
- * trail is a tube of cloud along it, its two trails drawing together
- * over TRAIL_MERGE seconds; a trail appears TRAIL_FORM seconds behind
- * the engines, widens as the square root of its age, thins out as it
- * widens, breaks into puffs after TRAIL_PUFFS seconds, and dissolves
- * into the wisps of the clouds' lumps as it fades over TRAIL_LIFE.
- * Up to MAX_TRAILS are drawn, each as three vec4s: (E, youngest age),
- * (V, oldest age), (the way across the trail, half the gap between the
- * engines, a random number). */
+ * own. Aircraft fly straight at a steady speed, so a whole contrail is a
+ * straight line, its age changing along it: where the engines would be
+ * now, E, plus a times V for the part a seconds old, for a from its
+ * youngest to its oldest. A contrail is two tubes of cloud along it,
+ * one behind each engine, drawing together over TRAIL_MERGE seconds: it
+ * appears TRAIL_FORM seconds behind the engines, firm and narrow, widens
+ * slowly, stays firm for TRAIL_FIRM seconds, then dissolves, worn away
+ * by noise that eats more of it the older it is, until it is gone at
+ * TRAIL_LIFE. Contrails stay where they were laid: they do not drift
+ * with the wind. Up to MAX_TRAILS are drawn, each as three vec4s:
+ * (E, youngest age), (V, oldest age), (the way across the trail, half
+ * the gap between the engines, a random number). */
 export var MAX_TRAILS = 6;
-export var TRAIL_LIFE = 75;
-var TRAIL_FORM = 0.35, TRAIL_MERGE = 6, TRAIL_PUFFS = 30;
-/* Optical depth through the middle of a young trail, seen across it. */
-var TRAIL_DEPTH = 0.9;
+export var TRAIL_LIFE = 40;
+var TRAIL_FORM = 0.35, TRAIL_FIRM = 6, TRAIL_MERGE = 10;
+/* How much wider, in world units, a trail spreads as it dissolves, most
+ * of it within ten seconds of firming; and how far, in world units, it
+ * wobbles sideways as it ages, in bends WOBBLE_LENGTH long. */
+var TRAIL_SPREAD_OUT = 4;
+var WOBBLE_SIZE = 3, WOBBLE_LENGTH = 35;
+/* How long the noise's patches are along a trail and across it, in
+ * world units. */
+var NOISE_ALONG = 9, NOISE_ACROSS = 2;
+/* Optical depth through the middle of a trail, seen across it. */
+var TRAIL_DEPTH = 1.4;
 
 /* Pushes: pressing on the map pushes the clouds away from the point
  * under the finger, at CLOUD_MIDDLE up (waterMethods.pushClouds() in
@@ -93,15 +101,16 @@ var TRAIL_DEPTH = 0.9;
  * PUSH_RADIUS across that widens by PUSH_SPREAD times the square root
  * of the seconds since the push began; after the finger lifts, the push
  * drifts with the wind and the clouds flow back over PUSH_RECOVER
- * seconds. Contrails are left as they are. Up to MAX_PUSHES, each a
- * vec4: (centre, seconds since it began, seconds since the finger last
+ * seconds. Contrails are left as they are. Up to MAX_PUSHES go at once;
+ * presses beyond that are ignored (see pushClouds() in water.js), so
+ * none is ever cut off. Each is a vec4: (centre, seconds since it began, seconds since the finger last
  * held it). */
-export var MAX_PUSHES = 6;
-export var PUSH_LIFE = 12;
-var PUSH_RADIUS = 20, PUSH_SPREAD = 25, PUSH_SHIFT = 35, PUSH_RECOVER = 5;
+export var MAX_PUSHES = 4;
+export var PUSH_LIFE = 6;
+var PUSH_RADIUS = 20, PUSH_SPREAD = 25, PUSH_SHIFT = 35, PUSH_RECOVER = 2.5;
 
 /* The wind the clouds drift with, in world units a second, for things
- * that drift with them (aircraft.js). */
+ * that drift with them (the pushes in water.js). */
 export function cloudWind(period) {
   return [CLOUD_DRIFT[0] * period / CLOUD_LOOP_SECONDS, CLOUD_DRIFT[1] * period / CLOUD_LOOP_SECONDS];
 }
@@ -327,7 +336,9 @@ export var CLOUD_GLSL = [
   "    vec4 p = uPushes[k];",
   "    vec2 d = w - p.xy - (z - " + glslFloat(CLOUD_MIDDLE) + ") * 0.5;",
   "    float r = length(d), size = " + glslFloat(PUSH_RADIUS) + " + " + glslFloat(PUSH_SPREAD) + " * sqrt(p.z);",
-  "    float strength = (1.0 - exp(-p.z / 0.3)) * exp(-p.w / " + glslFloat(PUSH_RECOVER) + ");",
+  /* Fading as e^(-t / PUSH_RECOVER), rescaled to be exactly 0 at
+   * PUSH_LIFE, when the push is dropped, so nothing jumps then. */
+  "    float strength = (1.0 - exp(-p.z / 0.3)) * max((exp(-p.w / " + glslFloat(PUSH_RECOVER) + ") - " + glslFloat(Math.exp(-PUSH_LIFE / PUSH_RECOVER)) + ") / " + glslFloat(1 - Math.exp(-PUSH_LIFE / PUSH_RECOVER)) + ", 0.0);",
   "    float x = r / size;",
   /* x e^(-x^2) peaks at 0.43, a little way out from the middle. */
   "    moved += d / max(r, 1e-3) * strength * " + glslFloat(PUSH_SHIFT / 0.43) + " * x * exp(-x * x);",
@@ -353,12 +364,17 @@ export var CLOUD_GLSL = [
    * direction d (a unit vector): for each, the point of its line nearest
    * this one, and how far this line passes from either engine's trail
    * there. */
-  /* Smooth value noise in two dimensions, 0 to 1, for along a trail. */
-  "float trailNoise(vec2 p) {",
-  "  vec2 i = floor(p), f = p - i, u = f * f * (3.0 - 2.0 * f);",
-  "  float a = fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5453), b = fract(sin(dot(i + vec2(1.0, 0.0), vec2(127.1, 311.7))) * 43758.5453);",
-  "  float c = fract(sin(dot(i + vec2(0.0, 1.0), vec2(127.1, 311.7))) * 43758.5453), e = fract(sin(dot(i + 1.0, vec2(127.1, 311.7))) * 43758.5453);",
-  "  return mix(mix(a, b, u.x), mix(c, e, u.x), u.y);",
+  /* Gradient noise in two dimensions, 0 to 1, smooth and without the
+   * grid-aligned blobs value noise has, for the streaks along a trail. */
+  "float trailGradient(vec2 p) {",
+  "  vec2 i = floor(p), f = p - i, u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);",
+  "  float v[4];",
+  "  for (int k = 0; k < 4; k++) {",
+  "    vec2 o = vec2(k & 1, k >> 1);",
+  "    float a = fract(sin(dot(i + o, vec2(127.1, 311.7))) * 43758.5453) * 6.2831853;",
+  "    v[k] = dot(vec2(cos(a), sin(a)), f - o);",
+  "  }",
+  "  return 0.5 + 0.7 * mix(mix(v[0], v[1], u.x), mix(v[2], v[3], u.x), u.y);",
   "}",
   "float trailDepth(vec3 o, vec3 d) {",
   "  float depth = 0.0;",
@@ -370,36 +386,34 @@ export var CLOUD_GLSL = [
   "    float age = clamp(den > 1e-6 ? (vd * dot(d, w0) - dot(v, w0)) / den : A.w, A.w, B.w);",
   "    if (age < " + glslFloat(TRAIL_FORM * 0.4) + ") continue;",
   "    vec3 p = A.xyz + age * v;",
+  "    vec2 side = C.xy, fwd = vec2(side.y, -side.x);",
+  /* Wobble: the trail meanders sideways, along a slow noise, more the
+   * older it is. */
+  "    float along = dot(p.xy, fwd);",
+  "    float wobble = (trailGradient(vec2(along / " + glslFloat(WOBBLE_LENGTH) + ", C.w * 13.0)) - 0.5) * 2.0;",
+  "    p.xy += side * wobble * " + glslFloat(WOBBLE_SIZE) + " * smoothstep(2.0, " + glslFloat(TRAIL_LIFE * 0.6) + ", age);",
   "    vec3 off = p - o;",
   "    off -= dot(off, d) * d;",
-  "    vec3 apart = vec3(C.xy * C.z * exp(-age / " + glslFloat(TRAIL_MERGE) + "), 0.0);",
+  /* One trail behind each engine, C.z either side of the middle,
+   * drawing together over TRAIL_MERGE seconds as their vortices do. */
+  "    vec3 apart = vec3(side * C.z * mix(0.45, 1.0, exp(-age / " + glslFloat(TRAIL_MERGE) + ")), 0.0);",
   "    apart -= dot(apart, d) * d;",
-  /* Puffs along the trail: its width and density swell and shrink with
-   * noise along its length, a little at first, more as its vortices
-   * wobble and break into puffs. */
-  /* Aircraft fly 70 world units a second, so a second of age is 70
-   * units of trail: puffs about ten units long. */
-  "    float along = trailNoise(vec2(age * 7.0, C.w * 37.0)) - 0.5;",
-  "    float puffs = 0.25 + 0.75 * smoothstep(4.0, " + glslFloat(TRAIL_PUFFS) + ", age);",
-  "    float r = (0.4 + 0.7 * sqrt(age)) * (1.0 + 0.6 * along * puffs);",
+  /* Narrow while firm; as it dissolves it spreads out wide. */
+  "    float r = 0.45 + 0.22 * sqrt(age) + " + glslFloat(TRAIL_SPREAD_OUT) + " * (1.0 - exp(-max(age - " + glslFloat(TRAIL_FIRM) + ", 0.0) / 6.0));",
   "    float across = exp(-dot(off + apart, off + apart) / (r * r)) + exp(-dot(off - apart, off - apart) / (r * r));",
   "    if (across < 0.002) continue;",
   "    float form = smoothstep(" + glslFloat(TRAIL_FORM * 0.4) + ", " + glslFloat(TRAIL_FORM * 1.4) + ", age);",
-  /* Its texture, where the ray passes it, so it varies across the trail
-   * as well as along it: lumpy at once, fraying at the edges into wisps
-   * as it spreads, and, as it ages, worn away between the clouds' lumps. */
-  "    vec3 q = o + d * dot(p - o, d);",
-  "    vec2 tex = (q.xy - uCloudDrift) / uPeriod;",
-  "    float fine = textureLod(uClouds, tex * 4.0, 0.0).b, mid = textureLod(uClouds, tex * 2.0 + 0.37, 0.0).b;",
-  "    float grain = smoothstep(0.2, 0.8, 0.55 * fine + 0.45 * mid);",
-  "    float edge = clamp(across, 0.0, 1.0);",
-  "    float lumpy = mix(0.15, 1.7, grain) * max(1.0 + 1.6 * along * puffs, 0.1);",
-  /* Fraying: at the edges, only where the grain is high. */
-  "    lumpy *= smoothstep(0.15, 0.6, grain + edge * 0.6 - 0.25 * smoothstep(2.0, 25.0, age));",
-  "    float lumps = cloudAt(p.xy, 0.0).b;",
-  "    float dissolve = clamp(1.0 - (1.0 - lumps) * 1.8 * smoothstep(8.0, 50.0, age), 0.0, 1.0) * max(lumpy, 0.0);",
+  /* Noise in the trail's own frame, so it stays put with the trail:
+   * along it and across it, where the ray passes it. */
+  "    vec2 n = vec2(dot(p.xy, fwd) / " + glslFloat(NOISE_ALONG) + ", dot(-off, vec3(side, 0.0)) / " + glslFloat(NOISE_ACROSS) + " + C.w * 17.0);",
+  "    float noise = 0.5 * trailGradient(n) + 0.3 * trailGradient(n * 2.7 + 5.3) + 0.2 * trailGradient(n * vec2(6.1, 5.3) + 9.1);",
+  /* Firm at first; then the noise eats it, more as it ages, from the
+   * edges in. */
+  "    float eaten = smoothstep(" + glslFloat(TRAIL_FIRM) + ", " + glslFloat(TRAIL_LIFE * 0.85) + ", age) * 1.15 + 0.3 * (1.0 - across) * smoothstep(" + glslFloat(TRAIL_FIRM * 0.5) + ", " + glslFloat(TRAIL_FIRM * 2) + ", age);",
+  /* Even firm, a trail is uneven: denser and thinner by the noise. */
+  "    float dissolve = smoothstep(eaten - 0.08, eaten + 0.12, noise) * (0.45 + 1.1 * noise);",
   "    float sine = sqrt(max(1.0 - vd * vd / vv, 0.0));",
-  "    depth += " + glslFloat(TRAIL_DEPTH) + " * form * exp(-age / " + glslFloat(TRAIL_LIFE / 3) + ") * (1.1 / r) * across * dissolve / max(sine, 0.25);",
+  "    depth += " + glslFloat(TRAIL_DEPTH) + " * form * 0.82 * inversesqrt(r) * across * dissolve / max(sine, 0.25);",
   "  }",
   "  return depth;",
   "}",
@@ -450,7 +464,9 @@ var CLOUD_SHADER = [
   "uniform float uScale;",
   "uniform float uPixel;",
   "uniform vec2 uLow;",
+  "uniform bool uP3;",
   "out vec4 fragColor;",
+  P3_GLSL,
   "const vec3 SUN = vec3(" + SUN.map(glslFloat).join(", ") + ");",
   "const vec3 SUN_LIGHT = vec3(0.80, 0.77, 0.70);",
   "const vec3 SKY_LIGHT = vec3(0.50, 0.54, 0.58);",
@@ -553,7 +569,7 @@ var CLOUD_SHADER = [
   "    return;",
   "  }",
   "  vec3 c = 1.0 - exp(-light / alpha * 1.4);",
-  "  fragColor = vec4(toSrgb(c) * alpha, alpha);",
+  "  fragColor = vec4(toDisplay(toSrgb(c), uP3) * alpha, alpha);",
   "}",
 ].join("\n");
 
@@ -578,6 +594,7 @@ export function makeClouds(period) {
   var canvas = document.createElement("canvas");
   var gl = canvas.getContext && canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false });
   if (!gl || !gl.getExtension("EXT_color_buffer_float")) return null;
+  var p3 = useDisplayP3(gl);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0);
@@ -587,6 +604,7 @@ export function makeClouds(period) {
   gl.useProgram(draw);
   gl.uniform1i(draw.u.uClouds, UNIT_CLOUDS);
   gl.uniform1i(draw.u.uCloudsNext, UNIT_CLOUDS + 1);
+  gl.uniform1i(draw.u.uP3, p3 ? 1 : 0);
   gl.uniform1f(draw.u.uPeriod, period);
   var clouds = { canvas: canvas, lost: false };
   canvas.addEventListener("webglcontextlost", function (e) {

@@ -10,7 +10,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { MAX_TRAILS, TRAIL_LIFE, cloudWind } from "./clouds.js";
+import { MAX_TRAILS, TRAIL_LIFE } from "./clouds.js";
 import { DIR_DELTA, MAX_HEIGHT_LEVEL } from "./map.js";
 
 export var aircraftMethods = {};
@@ -36,9 +36,9 @@ export var FLIGHT_INTERVAL = [4000, 12000];      // ms
 export function randomBetween(range) { return range[0] + Math.random() * (range[1] - range[0]); }
 
 /* Contrails, drawn with the clouds (see MAX_TRAILS in clouds.js): each
- * aircraft leaves one from where its engines are, TRAIL_BACK behind its
- * middle, from TRAIL_SPREAD apart, by aircraft type, in world units.
- * Contrails sink TRAIL_SINK world units a second as their vortices do. */
+ * aircraft leaves one from TRAIL_BACK behind its middle, from engines
+ * TRAIL_SPREAD apart, by aircraft type, in world units, sinking
+ * TRAIL_SINK world units a second. */
 var TRAIL_BACK = [7, 8, 9, 10];
 var TRAIL_SPREAD = [5, 6, 7, 8];
 var TRAIL_SINK = 0.4;
@@ -67,7 +67,6 @@ aircraftMethods.attachAircraft = function (sprites) {
   this.sky.setAttribute("aria-hidden", "true");
   var clouds = document.getElementById("clouds");
   this.canvas.parentNode.insertBefore(this.sky, (clouds || this.canvas).nextSibling);
-  this.wind = cloudWind(this.period());
 };
 
 /* Start a flight that crosses the screen through a random point near its middle. */
@@ -119,15 +118,14 @@ aircraftMethods.updateAircraft = function (dt) {
  * (see MAX_TRAILS in clouds.js), at the copy of the map nearest the
  * camera. */
 aircraftMethods.contrailUniforms = function () {
-  var now = this.skyTime, wind = this.wind || [0, 0], list = this.contrails.slice(-MAX_TRAILS);
+  var now = this.skyTime, list = this.contrails.slice(-MAX_TRAILS);
   var data = this.trailData || (this.trailData = new Float32Array(MAX_TRAILS * 12));
   list.forEach(function (c, i) {
     var d = DIR_DELTA[c.dir], n = Math.hypot(d[0], d[1]), t = now - c.start;
     /* Where the engines would be now; and how a part of the trail a
-     * second older lies from there: back along the flight, drifted by
-     * the wind, sunk. */
+     * second older lies from there: back along the flight, and sunk. */
     var ex = c.x + d[0] * FLIGHT_SPEED * t, ey = c.y + d[1] * FLIGHT_SPEED * t;
-    var vx = wind[0] - d[0] * FLIGHT_SPEED, vy = wind[1] - d[1] * FLIGHT_SPEED;
+    var vx = -d[0] * FLIGHT_SPEED, vy = -d[1] * FLIGHT_SPEED;
     var young = c.end === null ? 0 : now - c.end, old = Math.min(t, TRAIL_LIFE);
     var mid = (young + old) / 2, near = this.nearCamera(ex + vx * mid, ey + vy * mid);
     ex += near[0] - (ex + vx * mid);

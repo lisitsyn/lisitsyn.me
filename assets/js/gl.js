@@ -57,3 +57,35 @@ export function program(gl, fragment, vertex, attributes) {
 
 /* A WebGL 2 shader's GLSL for number v. */
 export function glslFloat(v) { return Number.isInteger(v) ? v.toFixed(1) : String(v); }
+
+/* Wide colour: a WebGL 2 canvas whose drawing buffer is Display P3, on
+ * screens that show it, can show greens, blues and sands more vivid
+ * than sRGB has. useDisplayP3(gl) asks for it and returns whether it got
+ * it. The shaders work in sRGB, as the sprites are; P3_GLSL's
+ * toDisplay(c, p3) turns their final sRGB colour c into the canvas's:
+ * as it is, or, on a P3 canvas, the same colour in P3, then made
+ * VIVIDNESS times as colourful, which takes the most colourful past
+ * what sRGB can show. */
+var VIVIDNESS = 1.18;
+export function useDisplayP3(gl) {
+  if (!("drawingBufferColorSpace" in gl)) return false;
+  if (!(window.matchMedia && window.matchMedia("(color-gamut: p3)").matches)) return false;
+  gl.drawingBufferColorSpace = "display-p3";
+  return gl.drawingBufferColorSpace === "display-p3";
+}
+export var P3_GLSL = [
+  "vec3 p3Linear(vec3 c) {",
+  "  return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));",
+  "}",
+  "vec3 p3Encode(vec3 c) {",
+  "  return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));",
+  "}",
+  "vec3 toDisplay(vec3 c, bool p3) {",
+  "  if (!p3) return c;",
+  /* Linear sRGB to linear Display P3: the same white, D65. */
+  "  vec3 l = mat3(0.8224621, 0.0331941, 0.0170827, 0.1775380, 0.9668058, 0.0723974, 0.0, 0.0, 0.9105199) * p3Linear(clamp(c, 0.0, 1.0));",
+  "  float y = dot(l, vec3(0.2289746, 0.6917385, 0.0792869));",
+  "  l = max(y + (l - y) * " + glslFloat(VIVIDNESS) + ", 0.0);",
+  "  return p3Encode(min(l, 1.0));",
+  "}",
+].join("\n");
