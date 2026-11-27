@@ -65,8 +65,9 @@ var LOOP_SECONDS = 270;
  * tiles; how fast its phase grows out to sea, which puts crests about
  * half a tile apart at the shore and two tiles apart four tiles out; and
  * how steep and sharp its waves are. */
-/* The sea's contrast, about its middle tone (see the sea shader's end). */
-var SEA_CONTRAST = 1.45, SEA_PIVOT = 0.28;
+/* How much the sea's tones above SEA_PIVOT are stretched toward white
+ * (see the sea shader's end). */
+var SEA_HIGHLIGHTS = 1.8, SEA_PIVOT = 0.28;
 var SWELL_TILES = 5;
 var SWELL_K = 13;
 var SWELL_SLOPE = 0.16;
@@ -502,7 +503,7 @@ function fragmentShader(slopes) {
     "const vec3 ATTENUATION = vec3(0.55, 0.24, 0.42);",
     "const vec3 DEEP_WATER = vec3(0.011, 0.025, 0.040);",
     "const vec3 SEABED = vec3(0.22, 0.20, 0.14);",
-    "const vec3 FOAM = vec3(0.78, 0.80, 0.80);",
+    "const vec3 FOAM = vec3(0.92, 0.93, 0.93);",
     /* Sand and mud the surf stirs up, clouding the shallows. */
     "const vec3 SILT = vec3(0.10, 0.095, 0.07);",
     "const float EXPOSURE = 1.25;",
@@ -554,6 +555,16 @@ function fragmentShader(slopes) {
     "  vec2 p = (at - uOrigin) / uScale;",
     "  vec2 w = vec2(p.y - p.x * 0.5, p.y + p.x * 0.5) * 0.5;",
     "  vec2 uv = w / uPeriod;",
+    /* Pressing on the map pushes the water as it does the clouds (see
+     * MAX_PUSHES in clouds.js), at sea level under the finger: the waves
+     * are moved out from it, and in the middle the water is dead calm, a
+     * mirror of the sky, without foam. */
+    "  float calm = 0.0;",
+    "  vec2 wavesAt = uv;",
+    "  if (uPushCount > 0) {",
+    "    wavesAt = (w - pushAt(w, 0.0, calm)) / uPeriod;",
+    "    calm = smoothstep(0.05, 0.6, calm);",
+    "  }",
     /* Tiles from the shore, and which way is out to sea. */
     "  float tiles = tilesAt(w);",
     /* Within 2.5 tiles of the shore, where the surf and the noise for it
@@ -576,7 +587,7 @@ function fragmentShader(slopes) {
   ].concat(CASCADES.map(function (c, i) {
     /* Each cascade's waves at the last step and the next (see
      * WAVE_STEPS), blended by how far between them this frame is. */
-    var r = glslFloat(c.repeats), args = "uv * " + r + ", dx * " + r + ", dy * " + r;
+    var r = glslFloat(c.repeats), args = "wavesAt * " + r + ", dx * " + r + ", dy * " + r;
     return "  slope += mix(textureGrad(uWaves[" + i + "], " + args + ").xy, textureGrad(uWavesNext[" + i + "], " + args + ").xy, uWaveBlend);";
   }), [
     "  slope *= mix(0.3, 1.0, open) * (1.0 - 0.6 * swell);",
@@ -608,6 +619,7 @@ function fragmentShader(slopes) {
     /* Light focused through the ripples onto the seabed: the bright
      * lines where two octaves both cross zero. */
     "  float caustics = near * pow(1.0 - min(abs(r1.x) * 3.0, 1.0), 6.0) * pow(1.0 - min(abs(r2.x) * 3.0, 1.0), 3.0);",
+    "  slope *= 1.0 - calm;",
     "  vec3 n = normalize(vec3(-slope, 1.0));",
     /* Light reaching the water: the sky's and, on the sunlit side of each
      * wave, the sun's. */
@@ -645,7 +657,7 @@ function fragmentShader(slopes) {
     "  vec2 d = -mirror.xy / mirror.z - slope;",
     "  vec2 dw = vec2(dot(d, WIND), dot(d, vec2(-WIND.y, WIND.x)));",
     "  float facets = exp(-0.5 * (dw.x * dw.x / SIGMA_UP2 + dw.y * dw.y / SIGMA_CROSS2)) / (2.0 * PI * sqrt(SIGMA_UP2 * SIGMA_CROSS2));",
-    "  c += SUN_LIGHT * sunny * fresnel(dot(mirror, VIEW)) * facets / (4.0 * VIEW.z * pow(mirror.z, 4.0));",
+    "  c += SUN_LIGHT * sunny * (1.0 - calm) * fresnel(dot(mirror, VIEW)) * facets / (4.0 * VIEW.z * pow(mirror.z, 4.0));",
     /* Foam. Surf comes in lines that keep to the coast, sharp in front
      * and trailing foam behind; a thin wash runs up the sand at the edge;
      * out at sea a few crests break into whitecaps. */
@@ -659,14 +671,15 @@ function fragmentShader(slopes) {
     "  float crest = steepness + gust * 2.5 + r1.x * 1.2;",
     "  float torn = smoothstep(-0.05, 0.2, r2.x + r3.x * 0.8);",
     "  foam = max(foam, smoothstep(2.6, 3.1, crest) * torn * open * 0.9);",
-    "  c = mix(c, FOAM * light / PI, clamp(foam, 0.0, 1.0));",
+    "  c = mix(c, FOAM * light / PI, clamp(foam * (1.0 - calm), 0.0, 1.0));",
     /* Tone-map the sun's glitter softly, and dither, so the dark sea's
      * gradients do not band. */
     "  c = 1.0 - exp(-c * EXPOSURE);",
     "  vec3 srgb = toSrgb(c);",
-    /* More contrast: an S-curve about the sea's middle tone, so deep water
-     * is darker and the waves' lit faces, glitter and foam brighter. */
-    "  srgb = clamp(" + glslFloat(SEA_PIVOT) + " + (srgb - " + glslFloat(SEA_PIVOT) + ") * " + glslFloat(SEA_CONTRAST) + ", 0.0, 1.0);",
+    /* Whiter whites: tones above the sea's middle are stretched toward
+     * white, so the waves' lit faces, glitter and foam stand out, and the
+     * dark water stays as it is. */
+    "  srgb = min(srgb + max(srgb - " + glslFloat(SEA_PIVOT) + ", 0.0) * " + glslFloat(SEA_HIGHLIGHTS) + ", 1.0);",
     "  srgb += (hash(at) + hash(at + 17.31) - 1.0) / 255.0;",
     "  fragColor = vec4(srgb, 1.0);",
     "}",
