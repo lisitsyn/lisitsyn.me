@@ -66,6 +66,9 @@ var PERIOD = (MAP_SIZE - 1) * 16;
 var SUN = [-0.2307, -0.7305, 0.6428];
 /* How dark cloud shadow is, against sunlight: what the sky alone lights. */
 export var CLOUD_SHADE = 0.5;
+/* How far apart, in world units, the looks that blur a cloud's shadow
+ * are taken, and how quickly light dims through thicker cloud. */
+var SHADOW_SPREAD = 14, SHADOW_DENSITY = 3.2;
 
 /* Contrails (aircraft.js), drawn with the clouds as thin clouds of their
  * own. Aircraft fly straight at a steady speed, so a whole contrail is a
@@ -419,8 +422,18 @@ export var CLOUD_GLSL = [
   "}",
   "float cloudShadow(vec2 w) {",
   "  vec2 c = w + vec2(" + glslFloat(SUN[0] / SUN[2]) + ", " + glslFloat(SUN[1] / SUN[2]) + ") * " + glslFloat(CLOUD_BASE + 0.35 * CLOUD_THICKNESS) + ";",
-  "  float t = cloudAt(c, 2.5).r;",
-  "  float clear = (1.0 - smoothstep(0.02, 0.45, t)) * exp(-0.8 * trailDepth(vec3(w, 0.0), vec3(" + SUN.map(glslFloat).join(", ") + ")));",
+  /* Sunlight is scattered through a cloud more than blocked by it:
+   * its shadow is broad and soft, the blur of several looks at the
+   * cloud a little apart, and dappled, as thinner parts and the cloud's
+   * lumps (a sharper look) let more light through, so it fades with
+   * the cloud's thickness rather than stopping at an edge. */
+  "  float t = 0.0;",
+  "  for (int k = 0; k < 6; k++) {",
+  "    float a = float(k) * 1.0472;",
+  "    t += cloudAt(c + vec2(cos(a), sin(a)) * " + glslFloat(SHADOW_SPREAD) + ", 3.5).r;",
+  "  }",
+  "  t = 0.6 * t / 6.0 + 0.4 * cloudAt(c, 1.0).r;",
+  "  float clear = exp(-" + glslFloat(SHADOW_DENSITY) + " * t) * exp(-0.8 * trailDepth(vec3(w, 0.0), vec3(" + SUN.map(glslFloat).join(", ") + ")));",
   "  return mix(1.0, " + glslFloat(CLOUD_SHADE) + ", 1.0 - clear);",
   "}",
   "vec4 cloudSeen(vec2 w, vec3 r, vec3 sunLight, vec3 skyLight) {",

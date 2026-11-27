@@ -376,7 +376,6 @@ var COMPOSITE_SHADER = [
   SWASH_GLSL,
   CLOUD_GLSL,
   "uniform sampler2D uHeight;",
-  GRASS_MOTION_GLSL,
   /* The ground's height at world point w, as World.pixelZ(): corner
    * heights, a level 8 units, between them bilinearly (texel centres are
    * the corners, half a tile from the tiles' middles). */
@@ -395,6 +394,7 @@ var COMPOSITE_SHADER = [
   "  }",
   "  return p;",
   "}",
+  GRASS_MOTION_GLSL,
   "void main() {",
   "  vec2 xy = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y);",
   "  vec4 ground = texture(uGround, xy / uSize);",
