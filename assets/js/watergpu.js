@@ -245,7 +245,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
         .set("uSize", width, height).set("uOrigin", origin[0], origin[1]).set("uScale", scale).set("uSeaScale", scale).set("uReflectOn", reflection ? 1 : 0)
         .set("uGroundGrid", low.grid).set("uGroundSize", low.w, low.h);
       setSky(sea, skyData);
-      var seaTextures = { uDepth: depth, uClouds: keys.now, uCloudsNext: keys.next, uGround: held.ground, uReflect: reflectTex };
+      var seaTextures = { uDepth: depth, uClouds: keys.now, uCloudsNext: keys.next, uGround: held.ground, uReflect: reflectTex, uTrees: held.trees };
       cascades.forEach(function (c, i) {
         seaTextures["uWaves_" + i] = c.waves[slots[0]];
         seaTextures["uWavesNext_" + i] = c.waves[slots[1]];

@@ -85,8 +85,8 @@ var SHADOW_SPREAD = 14, SHADOW_DENSITY = 3.2;
  * (E, youngest age), (V, oldest age), (the way across the trail, half
  * the gap between the engines, a random number). */
 export var MAX_TRAILS = 6;
-export var TRAIL_LIFE = 40;
-var TRAIL_FORM = 0.35, TRAIL_FIRM = 6, TRAIL_MERGE = 10;
+export var TRAIL_LIFE = 25;
+var TRAIL_FORM = 0.35, TRAIL_FIRM = 4, TRAIL_MERGE = 8;
 /* How much wider, in world units, a trail spreads as it dissolves, most
  * of it within ten seconds of firming; and how far, in world units, it
  * wobbles sideways as it ages, in bends WOBBLE_LENGTH long. */
@@ -441,10 +441,14 @@ export var CLOUD_GLSL = [
   "}",
   "vec4 cloudSeen(vec2 w, vec3 r, vec3 sunLight, vec3 skyLight) {",
   "  if (r.z < 0.05) return vec4(0.0);",
-  "  vec4 c = cloudAt(w + r.xy / r.z * " + glslFloat(CLOUD_BASE) + ", 1.5);",
+  /* Where ray r meets the middle of the cloud layer: the lower r runs,
+   * the further off, so a reflection moves and stretches as the waves
+   * tilt the water. */
+  "  vec4 c = cloudAt(w + r.xy / r.z * " + glslFloat(CLOUD_MIDDLE) + ", 1.5);",
   /* Seen from the sea, a cloud's sunlit flank and its base: brighter
-   * than the sky where the sun is on it. */
-  "  float cover = smoothstep(0.02, 0.35, c.r);",
+   * than the sky where the sun is on it. A low ray crosses more of the
+   * layer, 1 / r.z times its thickness, so thin cloud covers more. */
+  "  float cover = 1.0 - exp(-5.0 * c.r / max(r.z, 0.2));",
   "  vec3 base = skyLight * 0.8 + sunLight * (0.45 + 0.35 * exp(-c.r * 3.0)) * c.g;",
   /* Contrails, higher up, behind the clouds from below. */
   "  float trail = 1.0 - exp(-trailDepth(vec3(w, 0.0), r));",

@@ -452,6 +452,9 @@ var COMPOSITE_SHADER = [
   "  if (effect(" + EFFECT_TREES + ") && m.r > 0.5) {",
   "    src = xy - vec2(treeSway(m, floor((xy - uOrigin) / uSeaScale)), 0.0);",
   "    leaf = treeAt(src).r > 0.5;",
+  /* Over the water, a canopy swaying aside would uncover sea the sea
+   * pass has not drawn there: it stays put. */
+  "    if (!leaf && isWater(texture(uGround, groundUV(src)).rgb)) { src = xy; leaf = true; }",
   "  } else if (effect(" + EFFECT_TREES + ")) {",
   "    for (int k = 1; k <= " + Math.ceil(TREE_SWAY + 1) + "; k++) {",
   "      for (int side = -1; side <= 1; side += 2) {",
@@ -581,6 +584,7 @@ function fragmentShader(slopes) {
     "uniform float uSurf;",
     "uniform float uSeaScale;",
     "uniform sampler2D uReflect;",
+    "uniform sampler2D uTrees;",
     "uniform sampler2D uClouds;",
     "uniform sampler2D uCloudsNext;",
     "uniform float uCloudBlend;",
@@ -761,7 +765,10 @@ function fragmentShader(slopes) {
     /* Clouds overhead, reflected, in front of the sky. */
     "  vec4 cloud = cloudSeen(w, r, SUN_LIGHT, SKY_LIGHT);",
     "  sky = sky * (1.0 - cloud.a) + cloud.rgb;",
-    "  vec3 c = below + sky * fresnel(cosView) + cloud.rgb * " + glslFloat(CLOUD_GLOSS) + ";",
+    /* The clouds' extra gloss (CLOUD_GLOSS) follows Fresnel's law too:
+     * facets tilted away from the eye, seen at a lower angle, reflect
+     * more, and those facing it less, as much as flat water on average. */
+    "  vec3 c = below + sky * fresnel(cosView) + cloud.rgb * " + glslFloat(CLOUD_GLOSS) + " * fresnel(cosView) / fresnel(VIEW.z);",
     /* Ships reflected, in front of the sky: their reflections (one pixel
      * per sprite pixel, alpha premultiplied, see reflectionLayer()) are
      * looked up where the waves tilt the view, so they waver and break. */
@@ -795,7 +802,9 @@ function fragmentShader(slopes) {
     "      for (int k = 0; k < 8; k++) {",
     "        vec2 o = vec2(k == 0 || k == 1 || k == 7 ? 1 : k >= 3 && k <= 5 ? -1 : 0, k >= 1 && k <= 3 ? 1 : k >= 5 ? -1 : 0);",
     "        vec2 q = clamp(at + o * float(r) * uScale, vec2(0.5), uSize - 0.5);",
-    "        if (!isWater(texture(uGround, groundUV(q)).rgb)) edge = min(edge, float(r) * length(o));",
+    /* Trees standing over the water are not shore: no foam round them. */
+    "        vec2 gq = groundUV(q);",
+    "        if (!isWater(texture(uGround, gq).rgb) && texture(uTrees, gq).r < 0.5) edge = min(edge, float(r) * length(o));",
     "      }",
     "      if (edge <= float(r)) break;",
     "    }",
@@ -934,6 +943,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   gl.uniform1iv(sea.u.uWavesNext, CASCADES.map(function (_, i) { return UNIT_WAVES_NEXT + i; }));
   gl.uniform1f(sea.u.uPeriod, period);
   gl.uniform1i(sea.u.uReflect, UNIT_REFLECT);
+  gl.uniform1i(sea.u.uTrees, UNIT_TREES);
   gl.uniform1i(sea.u.uClouds, UNIT_CLOUDS);
   gl.uniform1i(sea.u.uCloudsNext, UNIT_CLOUDS + 1);
   makeTexture(gl, UNIT_REFLECT, gl.LINEAR, gl.CLAMP_TO_EDGE);
