@@ -249,11 +249,30 @@ var MARK_TEST = [
   "}",
 ].join("\n");
 
+/* Grass, with its surface (grass.js), shaded into a copy of the ground
+ * each time the ground is redrawn rather than every frame, as it does
+ * not move. The water's MARK is left as it is. Rows are as in the
+ * ground canvas: row 0 at the top. */
+var GRASS_SHADER = [
+  "#version 300 es",
+  "precision highp float;",
+  "uniform sampler2D uGround;",
+  "uniform vec2 uSize;",
+  "uniform vec2 uOrigin;",
+  "uniform float uScale;",
+  "uniform float uPeriod;",
+  "out vec4 fragColor;",
+  GRASS_GLSL,
+  "void main() {",
+  "  vec4 ground = texture(uGround, gl_FragCoord.xy / uSize);",
+  "  fragColor = isGrass(ground.rgb) ? vec4(grass(ground.rgb, floor((gl_FragCoord.xy - uOrigin) / uScale), uPeriod), 1.0) : ground;",
+  "}",
+].join("\n");
+
 /* The sea is smooth, so it is drawn at one pixel per sprite pixel, a
  * quarter of the work on a high-density screen; this puts it under the
- * ground at full resolution, blending between its pixels, so the land
- * and the coastline stay as sharp as the sprites. Grass is shaded here
- * too, per sprite pixel, with a surface (grass.js). */
+ * ground, with its grass shaded, at full resolution, blending between
+ * its pixels, so the land and the coastline stay as sharp as the sprites. */
 var COMPOSITE_SHADER = [
   "#version 300 es",
   "precision highp float;",
@@ -262,17 +281,11 @@ var COMPOSITE_SHADER = [
   "uniform vec2 uSize;",
   "uniform vec2 uSeaSize;",
   "uniform float uSeaScale;",
-  "uniform vec2 uOrigin;",
-  "uniform float uPeriod;",
   "out vec4 fragColor;",
   MARK_TEST,
-  GRASS_GLSL,
   "void main() {",
-  "  vec2 xy = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y);",
-  "  vec4 ground = texture(uGround, xy / uSize);",
-  "  if (isWater(ground.rgb)) fragColor = vec4(texture(uSea, gl_FragCoord.xy / (uSeaSize * uSeaScale)).rgb, 1.0);",
-  "  else if (isGrass(ground.rgb)) fragColor = vec4(grass(ground.rgb, floor((xy - uOrigin) / uSeaScale), uPeriod), 1.0);",
-  "  else fragColor = vec4(ground.rgb, 1.0);",
+  "  vec4 ground = texture(uGround, vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y) / uSize);",
+  "  fragColor = isWater(ground.rgb) ? vec4(texture(uSea, gl_FragCoord.xy / (uSeaSize * uSeaScale)).rgb, 1.0) : vec4(ground.rgb, 1.0);",
   "}",
 ].join("\n");
 
@@ -314,6 +327,8 @@ function fragmentShader(slopes) {
     "uniform float uScale;",
     "uniform float uPeriod;",
     "uniform sampler2D uWaves[" + CASCADES.length + "];",
+    "uniform sampler2D uWavesNext[" + CASCADES.length + "];",
+    "uniform float uWaveBlend;",
     "uniform float uLoop;",
     "uniform float uSurf;",
     "uniform float uSeaScale;",
@@ -439,8 +454,12 @@ function fragmentShader(slopes) {
      * waves feel the bottom and turn to run in to the shore instead. */
     "  vec2 dx = vec2(-0.25, 0.25) * uSeaScale / (uScale * uPeriod), dy = vec2(0.5, 0.5) * uSeaScale / (uScale * uPeriod);",
     "  vec2 slope = vec2(0.0);",
-    "  slope += textureGrad(uWaves[0], uv * " + glslFloat(CASCADES[0].repeats) + ", dx * " + glslFloat(CASCADES[0].repeats) + ", dy * " + glslFloat(CASCADES[0].repeats) + ").xy;",
-    "  slope += textureGrad(uWaves[1], uv * " + glslFloat(CASCADES[1].repeats) + ", dx * " + glslFloat(CASCADES[1].repeats) + ", dy * " + glslFloat(CASCADES[1].repeats) + ").xy;",
+  ].concat(CASCADES.map(function (c, i) {
+    /* Each cascade's waves at the last step and the next (see
+     * WAVE_STEPS), blended by how far between them this frame is. */
+    var r = glslFloat(c.repeats), args = "uv * " + r + ", dx * " + r + ", dy * " + r;
+    return "  slope += mix(textureGrad(uWaves[" + i + "], " + args + ").xy, textureGrad(uWavesNext[" + i + "], " + args + ").xy, uWaveBlend);";
+  }), [
     "  slope *= mix(0.3, 1.0, open);",
     "  float steepness = length(slope) / SLOPE_RMS;",
     /* Breakers: lines that keep roughly to the coast, bent and broken by
@@ -519,7 +538,7 @@ function fragmentShader(slopes) {
     "  vec3 srgb = toSrgb(c) + (hash(at) + hash(at + 17.31) - 1.0) / 255.0;",
     "  fragColor = vec4(srgb, 1.0);",
     "}",
-  ].join("\n");
+  ]).join("\n");
 }
 
 function compile(gl, type, source) {
@@ -568,9 +587,17 @@ function target(gl, unit, n, format, filter) {
   return ok ? { texture: texture, fb: fb } : null;
 }
 
-/* Texture units: the ground, the shore distances, each cascade's waves,
- * then one the FFT reads from. */
-var UNIT_GROUND = 0, UNIT_DEPTH = 1, UNIT_WAVES = 2, UNIT_FFT = UNIT_WAVES + CASCADES.length, UNIT_SEA = UNIT_FFT + 1, UNIT_REFLECT = UNIT_SEA + 1;
+/* Texture units: the ground, the shore distances, each cascade's waves
+ * at the last step and at the next, one the FFT reads from, the sea, the
+ * ships' reflections, and the ground with its grass shaded. */
+var UNIT_GROUND = 0, UNIT_DEPTH = 1, UNIT_WAVES = 2, UNIT_WAVES_NEXT = UNIT_WAVES + CASCADES.length;
+var UNIT_FFT = UNIT_WAVES_NEXT + CASCADES.length, UNIT_SEA = UNIT_FFT + 1, UNIT_REFLECT = UNIT_SEA + 1, UNIT_SHADED = UNIT_REFLECT + 1;
+
+/* The FFT is the most work the GPU does, so the waves are worked out
+ * only WAVE_STEPS times per loop, ten times a second, and the sea shader
+ * blends between the last step and the next. The quickest waves drawn
+ * take over two seconds a cycle, so this does not blur them. */
+var WAVE_STEPS = LOOP_SECONDS * 10;
 
 /* A WebGL 2 canvas that draws the ground canvas with the sea on it, or
  * null without WebGL 2 or float render targets (EXT_color_buffer_float).
@@ -581,8 +608,8 @@ function makeWaterShader(world, period) {
   var gl = canvas.getContext && canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: true });
   if (!gl || !gl.getExtension("EXT_color_buffer_float")) return null;
   var sea = program(gl, fragmentShader(unresolvedSlopes())), spectrum = program(gl, SPECTRUM_SHADER), fft = program(gl, FFT_SHADER);
-  var composite = program(gl, COMPOSITE_SHADER);
-  if (!sea || !spectrum || !fft || !composite) return null;
+  var composite = program(gl, COMPOSITE_SHADER), grass = program(gl, GRASS_SHADER);
+  if (!sea || !spectrum || !fft || !composite || !grass) return null;
   /* One triangle covering the whole target. */
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -595,7 +622,8 @@ function makeWaterShader(world, period) {
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, n, n, 0, gl.RED, gl.UNSIGNED_BYTE, depthField(world));
 
   /* Per cascade: its starting spectrum, two float targets the FFT goes
-   * back and forth between, and the waves it ends in, with mipmaps. */
+   * back and forth between, and the waves it ends in, with mipmaps, at
+   * two steps (see WAVE_STEPS). */
   var spectra = initialSpectra(period), cascades = [];
   for (var i = 0; i < CASCADES.length; i++) {
     var c = CASCADES[i];
@@ -603,8 +631,8 @@ function makeWaterShader(world, period) {
     var h0 = gl.getParameter(gl.TEXTURE_BINDING_2D);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, c.n, c.n, 0, gl.RGBA, gl.FLOAT, spectra[i]);
     var ping = target(gl, UNIT_FFT, c.n, gl.RGBA32F, gl.NEAREST), pong = target(gl, UNIT_FFT, c.n, gl.RGBA32F, gl.NEAREST);
-    var waves = target(gl, UNIT_WAVES + i, c.n, gl.RGBA16F, gl.LINEAR_MIPMAP_LINEAR);
-    if (!ping || !pong || !waves) return null;
+    var waves = [target(gl, UNIT_FFT, c.n, gl.RGBA16F, gl.LINEAR_MIPMAP_LINEAR), target(gl, UNIT_FFT, c.n, gl.RGBA16F, gl.LINEAR_MIPMAP_LINEAR)];
+    if (!ping || !pong || !waves[0] || !waves[1]) return null;
     cascades.push({ n: c.n, size: period / c.repeats, h0: h0, ping: ping, pong: pong, waves: waves });
   }
   makeTexture(gl, UNIT_GROUND, gl.NEAREST, gl.CLAMP_TO_EDGE);
@@ -612,13 +640,36 @@ function makeWaterShader(world, period) {
   gl.uniform1i(sea.u.uGround, UNIT_GROUND);
   gl.uniform1i(sea.u.uDepth, UNIT_DEPTH);
   gl.uniform1iv(sea.u.uWaves, CASCADES.map(function (_, i) { return UNIT_WAVES + i; }));
+  gl.uniform1iv(sea.u.uWavesNext, CASCADES.map(function (_, i) { return UNIT_WAVES_NEXT + i; }));
   gl.uniform1f(sea.u.uPeriod, period);
   gl.uniform1i(sea.u.uReflect, UNIT_REFLECT);
   makeTexture(gl, UNIT_REFLECT, gl.LINEAR, gl.CLAMP_TO_EDGE);
+  gl.useProgram(grass);
+  gl.uniform1i(grass.u.uGround, UNIT_GROUND);
+  gl.uniform1f(grass.u.uPeriod, period);
   gl.useProgram(composite);
-  gl.uniform1i(composite.u.uGround, UNIT_GROUND);
+  gl.uniform1i(composite.u.uGround, UNIT_SHADED);
   gl.uniform1i(composite.u.uSea, UNIT_SEA);
-  gl.uniform1f(composite.u.uPeriod, period);
+  /* The ground with its grass shaded, at full resolution, made to fit
+   * the canvas when it changes size. */
+  var shaded = null;
+  function shadedTarget(w, h) {
+    if (shaded && shaded.w === w && shaded.h === h) return shaded;
+    if (shaded) {
+      gl.deleteTexture(shaded.texture);
+      gl.deleteFramebuffer(shaded.fb);
+    }
+    makeTexture(gl, UNIT_SHADED, gl.NEAREST, gl.CLAMP_TO_EDGE);
+    var texture = gl.getParameter(gl.TEXTURE_BINDING_2D);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+    var fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.activeTexture(gl.TEXTURE0 + UNIT_GROUND);
+    shaded = { w: w, h: h, texture: texture, fb: fb };
+    return shaded;
+  }
   /* The sea at low resolution, made to fit the canvas when it changes size. */
   var low = null;
   function lowTarget(w, h) {
@@ -639,9 +690,11 @@ function makeWaterShader(world, period) {
     return low;
   }
 
-  /* The waves at loop point `loop`: the spectrum, then an inverse FFT
-   * along x and along y, the last stage into the cascade's waves. */
-  function simulate(loop) {
+  /* The waves at step `step` (see WAVE_STEPS) into slot `slot` of each
+   * cascade's waves: the spectrum, then an inverse FFT along x and along
+   * y, the last stage into the waves. */
+  function simulate(step, slot) {
+    var loop = step / WAVE_STEPS;
     gl.activeTexture(gl.TEXTURE0 + UNIT_FFT);
     cascades.forEach(function (c, i) {
       gl.viewport(0, 0, c.n, c.n);
@@ -661,19 +714,37 @@ function makeWaterShader(world, period) {
         gl.uniform1f(fft.u.uAxis, s < stages ? 1 : 0);
         gl.uniform1f(fft.u.uSub, Math.pow(2, s % stages + 1));
         gl.bindTexture(gl.TEXTURE_2D, from.texture);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, s === 2 * stages - 1 ? c.waves.fb : to.fb);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, s === 2 * stages - 1 ? c.waves[slot].fb : to.fb);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         var swap = from; from = to; to = swap;
       }
-      gl.activeTexture(gl.TEXTURE0 + UNIT_WAVES + i);
+      gl.bindTexture(gl.TEXTURE_2D, c.waves[slot].texture);
       gl.generateMipmap(gl.TEXTURE_2D);
-      gl.activeTexture(gl.TEXTURE0 + UNIT_FFT);
     });
+    steps[slot] = step;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.activeTexture(gl.TEXTURE0 + UNIT_GROUND);
   }
 
-  var shader = { canvas: canvas, lost: false, version: null };
+  /* The step each slot of the waves holds; -1 for none yet. */
+  var steps = [-1, -1];
+  /* Make the slots hold steps `step` and `next`, working out at most the
+   * one that is new when time has moved on by a step, and bind them to
+   * UNIT_WAVES and UNIT_WAVES_NEXT. */
+  function wavesAt(step, next) {
+    if (steps.indexOf(step) < 0) simulate(step, steps[0] === next ? 1 : 0);
+    if (steps.indexOf(next) < 0) simulate(next, steps[0] === step ? 1 : 0);
+    var a = steps.indexOf(step), b = steps.indexOf(next);
+    cascades.forEach(function (c, i) {
+      gl.activeTexture(gl.TEXTURE0 + UNIT_WAVES + i);
+      gl.bindTexture(gl.TEXTURE_2D, c.waves[a].texture);
+      gl.activeTexture(gl.TEXTURE0 + UNIT_WAVES_NEXT + i);
+      gl.bindTexture(gl.TEXTURE_2D, c.waves[b].texture);
+    });
+    gl.activeTexture(gl.TEXTURE0 + UNIT_GROUND);
+  }
+
+  var shader = { canvas: canvas, lost: false, version: null, shadedFor: null };
   canvas.addEventListener("webglcontextlost", function (e) {
     e.preventDefault();
     shader.lost = true;
@@ -693,13 +764,27 @@ function makeWaterShader(world, period) {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, ground);
       shader.version = version;
     }
+    /* The grass, when the ground or where it is drawn from has changed. */
+    var into = shadedTarget(canvas.width, canvas.height), key = [version, origin[0], origin[1], scale, into.texture].join();
+    if (shader.shadedFor !== key) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, into.fb);
+      gl.viewport(0, 0, into.w, into.h);
+      gl.useProgram(grass);
+      gl.uniform2f(grass.u.uSize, canvas.width, canvas.height);
+      gl.uniform2f(grass.u.uOrigin, origin[0], origin[1]);
+      gl.uniform1f(grass.u.uScale, scale);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      shader.shadedFor = key;
+    }
     var loop = (seconds % LOOP_SECONDS) / LOOP_SECONDS;
     var target = lowTarget(Math.ceil(canvas.width / scale), Math.ceil(canvas.height / scale));
-    simulate(loop);
+    var t = loop * WAVE_STEPS, step = Math.floor(t);
+    wavesAt(step, (step + 1) % WAVE_STEPS);
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.fb);
     gl.viewport(0, 0, target.w, target.h);
     gl.useProgram(sea);
     gl.uniform1f(sea.u.uLoop, loop);
+    gl.uniform1f(sea.u.uWaveBlend, t - step);
     gl.uniform1f(sea.u.uSurf, SURF_WAVES * 2 * Math.PI * loop);
     gl.uniform2f(sea.u.uSize, canvas.width, canvas.height);
     gl.uniform2f(sea.u.uOrigin, origin[0], origin[1]);
@@ -721,7 +806,6 @@ function makeWaterShader(world, period) {
     gl.uniform2f(composite.u.uSize, canvas.width, canvas.height);
     gl.uniform2f(composite.u.uSeaSize, target.w, target.h);
     gl.uniform1f(composite.u.uSeaScale, scale);
-    gl.uniform2f(composite.u.uOrigin, origin[0], origin[1]);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     return canvas;
   };
