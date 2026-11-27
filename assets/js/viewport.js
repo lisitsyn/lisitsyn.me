@@ -377,6 +377,7 @@ Viewport.prototype.frame = function (now) {
     this.shown = true;
     this.canvas.classList.add("ready");
     if (this.water) this.water.shader.canvas.classList.add("ready");
+    if (this.water && this.water.clouds) this.water.clouds.canvas.classList.add("ready");
   }
   this.updateMode();
 };

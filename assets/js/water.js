@@ -1,7 +1,8 @@
 /*
  * The ground, drawn by WebGL 2 where it works: the ground sprites, trees
  * and buildings from a list of them on the GPU, the grass with a surface
- * (grass.js), and the sea, drawn by a pixel shader instead of sprites: deep water
+ * (grass.js), the shadows of the clouds (clouds.js) on all of it, and
+ * the sea, drawn by a pixel shader instead of sprites: deep water
  * darkens away from the shore, swell and ripples move across it, it
  * reflects the sky and glitters in the sun, light plays on the sand in
  * the shallows, and surf breaks along the coast.
@@ -15,7 +16,10 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { ATLAS_RAIL, ATLAS_TERRAIN, ATLAS_TOWN, ATLAS_TREES, CELL_H, ROW_WATER } from "./map.js";
+import { CLOUD_GLOSS, CLOUD_GLSL, CLOUD_SHADE, cloudDrift, cloudKeys, makeClouds } from "./clouds.js";
+import { BEACH_GLSL, BEACH_REACH, SWASH_GLSL, coastShaders, markBeach } from "./beach.js";
 import { GRASS_GLSL, markGrass } from "./grass.js";
+import { glslFloat, makeTexture, program } from "./gl.js";
 import { makeRandom } from "./random.js";
 
 export var waterMethods = {};
@@ -56,6 +60,15 @@ function recolouredAtlas(atlas, colour) {
  * times across the map (Viewport.prototype.period()), so time can wrap
  * round and every copy of the map looks the same. */
 var LOOP_SECONDS = 270;
+
+/* The swell (surfAt()): how far out it runs in parallel to the shore, in
+ * tiles; how fast its phase grows out to sea, which puts crests about
+ * half a tile apart at the shore and two tiles apart four tiles out; and
+ * how steep and sharp its waves are. */
+var SWELL_TILES = 5;
+var SWELL_K = 13;
+var SWELL_SLOPE = 0.16;
+var SWELL_SHARPNESS = 1.5;
 
 /* How far from land the sea gets deep, in tiles. */
 var DEPTH_TILES = 8;
@@ -251,30 +264,86 @@ var MARK_TEST = [
   "}",
 ].join("\n");
 
-/* Grass, with its surface (grass.js), shaded into a copy of the ground
- * each time the ground is redrawn rather than every frame, as it does
- * not move. The water's MARK is left as it is. Rows are as in the
- * ground canvas: row 0 at the top. */
+/* Gradient noise for the sea and the swash on the beaches: ripple(uv, o)
+ * is octave o of the ripples at map point uv, moving with uLoop, which
+ * the shader declares. */
+var NOISE_GLSL = [
+  /* A random gradient for lattice point c, repeating every n cells. */
+  "vec3 gradientAt(vec3 c, vec3 n) {",
+  "  uvec3 v = uvec3(mod(c, n)) * 1664525u + 1013904223u;",
+  "  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;",
+  "  v ^= v >> 16u;",
+  "  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;",
+  "  return vec3(v & 1023u) / 511.5 - 1.0;",
+  "}",
+  /* Gradient noise repeating every n cells, with its derivatives in x
+   * and y (Inigo Quilez's analytic form): (value, d/dx, d/dy). */
+  "vec3 noise(vec3 p, vec3 n) {",
+  "  vec3 i = floor(p), f = fract(p);",
+  "  vec3 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);",
+  "  vec3 du = 30.0 * f * f * (f * (f - 2.0) + 1.0);",
+  "  vec3 ga = gradientAt(i, n), gb = gradientAt(i + vec3(1, 0, 0), n), gc = gradientAt(i + vec3(0, 1, 0), n), gd = gradientAt(i + vec3(1, 1, 0), n);",
+  "  vec3 ge = gradientAt(i + vec3(0, 0, 1), n), gf = gradientAt(i + vec3(1, 0, 1), n), gg = gradientAt(i + vec3(0, 1, 1), n), gh = gradientAt(i + vec3(1, 1, 1), n);",
+  "  float va = dot(ga, f), vb = dot(gb, f - vec3(1, 0, 0)), vc = dot(gc, f - vec3(0, 1, 0)), vd = dot(gd, f - vec3(1, 1, 0));",
+  "  float ve = dot(ge, f - vec3(0, 0, 1)), vf = dot(gf, f - vec3(1, 0, 1)), vg = dot(gg, f - vec3(0, 1, 1)), vh = dot(gh, f - vec3(1, 1, 1));",
+  "  float v = va + u.x * (vb - va) + u.y * (vc - va) + u.z * (ve - va) + u.x * u.y * (va - vb - vc + vd) + u.y * u.z * (va - vc - ve + vg) + u.z * u.x * (va - vb - ve + vf) + u.x * u.y * u.z * (-va + vb + vc - vd + ve - vf - vg + vh);",
+  "  vec3 d = ga + u.x * (gb - ga) + u.y * (gc - ga) + u.z * (ge - ga) + u.x * u.y * (ga - gb - gc + gd) + u.y * u.z * (ga - gc - ge + gg) + u.z * u.x * (ga - gb - ge + gf) + u.x * u.y * u.z * (-ga + gb + gc - gd + ge - gf - gg + gh)",
+  "    + du * (vec3(vb - va, vc - va, ve - va) + u.yzx * vec3(va - vb - vc + vd, va - vc - ve + vg, va - vb - ve + vf) + u.zxy * vec3(va - vb - ve + vf, va - vb - vc + vd, va - vc - ve + vg) + u.yzx * u.zxy * (-va + vb + vc - vd + ve - vf - vg + vh));",
+  "  return vec3(v, d.xy);",
+  "}",
+  /* Octave o of the ripples at map point uv. */
+  "vec3 ripple(vec2 uv, vec3 o) {",
+  "  vec3 n = vec3(o.x, o.x, o.y);",
+  "  return noise(vec3(uv * o.x, uLoop * o.y), n);",
+  "}",
+  /* The phase of the swell `tiles` from the shore at map point uv, for
+   * uSurf, which the shader declares, going up a turn per wave: crests,
+   * where it is a whole number of turns, run in to the shore parallel to
+   * it, closing up and slowing as the water gets shallow (their spacing
+   * goes as the square root of the distance out, as shallow-water waves'
+   * speed goes as the square root of the depth), bent by a slow noise. */
+  "float surfAt(float tiles, vec2 uv) {",
+  "  return " + glslFloat(SWELL_K) + " * sqrt(tiles + 0.3) + uSurf + ripple(uv, vec3(40.0, 12.0, 0.0)).x * 6.0;",
+  "}",
+].join("\n");
+
+/* Grass, with its surface (grass.js), and beaches (beach.js), shaded
+ * into a copy of the ground each time the ground is redrawn rather than
+ * every frame, as they do not move; uCoast is how far each sprite pixel
+ * is from the water (coastShaders()). Beach sand keeps that distance in
+ * its alpha for the swash; everything else has alpha 1. The water's MARK
+ * is left as it is. Rows are as in the ground canvas: row 0 at the top. */
 var GRASS_SHADER = [
   "#version 300 es",
   "precision highp float;",
   "uniform sampler2D uGround;",
+  "uniform sampler2D uCoast;",
   "uniform vec2 uSize;",
   "uniform vec2 uOrigin;",
   "uniform float uScale;",
   "uniform float uPeriod;",
   "out vec4 fragColor;",
   GRASS_GLSL,
+  BEACH_GLSL,
   "void main() {",
   "  vec4 ground = texture(uGround, gl_FragCoord.xy / uSize);",
-  "  fragColor = isGrass(ground.rgb) ? vec4(grass(ground.rgb, floor((gl_FragCoord.xy - uOrigin) / uScale), uPeriod), 1.0) : ground;",
+  "  bool grassy = isGrass(ground.rgb);",
+  "  if (!grassy && !isSand(ground.rgb)) {",
+  "    fragColor = vec4(ground.rgb, 1.0);",
+  "    return;",
+  "  }",
+  "  vec2 at = floor((gl_FragCoord.xy - uOrigin) / uScale);",
+  "  float d = texelFetch(uCoast, ivec2(gl_FragCoord.xy / uScale), 0).r * " + glslFloat(BEACH_REACH) + ";",
+  "  fragColor = beach(grassy ? grass(ground.rgb, at, uPeriod) : vec3(0.0), grassy, at, d, uPeriod);",
   "}",
 ].join("\n");
 
 /* The sea is smooth, so it is drawn at one pixel per sprite pixel, a
  * quarter of the work on a high-density screen; this puts it under the
- * ground, with its grass shaded, at full resolution, blending between
- * its pixels, so the land and the coastline stay as sharp as the sprites. */
+ * ground, with its grass and beaches shaded, at full resolution, blending
+ * between its pixels, so the land and the coastline stay as sharp as the
+ * sprites. The swash runs up the beaches here, in time with the surf
+ * (see the sea shader). */
 var COMPOSITE_SHADER = [
   "#version 300 es",
   "precision highp float;",
@@ -283,11 +352,34 @@ var COMPOSITE_SHADER = [
   "uniform vec2 uSize;",
   "uniform vec2 uSeaSize;",
   "uniform float uSeaScale;",
+  "uniform vec2 uOrigin;",
+  "uniform float uPeriod;",
+  "uniform float uLoop;",
+  "uniform float uSurf;",
+  "uniform sampler2D uClouds;",
+  "uniform sampler2D uCloudsNext;",
+  "uniform float uCloudBlend;",
+  "uniform vec2 uCloudDrift;",
   "out vec4 fragColor;",
   MARK_TEST,
+  NOISE_GLSL,
+  GRASS_GLSL,
+  SWASH_GLSL,
+  CLOUD_GLSL,
   "void main() {",
-  "  vec4 ground = texture(uGround, vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y) / uSize);",
-  "  fragColor = isWater(ground.rgb) ? vec4(texture(uSea, gl_FragCoord.xy / (uSeaSize * uSeaScale)).rgb, 1.0) : vec4(ground.rgb, 1.0);",
+  "  vec2 xy = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y);",
+  "  vec4 ground = texture(uGround, xy / uSize);",
+  /* The sea is shaded in the clouds' shadow by its own shader. */
+  "  if (isWater(ground.rgb)) {",
+  "    fragColor = vec4(texture(uSea, gl_FragCoord.xy / (uSeaSize * uSeaScale)).rgb, 1.0);",
+  "    return;",
+  "  }",
+  "  vec2 at = floor((xy - uOrigin) / uSeaScale);",
+  "  vec2 w = vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5;",
+  "  vec2 uv = w / uPeriod;",
+  "  vec3 c = ground.rgb;",
+  "  if (ground.a < 0.995) c = swash(c, at, ground.a * " + glslFloat(BEACH_REACH) + ", uv, surfAt(0.0, uv), uPeriod);",
+  "  fragColor = vec4(c * cloudShadow(w), 1.0);",
   "}",
 ].join("\n");
 
@@ -338,13 +430,7 @@ var SPRITE_SHADER = [
   "}",
 ].join("\n");
 
-var VERTEX_SHADER = [
-  "#version 300 es",
-  "in vec2 aPos;",
-  "void main() { gl_Position = vec4(aPos, 0.0, 1.0); }",
-].join("\n");
 
-function glslFloat(v) { return Number.isInteger(v) ? v.toFixed(1) : String(v); }
 
 /* World x and y run down-right and down-left on screen, z up; the camera
  * looks along (-1, -1, -2), as screen y = x + y - z, about 55 degrees
@@ -382,6 +468,10 @@ function fragmentShader(slopes) {
     "uniform float uSurf;",
     "uniform float uSeaScale;",
     "uniform sampler2D uReflect;",
+    "uniform sampler2D uClouds;",
+    "uniform sampler2D uCloudsNext;",
+    "uniform float uCloudBlend;",
+    "uniform vec2 uCloudDrift;",
     "uniform vec2 uReflectSize;",
     "uniform bool uReflectOn;",
     "out vec4 fragColor;",
@@ -438,34 +528,8 @@ function fragmentShader(slopes) {
     "}",
     "float tilesAt(vec2 w) { return texture(uDepth, w / uPeriod).r * DEPTH_TILES; }",
     MARK_TEST,
-    /* A random gradient for lattice point c, repeating every n cells. */
-    "vec3 gradientAt(vec3 c, vec3 n) {",
-    "  uvec3 v = uvec3(mod(c, n)) * 1664525u + 1013904223u;",
-    "  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;",
-    "  v ^= v >> 16u;",
-    "  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;",
-    "  return vec3(v & 1023u) / 511.5 - 1.0;",
-    "}",
-    /* Gradient noise repeating every n cells, with its derivatives in x
-     * and y (Inigo Quilez's analytic form): (value, d/dx, d/dy). */
-    "vec3 noise(vec3 p, vec3 n) {",
-    "  vec3 i = floor(p), f = fract(p);",
-    "  vec3 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);",
-    "  vec3 du = 30.0 * f * f * (f * (f - 2.0) + 1.0);",
-    "  vec3 ga = gradientAt(i, n), gb = gradientAt(i + vec3(1, 0, 0), n), gc = gradientAt(i + vec3(0, 1, 0), n), gd = gradientAt(i + vec3(1, 1, 0), n);",
-    "  vec3 ge = gradientAt(i + vec3(0, 0, 1), n), gf = gradientAt(i + vec3(1, 0, 1), n), gg = gradientAt(i + vec3(0, 1, 1), n), gh = gradientAt(i + vec3(1, 1, 1), n);",
-    "  float va = dot(ga, f), vb = dot(gb, f - vec3(1, 0, 0)), vc = dot(gc, f - vec3(0, 1, 0)), vd = dot(gd, f - vec3(1, 1, 0));",
-    "  float ve = dot(ge, f - vec3(0, 0, 1)), vf = dot(gf, f - vec3(1, 0, 1)), vg = dot(gg, f - vec3(0, 1, 1)), vh = dot(gh, f - vec3(1, 1, 1));",
-    "  float v = va + u.x * (vb - va) + u.y * (vc - va) + u.z * (ve - va) + u.x * u.y * (va - vb - vc + vd) + u.y * u.z * (va - vc - ve + vg) + u.z * u.x * (va - vb - ve + vf) + u.x * u.y * u.z * (-va + vb + vc - vd + ve - vf - vg + vh);",
-    "  vec3 d = ga + u.x * (gb - ga) + u.y * (gc - ga) + u.z * (ge - ga) + u.x * u.y * (ga - gb - gc + gd) + u.y * u.z * (ga - gc - ge + gg) + u.z * u.x * (ga - gb - ge + gf) + u.x * u.y * u.z * (-ga + gb + gc - gd + ge - gf - gg + gh)",
-    "    + du * (vec3(vb - va, vc - va, ve - va) + u.yzx * vec3(va - vb - vc + vd, va - vc - ve + vg, va - vb - ve + vf) + u.zxy * vec3(va - vb - ve + vf, va - vb - vc + vd, va - vc - ve + vg) + u.yzx * u.zxy * (-va + vb + vc - vd + ve - vf - vg + vh));",
-    "  return vec3(v, d.xy);",
-    "}",
-    /* Octave o of the ripples at map point uv. */
-    "vec3 ripple(vec2 uv, vec3 o) {",
-    "  vec3 n = vec3(o.x, o.x, o.y);",
-    "  return noise(vec3(uv * o.x, uLoop * o.y), n);",
-    "}",
+    NOISE_GLSL,
+    CLOUD_GLSL,
     "void main() {",
     /* This pixel covers uSeaScale by uSeaScale screen pixels. Draw the sea
      * where there is water in it or beside it, for the screen pixels
@@ -494,6 +558,10 @@ function fragmentShader(slopes) {
      * are made; near fades their effects out before then, so nothing
      * changes at the edge. */
     "  bool shore = tiles < 2.5;",
+    /* The swell: within SWELL_TILES of the shore the waves turn to run in
+     * parallel to it, the open sea's fading under them. */
+    "  bool coast = tiles < " + glslFloat(SWELL_TILES) + ";",
+    "  float swell = smoothstep(" + glslFloat(SWELL_TILES) + ", " + glslFloat(SWELL_TILES - 1.5) + ", tiles);",
     "  float near = smoothstep(2.4, 1.0, tiles);",
     "  float depth = 0.3 + tiles * METRES_PER_TILE * SHELF;",
     "  float open = smoothstep(0.3, 1.8, tiles);",
@@ -509,7 +577,7 @@ function fragmentShader(slopes) {
     var r = glslFloat(c.repeats), args = "uv * " + r + ", dx * " + r + ", dy * " + r;
     return "  slope += mix(textureGrad(uWaves[" + i + "], " + args + ").xy, textureGrad(uWavesNext[" + i + "], " + args + ").xy, uWaveBlend);";
   }), [
-    "  slope *= mix(0.3, 1.0, open);",
+    "  slope *= mix(0.3, 1.0, open) * (1.0 - 0.6 * swell);",
     "  float steepness = length(slope) / SLOPE_RMS;",
     /* Breakers: lines that keep roughly to the coast, bent and broken by
      * a slow noise so no two run alike. */
@@ -520,11 +588,15 @@ function fragmentShader(slopes) {
     "  bool breaks = steepness + gust * 2.5 > 1.8;",
     "  float surf = 0.0, breaking = 0.0;",
     "  vec3 r1 = vec3(0.0), r2 = vec3(0.0), r3 = vec3(0.0);",
-    "  if (shore) {",
-    "    vec2 seaward = vec2(tilesAt(w + vec2(6.0, 0.0)) - tilesAt(w - vec2(6.0, 0.0)), tilesAt(w + vec2(0.0, 6.0)) - tilesAt(w - vec2(0.0, 6.0))) / 12.0;",
-    "    surf = tiles * 5.0 + uSurf + ripple(uv, vec3(40.0, 12.0, 0.0)).x * 6.0;",
+    "  if (coast) {",
+    "    vec2 seaward = vec2(tilesAt(w + vec2(6.0, 0.0)) - tilesAt(w - vec2(6.0, 0.0)), tilesAt(w + vec2(0.0, 6.0)) - tilesAt(w - vec2(0.0, 6.0)));",
+    "    surf = surfAt(tiles, uv);",
     "    breaking = smoothstep(-0.25, 0.25, ripple(uv, vec3(24.0, 10.0, 0.0)).x + 0.15);",
-    "    slope += 0.2 * (1.0 - open) * breaking * cos(surf) * 5.0 * seaward;",
+    /* Sharp crests and long flat troughs, growing as they shoal, until
+     * they break in the last few metres and the swash takes over. */
+    "    float rise = (1.0 + 0.7 * smoothstep(3.0, 0.6, tiles)) * smoothstep(0.0, 0.4, tiles);",
+    "    float shape = exp(" + glslFloat(SWELL_SHARPNESS) + " * (cos(surf) - 1.0));",
+    "    slope -= " + glslFloat(SWELL_SLOPE) + " * swell * rise * shape * sin(surf) * normalize(seaward + 1e-6);",
     "  }",
     "  if (shore || breaks) {",
     "    r1 = ripple(uv, vec3(" + RIPPLE_OCTAVES[0].map(glslFloat).join(", ") + ", 0.0));",
@@ -537,7 +609,9 @@ function fragmentShader(slopes) {
     "  vec3 n = normalize(vec3(-slope, 1.0));",
     /* Light reaching the water: the sky's and, on the sunlit side of each
      * wave, the sun's. */
-    "  vec3 light = SKY_LIGHT + SUN_LIGHT * SUN.z;",
+    /* In a cloud's shadow, the sun's share of it goes. */
+    "  float sunny = (cloudShadow(w) - " + glslFloat(CLOUD_SHADE) + ") / " + glslFloat(1 - CLOUD_SHADE) + ";",
+    "  vec3 light = SKY_LIGHT + SUN_LIGHT * SUN.z * sunny;",
     "  float cosView = max(dot(n, VIEW), 0.05);",
     /* Up out of the water: the seabed, with light focused on it by the
      * ripples, seen through twice the depth of water, and deep water's
@@ -549,7 +623,10 @@ function fragmentShader(slopes) {
     /* The sky reflected. */
     "  vec3 r = reflect(-VIEW, n);",
     "  vec3 sky = mix(SKY_HORIZON, SKY_ZENITH, sqrt(clamp(r.z, 0.0, 1.0)));",
-    "  vec3 c = below + sky * fresnel(cosView);",
+    /* Clouds overhead, reflected, in front of the sky. */
+    "  vec4 cloud = cloudSeen(w, r, SUN_LIGHT, SKY_LIGHT);",
+    "  sky = sky * (1.0 - cloud.a) + cloud.rgb;",
+    "  vec3 c = below + sky * fresnel(cosView) + cloud.rgb * " + glslFloat(CLOUD_GLOSS) + ";",
     /* Ships reflected, in front of the sky: their reflections (one pixel
      * per sprite pixel, alpha premultiplied, see reflectionLayer()) are
      * looked up where the waves tilt the view, so they waver and break. */
@@ -566,7 +643,7 @@ function fragmentShader(slopes) {
     "  vec2 d = -mirror.xy / mirror.z - slope;",
     "  vec2 dw = vec2(dot(d, WIND), dot(d, vec2(-WIND.y, WIND.x)));",
     "  float facets = exp(-0.5 * (dw.x * dw.x / SIGMA_UP2 + dw.y * dw.y / SIGMA_CROSS2)) / (2.0 * PI * sqrt(SIGMA_UP2 * SIGMA_CROSS2));",
-    "  c += SUN_LIGHT * fresnel(dot(mirror, VIEW)) * facets / (4.0 * VIEW.z * pow(mirror.z, 4.0));",
+    "  c += SUN_LIGHT * sunny * fresnel(dot(mirror, VIEW)) * facets / (4.0 * VIEW.z * pow(mirror.z, 4.0));",
     /* Foam. Surf comes in lines that keep to the coast, sharp in front
      * and trailing foam behind; a thin wash runs up the sand at the edge;
      * out at sea a few crests break into whitecaps. */
@@ -590,41 +667,8 @@ function fragmentShader(slopes) {
   ]).join("\n");
 }
 
-function compile(gl, type, source) {
-  var shader = gl.createShader(type);
-  gl.shaderSource(shader, source);
-  gl.compileShader(shader);
-  return gl.getShaderParameter(shader, gl.COMPILE_STATUS) ? shader : null;
-}
 
-function makeTexture(gl, unit, filter, wrap) {
-  gl.activeTexture(gl.TEXTURE0 + unit);
-  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter === gl.NEAREST ? gl.NEAREST : gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
-}
 
-/* A program of the vertex shader `vertex` (VERTEX_SHADER, one triangle
- * covering the target, by default) and fragment shader `fragment`, its
- * attributes at locations 0, 1, ... in the order of `attributes`. */
-function program(gl, fragment, vertex, attributes) {
-  var vs = compile(gl, gl.VERTEX_SHADER, vertex || VERTEX_SHADER), fs = compile(gl, gl.FRAGMENT_SHADER, fragment);
-  if (!vs || !fs) return null;
-  var p = gl.createProgram();
-  gl.attachShader(p, vs);
-  gl.attachShader(p, fs);
-  (attributes || ["aPos"]).forEach(function (name, i) { gl.bindAttribLocation(p, i, name); });
-  gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return null;
-  p.u = {};
-  for (var i = 0, count = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < count; i++) {
-    var name = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, "");
-    p.u[name] = gl.getUniformLocation(p, name);
-  }
-  return p;
-}
 
 /* A texture of size n, and a framebuffer to draw into it. */
 function target(gl, unit, n, format, filter) {
@@ -641,10 +685,13 @@ function target(gl, unit, n, format, filter) {
 
 /* Texture units: the ground, the shore distances, each cascade's waves
  * at the last step and at the next, one the FFT reads from, the sea, the
- * ships' reflections, the ground with its grass shaded, and the atlases
- * the ground's sprites come from. */
+ * ships' reflections, the ground with its grass shaded, the atlases the
+ * ground's sprites come from, the distances to the water, and the
+ * clouds' two key frames (cloudKeys(), which uses the unit after them
+ * too). */
 var UNIT_GROUND = 0, UNIT_DEPTH = 1, UNIT_WAVES = 2, UNIT_WAVES_NEXT = UNIT_WAVES + CASCADES.length;
 var UNIT_FFT = UNIT_WAVES_NEXT + CASCADES.length, UNIT_SEA = UNIT_FFT + 1, UNIT_REFLECT = UNIT_SEA + 1, UNIT_SHADED = UNIT_REFLECT + 1, UNIT_ATLAS = UNIT_SHADED + 1;
+var UNIT_COAST_ROWS = UNIT_ATLAS + 4, UNIT_COAST = UNIT_COAST_ROWS + 1, UNIT_CLOUDS = UNIT_COAST + 1;
 
 /* The FFT is the most work the GPU does, so the waves are worked out
  * only WAVE_STEPS times per loop, ten times a second, and the sea shader
@@ -665,12 +712,16 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   var sea = program(gl, fragmentShader(unresolvedSlopes())), spectrum = program(gl, SPECTRUM_SHADER), fft = program(gl, FFT_SHADER);
   var composite = program(gl, COMPOSITE_SHADER), grass = program(gl, GRASS_SHADER);
   var sprite = program(gl, SPRITE_SHADER, SPRITE_VERTEX_SHADER, ["aPos", "aSource", "aRect"]);
-  if (!sea || !spectrum || !fft || !composite || !grass || !sprite) return null;
+  var coastSources = coastShaders(MARK_TEST), coastRows = program(gl, coastSources.rows), coastColumns = program(gl, coastSources.columns);
+  if (!sea || !spectrum || !fft || !composite || !grass || !sprite || !coastRows || !coastColumns) return null;
   /* One triangle covering the whole target. */
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0);
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  /* After the triangle, which they are drawn with. */
+  var skies = cloudKeys(gl, UNIT_CLOUDS);
+  if (!skies) return null;
 
   var n = world.size - 1;
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
@@ -719,17 +770,27 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   gl.uniform1iv(sea.u.uWavesNext, CASCADES.map(function (_, i) { return UNIT_WAVES_NEXT + i; }));
   gl.uniform1f(sea.u.uPeriod, period);
   gl.uniform1i(sea.u.uReflect, UNIT_REFLECT);
+  gl.uniform1i(sea.u.uClouds, UNIT_CLOUDS);
+  gl.uniform1i(sea.u.uCloudsNext, UNIT_CLOUDS + 1);
   makeTexture(gl, UNIT_REFLECT, gl.LINEAR, gl.CLAMP_TO_EDGE);
   gl.useProgram(grass);
   gl.uniform1i(grass.u.uGround, UNIT_GROUND);
+  gl.uniform1i(grass.u.uCoast, UNIT_COAST);
   gl.uniform1f(grass.u.uPeriod, period);
+  gl.useProgram(coastRows);
+  gl.uniform1i(coastRows.u.uGround, UNIT_GROUND);
+  gl.useProgram(coastColumns);
+  gl.uniform1i(coastColumns.u.uRows, UNIT_COAST_ROWS);
   gl.useProgram(composite);
   gl.uniform1i(composite.u.uGround, UNIT_SHADED);
   gl.uniform1i(composite.u.uSea, UNIT_SEA);
+  gl.uniform1f(composite.u.uPeriod, period);
+  gl.uniform1i(composite.u.uClouds, UNIT_CLOUDS);
+  gl.uniform1i(composite.u.uCloudsNext, UNIT_CLOUDS + 1);
   /* The ground, and the ground with its grass shaded, at full
    * resolution: a texture on `unit` and a framebuffer to draw into it,
    * in `held`, made anew when the canvas changes size. */
-  function fullTarget(held, unit, w, h) {
+  function fullTarget(held, unit, w, h, format) {
     if (held.target && held.target.w === w && held.target.h === h) return held.target;
     if (held.target) {
       gl.deleteTexture(held.target.texture);
@@ -737,7 +798,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     }
     makeTexture(gl, unit, gl.NEAREST, gl.CLAMP_TO_EDGE);
     var texture = gl.getParameter(gl.TEXTURE_BINDING_2D);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, format || gl.RGBA8, w, h);
     var fb = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
@@ -747,11 +808,12 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     drawnFor = null;
     return held.target;
   }
-  var groundHeld = {}, shadedHeld = {}, drawnFor = null;
+  var groundHeld = {}, shadedHeld = {}, rowsHeld = {}, coastHeld = {}, drawnFor = null;
 
   /* The ground into its target: black, then each layer of sprites in
-   * every copy of the map in view (`copies`, their origins), and then
-   * the ground with its grass shaded. */
+   * every copy of the map in view (`copies`, their origins); then how far
+   * each sprite pixel is from the water; and then the ground with its
+   * grass and beaches shaded. */
   function drawGround(copies, scale) {
     var w = canvas.width, h = canvas.height;
     var ground = fullTarget(groundHeld, UNIT_GROUND, w, h), shaded = fullTarget(shadedHeld, UNIT_SHADED, w, h);
@@ -773,6 +835,18 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
       });
     });
     gl.bindVertexArray(null);
+    var lw = Math.ceil(w / scale), lh = Math.ceil(h / scale);
+    var rows = fullTarget(rowsHeld, UNIT_COAST_ROWS, lw, lh, gl.R8), coast = fullTarget(coastHeld, UNIT_COAST, lw, lh, gl.R8);
+    gl.viewport(0, 0, lw, lh);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, rows.fb);
+    gl.useProgram(coastRows);
+    gl.uniform2f(coastRows.u.uSize, w, h);
+    gl.uniform1f(coastRows.u.uScale, scale);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, coast.fb);
+    gl.useProgram(coastColumns);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.viewport(0, 0, w, h);
     gl.bindFramebuffer(gl.FRAMEBUFFER, shaded.fb);
     gl.useProgram(grass);
     gl.uniform2f(grass.u.uSize, w, h);
@@ -889,6 +963,9 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     gl.uniform1f(sea.u.uLoop, loop);
     gl.uniform1f(sea.u.uWaveBlend, t - step);
     gl.uniform1f(sea.u.uSurf, SURF_WAVES * 2 * Math.PI * loop);
+    var drift = cloudDrift(seconds, period), cloudBlend = skies.update(seconds);
+    gl.uniform2f(sea.u.uCloudDrift, drift[0], drift[1]);
+    gl.uniform1f(sea.u.uCloudBlend, cloudBlend);
     gl.uniform2f(sea.u.uSize, canvas.width, canvas.height);
     gl.uniform2f(sea.u.uOrigin, origin[0], origin[1]);
     gl.uniform1f(sea.u.uScale, scale);
@@ -909,12 +986,17 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     gl.uniform2f(composite.u.uSize, canvas.width, canvas.height);
     gl.uniform2f(composite.u.uSeaSize, target.w, target.h);
     gl.uniform1f(composite.u.uSeaScale, scale);
+    gl.uniform2f(composite.u.uOrigin, origin[0], origin[1]);
+    gl.uniform1f(composite.u.uLoop, loop);
+    gl.uniform1f(composite.u.uSurf, SURF_WAVES * 2 * Math.PI * loop);
+    gl.uniform2f(composite.u.uCloudDrift, drift[0], drift[1]);
+    gl.uniform1f(composite.u.uCloudBlend, cloudBlend);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
   return shader;
 }
 
-/* Surf lines reaching the shore per loop. */
+/* Surf lines reaching the shore per loop, one every 12 seconds or so. */
 var SURF_WAVES = 22;
 /* See REFLECT_WOBBLE and SHIP_REFLECTANCE in the sea shader. Water at
  * this angle reflects only about 3% of light (Fresnel), which would
@@ -933,6 +1015,7 @@ var SHIP_REFLECTANCE = 0.35;
 waterMethods.attachWater = function (atlas) {
   var marked = recolouredAtlas(atlas, MARK);
   markGrass(marked);
+  markBeach(marked);
   var atlases = this.atlases.slice();
   atlases[ATLAS_TERRAIN] = marked;
   var shader = makeWaterShader(this.world, this.period(), this.sprites, this.groundEnd, atlases);
@@ -941,7 +1024,15 @@ waterMethods.attachWater = function (atlas) {
   shader.canvas.setAttribute("aria-hidden", "true");
   if (this.shown) shader.canvas.classList.add("ready");
   this.canvas.parentNode.insertBefore(shader.canvas, this.canvas);
-  this.water = { shader: shader, marked: marked, ms: 0 };
+  /* The clouds go over what moves, on a canvas of their own. */
+  var clouds = makeClouds(this.period());
+  if (clouds) {
+    clouds.canvas.id = "clouds";
+    clouds.canvas.setAttribute("aria-hidden", "true");
+    if (this.shown) clouds.canvas.classList.add("ready");
+    this.canvas.parentNode.insertBefore(clouds.canvas, this.canvas.nextSibling);
+  }
+  this.water = { shader: shader, clouds: clouds, marked: marked, ms: 0 };
   /* Frees the ground canvas, which WebGL does without. */
   this.resize();
   this.updateMode();
@@ -968,6 +1059,7 @@ waterMethods.drawWater = function () {
   if (!water) return false;
   if (water.shader.lost) {
     water.shader.canvas.remove();
+    if (water.clouds) water.clouds.canvas.remove();
     this.water = null;
     this.resize();
     this.updateMode();
@@ -975,6 +1067,11 @@ waterMethods.drawWater = function () {
   }
   var copies = this.copiesInView().map(function (c) { return this.copyOrigin(c[0], c[1]); }, this);
   water.shader.render(this.canvas.width, this.canvas.height, this.origin(), copies, this.scale, water.ms / 1000, this.reflectionLayer());
+  if (water.clouds && water.clouds.lost) {
+    water.clouds.canvas.remove();
+    water.clouds = null;
+  }
+  if (water.clouds) water.clouds.render(this.canvas.width, this.canvas.height, this.origin(), this.scale, water.ms / 1000);
   this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
   this.groundDirty = false;
   return true;
