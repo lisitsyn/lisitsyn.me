@@ -13,6 +13,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { ATLAS_TERRAIN, CELL_H, ROW_WATER } from "./map.js";
+import { GRASS_GLSL, markGrass } from "./grass.js";
 import { makeRandom } from "./random.js";
 
 export var waterMethods = {};
@@ -251,7 +252,8 @@ var MARK_TEST = [
 /* The sea is smooth, so it is drawn at one pixel per sprite pixel, a
  * quarter of the work on a high-density screen; this puts it under the
  * ground at full resolution, blending between its pixels, so the land
- * and the coastline stay as sharp as the sprites. */
+ * and the coastline stay as sharp as the sprites. Grass is shaded here
+ * too, per sprite pixel, with a surface (grass.js). */
 var COMPOSITE_SHADER = [
   "#version 300 es",
   "precision highp float;",
@@ -260,11 +262,17 @@ var COMPOSITE_SHADER = [
   "uniform vec2 uSize;",
   "uniform vec2 uSeaSize;",
   "uniform float uSeaScale;",
+  "uniform vec2 uOrigin;",
+  "uniform float uPeriod;",
   "out vec4 fragColor;",
   MARK_TEST,
+  GRASS_GLSL,
   "void main() {",
-  "  vec4 ground = texture(uGround, vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y) / uSize);",
-  "  fragColor = isWater(ground.rgb) ? vec4(texture(uSea, gl_FragCoord.xy / (uSeaSize * uSeaScale)).rgb, 1.0) : vec4(ground.rgb, 1.0);",
+  "  vec2 xy = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y);",
+  "  vec4 ground = texture(uGround, xy / uSize);",
+  "  if (isWater(ground.rgb)) fragColor = vec4(texture(uSea, gl_FragCoord.xy / (uSeaSize * uSeaScale)).rgb, 1.0);",
+  "  else if (isGrass(ground.rgb)) fragColor = vec4(grass(ground.rgb, floor((xy - uOrigin) / uSeaScale), uPeriod), 1.0);",
+  "  else fragColor = vec4(ground.rgb, 1.0);",
   "}",
 ].join("\n");
 
@@ -309,6 +317,9 @@ function fragmentShader(slopes) {
     "uniform float uLoop;",
     "uniform float uSurf;",
     "uniform float uSeaScale;",
+    "uniform sampler2D uReflect;",
+    "uniform vec2 uReflectSize;",
+    "uniform bool uReflectOn;",
     "out vec4 fragColor;",
     "const float PI = 3.14159265;",
     "const vec3 MARK = vec3(" + MARK.map(glslFloat).join(", ") + ");",
@@ -339,12 +350,21 @@ function fragmentShader(slopes) {
     /* Sand and mud the surf stirs up, clouding the shallows. */
     "const vec3 SILT = vec3(0.10, 0.095, 0.07);",
     "const float EXPOSURE = 1.25;",
+    /* Sprite pixels a reflection moves per unit of wave slope, how much
+     * of a ship's light the water sends back, and the sprites' colours
+     * taken as how much light the ships send back of what reaches them. */
+    "const float REFLECT_WOBBLE = " + glslFloat(REFLECT_WOBBLE) + ";",
+    "const float SHIP_REFLECTANCE = " + glslFloat(SHIP_REFLECTANCE) + ";",
+    "const float SHIP_ALBEDO_SCALE = 2.0;",
     /* Fresnel reflectance of water (refractive index 1.333) for
      * unpolarised light at incidence cosine c. */
     "float fresnel(float c) {",
     "  float g = sqrt(1.7769 - 1.0 + c * c);",
     "  float a = (g - c) / (g + c), b = (c * (g + c) - 1.0) / (c * (g - c) + 1.0);",
     "  return 0.5 * a * a * (1.0 + b * b);",
+    "}",
+    "vec3 toLinear(vec3 c) {",
+    "  return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));",
     "}",
     "vec3 toSrgb(vec3 c) {",
     "  return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));",
@@ -462,6 +482,15 @@ function fragmentShader(slopes) {
     "  vec3 r = reflect(-VIEW, n);",
     "  vec3 sky = mix(SKY_HORIZON, SKY_ZENITH, sqrt(clamp(r.z, 0.0, 1.0)));",
     "  vec3 c = below + sky * fresnel(cosView);",
+    /* Ships reflected, in front of the sky: their reflections (one pixel
+     * per sprite pixel, alpha premultiplied, see reflectionLayer()) are
+     * looked up where the waves tilt the view, so they waver and break. */
+    "  if (uReflectOn) {",
+    "    vec2 tilt = vec2(2.0 * (slope.y - slope.x), slope.x + slope.y) * REFLECT_WOBBLE;",
+    "    vec4 ship = texture(uReflect, (at / uSeaScale + tilt) / uReflectSize);",
+    "    vec3 seen = toLinear(ship.rgb / max(ship.a, 1e-3)) * light / PI * SHIP_ALBEDO_SCALE;",
+    "    c = mix(c, below + seen * SHIP_REFLECTANCE, ship.a);",
+    "  }",
     /* The sun reflected by the facets too small to draw: Cox and Munk's
      * distribution of their slopes about the wave drawn, in the wind's
      * frame, gives how many face it just so. */
@@ -541,7 +570,7 @@ function target(gl, unit, n, format, filter) {
 
 /* Texture units: the ground, the shore distances, each cascade's waves,
  * then one the FFT reads from. */
-var UNIT_GROUND = 0, UNIT_DEPTH = 1, UNIT_WAVES = 2, UNIT_FFT = UNIT_WAVES + CASCADES.length, UNIT_SEA = UNIT_FFT + 1;
+var UNIT_GROUND = 0, UNIT_DEPTH = 1, UNIT_WAVES = 2, UNIT_FFT = UNIT_WAVES + CASCADES.length, UNIT_SEA = UNIT_FFT + 1, UNIT_REFLECT = UNIT_SEA + 1;
 
 /* A WebGL 2 canvas that draws the ground canvas with the sea on it, or
  * null without WebGL 2 or float render targets (EXT_color_buffer_float).
@@ -584,9 +613,12 @@ function makeWaterShader(world, period) {
   gl.uniform1i(sea.u.uDepth, UNIT_DEPTH);
   gl.uniform1iv(sea.u.uWaves, CASCADES.map(function (_, i) { return UNIT_WAVES + i; }));
   gl.uniform1f(sea.u.uPeriod, period);
+  gl.uniform1i(sea.u.uReflect, UNIT_REFLECT);
+  makeTexture(gl, UNIT_REFLECT, gl.LINEAR, gl.CLAMP_TO_EDGE);
   gl.useProgram(composite);
   gl.uniform1i(composite.u.uGround, UNIT_GROUND);
   gl.uniform1i(composite.u.uSea, UNIT_SEA);
+  gl.uniform1f(composite.u.uPeriod, period);
   /* The sea at low resolution, made to fit the canvas when it changes size. */
   var low = null;
   function lowTarget(w, h) {
@@ -647,9 +679,10 @@ function makeWaterShader(world, period) {
     shader.lost = true;
   });
   /* Draw ground (a canvas, redrawn when version changes) from map origin
-   * at sprite scale, `seconds` into the sea's motion; returns the canvas
-   * to copy. */
-  shader.render = function (ground, version, origin, scale, seconds) {
+   * at sprite scale, `seconds` into the sea's motion, with the ships'
+   * reflections (a canvas at one pixel per sprite pixel, or null when
+   * none is in view); returns the canvas to copy. */
+  shader.render = function (ground, version, origin, scale, seconds, reflection) {
     if (canvas.width !== ground.width || canvas.height !== ground.height) {
       canvas.width = ground.width;
       canvas.height = ground.height;
@@ -672,6 +705,15 @@ function makeWaterShader(world, period) {
     gl.uniform2f(sea.u.uOrigin, origin[0], origin[1]);
     gl.uniform1f(sea.u.uScale, scale);
     gl.uniform1f(sea.u.uSeaScale, scale);
+    gl.uniform1i(sea.u.uReflectOn, reflection ? 1 : 0);
+    if (reflection) {
+      gl.activeTexture(gl.TEXTURE0 + UNIT_REFLECT);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, reflection);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.activeTexture(gl.TEXTURE0 + UNIT_GROUND);
+      gl.uniform2f(sea.u.uReflectSize, reflection.width, reflection.height);
+    }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);
@@ -679,6 +721,7 @@ function makeWaterShader(world, period) {
     gl.uniform2f(composite.u.uSize, canvas.width, canvas.height);
     gl.uniform2f(composite.u.uSeaSize, target.w, target.h);
     gl.uniform1f(composite.u.uSeaScale, scale);
+    gl.uniform2f(composite.u.uOrigin, origin[0], origin[1]);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     return canvas;
   };
@@ -687,6 +730,12 @@ function makeWaterShader(world, period) {
 
 /* Surf lines reaching the shore per loop. */
 var SURF_WAVES = 22;
+/* See REFLECT_WOBBLE and SHIP_REFLECTANCE in the sea shader. Water at
+ * this angle reflects only about 3% of light (Fresnel), which would
+ * leave the ships' reflections all but invisible; they are made
+ * stronger, as the eye expects them on a calm sea. */
+var REFLECT_WOBBLE = 6;
+var SHIP_REFLECTANCE = 0.35;
 
 /* --- On the viewport ------------------------------------------------- */
 
@@ -695,7 +744,9 @@ var SURF_WAVES = 22;
 waterMethods.attachWater = function (atlas) {
   var shader = makeWaterShader(this.world, this.period());
   if (!shader) return;
-  this.water = { shader: shader, marked: recolouredAtlas(atlas, MARK), ms: 0 };
+  var marked = recolouredAtlas(atlas, MARK);
+  markGrass(marked);
+  this.water = { shader: shader, marked: marked, ms: 0 };
   this.groundDirty = true;
   this.updateMode();
 };
@@ -722,5 +773,22 @@ waterMethods.groundLayer = function () {
     this.updateMode();
   }
   if (!water) return this.ground;
-  return water.shader.render(this.ground, this.groundVersion, this.origin(), this.scale, water.ms / 1000);
+  return water.shader.render(this.ground, this.groundVersion, this.origin(), this.scale, water.ms / 1000, this.reflectionLayer());
+};
+
+/* The ships' reflections, at one pixel per sprite pixel, for the sea
+ * shader; null when none is in view. */
+waterMethods.reflectionLayer = function () {
+  if (!this.ships.length || !this.drawShipReflections) return null;
+  var w = Math.ceil(this.canvas.width / this.scale), h = Math.ceil(this.canvas.height / this.scale);
+  var c = this.water.reflection;
+  if (!c) c = this.water.reflection = document.createElement("canvas");
+  if (c.width !== w || c.height !== h) {
+    c.width = w;
+    c.height = h;
+  }
+  var ctx = c.getContext("2d");
+  ctx.clearRect(0, 0, w, h);
+  ctx.imageSmoothingEnabled = false;
+  return this.drawShipReflections(ctx) ? c : null;
 };

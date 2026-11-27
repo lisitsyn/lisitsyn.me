@@ -61,8 +61,47 @@ function nextCourse(w, x, y, d) {
   return -1;
 }
 
+/* Each view's reflection in calm water, as canvases [type][dir] as wide
+ * as the sprite and twice as tall: every column of the sprite turned
+ * upside down about its lowest pixel, where the hull meets the water, so
+ * the reflection hangs under the ship, fading away from the hull. */
+function reflections(sprites) {
+  var sheet = document.createElement("canvas");
+  sheet.width = sprites.width;
+  sheet.height = sprites.height;
+  var sctx = sheet.getContext("2d");
+  sctx.drawImage(sprites, 0, 0);
+  return SHIP_VIEWS.map(function (views, type) {
+    return views.map(function (v, dir) {
+      var w = v[0], h = v[1], src = sctx.getImageData(dir * SHIP_CELL_W, type * SHIP_CELL_H, w, h).data;
+      var out = document.createElement("canvas");
+      out.width = w;
+      out.height = 2 * h;
+      var ctx = out.getContext("2d"), img = ctx.createImageData(w, 2 * h), d = img.data;
+      for (var x = 0; x < w; x++) {
+        var top = -1, bottom = -1;
+        for (var y = 0; y < h; y++) {
+          if (!src[(y * w + x) * 4 + 3]) continue;
+          if (top < 0) top = y;
+          bottom = y;
+        }
+        for (var i = 0; bottom >= 0 && i <= bottom - top; i++) {
+          var a = ((bottom - i) * w + x) * 4, b = ((bottom + 1 + i) * w + x) * 4;
+          d[b] = src[a];
+          d[b + 1] = src[a + 1];
+          d[b + 2] = src[a + 2];
+          d[b + 3] = src[a + 3] * (1 - 0.7 * i / (bottom - top + 1));
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+      return out;
+    });
+  });
+}
+
 shipMethods.attachShips = function (sprites) {
   this.shipSprites = sprites;
+  this.shipReflections = reflections(sprites);
   var w = this.world, tiles = [];
   for (var t = 0; t < w.ground.length; t++) {
     var x = t % w.size, y = Math.floor(t / w.size);
@@ -109,15 +148,34 @@ shipMethods.updateShips = function (dt) {
   });
 };
 
+/* Where ship k's sprite goes on the canvas, [x, y], at its copy nearest
+ * the camera. */
+shipMethods.shipAt = function (k) {
+  var s = this.scale, o = this.originAt(k.x, k.y), v = SHIP_VIEWS[k.type][k.dir];
+  return [o[0] + Math.round((k.y - k.x) * 2 + v[2]) * s, o[1] + Math.round(k.x + k.y + v[3]) * s];
+};
+
 /* Draw one ship; returns its screen rectangle as [x, y, w, h], or null
  * when it is off screen. */
 shipMethods.drawShip = function (k) {
   if (k.dir < 0) return null;
-  var s = this.scale, o = this.originAt(k.x, k.y);
-  var v = SHIP_VIEWS[k.type][k.dir];
-  var dx = o[0] + Math.round((k.y - k.x) * 2 + v[2]) * s;
-  var dy = o[1] + Math.round(k.x + k.y + v[3]) * s;
+  var s = this.scale, v = SHIP_VIEWS[k.type][k.dir], at = this.shipAt(k), dx = at[0], dy = at[1];
   if (dx + v[0] * s < 0 || dx > this.canvas.width || dy + v[1] * s < 0 || dy > this.canvas.height) return null;
   this.ctx.drawImage(this.shipSprites, k.dir * SHIP_CELL_W, k.type * SHIP_CELL_H, v[0], v[1], dx, dy, v[0] * s, v[1] * s);
   return [dx, dy, v[0] * s, v[1] * s];
+};
+
+/* Draw the ships' reflections into ctx, a canvas at one pixel per sprite
+ * pixel; returns whether any is in view. */
+shipMethods.drawShipReflections = function (ctx) {
+  var s = this.scale, any = false;
+  this.ships.forEach(function (k) {
+    if (k.dir < 0) return;
+    var r = this.shipReflections[k.type][k.dir], at = this.shipAt(k);
+    var x = Math.floor(at[0] / s), y = Math.floor(at[1] / s);
+    if (x + r.width < 0 || x > ctx.canvas.width || y + r.height < 0 || y > ctx.canvas.height) return;
+    ctx.drawImage(r, x, y);
+    any = true;
+  }, this);
+  return any;
 };
