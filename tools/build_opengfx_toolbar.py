@@ -4,12 +4,16 @@ OpenTTD draws SPR_IMG_PAUSE (726), SPR_IMG_COMPANY_GENERAL (743) and
 SPR_IMG_QUERY (723) on the main toolbar's pause, companies and help buttons
 (WID_TN_PAUSE, WID_TN_COMPANIES and WID_TN_HELP in src/toolbar_gui.cpp).
 The page's new map button borrows SPR_FORCE_VEHICLE_TURN (715), the curved
-arrow of the vehicle window's reverse button, centred on a 40x40 icon. The page uses OpenGFX's 2x zoom alternatives of those
+arrow of the vehicle window's reverse button, centred on a 40x40 icon, and
+its HDR button sprite 4085, the lighthouse of the scenario editor's
+landscaping toolbar (base-4077-gui-toolbar-pointer.pnml), for the light;
+and its settings menu SPR_IMG_SETTINGS (751), the gear of the game options
+button (WID_TN_SETTINGS). The page uses OpenGFX's 2x zoom alternatives of those
 sprites to match its 2x interface scale; sprites/base/base-0674-gui.pnml
 defines them as tmpl_gui2x_file_toolbar(x, y, gui2x.png).
 
-Writes <out_dir>/pause.png, <out_dir>/newmap.png, <out_dir>/company.png and
-<out_dir>/help.png.
+Writes <out_dir>/pause.png, <out_dir>/newmap.png, <out_dir>/company.png,
+<out_dir>/help.png, <out_dir>/hdr.png and <out_dir>/settings.png.
 
 Usage: python3 -I tools/build_opengfx_toolbar.py <opengfx_dir> <out_dir>
 """
@@ -27,6 +31,8 @@ ICONS = {
     "newmap.png": (482, 72, 28, 32),
     "company.png": (2, 200, 40, 40),
     "help.png": (578, 72, 40, 40),
+    "hdr.png": (290, 392, 40, 40),
+    "settings.png": (434, 200, 40, 40),
 }
 
 

@@ -13,6 +13,7 @@
  */
 import { P3_GLSL, glslFloat, makeTexture, program, useDisplayP3 } from "./gl.js";
 import { MAP_SIZE } from "./map.js";
+import { EFFECTS_GLSL, EFFECT_CLOUDS, EFFECT_SHADOWS, effectsOn } from "./settings.js";
 
 /* The clouds' shape: noise over the map and over time, whose cells are
  * fractions of the map and of CLOUD_LOOP_SECONDS, warped so the edges
@@ -357,6 +358,7 @@ export var CLOUD_GLSL = [
   /* The clouds over world point w: their thickness and the sunlight on
    * them, at mipmap level lod. */
   "vec4 cloudAt(vec2 w, float lod) {",
+  "  if (!effect(" + EFFECT_CLOUDS + ")) return vec4(0.0, 1.0, 0.0, 0.0);",
   "  float clear = 0.0;",
   "  if (uPushCount > 0) w = pushed(w, clear);",
   "  vec2 uv = (w - uCloudDrift) / uPeriod;",
@@ -421,6 +423,7 @@ export var CLOUD_GLSL = [
   "  return depth;",
   "}",
   "float cloudShadow(vec2 w) {",
+  "  if (!effect(" + EFFECT_SHADOWS + ")) return 1.0;",
   "  vec2 c = w + vec2(" + glslFloat(SUN[0] / SUN[2]) + ", " + glslFloat(SUN[1] / SUN[2]) + ") * " + glslFloat(CLOUD_BASE + 0.35 * CLOUD_THICKNESS) + ";",
   /* Sunlight is scattered through a cloud more than blocked by it:
    * its shadow is broad and soft, the blur of several looks at the
@@ -485,6 +488,7 @@ var CLOUD_SHADER = [
   "const vec3 SKY_LIGHT = vec3(0.50, 0.54, 0.58);",
   "const float BASE = " + glslFloat(CLOUD_BASE) + ", THICK = " + glslFloat(CLOUD_THICKNESS) + ";",
   "const float SIGMA = " + glslFloat(CLOUD_SIGMA) + ";",
+  EFFECTS_GLSL,
   CLOUD_GLSL,
   "const vec3 VIEW = vec3(0.4082483, 0.4082483, 0.8164966);",
   /* Henyey and Greenstein's phase function, g from -1 (back) to 1. */
@@ -582,9 +586,16 @@ var CLOUD_SHADER = [
   "    return;",
   "  }",
   "  vec3 c = 1.0 - exp(-light / alpha * 1.4);",
-  "  fragColor = vec4(toDisplay(toSrgb(c), uP3) * alpha, alpha);",
+  /* Only dense cloud goes brighter than white: thin haze over the
+   * ground stays as it is, or it would wash out what is under it. */
+  "  vec3 shown = toDisplay(toSrgb(c), uP3);",
+  "  fragColor = vec4(mix(shown, hdrBoost(shown), smoothstep(0.6, 0.95, alpha)) * alpha, alpha);",
   "}",
 ].join("\n");
+
+/* The shaders, for the WebGPU renderer (watergpu.js) to translate. */
+export var CLOUD_SETUP = { TEXELS: CLOUD_TEXELS, KEYS: CLOUD_KEYS, LOOP_SECONDS: CLOUD_LOOP_SECONDS, PIXEL: CLOUD_PIXEL };
+export var CLOUDS_GLSL = { shape: SHAPE_SHADER, light: LIGHT_SHADER, draw: CLOUD_SHADER };
 
 var UNIT_CLOUDS = 0;
 
@@ -635,6 +646,7 @@ export function makeClouds(period) {
     var drift = cloudDrift(seconds, period), blend = keys.update(seconds);
     gl.viewport(0, 0, w, h);
     gl.uniform1f(draw.u.uCloudBlend, blend);
+    gl.uniform1i(draw.u.uEffects, effectsOn());
     setSky(gl, draw, sky);
     gl.uniform2f(draw.u.uCloudDrift, drift[0], drift[1]);
     gl.uniform2f(draw.u.uOrigin, origin[0], origin[1]);

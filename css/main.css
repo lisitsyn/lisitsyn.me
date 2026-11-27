@@ -80,6 +80,11 @@ img { -webkit-user-drag: none; }
 #clouds { position: fixed; top: 0; left: 0; width: 100%; height: 100%; display: block; z-index: 0; pointer-events: none; }
 #clouds { opacity: 0; transition: opacity 0.8s ease-out; }
 #clouds.ready { opacity: 1; }
+/* On screens that show brighter than white, WebGPU draws the ground and the clouds on canvases of its own instead (see watergpu.js). */
+#terrain-gpu, #clouds-gpu { position: fixed; top: 0; left: 0; width: 100%; height: 100%; display: block; z-index: 0; pointer-events: none; opacity: 0; }
+#terrain-gpu { image-rendering: pixelated; }
+#terrain-gpu.ready, #clouds-gpu.ready { opacity: 1; }
+#terrain-gl.gpu-shown, #clouds.gpu-shown { opacity: 0; transition: none; }
 /* Aircraft and their contrails, over the clouds (see aircraft.js). */
 #sky { position: fixed; top: 0; left: 0; width: 100%; height: 100%; display: block; z-index: 0; pointer-events: none; image-rendering: pixelated; }
 #holster { position: relative; z-index: 1; }
@@ -98,10 +103,11 @@ img { -webkit-user-drag: none; }
  * grey panel shades 10/8/6, TextColour::Black 1 and TextColour::White 15. */
 #toolbar { position: fixed; top: 0; right: 0; z-index: 2; display: flex; font-family: "OpenTTD Sans", "Helvetica Neue", Helvetica, sans-serif; font-size: 20px; line-height: 24px; -webkit-font-smoothing: none; }
 #toolbar .tool { display: block; box-sizing: border-box; width: 44px; height: 44px; margin: 0; padding: 0; border: 2px solid; border-color: #a8a8a8 #626562 #626562 #a8a8a8; border-radius: 0; background: #838583; line-height: 0; cursor: pointer; list-style: none; }
+#toolbar .tool[hidden] { display: none; }
 #toolbar .tool img { display: block; width: 40px; height: 40px; image-rendering: pixelated; }
 #toolbar summary::-webkit-details-marker { display: none; }
-#toolbar .tool:active, #toolbar .tool[aria-pressed="true"], #help-menu[open] > summary { border-color: #626562 #a8a8a8 #a8a8a8 #626562; }
-#toolbar .tool:active img, #toolbar .tool[aria-pressed="true"] img, #help-menu[open] > summary img { transform: translate(2px, 2px); }
+#toolbar .tool:active, #toolbar .tool[aria-pressed="true"], #help-menu[open] > summary, #settings-menu[open] > summary { border-color: #626562 #a8a8a8 #a8a8a8 #626562; }
+#toolbar .tool:active img, #toolbar .tool[aria-pressed="true"] img, #help-menu[open] > summary img, #settings-menu[open] > summary img { transform: translate(2px, 2px); }
 
 /* OpenTTD-style status bar (statusbar_gui.cpp) at 2x interface scale: the date panel (140 px at 1x) in
  * TextColour::White and the news panel, blank except for "*  *  PAUSED  *  *" in TextColour::Yellow (68)
@@ -151,3 +157,10 @@ body { padding-bottom: 28px; }
 #help-menu a { display: block; padding: 0 8px; color: #101010; text-decoration: none; }
 #help-menu a:hover, #help-menu a:focus { background: #101010; color: #fcfcfc; outline: none; }
 #help-menu .divider { margin: 4px 2px; border-top: 2px solid #626562; border-bottom: 2px solid #a8a8a8; }
+/* The settings menu: the same dropdown, a checkbox per effect (settings.js). */
+#settings-menu { position: relative; }
+#settings-menu .dropdown { position: absolute; top: 100%; right: 0; width: max-content; max-width: calc(100vw - 16px); margin: 0; padding: 2px 0; list-style: none; border: 2px solid; border-color: #a8a8a8 #626562 #626562 #a8a8a8; background: #838583; }
+#settings-menu li { margin: 0; padding: 0; font: inherit; -webkit-font-smoothing: none; }
+#settings-menu label { display: flex; align-items: center; gap: 6px; padding: 0 8px; color: #101010; cursor: pointer; }
+#settings-menu label:hover, #settings-menu label:focus-within { background: #101010; color: #fcfcfc; }
+#settings-menu input { margin: 0; accent-color: #548414; }

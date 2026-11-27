@@ -12,6 +12,7 @@
  */
 import { CLOUD_MIDDLE, PUSH_LIFE } from "./clouds.js";
 import { CELL_H, ROW_GRASS, ROW_WATER } from "./map.js";
+import { EFFECT_GRASS, EFFECT_WIND } from "./settings.js";
 
 /* The colours of the OpenGFX grass sprites, which the rough land, rocks
  * and shore sprites have grass in too. In the terrain atlas the shader
@@ -142,6 +143,7 @@ export var GRASS_GLSL = [
   "  return base * clamp(ratio, 0.6, 1.6);",
   "}",
   "vec3 grass(vec3 base, vec2 at, float period) {",
+  "  if (!effect(" + EFFECT_GRASS + ")) return base;",
   /* The world point under the sprite pixel at height 0, in periods. */
   "  vec2 p = vec2(at.y - at.x / 2.0, at.y + at.x / 2.0) / (2.0 * period);",
   /* Lush, darker patches and dry, yellower ones. */
@@ -236,6 +238,7 @@ export var GRASS_MOTION_GLSL = [
   "  return smoothstep(0.0, 0.5, gust);",
   "}",
   "vec3 grassMoving(vec3 c, vec2 w, float z, float loop, float period) {",
+  "  if (!effect(" + EFFECT_WIND + ")) return c;",
   "  float pressed = 0.0, ripples = 0.0;",
   "  if (uPushCount > 0) {",
   "    vec2 moved = pushAt(w, z, pressed);",

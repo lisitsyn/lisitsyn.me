@@ -1,0 +1,330 @@
+/*
+ * The ground, the sea and the clouds drawn with WebGPU, on screens that
+ * show brighter than white, so the sun's glitter, the foam and sunlit
+ * cloud can be (hdr.js). It draws what the WebGL renderer (water.js,
+ * clouds.js) draws, with the same shaders translated to WGSL (glsl.js),
+ * in the same passes, onto canvases of its own that show brighter than
+ * white; while it draws, the WebGL canvases are hidden and not drawn.
+ *
+ * Part of the OpenTTD-style map on the home page; see main.js.
+ *
+ * This file is free software; you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free Software
+ * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+ */
+import { CLOUDS_GLSL, CLOUD_SETUP, cloudDrift } from "./clouds.js";
+import { gpuContext, gpuMipmaps, gpuProgram, gpuTexture } from "./gpu.js";
+import { grassWind } from "./grass.js";
+import { HDR_BOOST, hdrAvailable, hdrDevice, hdrWanted, onHdrChange } from "./hdr.js";
+import { WATER_GLSL, WATER_SETUP } from "./water.js";
+import { effectsOn } from "./settings.js";
+
+export var gpuWaterMethods = {};
+
+var LOOP_SECONDS = WATER_SETUP.LOOP_SECONDS, WAVE_STEPS = WATER_SETUP.WAVE_STEPS, CASCADES = WATER_SETUP.CASCADES;
+var SPRITE_FIELDS = WATER_SETUP.SPRITE_FIELDS;
+var BLACK = [0, 0, 0, 1], CLEAR = [0, 0, 0, 0];
+var CANVAS_FORMAT = "rgba16float";
+
+/* A canvas showing brighter than white, or null where it cannot be had. */
+function hdrCanvas(device, p3, opaque) {
+  var canvas = document.createElement("canvas"), ctx = canvas.getContext("webgpu");
+  if (!ctx) return null;
+  try {
+    ctx.configure({
+      device: device, format: CANVAS_FORMAT, colorSpace: p3 ? "display-p3" : "srgb", toneMapping: { mode: "extended" },
+      alphaMode: opaque ? "opaque" : "premultiplied",
+    });
+  } catch (e) {
+    return null;
+  }
+  canvas.setAttribute("aria-hidden", "true");
+  return { canvas: canvas, ctx: ctx };
+}
+
+/* The clouds' key frames, as cloudKeys() in clouds.js makes them. */
+function gpuCloudKeys(gpu, mipmaps, shape, light) {
+  var n = CLOUD_SETUP.TEXELS, levels = Math.log2(n) + 1;
+  var scratch = gpuTexture(gpu, n, n, "rgba16float", "linear", "repeat", 1);
+  var slots = [gpuTexture(gpu, n, n, "rgba16float", "mipmap", "repeat", levels), gpuTexture(gpu, n, n, "rgba16float", "mipmap", "repeat", levels)];
+  var keys = [-1, -1];
+  function make(encoder, key, slot) {
+    shape.set("uTime", key / CLOUD_SETUP.KEYS).draw(encoder, [scratch.target], [CLEAR], {});
+    light.draw(encoder, [slots[slot].target], [CLEAR], { uShape: scratch });
+    mipmaps(encoder, slots[slot]);
+    keys[slot] = key;
+  }
+  return {
+    /* Make the key frames `seconds` falls between; returns them and how
+     * far between them it is. */
+    update: function (encoder, seconds) {
+      var t = (seconds % CLOUD_SETUP.LOOP_SECONDS) / CLOUD_SETUP.LOOP_SECONDS * CLOUD_SETUP.KEYS, key = Math.floor(t), next = (key + 1) % CLOUD_SETUP.KEYS;
+      if (keys.indexOf(key) < 0) make(encoder, key, keys[0] === next ? 1 : 0);
+      if (keys.indexOf(next) < 0) make(encoder, next, keys[0] === key ? 1 : 0);
+      return { now: slots[keys.indexOf(key)], next: slots[keys.indexOf(next)], blend: t - key };
+    },
+  };
+}
+
+/* The WebGPU renderer, resolving to null where it cannot be made. Like
+ * makeWaterShader() in water.js, it draws from `sprites` (ending their
+ * ground layer at groundEnd) out of `atlases`. */
+function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
+  var p3 = !!(window.matchMedia && window.matchMedia("(color-gamut: p3)").matches);
+  var ground = hdrCanvas(device, p3, true), sky = hdrCanvas(device, p3, false);
+  if (!ground || !sky) return Promise.resolve(null);
+  var gpu = gpuContext(device), mipmaps = gpuMipmaps(gpu), G = WATER_GLSL, C = CLOUDS_GLSL;
+  var spriteBuffers = [{
+    arrayStride: SPRITE_FIELDS * 4, stepMode: "instance",
+    attributes: [{ shaderLocation: 1, offset: 0, format: "sint32x3" }, { shaderLocation: 2, offset: 12, format: "sint32x4" }],
+  }];
+  return Promise.all([
+    gpuProgram(gpu, G.sprite, G.spriteVertex, ["rgba8unorm", "rgba8unorm"], { attributes: ["aPos", "aSource", "aRect"], vertexBuffers: spriteBuffers }),
+    gpuProgram(gpu, G.coast.rows, null, ["r8unorm"]),
+    gpuProgram(gpu, G.coast.columns, null, ["r8unorm"]),
+    gpuProgram(gpu, G.grass, null, ["rgba8unorm"]),
+    gpuProgram(gpu, G.spectrum, null, ["rgba32float"], { unfilterable: { uH0: 1 } }),
+    gpuProgram(gpu, G.fft, null, ["rgba32float"], { unfilterable: { uInput: 1 } }),
+    gpuProgram(gpu, G.fft, null, ["rgba16float"], { unfilterable: { uInput: 1 } }),
+    gpuProgram(gpu, G.sea, null, ["rgba8unorm"]),
+    gpuProgram(gpu, G.composite, null, [CANVAS_FORMAT], { flipY: true }),
+    gpuProgram(gpu, C.shape, null, ["rgba16float"]),
+    gpuProgram(gpu, C.light, null, ["rgba16float"]),
+    gpuProgram(gpu, C.draw, null, [CANVAS_FORMAT], { flipY: true }),
+  ]).then(function (p) {
+    if (p.some(function (x) { return !x; })) return null;
+    return build(p);
+  });
+
+  function build(p) {
+    var sprite = p[0], coastRows = p[1], coastColumns = p[2], grass = p[3], spectrum = p[4], fft = p[5], fftLast = p[6];
+    var sea = p[7], composite = p[8], shape = p[9], light = p[10], cloudDraw = p[11];
+    var skies = gpuCloudKeys(gpu, mipmaps, shape, light);
+
+    /* Data that does not change: the shore distances, heights, atlases. */
+    var n = world.size - 1;
+    var depth = gpuTexture(gpu, n, n, "r8unorm", "linear", "repeat");
+    device.queue.writeTexture({ texture: depth.texture }, WATER_SETUP.depthField(world), { bytesPerRow: n }, [n, n]);
+    var heights = new Uint8Array(n * n);
+    for (var hy = 0; hy < n; hy++) for (var hx = 0; hx < n; hx++) heights[hx + hy * n] = world.tileHeight(hx, hy);
+    var heightTex = gpuTexture(gpu, n, n, "r8unorm", "linear", "repeat");
+    device.queue.writeTexture({ texture: heightTex.texture }, heights, { bytesPerRow: n }, [n, n]);
+    var atlasTextures = atlases.map(function (image) {
+      var t = gpuTexture(gpu, image.width, image.height, "rgba8unorm", "nearest", "clamp");
+      device.queue.copyExternalImageToTexture({ source: image }, { texture: t.texture }, [image.width, image.height]);
+      return t;
+    });
+    var spriteBuffer = device.createBuffer({ size: sprites.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(spriteBuffer, 0, sprites);
+    var layers = [[0, groundEnd / SPRITE_FIELDS], [groundEnd / SPRITE_FIELDS, sprites.length / SPRITE_FIELDS]];
+
+    /* The waves: per cascade, its starting spectrum, two targets the FFT
+     * goes back and forth between, and the waves at two steps. */
+    var spectra = WATER_SETUP.initialSpectra(period), cascades = CASCADES.map(function (c, i) {
+      var h0 = gpuTexture(gpu, c.n, c.n, "rgba32float", "nearest", "repeat");
+      device.queue.writeTexture({ texture: h0.texture }, spectra[i], { bytesPerRow: c.n * 16 }, [c.n, c.n]);
+      var levels = Math.log2(c.n) + 1;
+      return {
+        n: c.n, size: period / c.repeats, h0: h0,
+        ping: gpuTexture(gpu, c.n, c.n, "rgba32float", "nearest", "repeat"), pong: gpuTexture(gpu, c.n, c.n, "rgba32float", "nearest", "repeat"),
+        waves: [gpuTexture(gpu, c.n, c.n, "rgba16float", "mipmap", "repeat", levels), gpuTexture(gpu, c.n, c.n, "rgba16float", "mipmap", "repeat", levels)],
+      };
+    });
+    var steps = [-1, -1];
+    function simulate(encoder, step, slot) {
+      var loop = step / WAVE_STEPS;
+      cascades.forEach(function (c) {
+        spectrum.set("uN", c.n).set("uSize", c.size).set("uLoop", loop).draw(encoder, [c.ping.target], [CLEAR], { uH0: c.h0 });
+        var from = c.ping, to = c.pong, stages = Math.log2(c.n);
+        for (var s = 0; s < 2 * stages; s++) {
+          var last = s === 2 * stages - 1, prog = last ? fftLast : fft;
+          prog.set("uN", c.n).set("uAxis", s < stages ? 1 : 0).set("uSub", Math.pow(2, s % stages + 1));
+          prog.draw(encoder, [last ? c.waves[slot].target : to.target], [CLEAR], { uInput: from });
+          var swap = from; from = to; to = swap;
+        }
+        mipmaps(encoder, c.waves[slot]);
+      });
+      steps[slot] = step;
+    }
+    function wavesAt(encoder, step, next) {
+      if (steps.indexOf(step) < 0) simulate(encoder, step, steps[0] === next ? 1 : 0);
+      if (steps.indexOf(next) < 0) simulate(encoder, next, steps[0] === step ? 1 : 0);
+      return [steps.indexOf(step), steps.indexOf(next)];
+    }
+
+    /* Targets the size of the canvas, or of the sea's, made anew when it changes. */
+    var held = {};
+    function sized(name, w, h, format, filter) {
+      var t = held[name];
+      if (t && t.w === w && t.h === h) return t;
+      if (t) t.destroy();
+      held[name] = gpuTexture(gpu, w, h, format, filter, "clamp");
+      drawnFor = null;
+      return held[name];
+    }
+    var drawnFor = null, noReflection = gpuTexture(gpu, 1, 1, "rgba8unorm", "linear", "clamp"), reflectionTex = null;
+
+    /* The ground at one pixel per sprite pixel (see GROUND_GLSL in water.js). */
+    function drawGround(encoder, low, copies, origin) {
+      var w = low.w, h = low.h;
+      var g = sized("ground", w, h, "rgba8unorm", "nearest"), trees = sized("trees", w, h, "rgba8unorm", "nearest");
+      var pass = sprite.begin(encoder, [g.target, trees.target], [BLACK, CLEAR]);
+      sprite.set("uSize", w, h).set("uScale", 1);
+      var textures = { uAtlas_0: atlasTextures[0], uAtlas_1: atlasTextures[1], uAtlas_2: atlasTextures[2], uAtlas_3: atlasTextures[3] };
+      layers.forEach(function (layer) {
+        if (layer[1] <= layer[0]) return;
+        copies.forEach(function (o) {
+          var at = low.at(o);
+          sprite.set("uOrigin", at[0], at[1]);
+          pass.setBindGroup(0, sprite.bind(textures));
+          pass.setVertexBuffer(0, spriteBuffer, layer[0] * SPRITE_FIELDS * 4);
+          pass.draw(6, layer[1] - layer[0]);
+        });
+      });
+      pass.end();
+      var rows = sized("rows", w, h, "r8unorm", "nearest"), coast = sized("coast", w, h, "r8unorm", "nearest");
+      coastRows.set("uSize", w, h).set("uScale", 1).draw(encoder, [rows.target], [CLEAR], { uGround: g });
+      coastColumns.draw(encoder, [coast.target], [CLEAR], { uRows: rows });
+      var shaded = sized("shaded", w, h, "rgba8unorm", "nearest");
+      var mapAt = low.at(origin);
+      grass.set("uSize", w, h).set("uOrigin", mapAt[0], mapAt[1]).set("uScale", 1).set("uPeriod", period)
+        .draw(encoder, [shaded.target], [BLACK], { uGround: g, uCoast: coast });
+    }
+
+    function setSky(prog, sky) {
+      var trails = sky && sky.trails, pushes = sky && sky.pushes;
+      prog.set("uTrailCount", trails ? trails.count : 0);
+      if (trails && trails.count) prog.set("uTrails", trails.data);
+      prog.set("uPushCount", pushes ? pushes.count : 0);
+      if (pushes && pushes.count) prog.set("uPushes", pushes.data);
+    }
+
+    var wind = grassWind(period, LOOP_SECONDS);
+    composite.set("uPeriod", period).set("uP3", p3 ? 1 : 0).set("uGrassWind", wind).set("uHdrBoost", HDR_BOOST);
+    cloudDraw.set("uPeriod", period).set("uP3", p3 ? 1 : 0).set("uHdrBoost", HDR_BOOST);
+    sea.set("uPeriod", period);
+
+    var water = { canvas: ground.canvas, clouds: sky.canvas, lost: false };
+    device.lost.then(function () { water.lost = true; });
+
+    /* As water.js's shader.render() and clouds.render() together. */
+    water.render = function (width, height, origin, copies, scale, seconds, reflection, skyData) {
+      if (ground.canvas.width !== width || ground.canvas.height !== height) {
+        ground.canvas.width = width;
+        ground.canvas.height = height;
+      }
+      var encoder = device.createCommandEncoder();
+      var keys = skies.update(encoder, seconds), drift = cloudDrift(seconds, period);
+      var low = WATER_SETUP.lowGround(width, height, origin, scale);
+      sized("ground", low.w, low.h, "rgba8unorm", "nearest");
+      var effects = effectsOn();
+      sea.set("uEffects", effects);
+      composite.set("uEffects", effects);
+      grass.set("uEffects", effects);
+      cloudDraw.set("uEffects", effects);
+      var key = [width, height, scale, origin[0], origin[1], effects].join();
+      if (drawnFor !== key) {
+        drawGround(encoder, low, copies, origin);
+        drawnFor = key;
+      }
+      var loop = (seconds % LOOP_SECONDS) / LOOP_SECONDS, t = loop * WAVE_STEPS, step = Math.floor(t);
+      var slots = wavesAt(encoder, step, (step + 1) % WAVE_STEPS);
+      var lw = Math.ceil(width / scale), lh = Math.ceil(height / scale), seaTex = sized("sea", lw, lh, "rgba8unorm", "linear");
+      var reflectTex = noReflection;
+      if (reflection) {
+        if (!reflectionTex || reflectionTex.w !== reflection.width || reflectionTex.h !== reflection.height) {
+          if (reflectionTex) reflectionTex.destroy();
+          reflectionTex = gpuTexture(gpu, reflection.width, reflection.height, "rgba8unorm", "linear", "clamp");
+        }
+        device.queue.copyExternalImageToTexture({ source: reflection }, { texture: reflectionTex.texture, premultipliedAlpha: true }, [reflection.width, reflection.height]);
+        reflectTex = reflectionTex;
+        sea.set("uReflectSize", reflection.width, reflection.height);
+      }
+      var surf = WATER_SETUP.SURF_WAVES * 2 * Math.PI * loop;
+      sea.set("uLoop", loop).set("uWaveBlend", t - step).set("uSurf", surf).set("uCloudDrift", drift[0], drift[1]).set("uCloudBlend", keys.blend)
+        .set("uSize", width, height).set("uOrigin", origin[0], origin[1]).set("uScale", scale).set("uSeaScale", scale).set("uReflectOn", reflection ? 1 : 0)
+        .set("uGroundGrid", low.grid).set("uGroundSize", low.w, low.h);
+      setSky(sea, skyData);
+      var seaTextures = { uDepth: depth, uClouds: keys.now, uCloudsNext: keys.next, uGround: held.ground, uReflect: reflectTex };
+      cascades.forEach(function (c, i) {
+        seaTextures["uWaves_" + i] = c.waves[slots[0]];
+        seaTextures["uWavesNext_" + i] = c.waves[slots[1]];
+      });
+      sea.draw(encoder, [seaTex.target], [CLEAR], seaTextures);
+      composite.set("uSize", width, height).set("uSeaSize", lw, lh).set("uSeaScale", scale).set("uOrigin", origin[0], origin[1])
+        .set("uLoop", loop).set("uSurf", surf).set("uCloudDrift", drift[0], drift[1]).set("uCloudBlend", keys.blend).set("zTargetHeight", height)
+        .set("uGroundGrid", low.grid).set("uGroundSize", low.w, low.h);
+      setSky(composite, skyData);
+      composite.draw(encoder, [ground.ctx.getCurrentTexture().createView()], [BLACK],
+        { uClouds: keys.now, uCloudsNext: keys.next, uHeight: heightTex, uTrees: held.trees, uGround: held.shaded, uSea: seaTex });
+      /* The clouds, at their own lower resolution. */
+      var pixel = scale * CLOUD_SETUP.PIXEL, cw = Math.ceil(width / pixel), ch = Math.ceil(height / pixel);
+      if (sky.canvas.width !== cw || sky.canvas.height !== ch) {
+        sky.canvas.width = cw;
+        sky.canvas.height = ch;
+      }
+      cloudDraw.set("uCloudBlend", keys.blend).set("uCloudDrift", drift[0], drift[1]).set("uOrigin", origin[0], origin[1])
+        .set("uScale", scale).set("uPixel", pixel).set("uLow", cw, ch).set("zTargetHeight", ch);
+      setSky(cloudDraw, skyData);
+      cloudDraw.draw(encoder, [sky.ctx.getCurrentTexture().createView()], [CLEAR], { uClouds: keys.now, uCloudsNext: keys.next });
+      device.queue.submit([encoder.finish()]);
+    };
+    return water;
+  }
+}
+
+/* --- On the viewport ------------------------------------------------- */
+
+/* Once the WebGL renderer is going (attachWater()), make the WebGPU one
+ * where HDR can be shown, and draw with it while HDR is wanted. */
+gpuWaterMethods.attachGpuWater = function () {
+  var view = this, water = this.water;
+  if (!water) return;
+  hdrDevice().then(function (device) {
+    if (!device) return null;
+    return makeGpuWater(device, view.world, view.period(), view.sprites, view.groundEnd, water.atlases);
+  }).then(function (gpuWater) {
+    if (!gpuWater || !view.water) return;
+    gpuWater.canvas.id = "terrain-gpu";
+    gpuWater.clouds.id = "clouds-gpu";
+    var gl = view.water.shader.canvas, glClouds = view.water.clouds ? view.water.clouds.canvas : null;
+    gl.parentNode.insertBefore(gpuWater.canvas, gl.nextSibling);
+    (glClouds || view.canvas).parentNode.insertBefore(gpuWater.clouds, (glClouds || view.canvas).nextSibling);
+    view.gpuWater = gpuWater;
+    view.useGpuWater(hdrWanted());
+    hdrAvailable();
+    onHdrChange(function (on) { view.useGpuWater(on); });
+  });
+};
+
+/* Draw with WebGPU (on) or WebGL, showing that one's canvases. */
+gpuWaterMethods.useGpuWater = function (on) {
+  var g = this.gpuWater, water = this.water;
+  if (!g || !water) return;
+  g.active = on && !g.lost;
+  var gl = [water.shader.canvas, water.clouds && water.clouds.canvas].filter(Boolean);
+  /* Swap at once, not by the canvases' fade in, which would dip to black. */
+  gl.forEach(function (c) {
+    c.style.transition = "none";
+    c.classList.toggle("gpu-shown", g.active);
+  });
+  [g.canvas, g.clouds].forEach(function (c) { c.classList.toggle("ready", g.active && gl[0].classList.contains("ready")); });
+  /* The ground must be drawn afresh on the WebGL canvas when it is shown again. */
+  this.groundDirty = true;
+};
+
+/* Draw a frame with WebGPU, as drawWater() would with WebGL; false when
+ * WebGPU is not drawing. If its device is lost, WebGL draws from then on. */
+gpuWaterMethods.drawGpuWater = function (copies, sky) {
+  var g = this.gpuWater;
+  if (!g || !g.active) return false;
+  if (g.lost) {
+    this.useGpuWater(false);
+    g.canvas.remove();
+    g.clouds.remove();
+    this.gpuWater = null;
+    return false;
+  }
+  g.render(this.canvas.width, this.canvas.height, this.origin(), copies, this.scale, this.water.ms / 1000, this.reflectionLayer(), sky);
+  return true;
+};

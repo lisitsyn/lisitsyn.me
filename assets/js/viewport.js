@@ -20,6 +20,7 @@ import { trainMethods } from "./trains.js";
 import { truckMethods } from "./trucks.js";
 import { factoryMethods } from "./factory.js";
 import { waterMethods } from "./water.js";
+import { gpuWaterMethods } from "./watergpu.js";
 
 /* Sprite entries: atlas, sx, sy, w, h, left, top. */
 /* MILLISECONDS_PER_TICK */
@@ -381,8 +382,9 @@ Viewport.prototype.frame = function (now) {
     this.canvas.classList.add("ready");
     if (this.water) this.water.shader.canvas.classList.add("ready");
     if (this.water && this.water.clouds) this.water.clouds.canvas.classList.add("ready");
+    if (this.gpuWater && this.gpuWater.active) [this.gpuWater.canvas, this.gpuWater.clouds].forEach(function (c) { c.classList.add("ready"); });
   }
   this.updateMode();
 };
 
-Object.assign(Viewport.prototype, factoryMethods, moneyMethods, aircraftMethods, truckMethods, shipMethods, trainMethods, catMethods, helicopterMethods, waterMethods);
+Object.assign(Viewport.prototype, factoryMethods, moneyMethods, aircraftMethods, truckMethods, shipMethods, trainMethods, catMethods, helicopterMethods, waterMethods, gpuWaterMethods);

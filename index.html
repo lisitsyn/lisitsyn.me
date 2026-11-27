@@ -40,6 +40,11 @@
     <link rel="modulepreload" href="/assets/js/beach.js">
     <link rel="modulepreload" href="/assets/js/clouds.js">
     <link rel="modulepreload" href="/assets/js/gl.js">
+    <link rel="modulepreload" href="/assets/js/hdr.js">
+    <link rel="modulepreload" href="/assets/js/settings.js">
+    <link rel="modulepreload" href="/assets/js/watergpu.js">
+    <link rel="modulepreload" href="/assets/js/gpu.js">
+    <link rel="modulepreload" href="/assets/js/glsl.js">
     <link rel="modulepreload" href="/assets/js/rails.js">
     <link rel="modulepreload" href="/assets/js/random.js">
     <link rel="modulepreload" href="/assets/js/tgp.js">
@@ -138,9 +143,18 @@
       <button id="new-map-button" class="tool" type="button" title="New map">
         <img src="/assets/images/opengfx/newmap.png" width="40" height="40" alt="New map">
       </button>
+      <button id="hdr-button" class="tool" type="button" aria-pressed="true" title="HDR: brighter than white on HDR screens" hidden>
+        <img src="/assets/images/opengfx/hdr.png" width="40" height="40" alt="HDR">
+      </button>
       <button id="manager-button" class="tool" type="button" aria-controls="holster" aria-expanded="true" title="Manager">
         <img src="/assets/images/opengfx/company.png" width="40" height="40" alt="Manager">
       </button>
+      <details id="settings-menu">
+        <summary class="tool" title="Settings">
+          <img src="/assets/images/opengfx/settings.png" width="40" height="40" alt="Settings">
+        </summary>
+        <ul class="dropdown" aria-label="Effects"></ul>
+      </details>
       <details id="help-menu">
         <summary class="tool" title="Credits">
           <img src="/assets/images/opengfx/help.png" width="40" height="40" alt="Credits">

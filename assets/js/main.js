@@ -17,6 +17,8 @@
 import { CAT_URL } from "./cat.js";
 import { CAT_MOVE_INTERVAL, FIRST_CAT_MOVE_DELAY } from "./helicopter.js";
 import { FIRST_FLIGHT_DELAY, FLIGHT_INTERVAL, randomBetween } from "./aircraft.js";
+import { attachHdrButton } from "./hdr.js";
+import { attachSettings, onEffectsChange } from "./settings.js";
 import { MONEY_INTERVAL, TEXT_FONT } from "./money.js";
 import { PauseControl } from "./pause.js";
 import { MAIL_URL } from "./trucks.js";
@@ -137,6 +139,8 @@ function loadImage(url) {
 function start() {
   preventZoom();
   attachNewMap(document.getElementById("new-map-button"));
+  attachHdrButton(document.getElementById("hdr-button"));
+  attachSettings(document.getElementById("settings-menu"));
   var canvas = document.getElementById("terrain");
   if (!canvas || !canvas.getContext) return;
   var pause = new PauseControl(document.getElementById("pause-button"));
@@ -146,7 +150,14 @@ function start() {
     var view = new Viewport(canvas, new World(seedFromUrl(), TOWN_DATA), loaded, pause);
     view.attachFactory(document.getElementById("factory"));
     view.resize();
-    if (!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) view.attachWater(loaded[0]);
+    if (!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) {
+      view.attachWater(loaded[0]);
+      view.attachGpuWater();
+      onEffectsChange(function () {
+        view.groundDirty = true;
+        view.requestFrame();
+      });
+    }
     var holster = document.getElementById("holster");
     var statusbar = document.getElementById("statusbar");
     var top = holster ? holster.getBoundingClientRect().bottom : 0;

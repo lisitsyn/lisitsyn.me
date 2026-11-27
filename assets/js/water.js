@@ -21,6 +21,7 @@ import { BEACH_GLSL, BEACH_REACH, SWASH_GLSL, coastShaders, markBeach } from "./
 import { GRASS_GLSL, GRASS_MOTION_GLSL, grassWind, markGrass } from "./grass.js";
 import { P3_GLSL, glslFloat, makeTexture, program, useDisplayP3 } from "./gl.js";
 import { makeRandom } from "./random.js";
+import { EFFECTS_GLSL, EFFECT_REFLECTIONS, EFFECT_TREES, EFFECT_WAVES, effectsOn } from "./settings.js";
 
 export var waterMethods = {};
 
@@ -312,6 +313,36 @@ var NOISE_GLSL = [
 
 var GRASS_ALPHA = 254 / 255;
 
+/* The ground is drawn at one pixel per sprite pixel, as sprites are
+ * scaled by whole pixels and sampled nearest, so each sprite pixel is a
+ * block of uScale by uScale screen pixels that are all the same: the
+ * ground, the distances to the water and the grass are worked out once
+ * per block, not once per screen pixel. Ground pixel (i, j) is the block
+ * whose top left is at screen (gridX + (i - 1) scale, gridY + (j - 1)
+ * scale), where grid is the map origin modulo the scale, so the blocks
+ * line up with the sprites (lowGround() in the renderers). groundUV(q)
+ * is where the ground texture has screen point q. */
+var GROUND_GLSL = [
+  "uniform vec4 uGroundGrid;",
+  "uniform vec2 uGroundSize;",
+  "vec2 groundUV(vec2 q) { return (floor((q - uGroundGrid.xy) / uGroundGrid.z) + 1.5) / uGroundSize; }",
+].join("\n");
+
+/* The ground's size and grid (see GROUND_GLSL) for a canvas w by h with
+ * the map's origin at `origin`, at scale `scale`; and the origin of each
+ * copy of the map in `copies` as ground pixels. */
+function lowGround(w, h, origin, scale) {
+  var gx = ((origin[0] % scale) + scale) % scale, gy = ((origin[1] % scale) + scale) % scale;
+  return {
+    w: Math.ceil(w / scale) + 2, h: Math.ceil(h / scale) + 2, grid: [gx, gy, scale, 0],
+    at: function (o) { return [(o[0] - gx) / scale + 1, (o[1] - gy) / scale + 1]; },
+  };
+}
+/* Trees sway up to TREE_SWAY sprite pixels at their tops, back and
+ * forth TREE_SWAYS times a loop (LOOP_SECONDS), every 3 seconds or so,
+ * and their leaves flicker by up to TREE_SHIMMER. */
+var TREE_SWAY = 2, TREE_SWAYS = 90, TREE_SHIMMER = 0.12;
+
 /* Grass, with its surface (grass.js), and beaches (beach.js), shaded
  * into a copy of the ground each time the ground is redrawn rather than
  * every frame, as they hold still; uCoast is how far each sprite pixel
@@ -329,6 +360,7 @@ var GRASS_SHADER = [
   "uniform float uScale;",
   "uniform float uPeriod;",
   "out vec4 fragColor;",
+  EFFECTS_GLSL,
   GRASS_GLSL,
   BEACH_GLSL,
   "void main() {",
@@ -372,6 +404,7 @@ var COMPOSITE_SHADER = [
   MARK_TEST,
   P3_GLSL,
   NOISE_GLSL,
+  EFFECTS_GLSL,
   GRASS_GLSL,
   SWASH_GLSL,
   CLOUD_GLSL,
@@ -395,24 +428,62 @@ var COMPOSITE_SHADER = [
   "  return p;",
   "}",
   GRASS_MOTION_GLSL,
+  "uniform sampler2D uTrees;",
+  /* How far, in screen pixels to the right, the tree pixel with mask m
+   * at sprite pixel `at` sways: a slow sway, each tree in its own time,
+   * harder and leaning downwind where a gust is (grassGust()), more at
+   * the top than the trunk. */
+  "float treeSway(vec4 m, vec2 at) {",
+  "  vec3 g = groundPoint(at);",
+  "  float gust = grassGust(g.xy, uLoop, uPeriod);",
+  "  float sway = sin(6.2831853 * (uLoop * " + glslFloat(TREE_SWAYS) + " + m.b)) * (0.45 + 0.8 * gust) + 0.6 * gust * sign(uGrassWind.y - uGrassWind.x + 1e-3);",
+  "  return floor(sway * pow(m.g, 1.5) * " + glslFloat(TREE_SWAY) + " * uSeaScale + 0.5);",
+  "}",
+  GROUND_GLSL,
+  "vec4 treeAt(vec2 q) { return texture(uTrees, groundUV(q)); }",
   "void main() {",
   "  vec2 xy = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y);",
-  "  vec4 ground = texture(uGround, xy / uSize);",
+  /* Trees sway: a tree pixel shows the tree pixel that has swayed onto
+   * it, or else the ground it uncovered beside it; a pixel next to a
+   * tree, the tree when it sways over. */
+  "  vec2 src = xy;",
+  "  vec4 m = treeAt(xy);",
+  "  bool leaf = false;",
+  "  if (effect(" + EFFECT_TREES + ") && m.r > 0.5) {",
+  "    src = xy - vec2(treeSway(m, floor((xy - uOrigin) / uSeaScale)), 0.0);",
+  "    leaf = treeAt(src).r > 0.5;",
+  "  } else if (effect(" + EFFECT_TREES + ")) {",
+  "    for (int k = 1; k <= " + Math.ceil(TREE_SWAY + 1) + "; k++) {",
+  "      for (int side = -1; side <= 1; side += 2) {",
+  "        vec2 q = xy + vec2(float(side * k) * uSeaScale, 0.0);",
+  "        vec4 mq = treeAt(q);",
+  "        if (mq.r < 0.5) continue;",
+  "        vec2 c = xy - vec2(treeSway(mq, floor((q - uOrigin) / uSeaScale)), 0.0);",
+  "        if (treeAt(c).r > 0.5) { src = c; leaf = true; break; }",
+  "      }",
+  "      if (leaf) break;",
+  "    }",
+  "  }",
+  "  vec4 ground = texture(uGround, groundUV(src));",
   /* The sea is shaded in the clouds' shadow by its own shader. */
   "  if (isWater(ground.rgb)) {",
-  "    fragColor = vec4(toDisplay(texture(uSea, gl_FragCoord.xy / (uSeaSize * uSeaScale)).rgb, uP3), 1.0);",
+  "    fragColor = vec4(hdrBoost(toDisplay(texture(uSea, gl_FragCoord.xy / (uSeaSize * uSeaScale)).rgb, uP3)), 1.0);",
   "    return;",
   "  }",
   "  vec2 at = floor((xy - uOrigin) / uSeaScale);",
   "  vec2 w = vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5;",
   "  vec2 uv = w / uPeriod;",
   "  vec3 c = ground.rgb;",
-  "  if (ground.a < 0.995) c = swash(c, at, ground.a * " + glslFloat(BEACH_REACH) + ", uv, surfAt(0.0, uv), uPeriod);",
+  "  if (ground.a < 0.995) { if (effect(" + EFFECT_WAVES + ")) c = swash(c, at, ground.a * " + glslFloat(BEACH_REACH) + ", uv, surfAt(0.0, uv), uPeriod); }",
   "  else if (ground.a < 0.999) {",
   "    vec3 g = groundPoint(at);",
   "    c = grassMoving(c, g.xy, g.z, uLoop, uPeriod);",
   "  }",
-  "  fragColor = vec4(toDisplay(c * cloudShadow(w), uP3), 1.0);",
+  /* Leaves flicker as they turn in the wind. */
+  "  if (leaf) c *= 1.0 + " + glslFloat(TREE_SHIMMER) + " * noise(vec3(src / (uSeaScale * 2.5), uLoop * 600.0), vec3(4096.0, 4096.0, 600.0)).x;",
+  "  vec3 shown = toDisplay(c * cloudShadow(w), uP3);",
+  /* The swash's foam on the sand, as bright as the sea's. */
+  "  fragColor = vec4(ground.a < 0.995 ? hdrBoost(shown) : shown, 1.0);",
   "}",
 ].join("\n");
 
@@ -432,6 +503,7 @@ var SPRITE_VERTEX_SHADER = [
   "uniform float uScale;",
   "uniform vec2 uSize;",
   "flat out ivec3 vSource;",
+  "flat out vec4 vRect;",
   "out vec2 vAt;",
   "void main() {",
   "  int v = gl_VertexID;",
@@ -441,6 +513,7 @@ var SPRITE_VERTEX_SHADER = [
   "  gl_Position = vec4(at / uSize * 2.0 - 1.0, 0.0, 1.0);",
   "  vAt = corner * size;",
   "  vSource = aSource;",
+  "  vRect = vec4(aRect);",
   "}",
 ].join("\n");
 var SPRITE_SHADER = [
@@ -449,8 +522,13 @@ var SPRITE_SHADER = [
   "precision highp int;",
   "uniform highp sampler2D uAtlas[4];",
   "flat in ivec3 vSource;",
+  "flat in vec4 vRect;",
   "in vec2 vAt;",
-  "out vec4 fragColor;",
+  "layout(location = 0) out vec4 fragColor;",
+  /* Trees, for the composite shader to sway (see TREE_SWAY): 1, how
+   * far up the sprite (0 at its foot, 1 at its top), a random phase
+   * from where the sprite is, the same on every copy of the map. */
+  "layout(location = 1) out vec4 treeMask;",
   "void main() {",
   "  ivec2 p = vSource.yz + ivec2(floor(vAt));",
   "  vec4 c;",
@@ -460,6 +538,8 @@ var SPRITE_SHADER = [
   "  else c = texelFetch(uAtlas[" + ATLAS_RAIL + "], p, 0);",
   "  if (c.a < 0.5) discard;",
   "  fragColor = vec4(c.rgb, 1.0);",
+  "  treeMask = vec4(0.0, 0.0, 0.0, 1.0);",
+  "  if (vSource.x == " + ATLAS_TREES + ") treeMask = vec4(1.0, 1.0 - vAt.y / vRect.y, fract(sin(dot(vRect.zw, vec2(12.9898, 78.233))) * 43758.5453), 1.0);",
   "}",
 ].join("\n");
 
@@ -560,8 +640,10 @@ function fragmentShader(slopes) {
     "  return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);",
     "}",
     "float tilesAt(vec2 w) { return texture(uDepth, w / uPeriod).r * DEPTH_TILES; }",
+    GROUND_GLSL,
     MARK_TEST,
     NOISE_GLSL,
+    EFFECTS_GLSL,
     CLOUD_GLSL,
     "void main() {",
     /* This pixel covers uSeaScale by uSeaScale screen pixels. Draw the sea
@@ -573,7 +655,7 @@ function fragmentShader(slopes) {
     "  for (int j = -1; j <= 1; j++) {",
     "    for (int i = -1; i <= 1; i++) {",
     "      vec2 q = clamp(at + vec2(i, j) * uSeaScale, vec2(0.5), uSize - 0.5);",
-    "      water = water || isWater(texture(uGround, q / uSize).rgb);",
+    "      water = water || isWater(texture(uGround, groundUV(q)).rgb);",
     "    }",
     "  }",
     "  if (!water) {",
@@ -658,6 +740,7 @@ function fragmentShader(slopes) {
      * lines where two octaves both cross zero. */
     "  float caustics = near * pow(1.0 - min(abs(r1.x) * 3.0, 1.0), 6.0) * pow(1.0 - min(abs(r2.x) * 3.0, 1.0), 3.0);",
     "  slope *= 1.0 - calm;",
+    "  if (!effect(" + EFFECT_WAVES + ")) slope = vec2(0.0);",
     "  vec3 n = normalize(vec3(-slope, 1.0));",
     /* Light reaching the water: the sky's and, on the sunlit side of each
      * wave, the sun's. */
@@ -682,7 +765,7 @@ function fragmentShader(slopes) {
     /* Ships reflected, in front of the sky: their reflections (one pixel
      * per sprite pixel, alpha premultiplied, see reflectionLayer()) are
      * looked up where the waves tilt the view, so they waver and break. */
-    "  if (uReflectOn) {",
+    "  if (uReflectOn && effect(" + EFFECT_REFLECTIONS + ")) {",
     "    vec2 tilt = vec2(2.0 * (slope.y - slope.x), slope.x + slope.y) * REFLECT_WOBBLE;",
     "    vec4 ship = texture(uReflect, (at / uSeaScale + tilt) / uReflectSize);",
     "    vec3 seen = toLinear(ship.rgb / max(ship.a, 1e-3)) * light / PI * SHIP_ALBEDO_SCALE;",
@@ -712,7 +795,7 @@ function fragmentShader(slopes) {
     "      for (int k = 0; k < 8; k++) {",
     "        vec2 o = vec2(k == 0 || k == 1 || k == 7 ? 1 : k >= 3 && k <= 5 ? -1 : 0, k >= 1 && k <= 3 ? 1 : k >= 5 ? -1 : 0);",
     "        vec2 q = clamp(at + o * float(r) * uScale, vec2(0.5), uSize - 0.5);",
-    "        if (!isWater(texture(uGround, q / uSize).rgb)) edge = min(edge, float(r) * length(o));",
+    "        if (!isWater(texture(uGround, groundUV(q)).rgb)) edge = min(edge, float(r) * length(o));",
     "      }",
     "      if (edge <= float(r)) break;",
     "    }",
@@ -724,6 +807,7 @@ function fragmentShader(slopes) {
     "  float crest = steepness + gust * 2.5 + r1.x * 1.2;",
     "  float torn = smoothstep(-0.05, 0.2, r2.x + r3.x * 0.8);",
     "  foam = max(foam, smoothstep(2.6, 3.1, crest) * torn * open * 0.9);",
+    "  if (!effect(" + EFFECT_WAVES + ")) foam = 0.0;",
     "  c = mix(c, FOAM * light / PI, clamp(foam * (1.0 - calm), 0.0, 1.0));",
     /* Tone-map the sun's glitter softly, and dither, so the dark sea's
      * gradients do not band. */
@@ -763,7 +847,7 @@ function target(gl, unit, n, format, filter) {
  * too). */
 var UNIT_GROUND = 0, UNIT_DEPTH = 1, UNIT_WAVES = 2, UNIT_WAVES_NEXT = UNIT_WAVES + CASCADES.length;
 var UNIT_FFT = UNIT_WAVES_NEXT + CASCADES.length, UNIT_SEA = UNIT_FFT + 1, UNIT_REFLECT = UNIT_SEA + 1, UNIT_SHADED = UNIT_REFLECT + 1, UNIT_ATLAS = UNIT_SHADED + 1;
-var UNIT_COAST_ROWS = UNIT_ATLAS + 4, UNIT_COAST = UNIT_COAST_ROWS + 1, UNIT_CLOUDS = UNIT_COAST + 1, UNIT_HEIGHT = UNIT_CLOUDS + 3;
+var UNIT_COAST_ROWS = UNIT_ATLAS + 4, UNIT_COAST = UNIT_COAST_ROWS + 1, UNIT_CLOUDS = UNIT_COAST + 1, UNIT_HEIGHT = UNIT_CLOUDS + 3, UNIT_TREES = UNIT_HEIGHT + 1;
 
 /* The FFT is the most work the GPU does, so the waves are worked out
  * only WAVE_STEPS times per loop, ten times a second, and the sea shader
@@ -868,6 +952,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   gl.uniform1f(composite.u.uPeriod, period);
   gl.uniform4fv(composite.u.uGrassWind, grassWind(period, LOOP_SECONDS));
   gl.uniform1i(composite.u.uHeight, UNIT_HEIGHT);
+  gl.uniform1i(composite.u.uTrees, UNIT_TREES);
   gl.uniform1i(composite.u.uClouds, UNIT_CLOUDS);
   gl.uniform1i(composite.u.uCloudsNext, UNIT_CLOUDS + 1);
   /* The ground, and the ground with its grass shaded, at full
@@ -877,6 +962,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     if (held.target && held.target.w === w && held.target.h === h) return held.target;
     if (held.target) {
       gl.deleteTexture(held.target.texture);
+      if (held.target.trees) gl.deleteTexture(held.target.trees);
       gl.deleteFramebuffer(held.target.fb);
     }
     makeTexture(gl, unit, gl.NEAREST, gl.CLAMP_TO_EDGE);
@@ -897,44 +983,53 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
    * every copy of the map in view (`copies`, their origins); then how far
    * each sprite pixel is from the water; and then the ground with its
    * grass and beaches shaded. */
-  function drawGround(copies, scale) {
-    var w = canvas.width, h = canvas.height;
+  function drawGround(copies, scale, low) {
+    var w = low.w, h = low.h;
     var ground = fullTarget(groundHeld, UNIT_GROUND, w, h), shaded = fullTarget(shadedHeld, UNIT_SHADED, w, h);
     gl.bindFramebuffer(gl.FRAMEBUFFER, ground.fb);
+    /* The trees' mask (see the sprite shader) beside the ground. */
+    if (ground.trees === undefined) {
+      makeTexture(gl, UNIT_TREES, gl.NEAREST, gl.CLAMP_TO_EDGE);
+      ground.trees = gl.getParameter(gl.TEXTURE_BINDING_2D);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, ground.trees, 0);
+      gl.activeTexture(gl.TEXTURE0 + UNIT_GROUND);
+    }
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
     gl.viewport(0, 0, w, h);
-    gl.clearColor(0, 0, 0, 1);
-    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 1]);
+    gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 0]);
     gl.useProgram(sprite);
     gl.uniform2f(sprite.u.uSize, w, h);
-    gl.uniform1f(sprite.u.uScale, scale);
+    gl.uniform1f(sprite.u.uScale, 1);
     gl.bindVertexArray(spriteArray);
     layers.forEach(function (layer) {
       var bytes = layer[0] * SPRITE_FIELDS * 4, stride = SPRITE_FIELDS * 4;
       gl.vertexAttribIPointer(1, 3, gl.INT, stride, bytes);
       gl.vertexAttribIPointer(2, 4, gl.INT, stride, bytes + 12);
       copies.forEach(function (o) {
-        gl.uniform2f(sprite.u.uOrigin, o[0], o[1]);
+        var at = low.at(o);
+        gl.uniform2f(sprite.u.uOrigin, at[0], at[1]);
         gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, layer[1] - layer[0]);
       });
     });
     gl.bindVertexArray(null);
-    var lw = Math.ceil(w / scale), lh = Math.ceil(h / scale);
-    var rows = fullTarget(rowsHeld, UNIT_COAST_ROWS, lw, lh, gl.R8), coast = fullTarget(coastHeld, UNIT_COAST, lw, lh, gl.R8);
-    gl.viewport(0, 0, lw, lh);
+    var rows = fullTarget(rowsHeld, UNIT_COAST_ROWS, w, h, gl.R8), coast = fullTarget(coastHeld, UNIT_COAST, w, h, gl.R8);
     gl.bindFramebuffer(gl.FRAMEBUFFER, rows.fb);
     gl.useProgram(coastRows);
     gl.uniform2f(coastRows.u.uSize, w, h);
-    gl.uniform1f(coastRows.u.uScale, scale);
+    gl.uniform1f(coastRows.u.uScale, 1);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindFramebuffer(gl.FRAMEBUFFER, coast.fb);
     gl.useProgram(coastColumns);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.viewport(0, 0, w, h);
     gl.bindFramebuffer(gl.FRAMEBUFFER, shaded.fb);
     gl.useProgram(grass);
+    gl.uniform1i(grass.u.uEffects, effectsOn());
     gl.uniform2f(grass.u.uSize, w, h);
-    gl.uniform2f(grass.u.uOrigin, copies.origin[0], copies.origin[1]);
-    gl.uniform1f(grass.u.uScale, scale);
+    var mapAt = low.at(copies.origin);
+    gl.uniform2f(grass.u.uOrigin, mapAt[0], mapAt[1]);
+    gl.uniform1f(grass.u.uScale, 1);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
   /* The sea at low resolution, made to fit the canvas when it changes size. */
@@ -1028,13 +1123,17 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
       canvas.width = width;
       canvas.height = height;
     }
-    var key = [width, height, scale, origin[0], origin[1]].join();
+    var effects = effectsOn();
+    /* The grass's detail is shaded into the ground, so turning it on or
+     * off draws the ground again. */
+    var key = [width, height, scale, origin[0], origin[1], effects].join();
     copies.origin = origin;
     /* fullTarget() clears drawnFor when it makes a target anew. */
-    fullTarget(groundHeld, UNIT_GROUND, width, height);
-    fullTarget(shadedHeld, UNIT_SHADED, width, height);
+    var low = lowGround(width, height, origin, scale);
+    fullTarget(groundHeld, UNIT_GROUND, low.w, low.h);
+    fullTarget(shadedHeld, UNIT_SHADED, low.w, low.h);
     if (drawnFor !== key) {
-      drawGround(copies, scale);
+      drawGround(copies, scale, low);
       drawnFor = key;
     }
     var loop = (seconds % LOOP_SECONDS) / LOOP_SECONDS;
@@ -1056,6 +1155,9 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     gl.uniform1f(sea.u.uScale, scale);
     gl.uniform1f(sea.u.uSeaScale, scale);
     gl.uniform1i(sea.u.uReflectOn, reflection ? 1 : 0);
+    gl.uniform1i(sea.u.uEffects, effects);
+    gl.uniform4fv(sea.u.uGroundGrid, low.grid);
+    gl.uniform2f(sea.u.uGroundSize, low.w, low.h);
     if (reflection) {
       gl.activeTexture(gl.TEXTURE0 + UNIT_REFLECT);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
@@ -1076,6 +1178,9 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     gl.uniform1f(composite.u.uSurf, SURF_WAVES * 2 * Math.PI * loop);
     gl.uniform2f(composite.u.uCloudDrift, drift[0], drift[1]);
     gl.uniform1f(composite.u.uCloudBlend, cloudBlend);
+    gl.uniform4fv(composite.u.uGroundGrid, low.grid);
+    gl.uniform1i(composite.u.uEffects, effects);
+    gl.uniform2f(composite.u.uGroundSize, low.w, low.h);
     setSky(gl, composite, sky);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
@@ -1093,6 +1198,17 @@ var SURF_WAVES = 22;
  * stronger, as the eye expects them on a calm sea. */
 var REFLECT_WOBBLE = 6;
 var SHIP_REFLECTANCE = 0.45;
+
+/* The shaders, for the WebGPU renderer (watergpu.js) to translate
+ * (glsl.js), and what they are drawn with. */
+export var WATER_SETUP = {
+  LOOP_SECONDS: LOOP_SECONDS, WAVE_STEPS: WAVE_STEPS, CASCADES: CASCADES, SURF_WAVES: SURF_WAVES, SPRITE_FIELDS: SPRITE_FIELDS,
+  initialSpectra: initialSpectra, depthField: depthField, lowGround: lowGround,
+};
+export var WATER_GLSL = {
+  spectrum: SPECTRUM_SHADER, fft: FFT_SHADER, sea: fragmentShader(unresolvedSlopes()), composite: COMPOSITE_SHADER,
+  grass: GRASS_SHADER, sprite: SPRITE_SHADER, spriteVertex: SPRITE_VERTEX_SHADER, coast: coastShaders(MARK_TEST),
+};
 
 /* --- On the viewport ------------------------------------------------- */
 
@@ -1121,7 +1237,7 @@ waterMethods.attachWater = function (atlas) {
     if (this.shown) clouds.canvas.classList.add("ready");
     this.canvas.parentNode.insertBefore(clouds.canvas, this.canvas.nextSibling);
   }
-  this.water = { shader: shader, clouds: clouds, marked: marked, ms: 0 };
+  this.water = { shader: shader, clouds: clouds, marked: marked, atlases: atlases, ms: 0 };
   /* Frees the ground canvas, which WebGL does without. */
   this.resize();
   this.updateMode();
@@ -1156,6 +1272,12 @@ waterMethods.drawWater = function () {
   }
   var copies = this.copiesInView().map(function (c) { return this.copyOrigin(c[0], c[1]); }, this);
   var sky = { trails: this.contrailUniforms ? this.contrailUniforms() : null, pushes: this.cloudPushes() };
+  /* WebGPU draws instead where HDR is shown (watergpu.js). */
+  if (this.drawGpuWater && this.drawGpuWater(copies, sky)) {
+    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    this.groundDirty = false;
+    return true;
+  }
   water.shader.render(this.canvas.width, this.canvas.height, this.origin(), copies, this.scale, water.ms / 1000, this.reflectionLayer(), sky);
   if (water.clouds && water.clouds.lost) {
     water.clouds.canvas.remove();
