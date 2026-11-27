@@ -1029,7 +1029,7 @@ var SURF_WAVES = 22;
  * leave the ships' reflections all but invisible; they are made
  * stronger, as the eye expects them on a calm sea. */
 var REFLECT_WOBBLE = 6;
-var SHIP_REFLECTANCE = 0.35;
+var SHIP_REFLECTANCE = 0.45;
 
 /* --- On the viewport ------------------------------------------------- */
 

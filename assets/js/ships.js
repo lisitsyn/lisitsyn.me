@@ -62,9 +62,37 @@ function nextCourse(w, x, y, d) {
 }
 
 /* Each view's reflection in calm water, as canvases [type][dir] as wide
- * as the sprite and twice as tall: every column of the sprite turned
- * upside down about its lowest pixel, where the hull meets the water, so
- * the reflection hangs under the ship, fading away from the hull. */
+ * as the sprite and tall enough for the sprite and its reflection, the
+ * sprite's top left at the canvas's. A point's reflection lies as far
+ * below the water under it as the point is above it. The sprites hold no
+ * depth, so the water under a pixel is guessed from the hull's outline:
+ *
+ *   - the near edge, in each column the lowest pixel, where the hull's
+ *     near side meets the water;
+ *   - the waterline's middle: the hull's footprint on the water is taken
+ *     to be symmetric about its centre, which lies halfway between the
+ *     bottoms of the outline's leftmost and rightmost columns (bow and
+ *     stern, or the two sides when the ship is seen head on), so its far
+ *     edge is the near edge turned round that centre.
+ *
+ * Pixels below the middle, the hull's near side, are mirrored about the
+ * near edge; all others, the decks, superstructure, masts and cranes,
+ * about the middle. Most of those land behind the hull, which is drawn
+ * over its reflection, so, as seen from high above, only the hull's side
+ * and what stands tall shows. Lower pixels are mirrored last, so they
+ * cover what stands behind them. The reflection fades away from the
+ * water.
+ *
+ * Seen head on (Direction N or S), the outline's leftmost and rightmost
+ * columns are the two sides, which give no middle to mirror about; there
+ * the reflection is cut HEAD_ON_REFLECTION pixels below the near end, as
+ * the hull hides what stands behind that. */
+var HEAD_ON_REFLECTION = 9;
+/* Reflections reach this many times further below the water than the
+ * ship stands above it, more than a calm mirror would, so that from high
+ * above more of them shows past the hull. */
+var REFLECTION_STRETCH = 1.4;
+var DIR_N = 0, DIR_S = 4;
 function reflections(sprites) {
   var sheet = document.createElement("canvas");
   sheet.width = sprites.width;
@@ -74,23 +102,47 @@ function reflections(sprites) {
   return SHIP_VIEWS.map(function (views, type) {
     return views.map(function (v, dir) {
       var w = v[0], h = v[1], src = sctx.getImageData(dir * SHIP_CELL_W, type * SHIP_CELL_H, w, h).data;
-      var out = document.createElement("canvas");
-      out.width = w;
-      out.height = 2 * h;
-      var ctx = out.getContext("2d"), img = ctx.createImageData(w, 2 * h), d = img.data;
+      var top = [], bottom = [], left = -1, right = -1;
       for (var x = 0; x < w; x++) {
-        var top = -1, bottom = -1;
+        top[x] = bottom[x] = -1;
         for (var y = 0; y < h; y++) {
           if (!src[(y * w + x) * 4 + 3]) continue;
-          if (top < 0) top = y;
-          bottom = y;
+          if (top[x] < 0) top[x] = y;
+          bottom[x] = y;
         }
-        for (var i = 0; bottom >= 0 && i <= bottom - top; i++) {
-          var a = ((bottom - i) * w + x) * 4, b = ((bottom + 1 + i) * w + x) * 4;
+        if (bottom[x] >= 0) {
+          if (left < 0) left = x;
+          right = x;
+        }
+      }
+      var headOn = dir === DIR_N || dir === DIR_S;
+      var cx = (left + right) / 2, cy = (bottom[left] + bottom[right]) / 2, tall = Math.max.apply(null, bottom) - Math.min.apply(null, top.filter(function (t) { return t >= 0; })) + 1;
+      var out = document.createElement("canvas");
+      out.width = w;
+      out.height = h + Math.ceil(h * REFLECTION_STRETCH) + 1;
+      var ctx = out.getContext("2d"), img = ctx.createImageData(w, out.height), d = img.data;
+      for (x = 0; x < w; x++) {
+        if (bottom[x] < 0) continue;
+        var across = bottom[Math.max(left, Math.min(right, Math.round(2 * cx - x)))];
+        var middle = across < 0 || headOn ? bottom[x] : Math.min(bottom[x], cy + (bottom[x] - across) / 2);
+        /* Each reflection row from the pixel it mirrors, the lower of the
+         * two candidates, mirrored about the near edge or the middle. */
+        var length = headOn ? HEAD_ON_REFLECTION : out.height;
+        for (var ry = bottom[x] + 1; ry < out.height && ry <= bottom[x] + length; ry++) {
+          var y = -1, water = 0;
+          [bottom[x], middle].forEach(function (wl) {
+            var sy = Math.round(wl - (ry - 1 - wl) / REFLECTION_STRETCH);
+            if (sy > y && sy >= top[x] && (wl === middle ? sy <= middle : sy > middle) && src[(sy * w + x) * 4 + 3]) {
+              y = sy;
+              water = wl;
+            }
+          });
+          if (y < 0) continue;
+          var a = (y * w + x) * 4, b = (ry * w + x) * 4;
           d[b] = src[a];
           d[b + 1] = src[a + 1];
           d[b + 2] = src[a + 2];
-          d[b + 3] = src[a + 3] * (1 - 0.7 * i / (bottom - top + 1));
+          d[b + 3] = src[a + 3] * Math.max(0, 1 - 0.7 * (ry - water) / (headOn ? HEAD_ON_REFLECTION : tall * REFLECTION_STRETCH));
         }
       }
       ctx.putImageData(img, 0, 0);
