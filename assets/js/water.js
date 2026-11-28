@@ -15,7 +15,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_RAIL, ATLAS_TERRAIN, ATLAS_TOWN, ATLAS_TREES, CELL_H, ROW_WATER } from "./map.js";
+import { ATLAS_AIRPORT, ATLAS_RAIL, ATLAS_TERRAIN, ATLAS_TOWN, ATLAS_TREES, CELL_H, ROW_WATER } from "./map.js";
 import { CLOUD_GLOSS, CLOUD_GLSL, CLOUD_MIDDLE, CLOUD_SHADE, MAX_PUSHES, PUSH_LIFE, cloudDrift, cloudKeys, cloudWind, makeClouds, setSky } from "./clouds.js";
 import { BEACH_GLSL, BEACH_REACH, SWASH_GLSL, coastShaders, markBeach } from "./beach.js";
 import { GRASS_GLSL, GRASS_MOTION_GLSL, grassWind, markGrass } from "./grass.js";
@@ -523,7 +523,7 @@ var SPRITE_SHADER = [
   "#version 300 es",
   "precision highp float;",
   "precision highp int;",
-  "uniform highp sampler2D uAtlas[4];",
+  "uniform highp sampler2D uAtlas[5];",
   "flat in ivec3 vSource;",
   "flat in vec4 vRect;",
   "in vec2 vAt;",
@@ -538,7 +538,8 @@ var SPRITE_SHADER = [
   "  if (vSource.x == " + ATLAS_TERRAIN + ") c = texelFetch(uAtlas[" + ATLAS_TERRAIN + "], p, 0);",
   "  else if (vSource.x == " + ATLAS_TREES + ") c = texelFetch(uAtlas[" + ATLAS_TREES + "], p, 0);",
   "  else if (vSource.x == " + ATLAS_TOWN + ") c = texelFetch(uAtlas[" + ATLAS_TOWN + "], p, 0);",
-  "  else c = texelFetch(uAtlas[" + ATLAS_RAIL + "], p, 0);",
+  "  else if (vSource.x == " + ATLAS_RAIL + ") c = texelFetch(uAtlas[" + ATLAS_RAIL + "], p, 0);",
+  "  else c = texelFetch(uAtlas[" + ATLAS_AIRPORT + "], p, 0);",
   "  if (c.a < 0.5) discard;",
   "  fragColor = vec4(c.rgb, 1.0);",
   "  treeMask = vec4(0.0, 0.0, 0.0, 1.0);",
@@ -856,7 +857,7 @@ function target(gl, unit, n, format, filter) {
  * too). */
 var UNIT_GROUND = 0, UNIT_DEPTH = 1, UNIT_WAVES = 2, UNIT_WAVES_NEXT = UNIT_WAVES + CASCADES.length;
 var UNIT_FFT = UNIT_WAVES_NEXT + CASCADES.length, UNIT_SEA = UNIT_FFT + 1, UNIT_REFLECT = UNIT_SEA + 1, UNIT_SHADED = UNIT_REFLECT + 1, UNIT_ATLAS = UNIT_SHADED + 1;
-var UNIT_COAST_ROWS = UNIT_ATLAS + 4, UNIT_COAST = UNIT_COAST_ROWS + 1, UNIT_CLOUDS = UNIT_COAST + 1, UNIT_HEIGHT = UNIT_CLOUDS + 3, UNIT_TREES = UNIT_HEIGHT + 1;
+var UNIT_COAST_ROWS = UNIT_ATLAS + 5, UNIT_COAST = UNIT_COAST_ROWS + 1, UNIT_CLOUDS = UNIT_COAST + 1, UNIT_HEIGHT = UNIT_CLOUDS + 3, UNIT_TREES = UNIT_HEIGHT + 1;
 
 /* The FFT is the most work the GPU does, so the waves are worked out
  * only WAVE_STEPS times per loop, ten times a second, and the sea shader

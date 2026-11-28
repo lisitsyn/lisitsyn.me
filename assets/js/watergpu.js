@@ -170,7 +170,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
       var g = sized("ground", w, h, "rgba8unorm", "nearest"), trees = sized("trees", w, h, "rgba8unorm", "nearest");
       var pass = sprite.begin(encoder, [g.target, trees.target], [BLACK, CLEAR]);
       sprite.set("uSize", w, h).set("uScale", 1);
-      var textures = { uAtlas_0: atlasTextures[0], uAtlas_1: atlasTextures[1], uAtlas_2: atlasTextures[2], uAtlas_3: atlasTextures[3] };
+      var textures = { uAtlas_0: atlasTextures[0], uAtlas_1: atlasTextures[1], uAtlas_2: atlasTextures[2], uAtlas_3: atlasTextures[3], uAtlas_4: atlasTextures[4] };
       layers.forEach(function (layer) {
         if (layer[1] <= layer[0]) return;
         copies.forEach(function (o) {

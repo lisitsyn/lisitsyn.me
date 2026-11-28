@@ -1,6 +1,6 @@
 /*
  * Random OpenTTD-style map drawn with OpenGFX sprites: an island with towns,
- * roads, railways, trees, trucks, trains, ships, aircraft and a cat that a
+ * roads, railways, an airport, trees, trucks, trains, ships, aircraft and a cat that a
  * helicopter moves about. This module wires up the page: it loads
  * the sprites, generates the world, and starts the view, panning and timers.
  *
@@ -29,11 +29,13 @@ import { World } from "./world.js";
 /* Atlases built from OpenGFX by tools/build_opengfx_atlas.py,
  * tools/build_opengfx_trees.py, tools/build_opengfx_town.py,
  * tools/build_opengfx_aircraft.py, tools/build_opengfx_trucks.py,
- * tools/build_opengfx_ships.py and tools/build_opengfx_rail.py. */
+ * tools/build_opengfx_ships.py, tools/build_opengfx_rail.py and
+ * tools/build_opengfx_airport.py. */
 var ATLAS_URL = "/assets/images/opengfx/terrain.png";
 var TREES_URL = "/assets/images/opengfx/trees.png";
 var TOWN_URL = "/assets/images/opengfx/town.png";
 var RAIL_URL = "/assets/images/opengfx/rail.png";
+var AIRPORT_URL = "/assets/images/opengfx/airport.png";
 var AIRCRAFT_URL = "/assets/images/opengfx/aircraft.png";
 var TRUCKS_URL = "/assets/images/opengfx/trucks.png";
 /* Drawn by OpenAI's image model through tools/build_cyclists_sprite.py. */
@@ -145,7 +147,7 @@ function start() {
   if (!canvas || !canvas.getContext) return;
   var pause = new PauseControl(document.getElementById("pause-button"));
   Promise.all([
-    loadImage(ATLAS_URL), loadImage(TREES_URL), loadImage(TOWN_URL), loadImage(RAIL_URL),
+    loadImage(ATLAS_URL), loadImage(TREES_URL), loadImage(TOWN_URL), loadImage(RAIL_URL), loadImage(AIRPORT_URL),
   ]).then(function (loaded) {
     var view = new Viewport(canvas, new World(seedFromUrl(), TOWN_DATA), loaded, pause);
     view.attachFactory(document.getElementById("factory"));

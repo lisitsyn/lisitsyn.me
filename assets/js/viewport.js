@@ -44,7 +44,7 @@ var OCCLUDER_REACH = 4;
  * movement. */
 var MODE_STILL = "still", MODE_ANIMATING = "animating", MODE_PAUSED = "paused";
 
-/* atlases: images indexed by ATLAS_TERRAIN, ATLAS_TREES, ATLAS_TOWN and ATLAS_RAIL;
+/* atlases: images indexed by ATLAS_TERRAIN, ATLAS_TREES, ATLAS_TOWN, ATLAS_RAIL and ATLAS_AIRPORT;
  * pause: the PauseControl the toolbar's pause button drives. */
 export function Viewport(canvas, world, atlases, pause) {
   this.canvas = canvas;
@@ -84,7 +84,7 @@ export function Viewport(canvas, world, atlases, pause) {
 }
 
 /* Precompute every sprite to draw: each tile's ground sprite, then the
- * station platforms, trees and buildings standing on the tiles, all back
+ * station platforms, airport buildings, trees and buildings standing on the tiles, all back
  * to front. parentStart and parentEnd hold where each tile's trees and
  * buildings are in sprites, for drawing them again over vehicles behind
  * them; groundEnd is where the ground sprites end, and bounds is the
@@ -100,9 +100,11 @@ Viewport.prototype.cacheTiles = function () {
       var sz = w.slope(x, y);
       ground.push(w.groundSprite(x, y, sz[0], sz[1]));
       Array.prototype.push.apply(ground, w.railJunctionSprites(x, y, (y - x) * 32, (x + y) * 16 - sz[1] * 8));
+      Array.prototype.push.apply(ground, w.airportFlatSprites(x, y, sz[1]));
       start[x + y * w.size] = parents.length;
       Array.prototype.push.apply(parents, w.stationFrontSprites(x, y));
       Array.prototype.push.apply(parents, w.stationRearSprites(x, y, sz[1]));
+      Array.prototype.push.apply(parents, w.airportSprites(x, y, sz[1]));
       Array.prototype.push.apply(parents, w.treeSprites(x, y, sz[0], sz[1]));
       Array.prototype.push.apply(parents, w.houseSprites(x, y, sz[1]));
       end[x + y * w.size] = parents.length;
