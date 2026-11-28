@@ -11,7 +11,8 @@
  */
 import { aircraftMethods } from "./aircraft.js";
 import { catMethods } from "./cat.js";
-import { ATLAS_TERRAIN } from "./map.js";
+import { ATLAS_TERRAIN, ATLAS_TREES } from "./map.js";
+import { SHOW_ROAD_VEHICLES, SHOW_TRAINS, SHOW_TREES, isOn } from "./settings.js";
 import { helicopterMethods } from "./helicopter.js";
 import { moneyMethods } from "./money.js";
 import { PauseControl } from "./pause.js";
@@ -282,9 +283,11 @@ Viewport.prototype.drawGround = function () {
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, w, h);
   var copies = this.copiesInView().map(function (c) { return this.copyOrigin(c[0], c[1]); }, this);
+  var trees = isOn(SHOW_TREES);
   [[0, this.groundEnd], [this.groundEnd, t.length]].forEach(function (layer) {
     copies.forEach(function (o) {
       for (var i = layer[0]; i < layer[1]; i += SPRITE_FIELDS) {
+        if (!trees && t[i] === ATLAS_TREES) continue;
         var sw = t[i + 3], sh = t[i + 4];
         var dx = o[0] + t[i + 5] * s, dy = o[1] + t[i + 6] * s;
         if (dx + sw * s < 0 || dx > w || dy + sh * s < 0 || dy > h) continue;
@@ -302,11 +305,14 @@ Viewport.prototype.drawGround = function () {
  * the vehicle puts it behind them. Aircraft fly above everything. */
 Viewport.prototype.drawVehicles = function () {
   var list = [];
-  this.trucks.forEach(function (k) { list.push([k, this.drawTruck]); }, this);
+  /* Road vehicles and trains the settings menu hides still run, unseen. */
+  if (isOn(SHOW_ROAD_VEHICLES)) this.trucks.forEach(function (k) { list.push([k, this.drawTruck]); }, this);
   this.ships.forEach(function (k) { list.push([k, this.drawShip]); }, this);
-  this.trains.forEach(function (train) {
-    train.cars.forEach(function (k) { list.push([k, this.drawCar]); }, this);
-  }, this);
+  if (isOn(SHOW_TRAINS)) {
+    this.trains.forEach(function (train) {
+      train.cars.forEach(function (k) { list.push([k, this.drawCar]); }, this);
+    }, this);
+  }
   this.signals.forEach(function (k) { list.push([k, this.drawSignal]); }, this);
   if (this.cat && this.cat.z === null) list.push([this.cat, this.drawCat]);
   /* Each at its copy nearest the camera, by tile depth first, as
@@ -330,7 +336,7 @@ Viewport.prototype.drawVehicles = function () {
  * the map, and so may the tiles in front of it. */
 Viewport.prototype.drawOccluders = function (tx, ty, rect) {
   var w = this.world, t = this.sprites, ctx = this.ctx, s = this.scale, n = w.size - 1;
-  var r = OCCLUDER_REACH;
+  var r = OCCLUDER_REACH, trees = isOn(SHOW_TREES);
   ctx.save();
   ctx.beginPath();
   ctx.rect(rect[0], rect[1], rect[2], rect[3]);
@@ -341,6 +347,7 @@ Viewport.prototype.drawOccluders = function (tx, ty, rect) {
       var x = cx - Math.floor(cx / n) * n, y = cy - Math.floor(cy / n) * n;
       var o = this.copyOrigin((cx - x) / n, (cy - y) / n);
       for (var i = this.parentStart[x + y * w.size]; i < this.parentEnd[x + y * w.size]; i += SPRITE_FIELDS) {
+        if (!trees && t[i] === ATLAS_TREES) continue;
         var sw = t[i + 3] * s, sh = t[i + 4] * s, px = o[0] + t[i + 5] * s, py = o[1] + t[i + 6] * s;
         if (px >= rect[0] + rect[2] || px + sw <= rect[0] || py >= rect[1] + rect[3] || py + sh <= rect[1]) continue;
         ctx.drawImage(this.atlases[t[i]], t[i + 1], t[i + 2], t[i + 3], t[i + 4], px, py, sw, sh);

@@ -88,7 +88,7 @@ export var P3_GLSL = [
   "vec3 hdrBoost(vec3 e) {",
   "  if (uHdrBoost <= 0.0) return e;",
   "  float peak = max(max(e.r, e.g), e.b);",
-  "  float k = smoothstep(0.72, 1.0, peak);",
+  "  float k = smoothstep(0.65, 1.0, peak);",
   "  return p3Encode(p3Linear(e) * (1.0 + uHdrBoost * k * k));",
   "}",
   "vec3 toDisplay(vec3 c, bool p3) {",

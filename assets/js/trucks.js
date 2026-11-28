@@ -11,6 +11,7 @@
  */
 import { DIR_DELTA } from "./map.js";
 import { glyphSheet, textWidth } from "./money.js";
+import { SHOW_ROAD_VEHICLES, isOn } from "./settings.js";
 import { ROAD_DIRS } from "./towns.js";
 
 export var truckMethods = {};
@@ -199,7 +200,7 @@ truckMethods.mailSignRect = function () {
 
 /* Signs go over the vehicles and trees, as OpenTTD draws them last. */
 truckMethods.drawMailSign = function () {
-  if (!this.mailTruck) return;
+  if (!this.mailTruck || !isOn(SHOW_ROAD_VEHICLES)) return;
   var r = this.mailSignRect();
   if (offScreen(r, this.canvas)) return;
   this.ctx.imageSmoothingEnabled = false;
@@ -208,7 +209,7 @@ truckMethods.drawMailSign = function () {
 
 /* Is canvas pixel (px, py) on the mail truck or its sign? */
 truckMethods.hitsMailTruck = function (px, py) {
-  if (!this.mailTruck) return false;
+  if (!this.mailTruck || !isOn(SHOW_ROAD_VEHICLES)) return false;
   return [this.truckRect(this.mailTruck), this.mailSignRect()].some(function (r) {
     return px >= r[0] && py >= r[1] && px < r[0] + r[2] && py < r[1] + r[3];
   });

@@ -17,7 +17,7 @@
 import { CAT_URL } from "./cat.js";
 import { CAT_MOVE_INTERVAL, FIRST_CAT_MOVE_DELAY } from "./helicopter.js";
 import { FIRST_FLIGHT_DELAY, FLIGHT_INTERVAL, randomBetween } from "./aircraft.js";
-import { attachHdrButton } from "./hdr.js";
+import { attachHdrOption } from "./hdr.js";
 import { attachSettings, onEffectsChange } from "./settings.js";
 import { MONEY_INTERVAL, TEXT_FONT } from "./money.js";
 import { PauseControl } from "./pause.js";
@@ -141,7 +141,7 @@ function loadImage(url) {
 function start() {
   preventZoom();
   attachNewMap(document.getElementById("new-map-button"));
-  attachHdrButton(document.getElementById("hdr-button"));
+  attachHdrOption(document.getElementById("settings-menu"));
   attachSettings(document.getElementById("settings-menu"));
   var canvas = document.getElementById("terrain");
   if (!canvas || !canvas.getContext) return;
@@ -155,11 +155,12 @@ function start() {
     if (!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) {
       view.attachWater(loaded[0]);
       view.attachGpuWater();
-      onEffectsChange(function () {
-        view.groundDirty = true;
-        view.requestFrame();
-      });
     }
+    /* Trees may be hidden with reduced motion too, so the ground is drawn again on any change. */
+    onEffectsChange(function () {
+      view.groundDirty = true;
+      view.requestFrame();
+    });
     var holster = document.getElementById("holster");
     var statusbar = document.getElementById("statusbar");
     var top = holster ? holster.getBoundingClientRect().bottom : 0;

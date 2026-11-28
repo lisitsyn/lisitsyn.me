@@ -12,14 +12,16 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 
+import { checkboxItem, dividerItem } from "./settings.js";
+
 /* How much brighter than white the brightest things may go: their light
  * is multiplied by up to 1 + HDR_BOOST (see hdrBoost() in gl.js). */
-export var HDR_BOOST = 1.5;
+export var HDR_BOOST = 2.5;
 
-/* Whether the visitor wants HDR: HDR_ON unless they turned it off with
- * the toolbar's HDR button, remembered in this browser. */
+/* Whether the visitor wants HDR: HDR_ON unless they turned it off in the
+ * settings menu, remembered in this browser. */
 var HDR_ON = "on", HDR_OFF = "off", HDR_KEY = "hdr";
-var wanted = HDR_ON, listeners = [], available = false, button = null;
+var wanted = HDR_ON, listeners = [], available = false, items = [];
 try {
   if (window.localStorage.getItem(HDR_KEY) === HDR_OFF) wanted = HDR_OFF;
 } catch (e) { /* no storage: HDR stays on */ }
@@ -42,31 +44,33 @@ export function hdrDevice() {
   return deviceAsked;
 }
 
-/* The WebGPU renderer is ready: the button may be shown. */
+/* The WebGPU renderer is ready: the menu item may be shown. */
 export function hdrAvailable() {
   available = true;
-  showButton();
+  showItems();
 }
 
-function showButton() {
-  if (!button || !available) return;
-  button.setAttribute("aria-pressed", String(wanted === HDR_ON));
-  button.hidden = false;
+function showItems() {
+  items.forEach(function (item) { item.hidden = !available; });
 }
 
-/* The toolbar's HDR button: shown only once HDR can be shown, pressed
- * while it is wanted; pressing it turns HDR off or back on, and the
- * browser remembers it. */
-export function attachHdrButton(b) {
-  if (!b) return;
-  button = b;
-  button.addEventListener("click", function () {
-    wanted = wanted === HDR_ON ? HDR_OFF : HDR_ON;
-    button.setAttribute("aria-pressed", String(wanted === HDR_ON));
-    try {
-      window.localStorage.setItem(HDR_KEY, wanted);
-    } catch (e) { /* not remembered */ }
-    listeners.forEach(function (listener) { listener(wanted === HDR_ON); });
-  });
-  showButton();
+/* The settings menu's HDR checkbox, first in the <details> dropdown
+ * `menu` with a divider after it: shown only once HDR can be shown,
+ * ticked while it is wanted; unticking it turns HDR off, and the browser
+ * remembers it. Call before attachSettings(). */
+export function attachHdrOption(menu) {
+  if (!menu) return;
+  var list = menu.querySelector(".dropdown");
+  items = [
+    checkboxItem("HDR (brighter than white)", wanted === HDR_ON, function (checked) {
+      wanted = checked ? HDR_ON : HDR_OFF;
+      try {
+        window.localStorage.setItem(HDR_KEY, wanted);
+      } catch (e) { /* not remembered */ }
+      listeners.forEach(function (listener) { listener(wanted === HDR_ON); });
+    }),
+    dividerItem(),
+  ];
+  items.forEach(function (item) { list.appendChild(item); });
+  showItems();
 }

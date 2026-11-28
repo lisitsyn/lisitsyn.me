@@ -21,7 +21,7 @@ import { BEACH_GLSL, BEACH_REACH, SWASH_GLSL, coastShaders, markBeach } from "./
 import { GRASS_GLSL, GRASS_MOTION_GLSL, grassWind, markGrass } from "./grass.js";
 import { P3_GLSL, glslFloat, makeTexture, program, useDisplayP3 } from "./gl.js";
 import { makeRandom } from "./random.js";
-import { EFFECTS_GLSL, EFFECT_REFLECTIONS, EFFECT_TREES, EFFECT_WAVES, effectsOn } from "./settings.js";
+import { EFFECTS_GLSL, EFFECT_REFLECTIONS, EFFECT_TREES, EFFECT_WAVES, SHOW_TREES, effectsOn } from "./settings.js";
 
 export var waterMethods = {};
 
@@ -524,6 +524,7 @@ var SPRITE_SHADER = [
   "precision highp float;",
   "precision highp int;",
   "uniform highp sampler2D uAtlas[5];",
+  EFFECTS_GLSL,
   "flat in ivec3 vSource;",
   "flat in vec4 vRect;",
   "in vec2 vAt;",
@@ -540,7 +541,7 @@ var SPRITE_SHADER = [
   "  else if (vSource.x == " + ATLAS_TOWN + ") c = texelFetch(uAtlas[" + ATLAS_TOWN + "], p, 0);",
   "  else if (vSource.x == " + ATLAS_RAIL + ") c = texelFetch(uAtlas[" + ATLAS_RAIL + "], p, 0);",
   "  else c = texelFetch(uAtlas[" + ATLAS_AIRPORT + "], p, 0);",
-  "  if (c.a < 0.5) discard;",
+  "  if (c.a < 0.5 || (vSource.x == " + ATLAS_TREES + " && !effect(" + SHOW_TREES + "))) discard;",
   "  fragColor = vec4(c.rgb, 1.0);",
   "  treeMask = vec4(0.0, 0.0, 0.0, 1.0);",
   "  if (vSource.x == " + ATLAS_TREES + ") treeMask = vec4(1.0, 1.0 - vAt.y / vRect.y, fract(sin(dot(vRect.zw, vec2(12.9898, 78.233))) * 43758.5453), 1.0);",
@@ -1011,6 +1012,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 1]);
     gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 0]);
     gl.useProgram(sprite);
+    gl.uniform1i(sprite.u.uEffects, effectsOn());
     gl.uniform2f(sprite.u.uSize, w, h);
     gl.uniform1f(sprite.u.uScale, 1);
     gl.bindVertexArray(spriteArray);

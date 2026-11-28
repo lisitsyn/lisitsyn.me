@@ -1,8 +1,10 @@
 /*
- * The toolbar's settings menu: which of the map's shader effects are
- * drawn, remembered in this browser. Every shader that has a part in an
- * effect is given uEffects, a bit per effect that is on (EFFECTS_GLSL),
- * by both renderers (water.js, clouds.js and watergpu.js).
+ * The toolbar's settings menu: HDR where the screen can show it (hdr.js),
+ * which of the map's shader effects are drawn, and whether trees, road
+ * vehicles and trains are shown, remembered in this browser. Every shader
+ * that has a part in an effect, or draws trees, is given uEffects, a bit
+ * per effect that is on (EFFECTS_GLSL), by both renderers (water.js,
+ * clouds.js and watergpu.js).
  *
  * Part of the OpenTTD-style map on the home page; see main.js.
  *
@@ -14,6 +16,8 @@
 /* The effects, in the menu's order: their bit, and their name there. */
 export var EFFECT_CLOUDS = 1, EFFECT_SHADOWS = 2, EFFECT_WAVES = 4, EFFECT_REFLECTIONS = 8;
 export var EFFECT_GRASS = 16, EFFECT_WIND = 32, EFFECT_TREES = 64;
+export var SHOW_TREES = 128, SHOW_ROAD_VEHICLES = 256, SHOW_TRAINS = 512;
+/* Groups of the menu, a divider between them. */
 var EFFECTS = [
   [EFFECT_CLOUDS, "Clouds"],
   [EFFECT_SHADOWS, "Cloud shadows"],
@@ -23,18 +27,30 @@ var EFFECTS = [
   [EFFECT_WIND, "Wind in the grass"],
   [EFFECT_TREES, "Swaying trees"],
 ];
-var ALL = EFFECTS.reduce(function (m, e) { return m | e[0]; }, 0);
-var KEY = "effects";
+var SHOWN = [
+  [SHOW_TREES, "Trees"],
+  [SHOW_ROAD_VEHICLES, "Road vehicles"],
+  [SHOW_TRAINS, "Trains"],
+];
+var ALL = EFFECTS.concat(SHOWN).reduce(function (m, e) { return m | e[0]; }, 0);
+/* KEY holds the bits that are on; KNOWN_KEY the bits the menu had when
+ * they were saved, so a setting added since starts on. Without KNOWN_KEY,
+ * the menu had the first seven. */
+var KEY = "effects", KNOWN_KEY = "effects-known", FIRST_KNOWN = 127;
 
 var effects = ALL;
 try {
-  var saved = window.localStorage.getItem(KEY);
-  if (saved !== null && /^\d+$/.test(saved)) effects = parseInt(saved, 10) & ALL;
+  var saved = window.localStorage.getItem(KEY), known = window.localStorage.getItem(KNOWN_KEY);
+  known = known !== null && /^\d+$/.test(known) ? parseInt(known, 10) : FIRST_KNOWN;
+  if (saved !== null && /^\d+$/.test(saved)) effects = (parseInt(saved, 10) & known & ALL) | (ALL & ~known);
 } catch (e) { /* no storage: everything on */ }
 var listeners = [];
 
 /* The effects that are on, as bits. */
 export function effectsOn() { return effects; }
+
+/* Whether `bit` is on. */
+export function isOn(bit) { return (effects & bit) !== 0; }
 
 /* Call listener(effects) whenever one is turned on or off. */
 export function onEffectsChange(listener) { listeners.push(listener); }
@@ -46,25 +62,44 @@ export var EFFECTS_GLSL = [
   "bool effect(int bit) { return (uEffects & bit) != 0; }",
 ].join("\n");
 
-/* The menu: a checkbox per effect in the <details> dropdown `menu`. */
+/* A menu item with a checkbox named `name`, checked when `checked`;
+ * onChange(checked) runs when it is ticked or unticked. */
+export function checkboxItem(name, checked, onChange) {
+  var item = document.createElement("li"), label = document.createElement("label"), box = document.createElement("input");
+  box.type = "checkbox";
+  box.checked = checked;
+  box.addEventListener("change", function () { onChange(box.checked); });
+  label.appendChild(box);
+  label.appendChild(document.createTextNode(name));
+  item.appendChild(label);
+  return item;
+}
+
+export function dividerItem() {
+  var item = document.createElement("li");
+  item.className = "divider";
+  item.setAttribute("role", "separator");
+  return item;
+}
+
+/* The menu: after what is already in the <details> dropdown `menu` (the
+ * HDR item and its divider, see attachHdrOption()), a checkbox per
+ * effect, then one per thing that can be hidden. */
 export function attachSettings(menu) {
   if (!menu) return;
   var list = menu.querySelector(".dropdown");
-  EFFECTS.forEach(function (e) {
-    var item = document.createElement("li"), label = document.createElement("label"), box = document.createElement("input");
-    box.type = "checkbox";
-    box.checked = (effects & e[0]) !== 0;
-    box.addEventListener("change", function () {
-      effects = box.checked ? effects | e[0] : effects & ~e[0];
-      try {
-        window.localStorage.setItem(KEY, String(effects));
-      } catch (err) { /* not remembered */ }
-      listeners.forEach(function (listener) { listener(effects); });
+  [EFFECTS, SHOWN].forEach(function (group, k) {
+    if (k) list.appendChild(dividerItem());
+    group.forEach(function (e) {
+      list.appendChild(checkboxItem(e[1], (effects & e[0]) !== 0, function (checked) {
+        effects = checked ? effects | e[0] : effects & ~e[0];
+        try {
+          window.localStorage.setItem(KEY, String(effects));
+          window.localStorage.setItem(KNOWN_KEY, String(ALL));
+        } catch (err) { /* not remembered */ }
+        listeners.forEach(function (listener) { listener(effects); });
+      }));
     });
-    label.appendChild(box);
-    label.appendChild(document.createTextNode(e[1]));
-    item.appendChild(label);
-    list.appendChild(item);
   });
   /* Closes on a click outside it or on Escape, as the help menu does. */
   document.addEventListener("click", function (e) {
