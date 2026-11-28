@@ -18,8 +18,11 @@ export var catMethods = {};
 
 export var CAT_URL = "https://apps.apple.com/gb/app/butler-cat-management-system/id6824330762";
 /* The sprite, built by tools/build_cat_sprite.py, stands with its paws
- * CAT_FOOT pixels above its bottom edge at the tile's middle. */
-var CAT_FOOT = 2;
+ * CAT_FOOT pixels above its bottom edge. It is drawn CAT_SCALE times its
+ * size, each of its pixels CAT_SCALE x CAT_SCALE, so it takes about 2x2
+ * tiles, like the Swiss roll (swissroll.js), and sits where four free
+ * tiles meet. */
+var CAT_FOOT = 2, CAT_SCALE = 2;
 /* Of the free tiles nearest the middle of the free screen, pick one of
  * this many, so the cat is not always in the same spot. */
 var CAT_CHOICES = 12;
@@ -37,11 +40,19 @@ catMethods.attachCat = function (sprite, topCss, bottomCss) {
   this.requestFrame();
 };
 
-/* Flat, empty tiles of land in view, below the window and above the
- * status bar: the CAT_CHOICES nearest the middle of that space, as world
- * points [x, y] in the tiles' middles, on the copy of the map in view. */
+/* Is tile (x, y) flat, empty land at height h? */
+function freeTile(w, x, y, h) {
+  if (!w.isInner(x, y)) return false;
+  var t = x + y * w.size;
+  return w.isClear(x, y) && !w.road[t] && !w.rail[t] && w.house[t] < 0 && w.treeType[t] === NO_TREE && !w.slope(x, y)[0] && w.tileHeight(x, y) === h;
+}
+
+/* Blocks of 2x2 flat, empty tiles of land at one height in view, below
+ * the window and above the status bar: the CAT_CHOICES nearest the
+ * middle of that space, as world points [x, y] where the four tiles
+ * meet, on the copy of the map in view. */
 catMethods.catSpots = function () {
-  var w = this.world, s = this.scale, o = this.origin(), sprite = this.catSprite;
+  var w = this.world, s = this.scale * CAT_SCALE, o = this.origin(), sprite = this.catSprite;
   var dpr = window.devicePixelRatio || 1;
   var top = this.catView[0] * dpr, bottom = Math.min(this.catView[1] * dpr, this.canvas.height);
   if (top > bottom * 0.8) top = 0;
@@ -51,14 +62,14 @@ catMethods.catSpots = function () {
   var free = [];
   for (var y = 0; y < w.size; y++) {
     for (var x = 0; x < w.size; x++) {
-      var t = x + y * w.size;
-      if (!w.isClear(x, y) || w.road[t] || w.rail[t] || w.house[t] >= 0 || w.treeType[t] !== NO_TREE || w.slope(x, y)[0]) continue;
-      /* The copy of the tile nearest the camera. */
-      var p = this.nearCamera(x * 16 + 8, y * 16 + 8), wx = p[0], wy = p[1];
-      var px = o[0] + (wy - wx) * 2 * s, py = o[1] + (wx + wy - w.pixelZ(wx, wy)) * s;
+      var h = w.tileHeight(x, y);
+      if (!freeTile(w, x, y, h) || !freeTile(w, x + 1, y, h) || !freeTile(w, x, y + 1, h) || !freeTile(w, x + 1, y + 1, h)) continue;
+      /* The copy of the corner nearest the camera. */
+      var p = this.nearCamera(x * 16 + 16, y * 16 + 16), wx = p[0], wy = p[1];
+      var px = o[0] + (wy - wx) * 2 * this.scale, py = o[1] + (wx + wy - w.pixelZ(wx, wy)) * this.scale;
       if (px - sprite.width * s < 0 || px + sprite.width * s > this.canvas.width) continue;
       if (py - sprite.height * s < top || py > bottom) continue;
-      if (factory && x >= fx - CAT_FACTORY_GAP && x < fx + FOOTPRINT + CAT_FACTORY_GAP && y >= fy - CAT_FACTORY_GAP && y < fy + FOOTPRINT + CAT_FACTORY_GAP) continue;
+      if (factory && x + 1 >= fx - CAT_FACTORY_GAP && x < fx + FOOTPRINT + CAT_FACTORY_GAP && y + 1 >= fy - CAT_FACTORY_GAP && y < fy + FOOTPRINT + CAT_FACTORY_GAP) continue;
       if (factory) {
         var cx = px - sprite.width / 2 * s, cy = py - (sprite.height - CAT_FOOT) * s;
         if (cx < factory[0] + factory[2] && cx + sprite.width * s > factory[0] && cy < factory[1] + factory[3] && cy + sprite.height * s > factory[1]) continue;
@@ -72,17 +83,17 @@ catMethods.catSpots = function () {
 
 /* How far the cat stands up from its paws, in world units. */
 catMethods.catHeight = function () {
-  return this.catSprite.height - CAT_FOOT;
+  return (this.catSprite.height - CAT_FOOT) * CAT_SCALE;
 };
 
 /* The cat's screen rectangle as [x, y, w, h]. Its paws are on the
  * ground, or at height z while a helicopter carries it. */
 catMethods.catRect = function () {
-  var k = this.cat, img = this.catSprite, s = this.scale, o = this.originAt(k.x, k.y);
+  var k = this.cat, img = this.catSprite, s = this.scale, o = this.originAt(k.x, k.y), c = CAT_SCALE;
   var z = k.z === null ? this.world.pixelZ(k.x, k.y) : k.z;
-  var dx = o[0] + Math.round((k.y - k.x) * 2 - img.width / 2) * s;
-  var dy = o[1] + Math.round(k.x + k.y - z - img.height + CAT_FOOT) * s;
-  return [dx, dy, img.width * s, img.height * s];
+  var dx = o[0] + Math.round((k.y - k.x) * 2 - img.width * c / 2) * s;
+  var dy = o[1] + Math.round(k.x + k.y - z - (img.height - CAT_FOOT) * c) * s;
+  return [dx, dy, img.width * c * s, img.height * c * s];
 };
 
 /* Draw the cat; returns its screen rectangle, or null when it is off screen. */
