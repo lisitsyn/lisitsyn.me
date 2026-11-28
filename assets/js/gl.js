@@ -83,14 +83,16 @@ export var P3_GLSL = [
   /* On a screen that shows brighter than white, drawn with WebGPU
    * (watergpu.js), colour e as the canvas has it, brightened by up to
    * 1 + uHdrBoost where it is nearly white already: the sun's glitter,
-   * foam, sunlit cloud. WebGL leaves uHdrBoost 0. */
+   * foam, sunlit cloud. hdrBoostAs(e, ref) brightens e as much as
+   * colour ref would be. WebGL leaves uHdrBoost 0. */
   "uniform float uHdrBoost;",
-  "vec3 hdrBoost(vec3 e) {",
+  "vec3 hdrBoostAs(vec3 e, vec3 ref) {",
   "  if (uHdrBoost <= 0.0) return e;",
-  "  float peak = max(max(e.r, e.g), e.b);",
+  "  float peak = max(max(ref.r, ref.g), ref.b);",
   "  float k = smoothstep(0.65, 1.0, peak);",
   "  return p3Encode(p3Linear(e) * (1.0 + uHdrBoost * k * k));",
   "}",
+  "vec3 hdrBoost(vec3 e) { return hdrBoostAs(e, e); }",
   "vec3 toDisplay(vec3 c, bool p3) {",
   "  if (!p3) return c;",
   /* Linear sRGB to linear Display P3: the same white, D65. */

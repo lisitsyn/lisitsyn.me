@@ -550,11 +550,13 @@ var CLOUD_SHADER = [
   /* Contrails first: they are higher than the clouds, so in front. Thin,
    * so the sun reaches all of them. */
   "  float trail = trailDepth(vec3(under(at, 0.0), 0.0), VIEW);",
+  "  vec3 trailLight = vec3(0.0);",
   "  if (trail > 0.001) {",
   "    float powder = 1.0 - exp(-2.0 * trail);",
   "    vec3 source = SUN_LIGHT * sunScatter(0.3 * trail, cosTheta) * powder * 1.9 + SKY_LIGHT * 0.8;",
   "    float through0 = exp(-trail);",
-  "    light += source * (1.0 - through0);",
+  "    trailLight = source * (1.0 - through0);",
+  "    light += trailLight;",
   "    through = through0;",
   "  }",
   "  for (int k = 0; k < " + MARCH_STEPS + "; k++) {",
@@ -591,9 +593,14 @@ var CLOUD_SHADER = [
   "  }",
   "  vec3 c = 1.0 - exp(-light / alpha * 1.4);",
   /* Only dense cloud goes brighter than white: thin haze over the
-   * ground stays as it is, or it would wash out what is under it. */
+   * ground stays as it is, or it would wash out what is under it. It
+   * goes as much brighter as the cloud alone would, contrails in front
+   * of it included: a contrail is whiter than the cloud behind, and
+   * brightened by its own whiteness it would glare over it. */
   "  vec3 shown = toDisplay(toSrgb(c), uP3);",
-  "  fragColor = vec4(mix(shown, hdrBoost(shown), smoothstep(0.6, 0.95, alpha)) * alpha, alpha);",
+  "  float cloudAlpha = alpha - (trail > 0.001 ? 1.0 - exp(-trail) : 0.0);",
+  "  vec3 cloudOnly = cloudAlpha > 0.002 ? toDisplay(toSrgb(1.0 - exp(-(light - trailLight) / cloudAlpha * 1.4)), uP3) : shown;",
+  "  fragColor = vec4(mix(shown, hdrBoostAs(shown, cloudOnly), smoothstep(0.6, 0.95, alpha)) * alpha, alpha);",
   "}",
 ].join("\n");
 
