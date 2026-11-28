@@ -15,7 +15,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_AIRPORT, ATLAS_RAIL, ATLAS_TERRAIN, ATLAS_TOWN, ATLAS_TREES, CELL_H, ROW_WATER } from "./map.js";
+import { ATLAS_AIRPORT, ATLAS_RAIL, ATLAS_ROLL, ATLAS_TERRAIN, ATLAS_TOWN, ATLAS_TREES, CELL_H, ROW_WATER } from "./map.js";
 import { CLOUD_GLOSS, CLOUD_GLSL, CLOUD_MIDDLE, CLOUD_SHADE, MAX_PUSHES, PUSH_LIFE, cloudDrift, cloudKeys, cloudWind, makeClouds, setSky } from "./clouds.js";
 import { BEACH_GLSL, BEACH_REACH, SWASH_GLSL, coastShaders, markBeach } from "./beach.js";
 import { GRASS_GLSL, GRASS_MOTION_GLSL, grassWind, markGrass } from "./grass.js";
@@ -342,6 +342,12 @@ function lowGround(w, h, origin, scale) {
  * forth TREE_SWAYS times a loop (LOOP_SECONDS), every 3 seconds or so,
  * and their leaves flicker by up to TREE_SHIMMER. */
 var TREE_SWAY = 2, TREE_SWAYS = 90, TREE_SHIMMER = 0.12;
+/* The Swiss roll (swissroll.js): the sprite shader marks its pixels with
+ * ROLL_MARK in the trees' mask's alpha. In HDR the composite shader makes
+ * its colours ROLL_VIVIDNESS times as saturated and its light up to
+ * 1 + HDR_BOOST times as bright: ROLL_GLOW of that everywhere, the rest
+ * growing with the square of its brightness, so highlights shine most. */
+var ROLL_MARK = 0.5, ROLL_VIVIDNESS = 1.3, ROLL_GLOW = 0.45;
 
 /* Grass, with its surface (grass.js), and beaches (beach.js), shaded
  * into a copy of the ground each time the ground is redrawn rather than
@@ -485,6 +491,16 @@ var COMPOSITE_SHADER = [
   /* Leaves flicker as they turn in the wind. */
   "  if (leaf) c *= 1.0 + " + glslFloat(TREE_SHIMMER) + " * noise(vec3(src / (uSeaScale * 2.5), uLoop * 600.0), vec3(4096.0, 4096.0, 600.0)).x;",
   "  vec3 shown = toDisplay(c * cloudShadow(w), uP3);",
+  /* The Swiss roll glows in HDR: all of it brighter than white, its
+   * highlights most, and its colours more saturated than P3 shows the rest. */
+  "  if (uHdrBoost > 0.0 && abs(treeAt(src).a - " + glslFloat(ROLL_MARK) + ") < 0.25) {",
+  "    vec3 l = p3Linear(shown);",
+  "    float y = dot(l, vec3(0.2289746, 0.6917385, 0.0792869));",
+  "    l = max(y + (l - y) * " + glslFloat(ROLL_VIVIDNESS) + ", 0.0);",
+  "    float peak = max(max(shown.r, shown.g), shown.b);",
+  "    fragColor = vec4(p3Encode(l * (1.0 + uHdrBoost * (" + glslFloat(ROLL_GLOW) + " + " + glslFloat(1 - ROLL_GLOW) + " * peak * peak))), 1.0);",
+  "    return;",
+  "  }",
   /* The swash's foam on the sand, as bright as the sea's. */
   "  fragColor = vec4(ground.a < 0.995 ? hdrBoost(shown) : shown, 1.0);",
   "}",
@@ -523,7 +539,7 @@ var SPRITE_SHADER = [
   "#version 300 es",
   "precision highp float;",
   "precision highp int;",
-  "uniform highp sampler2D uAtlas[5];",
+  "uniform highp sampler2D uAtlas[6];",
   EFFECTS_GLSL,
   "flat in ivec3 vSource;",
   "flat in vec4 vRect;",
@@ -540,11 +556,15 @@ var SPRITE_SHADER = [
   "  else if (vSource.x == " + ATLAS_TREES + ") c = texelFetch(uAtlas[" + ATLAS_TREES + "], p, 0);",
   "  else if (vSource.x == " + ATLAS_TOWN + ") c = texelFetch(uAtlas[" + ATLAS_TOWN + "], p, 0);",
   "  else if (vSource.x == " + ATLAS_RAIL + ") c = texelFetch(uAtlas[" + ATLAS_RAIL + "], p, 0);",
-  "  else c = texelFetch(uAtlas[" + ATLAS_AIRPORT + "], p, 0);",
+  "  else if (vSource.x == " + ATLAS_AIRPORT + ") c = texelFetch(uAtlas[" + ATLAS_AIRPORT + "], p, 0);",
+  "  else c = texelFetch(uAtlas[" + ATLAS_ROLL + "], p, 0);",
   "  if (c.a < 0.5 || (vSource.x == " + ATLAS_TREES + " && !effect(" + SHOW_TREES + "))) discard;",
   "  fragColor = vec4(c.rgb, 1.0);",
   "  treeMask = vec4(0.0, 0.0, 0.0, 1.0);",
   "  if (vSource.x == " + ATLAS_TREES + ") treeMask = vec4(1.0, 1.0 - vAt.y / vRect.y, fract(sin(dot(vRect.zw, vec2(12.9898, 78.233))) * 43758.5453), 1.0);",
+  /* The Swiss roll's pixels, for the composite shader to make glow
+   * (ROLL_MARK); they hang over the sea, so the surf does not ring them. */
+  "  if (vSource.x == " + ATLAS_ROLL + ") treeMask = vec4(0.0, 0.0, 0.0, " + glslFloat(ROLL_MARK) + ");",
   "}",
 ].join("\n");
 
@@ -806,7 +826,8 @@ function fragmentShader(slopes) {
     "        vec2 q = clamp(at + o * float(r) * uScale, vec2(0.5), uSize - 0.5);",
     /* Trees standing over the water are not shore: no foam round them. */
     "        vec2 gq = groundUV(q);",
-    "        if (!isWater(texture(uGround, gq).rgb) && texture(uTrees, gq).r < 0.5) edge = min(edge, float(r) * length(o));",
+    "        vec4 over = texture(uTrees, gq);",
+    "        if (!isWater(texture(uGround, gq).rgb) && over.r < 0.5 && abs(over.a - " + glslFloat(ROLL_MARK) + ") > 0.25) edge = min(edge, float(r) * length(o));",
     "      }",
     "      if (edge <= float(r)) break;",
     "    }",
@@ -858,7 +879,7 @@ function target(gl, unit, n, format, filter) {
  * too). */
 var UNIT_GROUND = 0, UNIT_DEPTH = 1, UNIT_WAVES = 2, UNIT_WAVES_NEXT = UNIT_WAVES + CASCADES.length;
 var UNIT_FFT = UNIT_WAVES_NEXT + CASCADES.length, UNIT_SEA = UNIT_FFT + 1, UNIT_REFLECT = UNIT_SEA + 1, UNIT_SHADED = UNIT_REFLECT + 1, UNIT_ATLAS = UNIT_SHADED + 1;
-var UNIT_COAST_ROWS = UNIT_ATLAS + 5, UNIT_COAST = UNIT_COAST_ROWS + 1, UNIT_CLOUDS = UNIT_COAST + 1, UNIT_HEIGHT = UNIT_CLOUDS + 3, UNIT_TREES = UNIT_HEIGHT + 1;
+var UNIT_COAST_ROWS = UNIT_ATLAS + 6, UNIT_COAST = UNIT_COAST_ROWS + 1, UNIT_CLOUDS = UNIT_COAST + 1, UNIT_HEIGHT = UNIT_CLOUDS + 3, UNIT_TREES = UNIT_HEIGHT + 1;
 
 /* The FFT is the most work the GPU does, so the waves are worked out
  * only WAVE_STEPS times per loop, ten times a second, and the sea shader
@@ -1120,6 +1141,15 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   }
 
   var shader = { canvas: canvas, lost: false };
+  /* Atlas i drawn anew into `image`, the same size (the Swiss roll as it
+   * unrolls): upload it and draw the ground again. */
+  shader.updateAtlas = function (i, image) {
+    var unit = gl.getParameter(gl.ACTIVE_TEXTURE);
+    gl.activeTexture(gl.TEXTURE0 + UNIT_ATLAS + i);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, image);
+    gl.activeTexture(unit);
+    drawnFor = null;
+  };
   canvas.addEventListener("webglcontextlost", function (e) {
     e.preventDefault();
     shader.lost = true;
@@ -1302,10 +1332,10 @@ waterMethods.drawWater = function () {
   return true;
 };
 
-/* The ships' reflections, at one pixel per sprite pixel, for the sea
- * shader; null when none is in view. */
+/* The ships' and the Swiss roll's reflections, at one pixel per sprite
+ * pixel, for the sea shader; null when none is in view. */
 waterMethods.reflectionLayer = function () {
-  if (!this.ships.length || !this.drawShipReflections) return null;
+  if (!this.ships.length && !this.world.roll) return null;
   var w = Math.ceil(this.canvas.width / this.scale), h = Math.ceil(this.canvas.height / this.scale);
   var c = this.water.reflection;
   if (!c) c = this.water.reflection = document.createElement("canvas");
@@ -1316,7 +1346,8 @@ waterMethods.reflectionLayer = function () {
   var ctx = c.getContext("2d");
   ctx.clearRect(0, 0, w, h);
   ctx.imageSmoothingEnabled = false;
-  return this.drawShipReflections(ctx) ? c : null;
+  var ships = this.ships.length ? this.drawShipReflections(ctx) : false;
+  return this.drawRollReflection(ctx) || ships ? c : null;
 };
 
 /* Push the clouds away from the point of them under the page point

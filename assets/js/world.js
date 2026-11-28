@@ -1,5 +1,5 @@
 /*
- * The map: terrain, water, rough land and rocks, the start tile and ground sprites; trees, towns, the airport and railways add their methods from trees.js, towns.js, airport.js and rails.js.
+ * The map: terrain, water, rough land and rocks, the start tile and ground sprites; trees, towns, the airport, the Swiss roll and railways add their methods from trees.js, towns.js, airport.js, swissroll.js and rails.js.
  *
  * Part of the OpenTTD-style map on the home page, ported from OpenTTD
  * (https://github.com/OpenTTD/OpenTTD) and drawn with OpenGFX sprites
@@ -12,6 +12,7 @@
 import { ATLAS_TERRAIN, ATLAS_TOWN, CELL_H, CELL_W, DIAG, FLOOD_FROM, GROUND_ROCKS, GROUND_ROUGH, GROUND_SEA, GROUND_SHORE, MAP_HEIGHT_LIMIT, MAP_SIZE, MAX_HEIGHT_LEVEL, ROUGH_FLAT, ROW_GRASS, ROW_ROCKS, ROW_ROUGH, ROW_WATER, SLOPE_E, SLOPE_FLAT, SLOPE_N, SLOPE_S, SLOPE_STEEP, SLOPE_TO_SPRITE, SLOPE_W, SMOOTHNESS, SPRITE_H, SPRITE_Y, scaleBySize, tileHash } from "./map.js";
 import { airportMethods } from "./airport.js";
 import { railMethods } from "./rails.js";
+import { rollWorldMethods } from "./swissroll.js";
 import { makeRandom } from "./random.js";
 import { H2I, I2H, adjustWaterLevel, coastLines, generateHeightMap, sineTransform, smoothCoasts, smoothSlopes } from "./tgp.js";
 import { ROAD_FLAT_OFFSET, ROAD_SLOPE_OFFSET, townMethods } from "./towns.js";
@@ -49,6 +50,7 @@ export function World(seed, town) {
   this.generateClearTiles(rnd);
   this.generateTowns(rnd);
   this.generateAirport();
+  this.generateSwissRoll();
   this.generateRails();
   this.generateTrees(rnd);
 }
@@ -274,4 +276,4 @@ World.prototype.pixelZ = function (wx, wy) {
   return h * 8;
 };
 
-Object.assign(World.prototype, treeMethods, townMethods, airportMethods, railMethods);
+Object.assign(World.prototype, treeMethods, townMethods, airportMethods, railMethods, rollWorldMethods);

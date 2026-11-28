@@ -20,7 +20,7 @@ export var WATER_PERCENT = 270;         // tgp.cpp _water_percent: Medium
 export var MAP_HEIGHT_LIMIT = 30;       // FixSlopes() rock chance denominator
 
 /* Atlases: images indexed by these, built from OpenGFX by the tools/build_opengfx_*.py scripts. */
-export var ATLAS_TERRAIN = 0, ATLAS_TREES = 1, ATLAS_TOWN = 2, ATLAS_RAIL = 3, ATLAS_AIRPORT = 4;
+export var ATLAS_TERRAIN = 0, ATLAS_TREES = 1, ATLAS_TOWN = 2, ATLAS_RAIL = 3, ATLAS_AIRPORT = 4, ATLAS_ROLL = 5;
 export var CELL_W = 64, CELL_H = 48;
 export var ROW_GRASS = 0, ROW_ROUGH = 1, ROW_ROCKS = 2, ROW_WATER = 3;
 

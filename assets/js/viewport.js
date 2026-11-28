@@ -17,6 +17,7 @@ import { helicopterMethods } from "./helicopter.js";
 import { moneyMethods } from "./money.js";
 import { PauseControl } from "./pause.js";
 import { shipMethods } from "./ships.js";
+import { rollViewMethods } from "./swissroll.js";
 import { trainMethods } from "./trains.js";
 import { truckMethods } from "./trucks.js";
 import { factoryMethods } from "./factory.js";
@@ -45,7 +46,7 @@ var OCCLUDER_REACH = 4;
  * movement. */
 var MODE_STILL = "still", MODE_ANIMATING = "animating", MODE_PAUSED = "paused";
 
-/* atlases: images indexed by ATLAS_TERRAIN, ATLAS_TREES, ATLAS_TOWN, ATLAS_RAIL and ATLAS_AIRPORT;
+/* atlases: images indexed by ATLAS_TERRAIN, ATLAS_TREES, ATLAS_TOWN, ATLAS_RAIL, ATLAS_AIRPORT and ATLAS_ROLL;
  * pause: the PauseControl the toolbar's pause button drives. */
 export function Viewport(canvas, world, atlases, pause) {
   this.canvas = canvas;
@@ -106,6 +107,7 @@ Viewport.prototype.cacheTiles = function () {
       Array.prototype.push.apply(parents, w.stationFrontSprites(x, y));
       Array.prototype.push.apply(parents, w.stationRearSprites(x, y, sz[1]));
       Array.prototype.push.apply(parents, w.airportSprites(x, y, sz[1]));
+      Array.prototype.push.apply(parents, w.rollSprites(x, y));
       Array.prototype.push.apply(parents, w.treeSprites(x, y, sz[0], sz[1]));
       Array.prototype.push.apply(parents, w.houseSprites(x, y, sz[1]));
       end[x + y * w.size] = parents.length;
@@ -238,7 +240,7 @@ Viewport.prototype.requestFrame = function () {
 
 Viewport.prototype.nextMode = function () {
   if (this.pause.isPaused() || document.hidden) return MODE_PAUSED;
-  return this.aircraft.length || (this.contrails && this.contrails.length) || this.trucks.length || this.ships.length || this.trains.length || this.helicopter || this.texts.length || this.water ? MODE_ANIMATING : MODE_STILL;
+  return this.aircraft.length || (this.contrails && this.contrails.length) || this.trucks.length || this.ships.length || this.trains.length || this.helicopter || this.texts.length || this.water || this.rollMoving() ? MODE_ANIMATING : MODE_STILL;
 };
 
 Viewport.prototype.updateMode = function () {
@@ -372,6 +374,7 @@ Viewport.prototype.frame = function (now) {
     this.updateTrains(dt);
     this.updateHelicopter(dt);
     this.updateAircraft(dt);
+    this.updateRoll(dt);
     this.updateTexts(dt);
     this.updateWater(dt);
   }
@@ -396,4 +399,4 @@ Viewport.prototype.frame = function (now) {
   this.updateMode();
 };
 
-Object.assign(Viewport.prototype, factoryMethods, moneyMethods, aircraftMethods, truckMethods, shipMethods, trainMethods, catMethods, helicopterMethods, waterMethods, gpuWaterMethods);
+Object.assign(Viewport.prototype, factoryMethods, moneyMethods, aircraftMethods, truckMethods, shipMethods, rollViewMethods, trainMethods, catMethods, helicopterMethods, waterMethods, gpuWaterMethods);

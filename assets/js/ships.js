@@ -25,12 +25,12 @@ var SHIP_SPEED = 12;               // world units per second, under a tile
 var SEA_TILES_PER_SHIP = 200, MAX_SHIPS = 40;
 var KEEP_COURSE = 0.75;            // chance to sail straight on when it can
 
-/* Is tile (x, y) open sea? The map wraps around (see
- * Viewport.prototype.period()), so ships sail off one edge and come back
- * on at the opposite one. */
+/* Is tile (x, y) open sea, not under the Swiss roll (swissroll.js)? The
+ * map wraps around (see Viewport.prototype.period()), so ships sail off
+ * one edge and come back on at the opposite one. */
 function isSea(w, x, y) {
-  var n = w.size - 1;
-  return w.isSea(x - Math.floor(x / n) * n, y - Math.floor(y / n) * n);
+  var n = w.size - 1, wx = x - Math.floor(x / n) * n, wy = y - Math.floor(y / n) * n;
+  return w.isSea(wx, wy) && !w.isRoll(wx, wy);
 }
 
 /* Can a ship sail from tile (x, y) in direction d? Cutting a corner
@@ -157,7 +157,7 @@ shipMethods.attachShips = function (sprites) {
   var w = this.world, tiles = [];
   for (var t = 0; t < w.ground.length; t++) {
     var x = t % w.size, y = Math.floor(t / w.size);
-    if (w.isSea(x, y) && DIR_DELTA.some(function (dd, d) { return canSail(w, x, y, d); })) tiles.push(t);
+    if (isSea(w, x, y) && DIR_DELTA.some(function (dd, d) { return canSail(w, x, y, d); })) tiles.push(t);
   }
   var count = Math.min(MAX_SHIPS, Math.round(tiles.length / SEA_TILES_PER_SHIP));
   this.ships = [];

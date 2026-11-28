@@ -1,6 +1,6 @@
 /*
  * Random OpenTTD-style map drawn with OpenGFX sprites: an island with towns,
- * roads, railways, an airport, trees, trucks, trains, ships, aircraft and a cat that a
+ * roads, railways, an airport, a Swiss roll over the sea, trees, trucks, trains, ships, aircraft and a cat that a
  * helicopter moves about. This module wires up the page: it loads
  * the sprites, generates the world, and starts the view, panning and timers.
  *
@@ -21,6 +21,7 @@ import { attachHdrOption } from "./hdr.js";
 import { attachSettings, onEffectsChange } from "./settings.js";
 import { MONEY_INTERVAL, TEXT_FONT } from "./money.js";
 import { PauseControl } from "./pause.js";
+import { ROLL_URL, rollAtlas } from "./swissroll.js";
 import { MAIL_URL } from "./trucks.js";
 import { TOWN_DATA } from "./towndata.js";
 import { Viewport } from "./viewport.js";
@@ -71,6 +72,7 @@ function attachNewMap(button) {
  * then DRAGGING with that pointer until it is released or cancelled. Other
  * pointers are ignored while dragging. A press that barely moves is a
  * click: on the cat it opens CAT_URL, on the mail truck or its sign MAIL_URL,
+ * around the Swiss roll ROLL_URL; hovering there unrolls it,
  * and on the planned factory it shows or hides the factory's explainer.
  * Pressing and dragging also push the clouds away (waterMethods.pushClouds()). */
 var DRAG_IDLE = "idle", DRAG_DRAGGING = "dragging";
@@ -79,8 +81,13 @@ function attachPanning(canvas, view) {
   var drag = { state: DRAG_IDLE, id: null, x: 0, y: 0, moved: 0 };
   function linkAt(e) {
     var dpr = window.devicePixelRatio || 1, x = e.clientX * dpr, y = e.clientY * dpr;
-    return view.hitsCat(x, y) ? CAT_URL : view.hitsMailTruck(x, y) ? MAIL_URL : null;
+    return view.hitsCat(x, y) ? CAT_URL : view.hitsMailTruck(x, y) ? MAIL_URL : view.hitsRoll(x, y) ? ROLL_URL : null;
   }
+  function onRoll(e) {
+    var dpr = window.devicePixelRatio || 1;
+    return view.hitsRoll(e.clientX * dpr, e.clientY * dpr);
+  }
+  canvas.addEventListener("pointerleave", function () { view.hoverRoll(false); });
   function onFactory(e) {
     var dpr = window.devicePixelRatio || 1;
     return view.hitsFactory(e.clientX * dpr, e.clientY * dpr);
@@ -95,6 +102,7 @@ function attachPanning(canvas, view) {
   canvas.addEventListener("pointermove", function (e) {
     if (drag.state !== DRAG_DRAGGING) {
       canvas.classList.toggle("on-link", linkAt(e) !== null || onFactory(e));
+      if (e.pointerType === "mouse") view.hoverRoll(onRoll(e));
       return;
     }
     if (e.pointerId !== drag.id) return;
@@ -149,6 +157,7 @@ function start() {
   Promise.all([
     loadImage(ATLAS_URL), loadImage(TREES_URL), loadImage(TOWN_URL), loadImage(RAIL_URL), loadImage(AIRPORT_URL),
   ]).then(function (loaded) {
+    loaded.push(rollAtlas());
     var view = new Viewport(canvas, new World(seedFromUrl(), TOWN_DATA), loaded, pause);
     view.attachFactory(document.getElementById("factory"));
     view.resize();
