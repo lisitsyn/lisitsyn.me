@@ -218,7 +218,8 @@ townMethods.connectTowns = function () {
   }
 };
 
-/* A* from one town centre to another; reuses roads where it can. */
+/* A* from one town centre to another; reuses roads where it can. Returns
+ * the tile after a on the way, as { x, y }, or false without a way. */
 townMethods.buildRoadPath = function (a, b) {
   var size = this.size, n = size * size;
   var cost = new Float64Array(n).fill(Infinity), from = new Int32Array(n).fill(-1), done = new Uint8Array(n);
@@ -269,15 +270,18 @@ townMethods.buildRoadPath = function (a, b) {
     }
   }
   if (from[goal] < 0) return false;
+  var next = goal;
   for (var p = goal; p !== start; p = from[p]) {
+    next = p;
     if (this.road[p]) continue;
     this.road[p] = 1;
     this.paved[p] = this.inTown(p % size, Math.floor(p / size)) ? 1 : 0;
   }
-  return true;
+  return { x: next % size, y: Math.floor(next / size) };
 };
 
-/* Connect each road tile to its road neighbours that can take the road. */
+/* Connect each road tile to its road neighbours that can take the road;
+ * a road stop only on its open sides (stopOpen() in stops.js). */
 townMethods.setRoadBits = function () {
   var size = this.size;
   for (var t = 0; t < this.road.length; t++) {
@@ -290,7 +294,7 @@ townMethods.setRoadBits = function () {
     var x = t % size, y = (t - x) / size, bits = 0;
     for (var d = 0; d < 4; d++) {
       var dir = ROAD_DIRS[d], nt = x + dir[1] + (y + dir[2]) * size;
-      if (this.road[nt] && (this.roadAxes[nt] & (dir[1] ? ROAD_X : ROAD_Y))) bits |= dir[0];
+      if (this.road[nt] && (this.roadAxes[nt] & (dir[1] ? ROAD_X : ROAD_Y)) && this.stopOpen(t, d) && this.stopOpen(nt, (d + 2) % 4)) bits |= dir[0];
     }
     this.roadBits[t] = bits || ROAD_Y;
   }

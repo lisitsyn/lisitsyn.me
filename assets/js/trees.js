@@ -25,7 +25,7 @@ var MAP_HEIGHT_LIMIT_ORIGINAL = 15;
 treeMethods.canPlantTree = function (x, y) {
   if (!this.isInner(x, y)) return false;
   var t = x + y * this.size;
-  if (this.treeType[t] !== NO_TREE || this.road[t] || this.house[t] >= 0 || this.rail[t] || this.isAirport(t)) return false;
+  if (this.treeType[t] !== NO_TREE || this.road[t] || this.house[t] >= 0 || this.rail[t] || this.isAirport(t) || this.isFactory(t)) return false;
   switch (this.ground[t]) {
     case GROUND_ROCKS: case GROUND_SEA: return false;
     case GROUND_SHORE:

@@ -126,8 +126,8 @@ airportMethods.generateAirport = function () {
   }
 };
 
-/* Level the site and claim its tiles, then lay the road; without a road,
- * put everything back and return false. */
+/* Level the site and claim its tiles, then lay the road, which ends in a
+ * bus station; without a road, put everything back and return false. */
 airportMethods.buildAirport = function (site) {
   var size = this.size, x0 = site.x, y0 = site.y, i, j, t;
   var saved = [], ground = [];
@@ -152,11 +152,12 @@ airportMethods.buildAirport = function (site) {
     var e = Math.hypot(tw.x - cx, tw.y - cy);
     if (e < d) { d = e; town = tw; }
   });
-  var entrance = { x: x0 - 1, y: y0 + site.entrance };
-  if (this.buildRoadPath(entrance, town)) {
+  var entrance = { x: x0 - 1, y: y0 + site.entrance }, next = this.buildRoadPath(entrance, town);
+  if (next) {
     t = entrance.x + entrance.y * size;
     this.road[t] = 1;
     this.paved[t] = this.inTown(entrance.x, entrance.y) ? 1 : 0;
+    this.addBayStop(entrance, next, false);
     return true;
   }
   for (j = 0; j <= SIZE; j++) {
@@ -182,8 +183,8 @@ airportMethods.updateRoadAxes = function (x0, y0) {
 
 /* The site with its north tile at (x0, y0) as { x, y, level, cost,
  * entrance }, or null. The entrance is the row whose ring tile on the
- * north-east side will take a road towards the airport after levelling:
- * its outer corners at one height, so it ends up flat or climbing along x. */
+ * north-east side will be flat after levelling, its outer corners level
+ * with the airport, for the bus station (stops.js) where the road ends. */
 airportMethods.airportSite = function (x0, y0) {
   var size = this.size, i, j, t;
   for (j = -1; j <= SIZE; j++) {
@@ -208,7 +209,7 @@ airportMethods.airportSite = function (x0, y0) {
   var entrance = -1;
   for (i = 0; i < ENTRANCE_ROWS.length && entrance < 0; i++) {
     j = ENTRANCE_ROWS[i];
-    if (this.tileHeight(x0 - 1, y0 + j) === this.tileHeight(x0 - 1, y0 + j + 1)) entrance = j;
+    if (this.tileHeight(x0 - 1, y0 + j) === level && this.tileHeight(x0 - 1, y0 + j + 1) === level) entrance = j;
   }
   if (entrance < 0) return null;
   var cx = x0 + SIZE / 2, cy = y0 + SIZE / 2, d = Infinity;

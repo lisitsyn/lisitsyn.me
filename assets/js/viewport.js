@@ -46,7 +46,7 @@ var OCCLUDER_REACH = 4;
  * movement. */
 var MODE_STILL = "still", MODE_ANIMATING = "animating", MODE_PAUSED = "paused";
 
-/* atlases: images indexed by ATLAS_TERRAIN, ATLAS_TREES, ATLAS_TOWN, ATLAS_RAIL, ATLAS_AIRPORT and ATLAS_ROLL;
+/* atlases: images indexed by ATLAS_TERRAIN, ATLAS_TREES, ATLAS_TOWN, ATLAS_RAIL, ATLAS_AIRPORT, ATLAS_ROLL, ATLAS_FACTORY and ATLAS_STOPS;
  * pause: the PauseControl the toolbar's pause button drives. */
 export function Viewport(canvas, world, atlases, pause) {
   this.canvas = canvas;
@@ -107,6 +107,8 @@ Viewport.prototype.cacheTiles = function () {
       Array.prototype.push.apply(parents, w.stationFrontSprites(x, y));
       Array.prototype.push.apply(parents, w.stationRearSprites(x, y, sz[1]));
       Array.prototype.push.apply(parents, w.airportSprites(x, y, sz[1]));
+      Array.prototype.push.apply(parents, w.factorySprites(x, y, sz[1]));
+      Array.prototype.push.apply(parents, w.stopSprites(x, y, sz[1]));
       Array.prototype.push.apply(parents, w.rollSprites(x, y));
       Array.prototype.push.apply(parents, w.treeSprites(x, y, sz[0], sz[1]));
       Array.prototype.push.apply(parents, w.houseSprites(x, y, sz[1]));
@@ -335,7 +337,9 @@ Viewport.prototype.drawVehicles = function () {
  * the trees and buildings nearer the viewer than tile (tx, ty), that is
  * on tiles with a bigger x + y. Clipping keeps a redrawn tree from
  * covering a nearer one beside the vehicle. The tile may be on a copy of
- * the map, and so may the tiles in front of it. */
+ * the map, and so may the tiles in front of it. With the ground on the
+ * GPU, they are cut out of the vehicles instead, so the GPU's own trees
+ * and buildings show through, lit and shaded as the rest of them are. */
 Viewport.prototype.drawOccluders = function (tx, ty, rect) {
   var w = this.world, t = this.sprites, ctx = this.ctx, s = this.scale, n = w.size - 1;
   var r = OCCLUDER_REACH, trees = isOn(SHOW_TREES);
@@ -343,6 +347,7 @@ Viewport.prototype.drawOccluders = function (tx, ty, rect) {
   ctx.beginPath();
   ctx.rect(rect[0], rect[1], rect[2], rect[3]);
   ctx.clip();
+  if (this.groundOnGpu) ctx.globalCompositeOperation = "destination-out";
   for (var d = 1; d <= 2 * r; d++) {
     for (var dx = Math.max(-r, d - r); dx <= r; dx++) {
       var cx = tx + dx, cy = ty + d - dx;
@@ -378,7 +383,10 @@ Viewport.prototype.frame = function (now) {
     this.updateTexts(dt);
     this.updateWater(dt);
   }
-  if (!this.drawWater()) {
+  /* With the ground on the GPU (water.js, watergpu.js), this canvas is
+   * clear but for what is drawn on it below. */
+  this.groundOnGpu = this.drawWater();
+  if (!this.groundOnGpu) {
     if (this.groundDirty) this.drawGround();
     this.ctx.drawImage(this.ground, 0, 0);
   }

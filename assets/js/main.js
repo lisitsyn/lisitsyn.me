@@ -1,6 +1,6 @@
 /*
  * Random OpenTTD-style map drawn with OpenGFX sprites: an island with towns,
- * roads, railways, an airport, a Swiss roll over the sea, trees, trucks, trains, ships, aircraft and a cat that a
+ * roads, bus and truck stops, railways, an airport, factories, a Swiss roll over the sea, trees, trucks, trains, ships, aircraft and a cat that a
  * helicopter moves about. This module wires up the page: it loads
  * the sprites, generates the world, and starts the view, panning and timers.
  *
@@ -30,13 +30,16 @@ import { World } from "./world.js";
 /* Atlases built from OpenGFX by tools/build_opengfx_atlas.py,
  * tools/build_opengfx_trees.py, tools/build_opengfx_town.py,
  * tools/build_opengfx_aircraft.py, tools/build_opengfx_trucks.py,
- * tools/build_opengfx_ships.py, tools/build_opengfx_rail.py and
- * tools/build_opengfx_airport.py. */
+ * tools/build_opengfx_ships.py, tools/build_opengfx_rail.py,
+ * tools/build_opengfx_airport.py, tools/build_opengfx_factory.py and
+ * tools/build_opengfx_stops.py. */
 var ATLAS_URL = "/assets/images/opengfx/terrain.png";
 var TREES_URL = "/assets/images/opengfx/trees.png";
 var TOWN_URL = "/assets/images/opengfx/town.png";
 var RAIL_URL = "/assets/images/opengfx/rail.png";
 var AIRPORT_URL = "/assets/images/opengfx/airport.png";
+var FACTORY_URL = "/assets/images/opengfx/factory.png";
+var STOPS_URL = "/assets/images/opengfx/stops.png";
 var AIRCRAFT_URL = "/assets/images/opengfx/aircraft.png";
 var TRUCKS_URL = "/assets/images/opengfx/trucks.png";
 /* Drawn by OpenAI's image model through tools/build_cyclists_sprite.py. */
@@ -155,9 +158,10 @@ function start() {
   if (!canvas || !canvas.getContext) return;
   var pause = new PauseControl(document.getElementById("pause-button"));
   Promise.all([
-    loadImage(ATLAS_URL), loadImage(TREES_URL), loadImage(TOWN_URL), loadImage(RAIL_URL), loadImage(AIRPORT_URL),
+    loadImage(ATLAS_URL), loadImage(TREES_URL), loadImage(TOWN_URL), loadImage(RAIL_URL), loadImage(AIRPORT_URL), loadImage(FACTORY_URL), loadImage(STOPS_URL),
   ]).then(function (loaded) {
-    loaded.push(rollAtlas());
+    /* In ATLAS_* order: the roll's goes between the airport's and the factories'. */
+    loaded.splice(5, 0, rollAtlas());
     var view = new Viewport(canvas, new World(seedFromUrl(), TOWN_DATA), loaded, pause);
     view.attachFactory(document.getElementById("factory"));
     view.resize();
