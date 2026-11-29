@@ -10,7 +10,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { CLOUD_MIDDLE, PUSH_LIFE } from "./clouds.js";
+import { MAX_PUSHES, PUSH_LIFE } from "./clouds.js";
 import { CELL_H, ROW_GRASS, ROW_WATER } from "./map.js";
 import { EFFECT_GRASS, EFFECT_HILLS, EFFECT_WIND } from "./settings.js";
 
@@ -268,11 +268,12 @@ export function grassWind(period, loopSeconds) {
  * colour c at world point w, z up, loop of the way through the loop. */
 export var GRASS_MOTION_GLSL = [
   "uniform vec4 uGrassWind;",
-  /* How the ripples from the pushes shade world point w at height z,
-   * with heightAt() for the ground's height. A push is held at
-   * CLOUD_MIDDLE up; its ripples spread from where the line of sight
-   * from there meets the ground, and run over the ground's surface, so
-   * up and down hills they go as far in all. Noise bends the rings, as
+  "uniform vec4 uPushGround[" + MAX_PUSHES + "];",
+  /* How the ripples from the pushes shade world point w at height z. A
+   * push is held at CLOUD_MIDDLE up; its ripples spread from where the
+   * line of sight from there meets the ground, uPushGround (worked out
+   * once a frame by cloudPushes() in water.js), and run over the
+   * ground's surface, so up and down hills they go as far in all. Noise bends the rings, as
    * the blades stand unevenly. `lean` is how far the rings push across
    * the screen, to the right, for the trees. */
   "float grassRipples(vec2 w, float z, float period, out float lean) {",
@@ -280,11 +281,7 @@ export var GRASS_MOTION_GLSL = [
   "  lean = 0.0;",
   "  for (int k = 0; k < uPushCount; k++) {",
   "    vec4 p = uPushes[k];",
-  "    vec3 c = vec3(p.xy - " + glslFloat(CLOUD_MIDDLE / 2) + ", 0.0);",
-  "    for (int i = 0; i < 5; i++) {",
-  "      c.z = heightAt(c.xy);",
-  "      c.xy = p.xy + (c.z - " + glslFloat(CLOUD_MIDDLE) + ") * 0.5;",
-  "    }",
+  "    vec3 c = uPushGround[k].xyz;",
   "    vec3 d = vec3(w - c.xy, (z - c.z) * " + glslFloat(RIPPLE_CLIMB) + ");",
   "    vec2 q = w / period;",
   "    float r = length(d) + " + glslFloat(RIPPLE_WOBBLE) + " * (grassNoise(q * 90.0, 90.0) + 0.4 * grassNoise(q * 230.0, 230.0)), front = " + glslFloat(RIPPLE_SPEED) + " * p.z, tail = " + glslFloat(RIPPLE_SPEED) + " * p.w;",

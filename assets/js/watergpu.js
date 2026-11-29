@@ -196,7 +196,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
       prog.set("uTrailCount", trails ? trails.count : 0);
       if (trails && trails.count) prog.set("uTrails", trails.data);
       prog.set("uPushCount", pushes ? pushes.count : 0);
-      if (pushes && pushes.count) prog.set("uPushes", pushes.data);
+      if (pushes && pushes.count) prog.set("uPushes", pushes.data).set("uPushGround", pushes.ground);
     }
 
     var wind = grassWind(period, LOOP_SECONDS);

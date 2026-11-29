@@ -440,26 +440,38 @@ var COMPOSITE_SHADER = [
   "}",
   GRASS_MOTION_GLSL,
   "uniform sampler2D uTrees;",
-  /* How far, in screen pixels to the right, the tree pixel with mask m
-   * at sprite pixel `at` sways: a slow sway, each tree in its own time,
-   * harder and leaning downwind where a gust is (grassGust()), more at
-   * the top than the trunk. */
-  "float treeSway(vec4 m, vec2 at) {",
-  "  vec3 g = groundPoint(at);",
+  /* The wind on the trees about sprite pixel `at`, for treeSway(): how
+   * far they swing, and how far they lean, harder and downwind where a
+   * gust is (grassGust()), and rocked by a press's ripples, at ground
+   * point g. It changes little over the few pixels a tree sways, so a
+   * pixel works it out once, at its own ground point, for all the tree
+   * pixels it looks at. */
+  "vec2 treeWind(vec3 g) {",
   "  float gust = grassGust(g.xy, uLoop, uPeriod);",
-  "  float sway = sin(6.2831853 * (uLoop * " + glslFloat(TREE_SWAYS) + " + m.b)) * (0.45 + 0.8 * gust) + 0.6 * gust * sign(uGrassWind.y - uGrassWind.x + 1e-3);",
+  "  vec2 wind = vec2(0.45 + 0.8 * gust, 0.6 * gust * sign(uGrassWind.y - uGrassWind.x + 1e-3));",
   "  if (uPushCount > 0) {",
   "    float lean;",
   "    grassRipples(g.xy, g.z, uPeriod, lean);",
-  "    sway += " + glslFloat(TREE_PUSH) + " * lean;",
+  "    wind.y += " + glslFloat(TREE_PUSH) + " * lean;",
   "  }",
-  "  sway = clamp(sway, -" + glslFloat(TREE_LEAN) + ", " + glslFloat(TREE_LEAN) + ");",
+  "  return wind;",
+  "}",
+  /* How far, in screen pixels to the right, the tree pixel with mask m
+   * sways in `wind`: a slow sway, each tree in its own time, more at the
+   * top than the trunk. */
+  "float treeSway(vec4 m, vec2 wind) {",
+  "  float sway = clamp(sin(6.2831853 * (uLoop * " + glslFloat(TREE_SWAYS) + " + m.b)) * wind.x + wind.y, -" + glslFloat(TREE_LEAN) + ", " + glslFloat(TREE_LEAN) + ");",
   "  return floor(sway * pow(m.g, 1.5) * " + glslFloat(TREE_SWAY) + " * uSeaScale + 0.5);",
   "}",
   GROUND_GLSL,
   "vec4 treeAt(vec2 q) { return texture(uTrees, groundUV(q)); }",
   "void main() {",
   "  vec2 xy = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y);",
+  /* The ground point under this pixel, for the trees and the grass,
+   * found when first needed. */
+  "  vec2 at = floor((xy - uOrigin) / uSeaScale);",
+  "  vec3 g = vec3(0.0);",
+  "  bool gKnown = false;",
   /* Trees sway: a tree pixel shows the tree pixel that has swayed onto
    * it, or else the ground it uncovered beside it; a pixel next to a
    * tree, the tree when it sways over. */
@@ -467,18 +479,23 @@ var COMPOSITE_SHADER = [
   "  vec4 m = treeAt(xy);",
   "  bool leaf = false;",
   "  if (effect(" + EFFECT_TREES + ") && m.r > 0.5) {",
-  "    src = xy - vec2(treeSway(m, floor((xy - uOrigin) / uSeaScale)), 0.0);",
+  "    g = groundPoint(at);",
+  "    gKnown = true;",
+  "    src = xy - vec2(treeSway(m, treeWind(g)), 0.0);",
   "    leaf = treeAt(src).r > 0.5;",
   /* Over the water, a canopy swaying aside would uncover sea the sea
    * pass has not drawn there: it stays put. */
   "    if (!leaf && isWater(texture(uGround, groundUV(src)).rgb)) { src = xy; leaf = true; }",
   "  } else if (effect(" + EFFECT_TREES + ")) {",
+  "    vec2 wind = vec2(0.0);",
+  "    bool windKnown = false;",
   "    for (int k = 1; k <= " + Math.ceil(TREE_SWAY * TREE_LEAN + 1) + "; k++) {",
   "      for (int side = -1; side <= 1; side += 2) {",
   "        vec2 q = xy + vec2(float(side * k) * uSeaScale, 0.0);",
   "        vec4 mq = treeAt(q);",
   "        if (mq.r < 0.5) continue;",
-  "        vec2 c = xy - vec2(treeSway(mq, floor((q - uOrigin) / uSeaScale)), 0.0);",
+  "        if (!windKnown) { g = groundPoint(at); gKnown = true; wind = treeWind(g); windKnown = true; }",
+  "        vec2 c = xy - vec2(treeSway(mq, wind), 0.0);",
   "        if (treeAt(c).r > 0.5) { src = c; leaf = true; break; }",
   "      }",
   "      if (leaf) break;",
@@ -490,13 +507,12 @@ var COMPOSITE_SHADER = [
   "    fragColor = vec4(hdrBoost(toDisplay(texture(uSea, gl_FragCoord.xy / (uSeaSize * uSeaScale)).rgb, uP3)), 1.0);",
   "    return;",
   "  }",
-  "  vec2 at = floor((xy - uOrigin) / uSeaScale);",
   "  vec2 w = vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5;",
   "  vec2 uv = w / uPeriod;",
   "  vec3 c = ground.rgb;",
   "  if (ground.a < 0.995) { if (effect(" + EFFECT_WAVES + ")) c = swash(c, at, ground.a * " + glslFloat(BEACH_REACH) + ", uv, surfAt(0.0, uv), uPeriod); }",
   "  else if (ground.a < 0.999) {",
-  "    vec3 g = groundPoint(at);",
+  "    if (!gKnown) g = groundPoint(at);",
   "    c = grassMoving(c, g.xy, g.z, uLoop, uPeriod);",
   "  }",
   /* Leaves flicker as they turn in the wind. */
@@ -1394,18 +1410,28 @@ waterMethods.releaseClouds = function () {
   if (this.water) this.water.holding = null;
 };
 
-/* The pushes for the shaders, as { data, count }, drifting with the wind
- * once let go, at the copy of the map nearest the camera. A finger held
- * still keeps pushing. */
+/* The pushes for the shaders, as { data, ground, count }, drifting with
+ * the wind once let go, at the copy of the map nearest the camera; and
+ * where the line of sight from each, CLOUD_MIDDLE up, meets the ground,
+ * for the grass's ripples (uPushGround in grass.js). A finger held still
+ * keeps pushing. */
 waterMethods.cloudPushes = function () {
   var water = this.water, now = water.ms / 1000;
   if (water.holding) this.pushClouds(water.holding[0], water.holding[1]);
   var pushes = water.pushes = (water.pushes || []).filter(function (p) { return now - p.last < PUSH_LIFE; });
   if (!pushes.length) return null;
   var wind = cloudWind(this.period()), data = water.pushData || (water.pushData = new Float32Array(MAX_PUSHES * 4));
+  var ground = water.pushGround || (water.pushGround = new Float32Array(MAX_PUSHES * 4)), w = this.world;
   pushes.forEach(function (p, i) {
     var gone = now - p.last, at = this.nearCamera(p.x + wind[0] * gone, p.y + wind[1] * gone);
     data.set([at[0], at[1], now - p.start, gone], i * 4);
+    var cx = at[0] - CLOUD_MIDDLE / 2, cy = at[1] - CLOUD_MIDDLE / 2, cz = 0;
+    for (var k = 0; k < 5; k++) {
+      cz = w.pixelZ(cx, cy);
+      cx = at[0] + (cz - CLOUD_MIDDLE) * 0.5;
+      cy = at[1] + (cz - CLOUD_MIDDLE) * 0.5;
+    }
+    ground.set([cx, cy, cz, 0], i * 4);
   }, this);
-  return { data: data, count: pushes.length };
+  return { data: data, ground: ground, count: pushes.length };
 };

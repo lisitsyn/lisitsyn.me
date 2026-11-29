@@ -618,6 +618,7 @@ export function setSky(gl, p, sky) {
   if (trails && trails.count) gl.uniform4fv(p.u.uTrails, trails.data);
   gl.uniform1i(p.u.uPushCount, pushes ? pushes.count : 0);
   if (pushes && pushes.count) gl.uniform4fv(p.u.uPushes, pushes.data);
+  if (pushes && pushes.count && p.u.uPushGround) gl.uniform4fv(p.u.uPushGround, pushes.ground);
 }
 
 /* The clouds' own WebGL 2 canvas, to go over the page's, or null where
