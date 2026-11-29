@@ -213,16 +213,16 @@ rollViewMethods.rollOrigin = function () {
   return [o[0] + (wy - wx) * 2 * s, o[1] + (wx + wy) * s];
 };
 
-/* Draw its reflection into ctx, a canvas at one pixel per sprite pixel
- * (see reflectionLayer() in water.js); returns whether it is in view. */
-rollViewMethods.drawRollReflection = function (ctx) {
-  if (!this.world.roll) return false;
+/* Its reflection, if in view of a screen w by h sprite pixels, as
+ * [image, x, y] in sprite pixels (see reflectionLayer() in water.js);
+ * or null. */
+rollViewMethods.rollReflectionSprite = function (w, h) {
+  if (!this.world.roll) return null;
   if (!this.rollReflection) this.rollReflection = drawPoints(null, true, this.rollAmount || 0);
   var o = this.rollOrigin(), s = this.scale;
   var x = Math.floor(o[0] / s) + REFLECTED[0], y = Math.floor(o[1] / s) + REFLECTED[1];
-  if (x + REFLECTED[2] < 0 || x > ctx.canvas.width || y + REFLECTED[3] < 0 || y > ctx.canvas.height) return false;
-  ctx.drawImage(this.rollReflection, x, y);
-  return true;
+  if (x + REFLECTED[2] < 0 || x > w || y + REFLECTED[3] < 0 || y > h) return null;
+  return [this.rollReflection, x, y];
 };
 
 /* Is canvas pixel (px, py) on or around the roll or its reflection? */

@@ -13,6 +13,7 @@ import { aircraftMethods } from "./aircraft.js";
 import { catMethods } from "./cat.js";
 import { ATLAS_TERRAIN, ATLAS_TREES } from "./map.js";
 import { SHOW_ROAD_VEHICLES, SHOW_SHIPS, SHOW_TRAINS, SHOW_TREES, isOn } from "./settings.js";
+import { cpu, frame as profileFrame, now as profileNow } from "./profile.js";
 import { helicopterMethods } from "./helicopter.js";
 import { moneyMethods } from "./money.js";
 import { PauseControl } from "./pause.js";
@@ -27,6 +28,11 @@ import { gpuWaterMethods } from "./watergpu.js";
 /* Sprite entries: atlas, sx, sy, w, h, left, top. */
 /* MILLISECONDS_PER_TICK */
 var TICK_MS = 27;
+/* Left alone for IDLE_AFTER_MS, with nothing pressed into the clouds or
+ * the roll still, the map draws only every IDLE_FRAME_MS, about 30 times
+ * a second rather than 37; everything moves by the time gone, so as far
+ * all the same. Any pointer on the map brings it back at once. */
+var IDLE_AFTER_MS = 3000, IDLE_FRAME_MS = 33;
 var SPRITE_FIELDS = 7;
 /* Trees and buildings up to this many tiles away from a vehicle, in x and
  * in y, can hide it; the tallest OpenGFX houses reach about 3 tiles up. */
@@ -263,13 +269,14 @@ Viewport.prototype.origin = function () {
   return [Math.round(this.canvas.width / 2 - this.cu * s), Math.round(this.canvas.height / 2 - this.cv * s)];
 };
 
-/* The copies [k, m] of the map that reach into the screen, back to front. */
-Viewport.prototype.copiesInView = function () {
-  var s = this.scale, b = this.bounds, W = this.canvas.width, H = this.canvas.height, out = [];
+/* The copies [k, m] of the map that reach into the screen, or within
+ * `pad` canvas pixels of it, back to front. */
+Viewport.prototype.copiesInView = function (pad) {
+  var s = this.scale, b = this.bounds, p = pad || 0, W = this.canvas.width + p, H = this.canvas.height + p, out = [];
   for (var k = -2; k <= 2; k++) {
     for (var m = -2; m <= 2; m++) {
       var o = this.copyOrigin(k, m), x = o[0] + b[0] * s, y = o[1] + b[1] * s;
-      if (x + b[2] * s >= 0 && x <= W && y + b[3] * s >= 0 && y <= H) out.push([k, m]);
+      if (x + b[2] * s >= -p && x <= W && y + b[3] * s >= -p && y <= H) out.push([k, m]);
     }
   }
   return out.sort(function (a, b) { return a[0] + a[1] - b[0] - b[1]; });
@@ -364,16 +371,30 @@ Viewport.prototype.drawOccluders = function (tx, ty, rect) {
   ctx.restore();
 };
 
+/* A pointer is on the map: draw at the full rate for a while (see IDLE_AFTER_MS). */
+Viewport.prototype.touched = function () {
+  this.lastTouch = performance.now();
+};
+
+/* How long to wait between frames at time `now`. */
+Viewport.prototype.frameMs = function (now) {
+  var pressed = this.water && this.water.pushes && this.water.pushes.length;
+  var busy = now - (this.lastTouch || 0) < IDLE_AFTER_MS || pressed || this.rollMoving();
+  return busy ? TICK_MS : IDLE_FRAME_MS;
+};
+
 Viewport.prototype.frame = function (now) {
   if (this.mode === MODE_ANIMATING) {
     /* Move things at OpenTTD's tick rate rather than every display frame,
-     * which saves battery; camera moves still draw at once. */
-    if (this.lastTick !== null && now - this.lastTick < TICK_MS && !this.groundDirty) {
+     * which saves battery, and less often still when left alone (see
+     * IDLE_AFTER_MS); camera moves still draw at once. */
+    if (this.lastTick !== null && now - this.lastTick < this.frameMs(now) && !this.groundDirty) {
       this.requestFrame();
       return;
     }
     var dt = this.lastTick === null ? 0 : Math.min((now - this.lastTick) / 1000, 0.1);
     this.lastTick = now;
+    var t = profileNow();
     this.updateTrucks(dt);
     this.updateShips(dt);
     this.updateTrains(dt);
@@ -382,7 +403,11 @@ Viewport.prototype.frame = function (now) {
     this.updateRoll(dt);
     this.updateTexts(dt);
     this.updateWater(dt);
+    cpu("move", t);
   }
+  /* With ?profile=1, the frame's parts are timed (see profile.js). */
+  profileFrame(now);
+  var t0 = profileNow();
   /* With the ground on the GPU (water.js, watergpu.js), this canvas is
    * clear but for what is drawn on it below. */
   this.groundOnGpu = this.drawWater();
@@ -390,12 +415,17 @@ Viewport.prototype.frame = function (now) {
     if (this.groundDirty) this.drawGround();
     this.ctx.drawImage(this.ground, 0, 0);
   }
+  cpu("ground and sea", t0);
+  t0 = profileNow();
   this.drawVehicles();
+  cpu("vehicles", t0);
+  t0 = profileNow();
   this.drawFactory();
   this.drawMailSign();
   this.drawHelicopter();
   this.drawAircraft();
   this.drawTexts();
+  cpu("overlays", t0);
   if (!this.shown) {
     /* Fade in once the first frame is on the canvas (see #terrain.ready in css/main.css). */
     this.shown = true;

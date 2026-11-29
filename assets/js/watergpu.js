@@ -87,10 +87,11 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
     gpuProgram(gpu, G.fft, null, ["rgba32float"], { unfilterable: { uInput: 1 } }),
     gpuProgram(gpu, G.fft, null, ["rgba16float"], { unfilterable: { uInput: 1 } }),
     gpuProgram(gpu, G.sea, null, ["rgba8unorm"]),
-    gpuProgram(gpu, G.composite, null, [CANVAS_FORMAT], { flipY: true }),
+    gpuProgram(gpu, G.composite, null, ["rgba16float"]),
     gpuProgram(gpu, C.shape, null, ["rgba16float"]),
     gpuProgram(gpu, C.light, null, ["rgba16float"]),
     gpuProgram(gpu, C.draw, null, [CANVAS_FORMAT], { flipY: true }),
+    gpuProgram(gpu, G.upscale, null, [CANVAS_FORMAT], { flipY: true }),
   ]).then(function (p) {
     if (p.some(function (x) { return !x; })) return null;
     return build(p);
@@ -98,7 +99,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
 
   function build(p) {
     var sprite = p[0], coastRows = p[1], coastColumns = p[2], grass = p[3], spectrum = p[4], fft = p[5], fftLast = p[6];
-    var sea = p[7], composite = p[8], shape = p[9], light = p[10], cloudDraw = p[11];
+    var sea = p[7], composite = p[8], shape = p[9], light = p[10], cloudDraw = p[11], upscale = p[12];
     var skies = gpuCloudKeys(gpu, mipmaps, shape, light);
 
     /* Data that does not change: the shore distances, heights, atlases. */
@@ -201,6 +202,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
 
     var wind = grassWind(period, LOOP_SECONDS);
     composite.set("uPeriod", period).set("uP3", p3 ? 1 : 0).set("uGrassWind", wind).set("uHdrBoost", HDR_BOOST);
+    upscale.set("uP3", p3 ? 1 : 0).set("uHdrBoost", HDR_BOOST);
     cloudDraw.set("uPeriod", period).set("uP3", p3 ? 1 : 0).set("uHdrBoost", HDR_BOOST);
     sea.set("uPeriod", period);
 
@@ -227,7 +229,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
       composite.set("uEffects", effects);
       grass.set("uEffects", effects);
       cloudDraw.set("uEffects", effects);
-      var key = [width, height, scale, origin[0], origin[1], effects].join();
+      var key = [width, height, scale, low.anchor[0], low.anchor[1], effects].join();
       if (drawnFor !== key) {
         drawGround(encoder, low, copies, origin);
         drawnFor = key;
@@ -237,13 +239,14 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
       var lw = Math.ceil(width / scale), lh = Math.ceil(height / scale), seaTex = sized("sea", lw, lh, "rgba8unorm", "linear");
       var reflectTex = noReflection;
       if (reflection) {
-        if (!reflectionTex || reflectionTex.w !== reflection.width || reflectionTex.h !== reflection.height) {
+        var rc = reflection.canvas;
+        if (!reflectionTex || reflectionTex.w !== rc.width || reflectionTex.h !== rc.height) {
           if (reflectionTex) reflectionTex.destroy();
-          reflectionTex = gpuTexture(gpu, reflection.width, reflection.height, "rgba8unorm", "linear", "clamp");
+          reflectionTex = gpuTexture(gpu, rc.width, rc.height, "rgba8unorm", "linear", "clamp");
         }
-        device.queue.copyExternalImageToTexture({ source: reflection }, { texture: reflectionTex.texture, premultipliedAlpha: true }, [reflection.width, reflection.height]);
+        device.queue.copyExternalImageToTexture({ source: rc }, { texture: reflectionTex.texture, premultipliedAlpha: true }, [rc.width, rc.height]);
         reflectTex = reflectionTex;
-        sea.set("uReflectSize", reflection.width, reflection.height);
+        sea.set("uReflectRect", reflection.rect);
       }
       var surf = WATER_SETUP.SURF_WAVES * 2 * Math.PI * loop;
       sea.set("uLoop", loop).set("uWaveBlend", t - step).set("uSurf", surf).set("uCloudDrift", drift[0], drift[1]).set("uCloudBlend", keys.blend)
@@ -256,12 +259,19 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
         seaTextures["uWavesNext_" + i] = c.waves[slots[1]];
       });
       sea.draw(encoder, [seaTex.target], [CLEAR], seaTextures);
-      composite.set("uSize", width, height).set("uSeaSize", lw, lh).set("uSeaScale", scale).set("uOrigin", origin[0], origin[1])
-        .set("uLoop", loop).set("uSurf", surf).set("uCloudDrift", drift[0], drift[1]).set("uCloudBlend", keys.blend).set("zTargetHeight", height)
+      /* The land at one pixel per sprite pixel (see COMPOSITE_SHADER in
+       * water.js), as floats for HDR's brighter than white; then the
+       * canvas from it and the sea. */
+      var phase = [((origin[0] % scale) + scale) % scale, ((origin[1] % scale) + scale) % scale];
+      var land = sized("land", Math.ceil(width / scale) + 2, Math.ceil(height / scale) + 2, "rgba16float", "nearest");
+      composite.set("uLowGrid", phase[0], phase[1]).set("uSeaScale", scale).set("uOrigin", origin[0], origin[1])
+        .set("uLoop", loop).set("uSurf", surf).set("uCloudDrift", drift[0], drift[1]).set("uCloudBlend", keys.blend)
         .set("uGroundGrid", low.grid).set("uGroundSize", low.w, low.h);
       setSky(composite, skyData);
-      composite.draw(encoder, [ground.ctx.getCurrentTexture().createView()], [BLACK],
-        { uClouds: keys.now, uCloudsNext: keys.next, uHeight: heightTex, uTrees: held.trees, uGround: held.shaded, uSea: seaTex });
+      composite.draw(encoder, [land.target], [CLEAR],
+        { uClouds: keys.now, uCloudsNext: keys.next, uHeight: heightTex, uTrees: held.trees, uGround: held.shaded });
+      upscale.set("uSize", width, height).set("uSeaSize", lw, lh).set("uSeaScale", scale).set("uLowGrid", phase[0], phase[1]).set("zTargetHeight", height);
+      upscale.draw(encoder, [ground.ctx.getCurrentTexture().createView()], [BLACK], { uLand: land, uSea: seaTex });
       /* The clouds, at their own lower resolution. */
       var pixel = scale * CLOUD_SETUP.PIXEL, cw = Math.ceil(width / pixel), ch = Math.ceil(height / pixel);
       if (sky.canvas.width !== cw || sky.canvas.height !== ch) {

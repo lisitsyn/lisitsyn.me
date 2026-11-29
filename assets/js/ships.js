@@ -24,6 +24,11 @@ var SHIP_CELL_W = 96, SHIP_CELL_H = 56;
 var SHIP_SPEED = 12;               // world units per second, under a tile
 var SEA_TILES_PER_SHIP = 200, MAX_SHIPS = 40;
 var KEEP_COURSE = 0.75;            // chance to sail straight on when it can
+/* A ship with another within SHIP_GAP world units ahead of it, inside
+ * AHEAD of straight on (the cosine of the angle), stops, waits
+ * SHIP_STOP_SECONDS, then turns round and sails back the way it came.
+ * Two ships meeting head on both do. */
+var SHIP_GAP = 24, AHEAD = 0.5, SHIP_STOP_SECONDS = 1.5;
 
 /* Is tile (x, y) open sea, not under the Swiss roll (swissroll.js)? The
  * map wraps around (see Viewport.prototype.period()), so ships sail off
@@ -175,9 +180,43 @@ shipMethods.attachShips = function (sprites) {
 
 /* A ship sails from the middle of tile (tx, ty) to the middle of the next
  * tile in direction `dir`, then picks its next course there. */
+/* Is another of `ships` close ahead of ship k (see SHIP_GAP)? Positions
+ * are compared across the map's wrap, `period` world units. */
+function blocked(ships, k, period) {
+  var dd = DIR_DELTA[k.dir], dl = Math.hypot(dd[0], dd[1]);
+  return ships.some(function (j) {
+    if (j === k || j.dir < 0) return false;
+    var dx = j.x - k.x, dy = j.y - k.y;
+    dx -= Math.round(dx / period) * period;
+    dy -= Math.round(dy / period) * period;
+    var d = Math.hypot(dx, dy);
+    return d < SHIP_GAP && (dx * dd[0] + dy * dd[1]) / dl > AHEAD * d;
+  });
+}
+
+/* Ship k turns round, to sail back to the middle of the tile it left. */
+function turnBack(w, k) {
+  var dd = DIR_DELTA[k.dir];
+  k.tx += dd[0];
+  k.ty += dd[1];
+  k.dir = (k.dir + 4) % 8;
+  wrapShip(w, k);
+}
+
 shipMethods.updateShips = function (dt) {
-  var w = this.world;
+  var w = this.world, ships = this.ships, period = (w.size - 1) * 16;
   this.ships.forEach(function (k) {
+    if (k.dir < 0) return;
+    /* Stopped for a ship ahead: wait, then turn round. */
+    if (k.stopped > 0) {
+      k.stopped -= dt;
+      if (k.stopped <= 0) turnBack(w, k);
+      return;
+    }
+    if (blocked(ships, k, period)) {
+      k.stopped = SHIP_STOP_SECONDS;
+      return;
+    }
     var left = SHIP_SPEED * dt;
     while (left > 0 && k.dir >= 0) {
       var dd = DIR_DELTA[k.dir];
@@ -200,11 +239,21 @@ shipMethods.updateShips = function (dt) {
   });
 };
 
+/* OpenGFX puts a ship's position at its stern, the hull reaching out
+ * ahead, so turning swung it round there and its middle jumped some 20
+ * pixels at each turn. Ships are drawn with the middle of their view on
+ * their position instead, so a turn turns them where they are; raised
+ * by SHIP_RISE[type], the middle of all its views' offsets on average,
+ * so they sit as high as before. */
+var SHIP_RISE = SHIP_VIEWS.map(function (views) {
+  return views.reduce(function (sum, v) { return sum + v[3] + v[1] / 2; }, 0) / views.length;
+});
+
 /* Where ship k's sprite goes on the canvas, [x, y], at its copy nearest
  * the camera. */
 shipMethods.shipAt = function (k) {
   var s = this.scale, o = this.originAt(k.x, k.y), v = SHIP_VIEWS[k.type][k.dir];
-  return [o[0] + Math.round((k.y - k.x) * 2 + v[2]) * s, o[1] + Math.round(k.x + k.y + v[3]) * s];
+  return [o[0] + Math.round((k.y - k.x) * 2 - v[0] / 2) * s, o[1] + Math.round(k.x + k.y + SHIP_RISE[k.type] - v[1] / 2) * s];
 };
 
 /* Draw one ship; returns its screen rectangle as [x, y, w, h], or null
@@ -217,17 +266,16 @@ shipMethods.drawShip = function (k) {
   return [dx, dy, v[0] * s, v[1] * s];
 };
 
-/* Draw the ships' reflections into ctx, a canvas at one pixel per sprite
- * pixel; returns whether any is in view. */
-shipMethods.drawShipReflections = function (ctx) {
-  var s = this.scale, any = false;
+/* The ships' reflections in view of a screen w by h sprite pixels, as
+ * [image, x, y] in sprite pixels (see reflectionLayer() in water.js). */
+shipMethods.shipReflectionSprites = function (w, h) {
+  var s = this.scale, out = [];
   this.ships.forEach(function (k) {
     if (k.dir < 0) return;
     var r = this.shipReflections[k.type][k.dir], at = this.shipAt(k);
     var x = Math.floor(at[0] / s), y = Math.floor(at[1] / s);
-    if (x + r.width < 0 || x > ctx.canvas.width || y + r.height < 0 || y > ctx.canvas.height) return;
-    ctx.drawImage(r, x, y);
-    any = true;
+    if (x + r.width < 0 || x > w || y + r.height < 0 || y > h) return;
+    out.push([r, x, y]);
   }, this);
-  return any;
+  return out;
 };

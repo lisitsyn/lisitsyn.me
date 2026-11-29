@@ -19,6 +19,7 @@ import { CAT_MOVE_INTERVAL, FIRST_CAT_MOVE_DELAY } from "./helicopter.js";
 import { FIRST_FLIGHT_DELAY, FLIGHT_INTERVAL, randomBetween } from "./aircraft.js";
 import { attachHdrOption } from "./hdr.js";
 import { attachSettings, onEffectsChange } from "./settings.js";
+import { PROFILING } from "./profile.js";
 import { MONEY_INTERVAL, TEXT_FONT } from "./money.js";
 import { PauseControl } from "./pause.js";
 import { ROLL_URL, rollAtlas } from "./swissroll.js";
@@ -96,6 +97,7 @@ function attachPanning(canvas, view) {
     return view.hitsFactory(e.clientX * dpr, e.clientY * dpr);
   }
   canvas.addEventListener("pointerdown", function (e) {
+    view.touched();
     if (drag.state !== DRAG_IDLE || e.button !== 0) return;
     drag = { state: DRAG_DRAGGING, id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0 };
     canvas.setPointerCapture(e.pointerId);
@@ -103,6 +105,7 @@ function attachPanning(canvas, view) {
     view.pushClouds(e.clientX, e.clientY);
   });
   canvas.addEventListener("pointermove", function (e) {
+    view.touched();
     if (drag.state !== DRAG_DRAGGING) {
       canvas.classList.toggle("on-link", linkAt(e) !== null || onFactory(e));
       if (e.pointerType === "mouse") view.hoverRoll(onRoll(e));
@@ -167,7 +170,8 @@ function start() {
     view.resize();
     if (!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) {
       view.attachWater(loaded[0]);
-      view.attachGpuWater();
+      /* ?profile=1 times the WebGL renderer only (see profile.js). */
+      if (!PROFILING) view.attachGpuWater();
     }
     /* Trees may be hidden with reduced motion too, so the ground is drawn again on any change. */
     onEffectsChange(function () {

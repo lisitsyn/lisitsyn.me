@@ -12,6 +12,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { P3_GLSL, glslFloat, makeTexture, program, useDisplayP3 } from "./gl.js";
+import { mark } from "./profile.js";
 import { MAP_SIZE } from "./map.js";
 import { EFFECTS_GLSL, EFFECT_CLOUDS, EFFECT_SHADOWS, effectsOn } from "./settings.js";
 
@@ -59,8 +60,9 @@ export var CLOUD_MIDDLE = CLOUD_BASE + CLOUD_THICKNESS / 2;
  * wrap and every copy of the map shows the same sky. */
 var CLOUD_LOOP_SECONDS = 720;
 var CLOUD_DRIFT = [2, 1];
-/* A cloud pixel is CLOUD_PIXEL sprite pixels: clouds are soft. */
-var CLOUD_PIXEL = 2;
+/* A cloud pixel is CLOUD_PIXEL sprite pixels: clouds are soft, and at 3
+ * they cost under half what they did at 2 (see ?profile=1, profile.js). */
+var CLOUD_PIXEL = 3;
 /* The map repeats every PERIOD world units (Viewport.prototype.period()). */
 var PERIOD = (MAP_SIZE - 1) * 16;
 /* The sun and the light, as in the sea shader (water.js). */
@@ -468,7 +470,7 @@ export var CLOUD_GLSL = [
  * rising in columns as tall as the cloud is thick, rounded and thinning
  * at the top, and lumpy, the lumps shifting with height so the billows
  * look solid. Rows are as on the screen. */
-var MARCH_STEPS = 24;
+var MARCH_STEPS = 16;
 /* Extinction per world unit of fully dense cloud: a column of it the
  * full thickness through is all but opaque. */
 var CLOUD_SIGMA = 0.11;
@@ -655,7 +657,9 @@ export function makeClouds(period) {
       canvas.width = w;
       canvas.height = h;
     }
+    mark(gl, "cloud keys");
     var drift = cloudDrift(seconds, period), blend = keys.update(seconds);
+    mark(gl, "clouds");
     gl.viewport(0, 0, w, h);
     gl.uniform1f(draw.u.uCloudBlend, blend);
     gl.uniform1i(draw.u.uEffects, effectsOn());
@@ -666,6 +670,7 @@ export function makeClouds(period) {
     gl.uniform1f(draw.u.uPixel, pixel);
     gl.uniform2f(draw.u.uLow, w, h);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    mark(gl, null);
   };
   return clouds;
 }

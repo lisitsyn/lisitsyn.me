@@ -20,6 +20,7 @@ import { CLOUD_GLOSS, CLOUD_GLSL, CLOUD_MIDDLE, CLOUD_SHADE, MAX_PUSHES, PUSH_LI
 import { BEACH_GLSL, BEACH_REACH, SWASH_GLSL, coastShaders, markBeach } from "./beach.js";
 import { GRASS_GLSL, GRASS_MOTION_GLSL, HILL_GLSL, grassWind, markGrass } from "./grass.js";
 import { P3_GLSL, glslFloat, makeTexture, program, useDisplayP3 } from "./gl.js";
+import { mark } from "./profile.js";
 import { makeRandom } from "./random.js";
 import { EFFECTS_GLSL, EFFECT_REFLECTIONS, EFFECT_TREES, EFFECT_WAVES, SHOW_SHIPS, SHOW_TREES, effectsOn, isOn } from "./settings.js";
 
@@ -329,12 +330,21 @@ var GROUND_GLSL = [
 ].join("\n");
 
 /* The ground's size and grid (see GROUND_GLSL) for a canvas w by h with
- * the map's origin at `origin`, at scale `scale`; and the origin of each
- * copy of the map in `copies` as ground pixels. */
+ * the map's origin at `origin`, at scale `scale`; its anchor, the sprite
+ * pixel from the map's origin that its first pixel is drawn for; and
+ * at(o), the origin of a copy of the map whose origin is at canvas pixel
+ * o, as ground pixels. The ground reaches GROUND_MARGIN sprite pixels or
+ * more beyond the canvas on every side, and its anchor moves in steps of
+ * GROUND_MARGIN, so a camera moving less than that draws from the same
+ * ground: it is drawn again (the sprites, the coast and the grass) only
+ * when the anchor moves, not on every frame of a drag. */
+var GROUND_MARGIN = 128;
 function lowGround(w, h, origin, scale) {
-  var gx = ((origin[0] % scale) + scale) % scale, gy = ((origin[1] % scale) + scale) % scale;
+  var m = GROUND_MARGIN;
+  var ax = Math.floor((-origin[0] / scale - m) / m) * m, ay = Math.floor((-origin[1] / scale - m) / m) * m;
+  var gx = origin[0] + ax * scale, gy = origin[1] + ay * scale;
   return {
-    w: Math.ceil(w / scale) + 2, h: Math.ceil(h / scale) + 2, grid: [gx, gy, scale, 0],
+    w: Math.ceil(w / scale) + 2 * m + 2, h: Math.ceil(h / scale) + 2 * m + 2, grid: [gx, gy, scale, 0], anchor: [ax, ay],
     at: function (o) { return [(o[0] - gx) / scale + 1, (o[1] - gy) / scale + 1]; },
   };
 }
@@ -388,19 +398,19 @@ var GRASS_SHADER = [
   "}",
 ].join("\n");
 
-/* The sea is smooth, so it is drawn at one pixel per sprite pixel, a
- * quarter of the work on a high-density screen; this puts it under the
- * ground, with its grass and beaches shaded, at full resolution, blending
- * between its pixels, so the land and the coastline stay as sharp as the
- * sprites. The swash runs up the beaches here, in time with the surf
- * (see the sea shader). */
+/* The land, from the ground with its grass and beaches shaded, moving in
+ * the wind, under the clouds' shadows: at one pixel per sprite pixel, as
+ * all of it is pixel art, into a target laid out like the canvas's
+ * sprite pixels (see lowGround(): its pixel i covers canvas pixels from
+ * uLowGrid.xy + (i - 1) * uSeaScale), rows top first; a quarter of the
+ * work on a high-density screen, a ninth on a phone. The sea is left
+ * clear, alpha 0, for UPSCALE_SHADER to put in. The swash runs up the
+ * beaches here, in time with the surf (see the sea shader). */
 var COMPOSITE_SHADER = [
   "#version 300 es",
   "precision highp float;",
   "uniform sampler2D uGround;",
-  "uniform sampler2D uSea;",
-  "uniform vec2 uSize;",
-  "uniform vec2 uSeaSize;",
+  "uniform vec2 uLowGrid;",
   "uniform float uSeaScale;",
   "uniform vec2 uOrigin;",
   "uniform float uPeriod;",
@@ -466,7 +476,8 @@ var COMPOSITE_SHADER = [
   GROUND_GLSL,
   "vec4 treeAt(vec2 q) { return texture(uTrees, groundUV(q)); }",
   "void main() {",
-  "  vec2 xy = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y);",
+  /* The middle of the canvas pixels this pixel covers, rows down. */
+  "  vec2 xy = uLowGrid + (floor(gl_FragCoord.xy) - 0.5) * uSeaScale;",
   /* The ground point under this pixel, for the trees and the grass,
    * found when first needed. */
   "  vec2 at = floor((xy - uOrigin) / uSeaScale);",
@@ -502,9 +513,10 @@ var COMPOSITE_SHADER = [
   "    }",
   "  }",
   "  vec4 ground = texture(uGround, groundUV(src));",
-  /* The sea is shaded in the clouds' shadow by its own shader. */
+  /* The sea, shaded in the clouds' shadow by its own shader, is put in
+   * by UPSCALE_SHADER. */
   "  if (isWater(ground.rgb)) {",
-  "    fragColor = vec4(hdrBoost(toDisplay(texture(uSea, gl_FragCoord.xy / (uSeaSize * uSeaScale)).rgb, uP3)), 1.0);",
+  "    fragColor = vec4(0.0);",
   "    return;",
   "  }",
   "  vec2 w = vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5;",
@@ -530,6 +542,33 @@ var COMPOSITE_SHADER = [
   "  }",
   /* The swash's foam on the sand, as bright as the sea's. */
   "  fragColor = vec4(ground.a < 0.995 ? hdrBoost(shown) : shown, 1.0);",
+  "}",
+].join("\n");
+
+/* The canvas: each pixel the land's sprite pixel under it (see
+ * COMPOSITE_SHADER), or where that is sea, the sea, drawn at one pixel
+ * per sprite pixel too, blended between its pixels, so the coastline
+ * stays as sharp as the sprites and the sea smooth. */
+var UPSCALE_SHADER = [
+  "#version 300 es",
+  "precision highp float;",
+  "uniform sampler2D uLand;",
+  "uniform sampler2D uSea;",
+  "uniform vec2 uSize;",
+  "uniform vec2 uSeaSize;",
+  "uniform float uSeaScale;",
+  "uniform vec2 uLowGrid;",
+  "uniform bool uP3;",
+  "out vec4 fragColor;",
+  P3_GLSL,
+  "void main() {",
+  "  vec2 xy = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y);",
+  "  vec4 land = texelFetch(uLand, ivec2(floor((xy - uLowGrid) / uSeaScale) + 1.0), 0);",
+  "  if (land.a > 0.5) {",
+  "    fragColor = vec4(land.rgb, 1.0);",
+  "    return;",
+  "  }",
+  "  fragColor = vec4(hdrBoost(toDisplay(texture(uSea, gl_FragCoord.xy / (uSeaSize * uSeaScale)).rgb, uP3)), 1.0);",
   "}",
 ].join("\n");
 
@@ -640,7 +679,7 @@ function fragmentShader(slopes) {
     "uniform sampler2D uCloudsNext;",
     "uniform float uCloudBlend;",
     "uniform vec2 uCloudDrift;",
-    "uniform vec2 uReflectSize;",
+    "uniform vec4 uReflectRect;",
     "uniform bool uReflectOn;",
     "out vec4 fragColor;",
     "const float PI = 3.14159265;",
@@ -825,7 +864,7 @@ function fragmentShader(slopes) {
      * looked up where the waves tilt the view, so they waver and break. */
     "  if (uReflectOn && effect(" + EFFECT_REFLECTIONS + ")) {",
     "    vec2 tilt = vec2(2.0 * (slope.y - slope.x), slope.x + slope.y) * REFLECT_WOBBLE;",
-    "    vec4 ship = texture(uReflect, (at / uSeaScale + tilt) / uReflectSize);",
+    "    vec4 ship = texture(uReflect, (at / uSeaScale + tilt - uReflectRect.xy) / uReflectRect.zw);",
     "    vec3 seen = toLinear(ship.rgb / max(ship.a, 1e-3)) * light / PI * SHIP_ALBEDO_SCALE;",
     "    c = mix(c, below + seen * SHIP_REFLECTANCE, ship.a);",
     "  }",
@@ -908,7 +947,7 @@ function target(gl, unit, n, format, filter) {
  * too). */
 var UNIT_GROUND = 0, UNIT_DEPTH = 1, UNIT_WAVES = 2, UNIT_WAVES_NEXT = UNIT_WAVES + CASCADES.length;
 var UNIT_FFT = UNIT_WAVES_NEXT + CASCADES.length, UNIT_SEA = UNIT_FFT + 1, UNIT_REFLECT = UNIT_SEA + 1, UNIT_SHADED = UNIT_REFLECT + 1, UNIT_ATLAS = UNIT_SHADED + 1;
-var UNIT_COAST_ROWS = UNIT_ATLAS + 8, UNIT_COAST = UNIT_COAST_ROWS + 1, UNIT_CLOUDS = UNIT_COAST + 1, UNIT_HEIGHT = UNIT_CLOUDS + 3, UNIT_TREES = UNIT_HEIGHT + 1;
+var UNIT_COAST_ROWS = UNIT_ATLAS + 8, UNIT_COAST = UNIT_COAST_ROWS + 1, UNIT_CLOUDS = UNIT_COAST + 1, UNIT_HEIGHT = UNIT_CLOUDS + 3, UNIT_TREES = UNIT_HEIGHT + 1, UNIT_LAND = UNIT_TREES + 1;
 
 /* The FFT is the most work the GPU does, so the waves are worked out
  * only WAVE_STEPS times per loop, ten times a second, and the sea shader
@@ -928,10 +967,10 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   if (!gl || !gl.getExtension("EXT_color_buffer_float")) return null;
   var p3 = useDisplayP3(gl);
   var sea = program(gl, fragmentShader(unresolvedSlopes())), spectrum = program(gl, SPECTRUM_SHADER), fft = program(gl, FFT_SHADER);
-  var composite = program(gl, COMPOSITE_SHADER), grass = program(gl, GRASS_SHADER);
+  var composite = program(gl, COMPOSITE_SHADER), upscale = program(gl, UPSCALE_SHADER), grass = program(gl, GRASS_SHADER);
   var sprite = program(gl, SPRITE_SHADER, SPRITE_VERTEX_SHADER, ["aPos", "aSource", "aRect"]);
   var coastSources = coastShaders(MARK_TEST), coastRows = program(gl, coastSources.rows), coastColumns = program(gl, coastSources.columns);
-  if (!sea || !spectrum || !fft || !composite || !grass || !sprite || !coastRows || !coastColumns) return null;
+  if (!sea || !spectrum || !fft || !composite || !upscale || !grass || !sprite || !coastRows || !coastColumns) return null;
   /* One triangle covering the whole target. */
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -1010,7 +1049,6 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   gl.uniform1i(coastColumns.u.uRows, UNIT_COAST_ROWS);
   gl.useProgram(composite);
   gl.uniform1i(composite.u.uGround, UNIT_SHADED);
-  gl.uniform1i(composite.u.uSea, UNIT_SEA);
   gl.uniform1i(composite.u.uP3, p3 ? 1 : 0);
   gl.uniform1f(composite.u.uPeriod, period);
   gl.uniform4fv(composite.u.uGrassWind, grassWind(period, LOOP_SECONDS));
@@ -1018,6 +1056,10 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   gl.uniform1i(composite.u.uTrees, UNIT_TREES);
   gl.uniform1i(composite.u.uClouds, UNIT_CLOUDS);
   gl.uniform1i(composite.u.uCloudsNext, UNIT_CLOUDS + 1);
+  gl.useProgram(upscale);
+  gl.uniform1i(upscale.u.uLand, UNIT_LAND);
+  gl.uniform1i(upscale.u.uSea, UNIT_SEA);
+  gl.uniform1i(upscale.u.uP3, p3 ? 1 : 0);
   /* The ground, and the ground with its grass shaded, at full
    * resolution: a texture on `unit` and a framebuffer to draw into it,
    * in `held`, made anew when the canvas changes size. */
@@ -1040,7 +1082,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     drawnFor = null;
     return held.target;
   }
-  var groundHeld = {}, shadedHeld = {}, rowsHeld = {}, coastHeld = {}, drawnFor = null;
+  var groundHeld = {}, shadedHeld = {}, rowsHeld = {}, coastHeld = {}, landHeld = {}, drawnFor = null;
 
   /* The ground into its target: black, then each layer of sprites in
    * every copy of the map in view (`copies`, their origins); then how far
@@ -1049,6 +1091,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   function drawGround(copies, scale, low) {
     var w = low.w, h = low.h;
     var ground = fullTarget(groundHeld, UNIT_GROUND, w, h), shaded = fullTarget(shadedHeld, UNIT_SHADED, w, h);
+    mark(gl, "ground sprites");
     gl.bindFramebuffer(gl.FRAMEBUFFER, ground.fb);
     /* The trees' mask (see the sprite shader) beside the ground. */
     if (ground.trees === undefined) {
@@ -1079,6 +1122,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     });
     gl.bindVertexArray(null);
     var rows = fullTarget(rowsHeld, UNIT_COAST_ROWS, w, h, gl.R8), coast = fullTarget(coastHeld, UNIT_COAST, w, h, gl.R8);
+    mark(gl, "ground coast");
     gl.bindFramebuffer(gl.FRAMEBUFFER, rows.fb);
     gl.useProgram(coastRows);
     gl.uniform2f(coastRows.u.uSize, w, h);
@@ -1087,6 +1131,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, coast.fb);
     gl.useProgram(coastColumns);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    mark(gl, "ground grass");
     gl.bindFramebuffer(gl.FRAMEBUFFER, shaded.fb);
     gl.useProgram(grass);
     gl.uniform1i(grass.u.uEffects, effectsOn());
@@ -1095,6 +1140,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     gl.uniform2f(grass.u.uOrigin, mapAt[0], mapAt[1]);
     gl.uniform1f(grass.u.uScale, 1);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    mark(gl, null);
   }
   /* The sea at low resolution, made to fit the canvas when it changes size. */
   var low = null;
@@ -1187,10 +1233,10 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   /* Draw onto this canvas, `width` by `height`, the ground from map
    * origin `origin` at sprite scale, with the copies of the map whose
    * origins are `copies` in view, `seconds` into the sea's motion, with
-   * the ships' reflections (a canvas at one pixel per sprite pixel, or
+   * the ships' and the roll's reflections (see reflectionLayer(), or
    * null when none is in view), and the contrails and pushes (see
    * setSky()) for the clouds' shadows and reflections. The ground is drawn again only when
-   * the camera has moved or the canvas changed size. */
+   * the camera has moved beyond it (see lowGround()) or the canvas changed size. */
   shader.render = function (width, height, origin, copies, scale, seconds, reflection, sky) {
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
@@ -1199,10 +1245,10 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     var effects = effectsOn();
     /* The grass's detail is shaded into the ground, so turning it on or
      * off draws the ground again. */
-    var key = [width, height, scale, origin[0], origin[1], effects].join();
+    var low = lowGround(width, height, origin, scale);
+    var key = [width, height, scale, low.anchor[0], low.anchor[1], effects].join();
     copies.origin = origin;
     /* fullTarget() clears drawnFor when it makes a target anew. */
-    var low = lowGround(width, height, origin, scale);
     fullTarget(groundHeld, UNIT_GROUND, low.w, low.h);
     fullTarget(shadedHeld, UNIT_SHADED, low.w, low.h);
     if (drawnFor !== key) {
@@ -1212,14 +1258,18 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     var loop = (seconds % LOOP_SECONDS) / LOOP_SECONDS;
     var target = lowTarget(Math.ceil(canvas.width / scale), Math.ceil(canvas.height / scale));
     var t = loop * WAVE_STEPS, step = Math.floor(t);
+    mark(gl, "waves");
     wavesAt(step, (step + 1) % WAVE_STEPS);
+    mark(gl, "sea");
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.fb);
     gl.viewport(0, 0, target.w, target.h);
     gl.useProgram(sea);
     gl.uniform1f(sea.u.uLoop, loop);
     gl.uniform1f(sea.u.uWaveBlend, t - step);
     gl.uniform1f(sea.u.uSurf, SURF_WAVES * 2 * Math.PI * loop);
+    mark(gl, "cloud keys");
     var drift = cloudDrift(seconds, period), cloudBlend = skies.update(seconds);
+    mark(gl, "sea");
     gl.uniform2f(sea.u.uCloudDrift, drift[0], drift[1]);
     gl.uniform1f(sea.u.uCloudBlend, cloudBlend);
     setSky(gl, sea, sky);
@@ -1232,19 +1282,28 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     gl.uniform4fv(sea.u.uGroundGrid, low.grid);
     gl.uniform2f(sea.u.uGroundSize, low.w, low.h);
     if (reflection) {
+      mark(gl, "reflections");
       gl.activeTexture(gl.TEXTURE0 + UNIT_REFLECT);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, reflection);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, reflection.canvas);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       gl.activeTexture(gl.TEXTURE0 + UNIT_GROUND);
-      gl.uniform2f(sea.u.uReflectSize, reflection.width, reflection.height);
+      gl.uniform4fv(sea.u.uReflectRect, reflection.rect);
+      mark(gl, "sea");
     }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);
+    /* The land at one pixel per sprite pixel (see COMPOSITE_SHADER), then
+     * the canvas from it and the sea. */
+    var phase = [((origin[0] % scale) + scale) % scale, ((origin[1] % scale) + scale) % scale];
+    var landW = Math.ceil(canvas.width / scale) + 2, landH = Math.ceil(canvas.height / scale) + 2;
+    var land = fullTarget(landHeld, UNIT_LAND, landW, landH);
+    mark(gl, "land");
+    gl.bindFramebuffer(gl.FRAMEBUFFER, land.fb);
+    gl.viewport(0, 0, landW, landH);
     gl.useProgram(composite);
-    gl.uniform2f(composite.u.uSize, canvas.width, canvas.height);
-    gl.uniform2f(composite.u.uSeaSize, target.w, target.h);
+    gl.uniform2f(composite.u.uLowGrid, phase[0], phase[1]);
     gl.uniform1f(composite.u.uSeaScale, scale);
     gl.uniform2f(composite.u.uOrigin, origin[0], origin[1]);
     gl.uniform1f(composite.u.uLoop, loop);
@@ -1256,6 +1315,16 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     gl.uniform2f(composite.u.uGroundSize, low.w, low.h);
     setSky(gl, composite, sky);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    mark(gl, "upscale");
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.useProgram(upscale);
+    gl.uniform2f(upscale.u.uSize, canvas.width, canvas.height);
+    gl.uniform2f(upscale.u.uSeaSize, target.w, target.h);
+    gl.uniform1f(upscale.u.uSeaScale, scale);
+    gl.uniform2f(upscale.u.uLowGrid, phase[0], phase[1]);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    mark(gl, null);
   };
   return shader;
 }
@@ -1279,7 +1348,7 @@ export var WATER_SETUP = {
   initialSpectra: initialSpectra, depthField: depthField, lowGround: lowGround,
 };
 export var WATER_GLSL = {
-  spectrum: SPECTRUM_SHADER, fft: FFT_SHADER, sea: fragmentShader(unresolvedSlopes()), composite: COMPOSITE_SHADER,
+  spectrum: SPECTRUM_SHADER, fft: FFT_SHADER, sea: fragmentShader(unresolvedSlopes()), composite: COMPOSITE_SHADER, upscale: UPSCALE_SHADER,
   grass: GRASS_SHADER, sprite: SPRITE_SHADER, spriteVertex: SPRITE_VERTEX_SHADER, coast: coastShaders(MARK_TEST),
 };
 
@@ -1343,7 +1412,8 @@ waterMethods.drawWater = function () {
     this.updateMode();
     return false;
   }
-  var copies = this.copiesInView().map(function (c) { return this.copyOrigin(c[0], c[1]); }, this);
+  /* The ground reaches beyond the canvas (see lowGround()), and so do the copies drawn into it. */
+  var copies = this.copiesInView((2 * GROUND_MARGIN + 2) * this.scale).map(function (c) { return this.copyOrigin(c[0], c[1]); }, this);
   var sky = { trails: this.contrailUniforms ? this.contrailUniforms() : null, pushes: this.cloudPushes() };
   /* WebGPU draws instead where HDR is shown (watergpu.js). */
   if (this.drawGpuWater && this.drawGpuWater(copies, sky)) {
@@ -1363,23 +1433,41 @@ waterMethods.drawWater = function () {
 };
 
 /* The ships' and the Swiss roll's reflections, at one pixel per sprite
- * pixel, for the sea shader; null when none is in view or the ships are
- * hidden and the roll is not there. */
+ * pixel, for the sea shader, as { canvas, rect }: a canvas just big
+ * enough for those in view, with a clear border REFLECT_BORDER wide, as
+ * the waves tilt the view that far; and where its corner is on the
+ * screen and its size, in sprite pixels. So only what holds them is
+ * uploaded each frame, not the whole screen. Its size goes up in steps
+ * of REFLECT_STEP, so it is seldom made anew. Null when none is in view. */
+var REFLECT_BORDER = REFLECT_WOBBLE + 2, REFLECT_STEP = 64;
 waterMethods.reflectionLayer = function () {
-  var ships = this.ships.length && isOn(SHOW_SHIPS);
-  if (!ships && !this.world.roll) return null;
   var w = Math.ceil(this.canvas.width / this.scale), h = Math.ceil(this.canvas.height / this.scale);
+  var sprites = this.ships.length && isOn(SHOW_SHIPS) ? this.shipReflectionSprites(w, h) : [];
+  var roll = this.rollReflectionSprite(w, h);
+  if (roll) sprites.push(roll);
+  if (!sprites.length) return null;
+  var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  sprites.forEach(function (p) {
+    x0 = Math.min(x0, p[1]);
+    y0 = Math.min(y0, p[2]);
+    x1 = Math.max(x1, p[1] + p[0].width);
+    y1 = Math.max(y1, p[2] + p[0].height);
+  });
+  x0 -= REFLECT_BORDER;
+  y0 -= REFLECT_BORDER;
+  var cw = Math.ceil((x1 + REFLECT_BORDER - x0) / REFLECT_STEP) * REFLECT_STEP;
+  var ch = Math.ceil((y1 + REFLECT_BORDER - y0) / REFLECT_STEP) * REFLECT_STEP;
   var c = this.water.reflection;
   if (!c) c = this.water.reflection = document.createElement("canvas");
-  if (c.width !== w || c.height !== h) {
-    c.width = w;
-    c.height = h;
+  if (c.width !== cw || c.height !== ch) {
+    c.width = cw;
+    c.height = ch;
   }
   var ctx = c.getContext("2d");
-  ctx.clearRect(0, 0, w, h);
+  ctx.clearRect(0, 0, cw, ch);
   ctx.imageSmoothingEnabled = false;
-  ships = ships ? this.drawShipReflections(ctx) : false;
-  return this.drawRollReflection(ctx) || ships ? c : null;
+  sprites.forEach(function (p) { ctx.drawImage(p[0], p[1] - x0, p[2] - y0); });
+  return { canvas: c, rect: [x0, y0, cw, ch] };
 };
 
 /* Push the clouds away from the point of them under the page point
