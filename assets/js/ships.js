@@ -30,12 +30,33 @@ var KEEP_COURSE = 0.75;            // chance to sail straight on when it can
  * Two ships meeting head on both do. */
 var SHIP_GAP = 24, AHEAD = 0.5, SHIP_STOP_SECONDS = 1.5;
 
-/* Is tile (x, y) open sea, not under the Swiss roll (swissroll.js)? The
- * map wraps around (see Viewport.prototype.period()), so ships sail off
- * one edge and come back on at the opposite one. */
+/* Can ships sail on tile (x, y): open sea, and so are the eight tiles
+ * round it, so ships keep at least a tile off any land, and off the
+ * Swiss roll (swissroll.js)? The map wraps around (see
+ * Viewport.prototype.period()), so ships sail off one edge and come back
+ * on at the opposite one. Worked out once per map, as w.shipWater. */
 function isSea(w, x, y) {
   var n = w.size - 1, wx = x - Math.floor(x / n) * n, wy = y - Math.floor(y / n) * n;
-  return w.isSea(wx, wy) && !w.isRoll(wx, wy);
+  if (!w.shipWater) w.shipWater = shipWater(w);
+  return w.shipWater[wx + wy * n] === 1;
+}
+
+function shipWater(w) {
+  var n = w.size - 1, out = new Uint8Array(n * n);
+  function open(x, y) {
+    var wx = (x + n) % n, wy = (y + n) % n;
+    return w.isSea(wx, wy) && !w.isRoll(wx, wy);
+  }
+  for (var y = 0; y < n; y++) {
+    for (var x = 0; x < n; x++) {
+      var clear = true;
+      for (var dy = -1; dy <= 1 && clear; dy++) {
+        for (var dx = -1; dx <= 1 && clear; dx++) clear = open(x + dx, y + dy);
+      }
+      out[x + y * n] = clear ? 1 : 0;
+    }
+  }
+  return out;
 }
 
 /* Can a ship sail from tile (x, y) in direction d? Cutting a corner
@@ -256,14 +277,13 @@ shipMethods.shipAt = function (k) {
   return [o[0] + Math.round((k.y - k.x) * 2 - v[0] / 2) * s, o[1] + Math.round(k.x + k.y + SHIP_RISE[k.type] - v[1] / 2) * s];
 };
 
-/* Draw one ship; returns its screen rectangle as [x, y, w, h], or null
- * when it is off screen. */
-shipMethods.drawShip = function (k) {
+/* A ship's sprite as drawImage()'s arguments (see truckSprite()), or
+ * null off screen. */
+shipMethods.shipSprite = function (k) {
   if (k.dir < 0) return null;
   var s = this.scale, v = SHIP_VIEWS[k.type][k.dir], at = this.shipAt(k), dx = at[0], dy = at[1];
   if (dx + v[0] * s < 0 || dx > this.canvas.width || dy + v[1] * s < 0 || dy > this.canvas.height) return null;
-  this.ctx.drawImage(this.shipSprites, k.dir * SHIP_CELL_W, k.type * SHIP_CELL_H, v[0], v[1], dx, dy, v[0] * s, v[1] * s);
-  return [dx, dy, v[0] * s, v[1] * s];
+  return [this.shipSprites, k.dir * SHIP_CELL_W, k.type * SHIP_CELL_H, v[0], v[1], dx, dy, v[0] * s, v[1] * s];
 };
 
 /* The ships' reflections in view of a screen w by h sprite pixels, as

@@ -96,12 +96,21 @@ catMethods.catRect = function () {
   return [dx, dy, img.width * c * s, img.height * c * s];
 };
 
-/* Draw the cat; returns its screen rectangle, or null when it is off screen. */
-catMethods.drawCat = function () {
-  var r = this.catRect();
+/* The cat's sprite as drawImage()'s arguments (see truckSprite() in
+ * trucks.js), or null when it is off screen. */
+catMethods.catSpriteAt = function () {
+  var r = this.catRect(), img = this.catSprite;
   if (r[0] + r[2] < 0 || r[0] > this.canvas.width || r[1] + r[3] < 0 || r[1] > this.canvas.height) return null;
-  this.ctx.drawImage(this.catSprite, r[0], r[1], r[2], r[3]);
-  return r;
+  return [img, 0, 0, img.width, img.height, r[0], r[1], r[2], r[3]];
+};
+
+/* Draw the cat on the page's canvas, as the helicopter carries it, over
+ * everything; returns its screen rectangle, or null off screen. */
+catMethods.drawCat = function () {
+  var e = this.catSpriteAt();
+  if (!e) return null;
+  this.ctx.drawImage.apply(this.ctx, e);
+  return e.slice(5);
 };
 
 /* Is canvas pixel (px, py) on the cat? The whole rectangle counts, as

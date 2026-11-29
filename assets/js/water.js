@@ -329,6 +329,46 @@ var GROUND_GLSL = [
   "vec2 groundUV(vec2 q) { return (floor((q - uGroundGrid.xy) / uGroundGrid.z) + 1.5) / uGroundSize; }",
 ].join("\n");
 
+/* The vehicles' images (see vehicleSprites() in viewport.js), but the
+ * rail atlas's, which the GPU has, stacked in one canvas for it, in
+ * `pack` as { images, y, canvas }: made anew when `vehicles` bring one
+ * it has not got, as the images load one by one; returns whether it was. */
+function packVehicles(pack, vehicles, rail) {
+  var images = pack.images || (pack.images = []), added = false;
+  vehicles.forEach(function (v) {
+    var img = v.e[0];
+    if (img === rail || images.indexOf(img) >= 0) return;
+    images.push(img);
+    added = true;
+  });
+  if (!added) return false;
+  var w = 1, h = 0;
+  pack.y = images.map(function (img) {
+    var y = h;
+    h += img.height;
+    w = Math.max(w, img.width);
+    return y;
+  });
+  var c = pack.canvas || (pack.canvas = document.createElement("canvas"));
+  c.width = w;
+  c.height = Math.max(h, 1);
+  var ctx = c.getContext("2d");
+  ctx.clearRect(0, 0, c.width, c.height);
+  images.forEach(function (img, i) { ctx.drawImage(img, 0, pack.y[i]); });
+  return true;
+}
+
+/* `vehicles` as instances for VEHICLE_SHADER into `data`: their places in
+ * `pack` or the rail atlas, and on the land's layer, whose pixel i covers
+ * canvas pixels from phase + (i - 1) * scale (see COMPOSITE_SHADER). */
+function vehicleInstances(pack, vehicles, rail, phase, scale, data) {
+  vehicles.forEach(function (v, i) {
+    var e = v.e, onRail = e[0] === rail, sy = e[2] + (onRail ? 0 : pack.y[pack.images.indexOf(e[0])]);
+    data.set([e[1], sy, e[3], e[4], (e[5] - phase[0]) / scale + 1, (e[6] - phase[1]) / scale + 1, e[7] / scale, e[8] / scale,
+      onRail ? 1 : 0, v.tx + v.ty + ORDER_BASE], i * VEHICLE_FIELDS);
+  });
+}
+
 /* The ground's size and grid (see GROUND_GLSL) for a canvas w by h with
  * the map's origin at `origin`, at scale `scale`; its anchor, the sprite
  * pixel from the map's origin that its first pixel is drawn for; and
@@ -410,6 +450,7 @@ var COMPOSITE_SHADER = [
   "#version 300 es",
   "precision highp float;",
   "uniform sampler2D uGround;",
+  "uniform sampler2D uVehicleLayer;",
   "uniform vec2 uLowGrid;",
   "uniform float uSeaScale;",
   "uniform vec2 uOrigin;",
@@ -481,6 +522,12 @@ var COMPOSITE_SHADER = [
   /* The ground point under this pixel, for the trees and the grass,
    * found when first needed. */
   "  vec2 at = floor((xy - uOrigin) / uSeaScale);",
+  /* A vehicle (VEHICLE_SHADER), under the clouds' shadows as the land. */
+  "  vec4 vehicle = texelFetch(uVehicleLayer, ivec2(gl_FragCoord.xy), 0);",
+  "  if (vehicle.a > 0.5) {",
+  "    fragColor = vec4(toDisplay(vehicle.rgb * cloudShadow(vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5), uP3), 1.0);",
+  "    return;",
+  "  }",
   "  vec3 g = vec3(0.0);",
   "  bool gKnown = false;",
   /* Trees sway: a tree pixel shows the tree pixel that has swayed onto
@@ -578,17 +625,24 @@ var UPSCALE_SHADER = [
  * sprites, see cacheTiles()), so moving the camera only moves where they
  * are drawn from. Each sprite is two triangles, six vertices; its pixels
  * are fetched from its atlas as they are, as OpenGFX sprites are either
- * opaque or clear. Rows are as in a canvas: row 0 at the top. */
-var SPRITE_FIELDS = 7;
+ * opaque or clear. Rows are as in a canvas: row 0 at the top. Each pixel
+ * also keeps the order of the tile its tree or building is drawn with
+ * (aDepth, x + y, past uDepthBase for its copy of the map), for the
+ * vehicles (see VEHICLE_SHADER): ORDER_BASE more, as two bytes, or 0
+ * under the ground alone. */
+var SPRITE_FIELDS = 8, ORDER_BASE = 2048;
 var SPRITE_VERTEX_SHADER = [
   "#version 300 es",
   "in ivec3 aSource;",
   "in ivec4 aRect;",
+  "in int aDepth;",
   "uniform vec2 uOrigin;",
   "uniform float uScale;",
   "uniform vec2 uSize;",
+  "uniform int uDepthBase;",
   "flat out ivec3 vSource;",
   "flat out vec4 vRect;",
+  "flat out int vOrder;",
   "out vec2 vAt;",
   "void main() {",
   "  int v = gl_VertexID;",
@@ -599,6 +653,7 @@ var SPRITE_VERTEX_SHADER = [
   "  vAt = corner * size;",
   "  vSource = aSource;",
   "  vRect = vec4(aRect);",
+  "  vOrder = aDepth < 0 ? 0 : aDepth + uDepthBase + " + ORDER_BASE + ";",
   "}",
 ].join("\n");
 var SPRITE_SHADER = [
@@ -609,8 +664,10 @@ var SPRITE_SHADER = [
   EFFECTS_GLSL,
   "flat in ivec3 vSource;",
   "flat in vec4 vRect;",
+  "flat in int vOrder;",
   "in vec2 vAt;",
   "layout(location = 0) out vec4 fragColor;",
+  "layout(location = 2) out vec4 order;",
   /* Trees, for the composite shader to sway (see TREE_SWAY): 1, how
    * far up the sprite (0 at its foot, 1 at its top), a random phase
    * from where the sprite is, the same on every copy of the map. */
@@ -628,11 +685,66 @@ var SPRITE_SHADER = [
   "  else c = texelFetch(uAtlas[" + ATLAS_ROLL + "], p, 0);",
   "  if (c.a < 0.5 || (vSource.x == " + ATLAS_TREES + " && !effect(" + SHOW_TREES + "))) discard;",
   "  fragColor = vec4(c.rgb, 1.0);",
+  "  order = vec4(float(vOrder >> 8), float(vOrder & 255), 0.0, 255.0) / 255.0;",
   "  treeMask = vec4(0.0, 0.0, 0.0, 1.0);",
   "  if (vSource.x == " + ATLAS_TREES + ") treeMask = vec4(1.0, 1.0 - vAt.y / vRect.y, fract(sin(dot(vRect.zw, vec2(12.9898, 78.233))) * 43758.5453), 1.0);",
   /* The Swiss roll's pixels, for the composite shader to make glow
    * (ROLL_MARK); they hang over the sea, so the surf does not ring them. */
   "  if (vSource.x == " + ATLAS_ROLL + ") treeMask = vec4(0.0, 0.0, 0.0, " + glslFloat(ROLL_MARK) + ");",
+  "}",
+].join("\n");
+
+/* The vehicles, signals and cat (see vehicleSprites() in viewport.js),
+ * every frame, into a layer laid out like the land (see COMPOSITE_SHADER),
+ * for it to show: each an instance of a quad, from its place aFrom (x, y,
+ * w, h) in the vehicles' atlas, or in the rail atlas when aMeta.x is 1,
+ * to aTo in the layer's pixels, scaled as drawImage() would. A pixel is
+ * left out where a tree or building on a tile nearer the viewer than the
+ * vehicle's, of order above aMeta.y, drew the ground's (see the sprite
+ * shader). Later ones, nearer, are drawn over earlier ones. */
+var VEHICLE_FIELDS = 10;
+var VEHICLE_VERTEX_SHADER = [
+  "#version 300 es",
+  "in vec4 aFrom;",
+  "in vec4 aTo;",
+  "in vec2 aMeta;",
+  "uniform vec2 uSize;",
+  "flat out vec4 vFrom;",
+  "flat out vec4 vTo;",
+  "flat out vec2 vMeta;",
+  "out vec2 vAt;",
+  "void main() {",
+  "  int v = gl_VertexID;",
+  "  vec2 corner = vec2(v == 1 || v == 2 || v == 4 ? 1.0 : 0.0, v == 2 || v == 4 || v == 5 ? 1.0 : 0.0);",
+  "  vec2 at = aTo.xy + corner * aTo.zw;",
+  "  gl_Position = vec4(at / uSize * 2.0 - 1.0, 0.0, 1.0);",
+  "  vAt = corner * aTo.zw;",
+  "  vFrom = aFrom;",
+  "  vTo = aTo;",
+  "  vMeta = aMeta;",
+  "}",
+].join("\n");
+var VEHICLE_SHADER = [
+  "#version 300 es",
+  "precision highp float;",
+  "uniform sampler2D uVehicles;",
+  "uniform sampler2D uRail;",
+  "uniform sampler2D uOrder;",
+  "uniform vec2 uLowGrid;",
+  "uniform float uSeaScale;",
+  "flat in vec4 vFrom;",
+  "flat in vec4 vTo;",
+  "flat in vec2 vMeta;",
+  "in vec2 vAt;",
+  "out vec4 fragColor;",
+  GROUND_GLSL,
+  "void main() {",
+  "  ivec2 p = ivec2(vFrom.xy + floor(floor(vAt) * vFrom.zw / vTo.zw));",
+  "  vec4 c = vMeta.x > 0.5 ? texelFetch(uRail, p, 0) : texelFetch(uVehicles, p, 0);",
+  "  if (c.a < 0.5) discard;",
+  "  vec4 o = texture(uOrder, groundUV(uLowGrid + (floor(gl_FragCoord.xy) - 0.5) * uSeaScale));",
+  "  if (floor(o.r * 255.0 + 0.5) * 256.0 + floor(o.g * 255.0 + 0.5) > vMeta.y) discard;",
+  "  fragColor = vec4(c.rgb, 1.0);",
   "}",
 ].join("\n");
 
@@ -948,6 +1060,7 @@ function target(gl, unit, n, format, filter) {
 var UNIT_GROUND = 0, UNIT_DEPTH = 1, UNIT_WAVES = 2, UNIT_WAVES_NEXT = UNIT_WAVES + CASCADES.length;
 var UNIT_FFT = UNIT_WAVES_NEXT + CASCADES.length, UNIT_SEA = UNIT_FFT + 1, UNIT_REFLECT = UNIT_SEA + 1, UNIT_SHADED = UNIT_REFLECT + 1, UNIT_ATLAS = UNIT_SHADED + 1;
 var UNIT_COAST_ROWS = UNIT_ATLAS + 8, UNIT_COAST = UNIT_COAST_ROWS + 1, UNIT_CLOUDS = UNIT_COAST + 1, UNIT_HEIGHT = UNIT_CLOUDS + 3, UNIT_TREES = UNIT_HEIGHT + 1, UNIT_LAND = UNIT_TREES + 1;
+var UNIT_ORDER = UNIT_LAND + 1, UNIT_VEHICLES = UNIT_ORDER + 1, UNIT_VEHICLE_LAYER = UNIT_VEHICLES + 1;
 
 /* The FFT is the most work the GPU does, so the waves are worked out
  * only WAVE_STEPS times per loop, ten times a second, and the sea shader
@@ -968,9 +1081,10 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   var p3 = useDisplayP3(gl);
   var sea = program(gl, fragmentShader(unresolvedSlopes())), spectrum = program(gl, SPECTRUM_SHADER), fft = program(gl, FFT_SHADER);
   var composite = program(gl, COMPOSITE_SHADER), upscale = program(gl, UPSCALE_SHADER), grass = program(gl, GRASS_SHADER);
-  var sprite = program(gl, SPRITE_SHADER, SPRITE_VERTEX_SHADER, ["aPos", "aSource", "aRect"]);
+  var sprite = program(gl, SPRITE_SHADER, SPRITE_VERTEX_SHADER, ["aPos", "aSource", "aRect", "aDepth"]);
+  var vehicle = program(gl, VEHICLE_SHADER, VEHICLE_VERTEX_SHADER, ["aPos", "aFrom", "aTo", "aMeta"]);
   var coastSources = coastShaders(MARK_TEST), coastRows = program(gl, coastSources.rows), coastColumns = program(gl, coastSources.columns);
-  if (!sea || !spectrum || !fft || !composite || !upscale || !grass || !sprite || !coastRows || !coastColumns) return null;
+  if (!sea || !spectrum || !fft || !composite || !upscale || !grass || !sprite || !vehicle || !coastRows || !coastColumns) return null;
   /* One triangle covering the whole target. */
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -1014,9 +1128,20 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   gl.bindVertexArray(spriteArray);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, sprites, gl.STATIC_DRAW);
-  [1, 2].forEach(function (loc) {
+  [1, 2, 3].forEach(function (loc) {
     gl.enableVertexAttribArray(loc);
     gl.vertexAttribDivisor(loc, 1);
+  });
+  gl.bindVertexArray(null);
+  /* The vehicles in view, as instances too, VEHICLE_FIELDS floats each,
+   * written anew every frame. */
+  var vehicleArray = gl.createVertexArray(), vehicleBuffer = gl.createBuffer(), vehicleData = new Float32Array(0);
+  gl.bindVertexArray(vehicleArray);
+  gl.bindBuffer(gl.ARRAY_BUFFER, vehicleBuffer);
+  [[1, 4, 0], [2, 4, 16], [3, 2, 32]].forEach(function (a) {
+    gl.enableVertexAttribArray(a[0]);
+    gl.vertexAttribDivisor(a[0], 1);
+    gl.vertexAttribPointer(a[0], a[1], gl.FLOAT, false, VEHICLE_FIELDS * 4, a[2]);
   });
   gl.bindVertexArray(null);
   var layers = [[0, groundEnd / SPRITE_FIELDS], [groundEnd / SPRITE_FIELDS, sprites.length / SPRITE_FIELDS]];
@@ -1027,6 +1152,10 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   });
   gl.useProgram(sprite);
   gl.uniform1iv(sprite.u.uAtlas, atlases.map(function (_, i) { return UNIT_ATLAS + i; }));
+  gl.useProgram(vehicle);
+  gl.uniform1i(vehicle.u.uVehicles, UNIT_VEHICLES);
+  gl.uniform1i(vehicle.u.uRail, UNIT_ATLAS + ATLAS_RAIL);
+  gl.uniform1i(vehicle.u.uOrder, UNIT_ORDER);
   gl.useProgram(sea);
   gl.uniform1i(sea.u.uGround, UNIT_GROUND);
   gl.uniform1i(sea.u.uDepth, UNIT_DEPTH);
@@ -1049,6 +1178,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   gl.uniform1i(coastColumns.u.uRows, UNIT_COAST_ROWS);
   gl.useProgram(composite);
   gl.uniform1i(composite.u.uGround, UNIT_SHADED);
+  gl.uniform1i(composite.u.uVehicleLayer, UNIT_VEHICLE_LAYER);
   gl.uniform1i(composite.u.uP3, p3 ? 1 : 0);
   gl.uniform1f(composite.u.uPeriod, period);
   gl.uniform4fv(composite.u.uGrassWind, grassWind(period, LOOP_SECONDS));
@@ -1068,6 +1198,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     if (held.target) {
       gl.deleteTexture(held.target.texture);
       if (held.target.trees) gl.deleteTexture(held.target.trees);
+      if (held.target.order) gl.deleteTexture(held.target.order);
       gl.deleteFramebuffer(held.target.fb);
     }
     makeTexture(gl, unit, gl.NEAREST, gl.CLAMP_TO_EDGE);
@@ -1082,7 +1213,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     drawnFor = null;
     return held.target;
   }
-  var groundHeld = {}, shadedHeld = {}, rowsHeld = {}, coastHeld = {}, landHeld = {}, drawnFor = null;
+  var groundHeld = {}, shadedHeld = {}, rowsHeld = {}, coastHeld = {}, landHeld = {}, vehicleLayerHeld = {}, pack = {}, drawnFor = null;
 
   /* The ground into its target: black, then each layer of sprites in
    * every copy of the map in view (`copies`, their origins); then how far
@@ -1099,12 +1230,18 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
       ground.trees = gl.getParameter(gl.TEXTURE_BINDING_2D);
       gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, ground.trees, 0);
+      /* And the order of the tile each pixel's tree or building is on. */
+      makeTexture(gl, UNIT_ORDER, gl.NEAREST, gl.CLAMP_TO_EDGE);
+      ground.order = gl.getParameter(gl.TEXTURE_BINDING_2D);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT2, gl.TEXTURE_2D, ground.order, 0);
       gl.activeTexture(gl.TEXTURE0 + UNIT_GROUND);
     }
-    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2]);
     gl.viewport(0, 0, w, h);
     gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 1]);
     gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 0]);
+    gl.clearBufferfv(gl.COLOR, 2, [0, 0, 0, 0]);
     gl.useProgram(sprite);
     gl.uniform1i(sprite.u.uEffects, effectsOn());
     gl.uniform2f(sprite.u.uSize, w, h);
@@ -1114,9 +1251,11 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
       var bytes = layer[0] * SPRITE_FIELDS * 4, stride = SPRITE_FIELDS * 4;
       gl.vertexAttribIPointer(1, 3, gl.INT, stride, bytes);
       gl.vertexAttribIPointer(2, 4, gl.INT, stride, bytes + 12);
+      gl.vertexAttribIPointer(3, 1, gl.INT, stride, bytes + 28);
       copies.forEach(function (o) {
         var at = low.at(o);
         gl.uniform2f(sprite.u.uOrigin, at[0], at[1]);
+        gl.uniform1i(sprite.u.uDepthBase, o[2] * (world.size - 1));
         gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, layer[1] - layer[0]);
       });
     });
@@ -1237,7 +1376,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
    * null when none is in view), and the contrails and pushes (see
    * setSky()) for the clouds' shadows and reflections. The ground is drawn again only when
    * the camera has moved beyond it (see lowGround()) or the canvas changed size. */
-  shader.render = function (width, height, origin, copies, scale, seconds, reflection, sky) {
+  shader.render = function (width, height, origin, copies, scale, seconds, reflection, sky, vehicles) {
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
@@ -1299,6 +1438,35 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     var phase = [((origin[0] % scale) + scale) % scale, ((origin[1] % scale) + scale) % scale];
     var landW = Math.ceil(canvas.width / scale) + 2, landH = Math.ceil(canvas.height / scale) + 2;
     var land = fullTarget(landHeld, UNIT_LAND, landW, landH);
+    mark(gl, "vehicles");
+    var layer = fullTarget(vehicleLayerHeld, UNIT_VEHICLE_LAYER, landW, landH);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, layer.fb);
+    gl.viewport(0, 0, landW, landH);
+    gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]);
+    if (vehicles && vehicles.length) {
+      if (packVehicles(pack, vehicles, atlases[ATLAS_RAIL])) {
+        if (!pack.texture) {
+          makeTexture(gl, UNIT_VEHICLES, gl.NEAREST, gl.CLAMP_TO_EDGE);
+          pack.texture = true;
+        }
+        gl.activeTexture(gl.TEXTURE0 + UNIT_VEHICLES);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pack.canvas);
+        gl.activeTexture(gl.TEXTURE0 + UNIT_GROUND);
+      }
+      if (vehicleData.length < vehicles.length * VEHICLE_FIELDS) vehicleData = new Float32Array(vehicles.length * VEHICLE_FIELDS * 2);
+      vehicleInstances(pack, vehicles, atlases[ATLAS_RAIL], phase, scale, vehicleData);
+      gl.bindBuffer(gl.ARRAY_BUFFER, vehicleBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, vehicleData.subarray(0, vehicles.length * VEHICLE_FIELDS), gl.DYNAMIC_DRAW);
+      gl.useProgram(vehicle);
+      gl.uniform2f(vehicle.u.uSize, landW, landH);
+      gl.uniform2f(vehicle.u.uLowGrid, phase[0], phase[1]);
+      gl.uniform1f(vehicle.u.uSeaScale, scale);
+      gl.uniform4fv(vehicle.u.uGroundGrid, low.grid);
+      gl.uniform2f(vehicle.u.uGroundSize, low.w, low.h);
+      gl.bindVertexArray(vehicleArray);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, vehicles.length);
+      gl.bindVertexArray(null);
+    }
     mark(gl, "land");
     gl.bindFramebuffer(gl.FRAMEBUFFER, land.fb);
     gl.viewport(0, 0, landW, landH);
@@ -1345,11 +1513,13 @@ var SHIP_REFLECTANCE = 0.45;
  * (glsl.js), and what they are drawn with. */
 export var WATER_SETUP = {
   LOOP_SECONDS: LOOP_SECONDS, WAVE_STEPS: WAVE_STEPS, CASCADES: CASCADES, SURF_WAVES: SURF_WAVES, SPRITE_FIELDS: SPRITE_FIELDS,
-  initialSpectra: initialSpectra, depthField: depthField, lowGround: lowGround,
+  VEHICLE_FIELDS: VEHICLE_FIELDS, initialSpectra: initialSpectra, depthField: depthField, lowGround: lowGround,
+  packVehicles: packVehicles, vehicleInstances: vehicleInstances,
 };
 export var WATER_GLSL = {
   spectrum: SPECTRUM_SHADER, fft: FFT_SHADER, sea: fragmentShader(unresolvedSlopes()), composite: COMPOSITE_SHADER, upscale: UPSCALE_SHADER,
   grass: GRASS_SHADER, sprite: SPRITE_SHADER, spriteVertex: SPRITE_VERTEX_SHADER, coast: coastShaders(MARK_TEST),
+  vehicle: VEHICLE_SHADER, vehicleVertex: VEHICLE_VERTEX_SHADER,
 };
 
 /* --- On the viewport ------------------------------------------------- */
@@ -1401,7 +1571,9 @@ waterMethods.terrainAtlas = function () {
  * drawing, for the viewport to draw the ground itself. If WebGL's
  * context is lost, the ground is drawn into a canvas, and the sea is
  * still, from then on. */
-waterMethods.drawWater = function () {
+/* Draw the ground, sea and `vehicles` (see vehicleSprites() in
+ * viewport.js) on the GPU; false where it cannot. */
+waterMethods.drawWater = function (vehicles) {
   var water = this.water;
   if (!water) return false;
   if (water.shader.lost) {
@@ -1412,16 +1584,21 @@ waterMethods.drawWater = function () {
     this.updateMode();
     return false;
   }
-  /* The ground reaches beyond the canvas (see lowGround()), and so do the copies drawn into it. */
-  var copies = this.copiesInView((2 * GROUND_MARGIN + 2) * this.scale).map(function (c) { return this.copyOrigin(c[0], c[1]); }, this);
+  /* The ground reaches beyond the canvas (see lowGround()), and so do the
+   * copies drawn into it: their origins, and how many maps along x + y
+   * they are, for the order of their tiles (see the sprite shader). */
+  var copies = this.copiesInView((2 * GROUND_MARGIN + 2) * this.scale).map(function (c) {
+    var o = this.copyOrigin(c[0], c[1]);
+    return [o[0], o[1], c[0] + c[1]];
+  }, this);
   var sky = { trails: this.contrailUniforms ? this.contrailUniforms() : null, pushes: this.cloudPushes() };
   /* WebGPU draws instead where HDR is shown (watergpu.js). */
-  if (this.drawGpuWater && this.drawGpuWater(copies, sky)) {
+  if (this.drawGpuWater && this.drawGpuWater(copies, sky, vehicles)) {
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     this.groundDirty = false;
     return true;
   }
-  water.shader.render(this.canvas.width, this.canvas.height, this.origin(), copies, this.scale, water.ms / 1000, this.reflectionLayer(), sky);
+  water.shader.render(this.canvas.width, this.canvas.height, this.origin(), copies, this.scale, water.ms / 1000, this.reflectionLayer(), sky, vehicles);
   if (water.clouds && water.clouds.lost) {
     water.clouds.canvas.remove();
     water.clouds = null;

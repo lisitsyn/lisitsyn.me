@@ -34,7 +34,6 @@ var SIGN_PAD = 3, SIGN_GAP = 2;    // px around the text, and above the truck
 var TRUCK_VIEWS = [[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]],[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]],[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]],[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]],[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]],[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]]];
 var TRUCK_CELL_W = 32, TRUCK_CELL_H = 32;
 var TRUCK_SPEED = 24;              // world units per second, about 1.5 tiles
-var TRUCK_LANE = 4;                // world units right of the road's middle
 var ROAD_TILES_PER_TRUCK = 12, MAX_TRUCKS = 24;
 var TRUCK_TYPES = 4, ROAD_TILES_PER_BUS = 24, MAX_BUSES = 12;
 
@@ -64,11 +63,17 @@ function directionOf(dx, dy) {
   return -1;
 }
 
-/* A world point on the truck's lane: from the tile middle, `along` units
- * in direction d and TRUCK_LANE units to its right. */
+/* Where across a straight road a vehicle heading ROAD_DIRS[d] drives, in
+ * world units across its tile: _roadveh_drive_data for driving on the
+ * right (table/roadveh_movement.h). The road's middle is a little off the
+ * tile's, so the lanes are not 8 either side of it. */
+var LANE = [5, 5, 9, 9];
+
+/* A world point on the lane of a vehicle heading d on tile (x, y), `along`
+ * units from the tile's middle that way. */
 function lanePoint(x, y, d, along) {
   var dir = ROAD_DIRS[d];
-  return [x * 16 + 8 + dir[1] * along + dir[2] * TRUCK_LANE, y * 16 + 8 + dir[2] * along - dir[1] * TRUCK_LANE];
+  return [x * 16 + (dir[1] ? 8 + dir[1] * along : LANE[d]), y * 16 + (dir[2] ? 8 + dir[2] * along : LANE[d])];
 }
 
 /* Waypoints through tile (x, y) for a truck heading `from`, leaving by
@@ -81,7 +86,8 @@ function truckRoute(x, y, from, to) {
   var a = ROAD_DIRS[from], b = ROAD_DIRS[to];
   if (to === (from + 2) % 4) return [lanePoint(x, y, from, 0), lanePoint(x, y, to, 0), lanePoint(x, y, to, 8)];
   var p0 = lanePoint(x, y, from, -8), p2 = lanePoint(x, y, to, 8);
-  var c = [x * 16 + 8 + (a[2] + b[2]) * TRUCK_LANE, y * 16 + 8 - (a[1] + b[1]) * TRUCK_LANE];
+  /* Where the two lanes cross. */
+  var c = a[1] ? [x * 16 + LANE[to], y * 16 + LANE[from]] : [x * 16 + LANE[from], y * 16 + LANE[to]];
   var out = [];
   for (var i = 1; i <= TURN_STEPS; i++) {
     var t = i / TURN_STEPS, u = 1 - t;
@@ -197,12 +203,13 @@ function offScreen(r, canvas) {
 
 /* Draw one truck, bus or group of cyclists; returns its screen rectangle
  * as [x, y, w, h], or null when it is off screen. */
-truckMethods.drawTruck = function (k) {
+/* A truck's, bus's or cyclists' sprite as [image, sx, sy, sw, sh, dx,
+ * dy, dw, dh], drawImage()'s arguments, or null off screen. */
+truckMethods.truckSprite = function (k) {
   var r = this.truckRect(k), v = viewOf(k);
   if (offScreen(r, this.canvas)) return null;
-  if (k.type === CYCLISTS) this.ctx.drawImage(this.cyclistSprites, k.dir * CYCLIST_CELL_W, 0, v[0], v[1], r[0], r[1], r[2], r[3]);
-  else this.ctx.drawImage(this.truckSprites, k.dir * TRUCK_CELL_W, k.type * TRUCK_CELL_H, v[0], v[1], r[0], r[1], r[2], r[3]);
-  return r;
+  if (k.type === CYCLISTS) return [this.cyclistSprites, k.dir * CYCLIST_CELL_W, 0, v[0], v[1], r[0], r[1], r[2], r[3]];
+  return [this.truckSprites, k.dir * TRUCK_CELL_W, k.type * TRUCK_CELL_H, v[0], v[1], r[0], r[1], r[2], r[3]];
 };
 
 /* The mail truck's sign, centred above it. */

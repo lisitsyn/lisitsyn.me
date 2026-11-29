@@ -251,24 +251,23 @@ trainMethods.updateTrains = function (dt) {
   }, this);
 };
 
-/* Draw a signal like a vehicle, as it changes; returns its screen
- * rectangle as [x, y, w, h], or null when it is off screen. */
-trainMethods.drawSignal = function (signal) {
+/* A signal's sprite, drawn like a vehicle's as it changes, as
+ * drawImage()'s arguments (see truckSprite() in trucks.js), or null when
+ * it is off screen. */
+trainMethods.signalSprite = function (signal) {
   var s = this.scale, o = this.originAt(signal.x, signal.y), e = signal.sprites[signal.green ? 1 : 0];
   var dx = o[0] + e[5] * s, dy = o[1] + e[6] * s;
   if (dx + e[3] * s < 0 || dx > this.canvas.width || dy + e[4] * s < 0 || dy > this.canvas.height) return null;
-  this.ctx.drawImage(this.atlases[ATLAS_RAIL], e[1], e[2], e[3], e[4], dx, dy, e[3] * s, e[4] * s);
-  return [dx, dy, e[3] * s, e[4] * s];
+  return [this.atlases[ATLAS_RAIL], e[1], e[2], e[3], e[4], dx, dy, e[3] * s, e[4] * s];
 };
 
-/* Draw one rail vehicle; returns its screen rectangle as [x, y, w, h],
- * or null when it is off screen. */
-trainMethods.drawCar = function (k) {
+/* One rail vehicle's sprite as drawImage()'s arguments (see truckSprite()
+ * in trucks.js), or null when it is off screen. */
+trainMethods.carSprite = function (k) {
   var s = this.scale, o = this.originAt(k.x, k.y), view = k.dir & 3;
   var v = TRAIN_VIEWS[k.type][view], z = this.world.pixelZ(k.x, k.y);
   var dx = o[0] + Math.round((k.y - k.x) * 2 + v[2]) * s;
   var dy = o[1] + Math.round(k.x + k.y - z + v[3]) * s;
   if (dx + v[0] * s < 0 || dx > this.canvas.width || dy + v[1] * s < 0 || dy > this.canvas.height) return null;
-  this.ctx.drawImage(this.trainSprites, view * TRAIN_CELL_W, k.type * TRAIN_CELL_H, v[0], v[1], dx, dy, v[0] * s, v[1] * s);
-  return [dx, dy, v[0] * s, v[1] * s];
+  return [this.trainSprites, view * TRAIN_CELL_W, k.type * TRAIN_CELL_H, v[0], v[1], dx, dy, v[0] * s, v[1] * s];
 };

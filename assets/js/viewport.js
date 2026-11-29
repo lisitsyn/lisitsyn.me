@@ -25,7 +25,9 @@ import { factoryMethods } from "./factory.js";
 import { waterMethods } from "./water.js";
 import { gpuWaterMethods } from "./watergpu.js";
 
-/* Sprite entries: atlas, sx, sy, w, h, left, top. */
+/* Sprite entries: atlas, sx, sy, w, h, left, top, and for a tree or
+ * building the x + y of the tile it is drawn with, which decides what
+ * it hides (see vehicleSprites()), or -1 for the ground. */
 /* MILLISECONDS_PER_TICK */
 var TICK_MS = 27;
 /* Left alone for IDLE_AFTER_MS, with nothing pressed into the clouds or
@@ -33,7 +35,7 @@ var TICK_MS = 27;
  * a second rather than 37; everything moves by the time gone, so as far
  * all the same. Any pointer on the map brings it back at once. */
 var IDLE_AFTER_MS = 3000, IDLE_FRAME_MS = 33;
-var SPRITE_FIELDS = 7;
+var SPRITE_FIELDS = 8;
 /* Trees and buildings up to this many tiles away from a vehicle, in x and
  * in y, can hide it; the tallest OpenGFX houses reach about 3 tiles up. */
 var OCCLUDER_REACH = 4;
@@ -123,8 +125,13 @@ Viewport.prototype.cacheTiles = function () {
   }
   this.sprites = new Int32Array((ground.length + parents.length) * SPRITE_FIELDS);
   var lo = [Infinity, Infinity], hi = [-Infinity, -Infinity];
+  var tileOf = new Int32Array(parents.length);
+  for (var t = 0; t < w.size * w.size; t++) {
+    for (var i = start[t]; i < end[t]; i++) tileOf[i] = t % w.size + Math.floor(t / w.size);
+  }
   ground.concat(parents).forEach(function (e, i) {
     this.sprites.set(e, i * SPRITE_FIELDS);
+    this.sprites[i * SPRITE_FIELDS + 7] = i < ground.length ? -1 : tileOf[i - ground.length];
     lo = [Math.min(lo[0], e[5]), Math.min(lo[1], e[6])];
     hi = [Math.max(hi[0], e[5] + e[3]), Math.max(hi[1], e[6] + e[4])];
   }, this);
@@ -309,34 +316,46 @@ Viewport.prototype.drawGround = function () {
   this.groundDirty = false;
 };
 
-/* Trucks, buses, ships, rail vehicles, signals and the cat back to front, each followed by the trees and
- * buildings nearer the viewer that cover it, as OpenTTD sorts vehicles in
- * among the parent sprites (ViewportSortParentSprites()). The ground
- * layer already has those trees and buildings; drawing them again over
- * the vehicle puts it behind them. Aircraft fly above everything. */
-Viewport.prototype.drawVehicles = function () {
+/* The sprites of the trucks, buses, ships, rail vehicles, signals and the
+ * cat in view, back to front, as { e, tx, ty }: e as drawImage()'s
+ * arguments (see truckSprite() in trucks.js), and the tile it is on, at
+ * its copy of the map nearest the camera. OpenTTD sorts vehicles in among
+ * the parent sprites (ViewportSortParentSprites()): trees and buildings
+ * on tiles nearer the viewer, with a bigger x + y, cover them. Where the
+ * GPU draws the ground it draws these too (see VEHICLE_SHADER in
+ * water.js); else drawVehicles() does. Aircraft fly above everything. */
+Viewport.prototype.vehicleSprites = function () {
   var list = [];
-  /* Road vehicles and trains the settings menu hides still run, unseen. */
-  if (isOn(SHOW_ROAD_VEHICLES)) this.trucks.forEach(function (k) { list.push([k, this.drawTruck]); }, this);
-  if (isOn(SHOW_SHIPS)) this.ships.forEach(function (k) { list.push([k, this.drawShip]); }, this);
+  /* Road vehicles, ships and trains the settings menu hides still run, unseen. */
+  if (isOn(SHOW_ROAD_VEHICLES)) this.trucks.forEach(function (k) { list.push([k, this.truckSprite]); }, this);
+  if (isOn(SHOW_SHIPS)) this.ships.forEach(function (k) { list.push([k, this.shipSprite]); }, this);
   if (isOn(SHOW_TRAINS)) {
     this.trains.forEach(function (train) {
-      train.cars.forEach(function (k) { list.push([k, this.drawCar]); }, this);
+      train.cars.forEach(function (k) { list.push([k, this.carSprite]); }, this);
     }, this);
   }
-  this.signals.forEach(function (k) { list.push([k, this.drawSignal]); }, this);
-  if (this.cat && this.cat.z === null) list.push([this.cat, this.drawCat]);
-  /* Each at its copy nearest the camera, by tile depth first, as
-   * drawOccluders() goes by tiles. */
-  list.forEach(function (e) {
-    var p = this.nearCamera(e[0].x, e[0].y);
-    e.push(Math.floor(p[0] / 16), Math.floor(p[1] / 16), p[0] + p[1]);
+  this.signals.forEach(function (k) { list.push([k, this.signalSprite]); }, this);
+  if (this.cat && this.cat.z === null) list.push([this.cat, this.catSpriteAt]);
+  var out = [];
+  list.forEach(function (v) {
+    var e = v[1].call(this, v[0]);
+    if (!e) return;
+    var p = this.nearCamera(v[0].x, v[0].y);
+    out.push({ e: e, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: p[0] + p[1] });
   }, this);
-  list.sort(function (a, b) { return a[2] + a[3] - b[2] - b[3] || a[4] - b[4]; });
-  this.ctx.imageSmoothingEnabled = false;
-  list.forEach(function (e) {
-    var rect = e[1].call(this, e[0]);
-    if (rect) this.drawOccluders(e[2], e[3], rect);
+  return out.sort(function (a, b) { return a.tx + a.ty - b.tx - b.ty || a.depth - b.depth; });
+};
+
+/* Draw `vehicles` (from vehicleSprites()) on the page's canvas, over the
+ * ground, each followed by the trees and buildings nearer the viewer
+ * that cover it: the ground already has them, and drawing them again
+ * over the vehicle puts it behind them. */
+Viewport.prototype.drawVehicles = function (vehicles) {
+  var ctx = this.ctx;
+  ctx.imageSmoothingEnabled = false;
+  vehicles.forEach(function (v) {
+    ctx.drawImage.apply(ctx, v.e);
+    this.drawOccluders(v.tx, v.ty, v.e.slice(5));
   }, this);
 };
 
@@ -344,9 +363,8 @@ Viewport.prototype.drawVehicles = function () {
  * the trees and buildings nearer the viewer than tile (tx, ty), that is
  * on tiles with a bigger x + y. Clipping keeps a redrawn tree from
  * covering a nearer one beside the vehicle. The tile may be on a copy of
- * the map, and so may the tiles in front of it. With the ground on the
- * GPU, they are cut out of the vehicles instead, so the GPU's own trees
- * and buildings show through, lit and shaded as the rest of them are. */
+ * the map, and so may the tiles in front of it. Only without the GPU:
+ * with it, the GPU puts vehicles behind them itself. */
 Viewport.prototype.drawOccluders = function (tx, ty, rect) {
   var w = this.world, t = this.sprites, ctx = this.ctx, s = this.scale, n = w.size - 1;
   var r = OCCLUDER_REACH, trees = isOn(SHOW_TREES);
@@ -354,7 +372,6 @@ Viewport.prototype.drawOccluders = function (tx, ty, rect) {
   ctx.beginPath();
   ctx.rect(rect[0], rect[1], rect[2], rect[3]);
   ctx.clip();
-  if (this.groundOnGpu) ctx.globalCompositeOperation = "destination-out";
   for (var d = 1; d <= 2 * r; d++) {
     for (var dx = Math.max(-r, d - r); dx <= r; dx++) {
       var cx = tx + dx, cy = ty + d - dx;
@@ -408,17 +425,18 @@ Viewport.prototype.frame = function (now) {
   /* With ?profile=1, the frame's parts are timed (see profile.js). */
   profileFrame(now);
   var t0 = profileNow();
-  /* With the ground on the GPU (water.js, watergpu.js), this canvas is
-   * clear but for what is drawn on it below. */
-  this.groundOnGpu = this.drawWater();
-  if (!this.groundOnGpu) {
+  var vehicles = this.vehicleSprites();
+  cpu("vehicles", t0);
+  t0 = profileNow();
+  /* With the ground on the GPU (water.js, watergpu.js), the vehicles are
+   * drawn there too, and this canvas is clear but for what goes over
+   * everything, drawn below. */
+  if (!this.drawWater(vehicles)) {
     if (this.groundDirty) this.drawGround();
     this.ctx.drawImage(this.ground, 0, 0);
+    this.drawVehicles(vehicles);
   }
   cpu("ground and sea", t0);
-  t0 = profileNow();
-  this.drawVehicles();
-  cpu("vehicles", t0);
   t0 = profileNow();
   this.drawFactory();
   this.drawMailSign();
