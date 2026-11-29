@@ -340,8 +340,11 @@ function lowGround(w, h, origin, scale) {
 }
 /* Trees sway up to TREE_SWAY sprite pixels at their tops, back and
  * forth TREE_SWAYS times a loop (LOOP_SECONDS), every 3 seconds or so,
- * and their leaves flicker by up to TREE_SHIMMER. */
-var TREE_SWAY = 2, TREE_SWAYS = 90, TREE_SHIMMER = 0.12;
+ * and their leaves flicker by up to TREE_SHIMMER. The ripples a press
+ * sends through the grass (grassRipples() in grass.js) rock them up to
+ * TREE_PUSH times as far again as they pass; in all they lean at most
+ * TREE_LEAN times TREE_SWAY. */
+var TREE_SWAY = 2, TREE_SWAYS = 90, TREE_SHIMMER = 0.12, TREE_PUSH = 2.5, TREE_LEAN = 2.5;
 /* The Swiss roll (swissroll.js): the sprite shader marks its pixels with
  * ROLL_MARK in the trees' mask's alpha. In HDR the composite shader makes
  * its colours ROLL_VIVIDNESS times as saturated and its light up to
@@ -445,6 +448,12 @@ var COMPOSITE_SHADER = [
   "  vec3 g = groundPoint(at);",
   "  float gust = grassGust(g.xy, uLoop, uPeriod);",
   "  float sway = sin(6.2831853 * (uLoop * " + glslFloat(TREE_SWAYS) + " + m.b)) * (0.45 + 0.8 * gust) + 0.6 * gust * sign(uGrassWind.y - uGrassWind.x + 1e-3);",
+  "  if (uPushCount > 0) {",
+  "    float lean;",
+  "    grassRipples(g.xy, g.z, uPeriod, lean);",
+  "    sway += " + glslFloat(TREE_PUSH) + " * lean;",
+  "  }",
+  "  sway = clamp(sway, -" + glslFloat(TREE_LEAN) + ", " + glslFloat(TREE_LEAN) + ");",
   "  return floor(sway * pow(m.g, 1.5) * " + glslFloat(TREE_SWAY) + " * uSeaScale + 0.5);",
   "}",
   GROUND_GLSL,
@@ -464,7 +473,7 @@ var COMPOSITE_SHADER = [
    * pass has not drawn there: it stays put. */
   "    if (!leaf && isWater(texture(uGround, groundUV(src)).rgb)) { src = xy; leaf = true; }",
   "  } else if (effect(" + EFFECT_TREES + ")) {",
-  "    for (int k = 1; k <= " + Math.ceil(TREE_SWAY + 1) + "; k++) {",
+  "    for (int k = 1; k <= " + Math.ceil(TREE_SWAY * TREE_LEAN + 1) + "; k++) {",
   "      for (int side = -1; side <= 1; side += 2) {",
   "        vec2 q = xy + vec2(float(side * k) * uSeaScale, 0.0);",
   "        vec4 mq = treeAt(q);",

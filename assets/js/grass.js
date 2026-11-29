@@ -244,7 +244,9 @@ export var HILL_GLSL = [
  * count RIPPLE_CLIMB times over, so the rings bunch up on slopes and
  * show the lie of the land. On a
  * ripple's crest the blades stand up, lighter; in its trough they lie
- * down, darker; leaning out, those on the sun's side catch it.
+ * down, darker; leaning out, those on the sun's side catch it. Trees
+ * rock with the rings too, toward the press and away (see treeSway() in
+ * water.js).
  *
  * All of it is laid on the ground where it is, hills and all (see
  * groundPoint() in water.js). */
@@ -271,9 +273,11 @@ export var GRASS_MOTION_GLSL = [
    * CLOUD_MIDDLE up; its ripples spread from where the line of sight
    * from there meets the ground, and run over the ground's surface, so
    * up and down hills they go as far in all. Noise bends the rings, as
-   * the blades stand unevenly. */
-  "float grassRipples(vec2 w, float z, float period) {",
+   * the blades stand unevenly. `lean` is how far the rings push across
+   * the screen, to the right, for the trees. */
+  "float grassRipples(vec2 w, float z, float period, out float lean) {",
   "  float shade = 0.0;",
+  "  lean = 0.0;",
   "  for (int k = 0; k < uPushCount; k++) {",
   "    vec4 p = uPushes[k];",
   "    vec3 c = vec3(p.xy - " + glslFloat(CLOUD_MIDDLE / 2) + ", 0.0);",
@@ -287,6 +291,7 @@ export var GRASS_MOTION_GLSL = [
   "    float there = (1.0 - smoothstep(front - 6.0, front, r)) * smoothstep(tail, tail + 6.0, r) * exp(-r / " + glslFloat(RIPPLE_REACH) + ") * max(1.0 - p.w / " + glslFloat(PUSH_LIFE) + ", 0.0);",
   "    float phase = 6.2831853 * (r - front) / " + glslFloat(RIPPLE_LENGTH) + ";",
   "    shade += there * (0.35 * sin(phase) + 0.2 * cos(phase) * dot(d.xy / max(length(d.xy), 1e-3), vec2(" + SUN_XY.map(glslFloat).join(", ") + ")));",
+  "    lean += there * sin(phase) * (d.y - d.x) / max(length(d.xy) * 1.4142136, 1e-3);",
   "  }",
   "  return shade;",
   "}",
@@ -305,7 +310,8 @@ export var GRASS_MOTION_GLSL = [
   "  if (uPushCount > 0) {",
   "    vec2 moved = pushAt(w, z, pressed);",
   "    pressed = smoothstep(0.05, 0.6, pressed);",
-  "    ripples = grassRipples(w, z, period);",
+  "    float lean;",
+  "    ripples = grassRipples(w, z, period, lean);",
   "    w -= moved;",
   "  }",
   "  float bent = grassGust(w, loop, period) * (1.0 - pressed);",

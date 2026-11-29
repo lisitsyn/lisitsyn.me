@@ -27,8 +27,8 @@ var SIGN_PAD = 3, SIGN_GAP = 2;    // px around the text, and above the truck
 
 /* Mail and goods trucks and buses of 1985 wander the roads: at each tile
  * a vehicle picks a random way on, never back unless the road ends. They
- * keep to the right of the road and cut across a tile's corner when
- * turning, the way OpenTTD's road vehicles follow _road_drive_data. Per
+ * keep to the right of the road and round a tile's corner when turning,
+ * the way OpenTTD's road vehicles follow _road_drive_data. Per
  * vehicle, trucks first, then buses, the OpenGFX views for Direction
  * N..NW as [w, h, xoffs, yoffs]; printed by tools/build_opengfx_trucks.py. */
 var TRUCK_VIEWS = [[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]],[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]],[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]],[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]],[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]],[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]]];
@@ -51,9 +51,13 @@ function viewOf(k) {
   return k.type === CYCLISTS ? CYCLIST_VIEWS[k.dir] : TRUCK_VIEWS[k.type][k.dir];
 }
 
-/* Direction (N..NW) of a world movement, by the signs of its steps. */
+/* Direction (N..NW) of a world movement, by the signs of its steps; a
+ * step less than DIAGONAL of the other counts as none, so a vehicle
+ * shows a diagonal view only well into a turn. */
+var DIAGONAL = 0.4;
 function directionOf(dx, dy) {
-  var sx = Math.sign(Math.round(dx * 100)), sy = Math.sign(Math.round(dy * 100));
+  var m = Math.max(Math.abs(dx), Math.abs(dy)) * DIAGONAL;
+  var sx = Math.abs(dx) > m ? Math.sign(dx) : 0, sy = Math.abs(dy) > m ? Math.sign(dy) : 0;
   for (var i = 0; i < DIR_DELTA.length; i++) {
     if (DIR_DELTA[i][0] === sx && DIR_DELTA[i][1] === sy) return i;
   }
@@ -67,14 +71,23 @@ function lanePoint(x, y, d, along) {
   return [x * 16 + 8 + dir[1] * along + dir[2] * TRUCK_LANE, y * 16 + 8 + dir[2] * along - dir[1] * TRUCK_LANE];
 }
 
-/* Waypoints through tile (x, y) for a truck heading `from`, leaving by `to`. */
+/* Waypoints through tile (x, y) for a truck heading `from`, leaving by
+ * `to`. A turn is a curve from lane to lane, TURN_STEPS waypoints along
+ * it, bent towards where the lanes cross: a left turn's crossing is out
+ * by the tile's corner, which the road's curve leaves as grass. */
+var TURN_STEPS = 6;
 function truckRoute(x, y, from, to) {
   if (to === from) return [lanePoint(x, y, to, 8)];
   var a = ROAD_DIRS[from], b = ROAD_DIRS[to];
   if (to === (from + 2) % 4) return [lanePoint(x, y, from, 0), lanePoint(x, y, to, 0), lanePoint(x, y, to, 8)];
-  /* Where the two lanes cross. */
-  var corner = [x * 16 + 8 + (a[2] + b[2]) * TRUCK_LANE, y * 16 + 8 - (a[1] + b[1]) * TRUCK_LANE];
-  return [corner, lanePoint(x, y, to, 8)];
+  var p0 = lanePoint(x, y, from, -8), p2 = lanePoint(x, y, to, 8);
+  var c = [x * 16 + 8 + (a[2] + b[2]) * TRUCK_LANE, y * 16 + 8 - (a[1] + b[1]) * TRUCK_LANE];
+  var out = [];
+  for (var i = 1; i <= TURN_STEPS; i++) {
+    var t = i / TURN_STEPS, u = 1 - t;
+    out.push([u * u * p0[0] + 2 * u * t * c[0] + t * t * p2[0], u * u * p0[1] + 2 * u * t * c[1] + t * t * p2[1]]);
+  }
+  return out;
 }
 
 /* A truck of the given type on road tile t, about to drive on. */
