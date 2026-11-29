@@ -164,17 +164,31 @@ moneyMethods.updateTexts = function (dt) {
   });
 };
 
-moneyMethods.drawTexts = function () {
-  var ctx = this.ctx, s = this.scale, self = this;
-  ctx.imageSmoothingEnabled = false;
+/* The texts' glyphs as drawImage()'s arguments, rising as they age. */
+moneyMethods.textGlyphs = function () {
+  var s = this.scale, self = this, out = [];
   this.texts.forEach(function (e) {
     var o = self.originAtScreen(e.x, e.y);
     var y = o[1] + (e.y - Math.floor(e.age / TEXT_STEP_MS)) * s, x = o[0] + e.x * s;
     var c = e.sheet.canvas, h = c.height;
     for (var k = 0; k < e.text.length; k++) {
       var g = e.sheet.glyphs[e.text[k]];
-      ctx.drawImage(c, g.sx, 0, g.advance + 1, h, x, y, (g.advance + 1) * s, h * s);
+      out.push([c, g.sx, 0, g.advance + 1, h, x, y, (g.advance + 1) * s, h * s]);
       x += g.advance * s;
     }
   });
+  return out;
+};
+
+/* The texts for the GPU, drawn with the vehicles (see vehicleSprites() in
+ * viewport.js) but over everything, and as bright as HDR goes. */
+moneyMethods.textSprites = function () {
+  return this.textGlyphs().map(function (e) { return { e: e, glow: true }; });
+};
+
+/* Draw the texts on the page's canvas, where the GPU does not. */
+moneyMethods.drawTexts = function () {
+  var ctx = this.ctx;
+  ctx.imageSmoothingEnabled = false;
+  this.textGlyphs().forEach(function (e) { ctx.drawImage.apply(ctx, e); });
 };

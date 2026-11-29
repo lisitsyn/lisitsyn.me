@@ -343,7 +343,10 @@ Viewport.prototype.vehicleSprites = function () {
     var p = this.nearCamera(v[0].x, v[0].y);
     out.push({ e: e, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: p[0] + p[1] });
   }, this);
-  return out.sort(function (a, b) { return a.tx + a.ty - b.tx - b.ty || a.depth - b.depth; });
+  /* By how near the viewer each is, x + y in world units, not by tile:
+   * two wagons either side of a tile's edge would sort the wrong way
+   * round, and swap as the train rolls. */
+  return out.sort(function (a, b) { return a.depth - b.depth; });
 };
 
 /* Draw `vehicles` (from vehicleSprites()) on the page's canvas, over the
@@ -428,10 +431,11 @@ Viewport.prototype.frame = function (now) {
   var vehicles = this.vehicleSprites();
   cpu("vehicles", t0);
   t0 = profileNow();
-  /* With the ground on the GPU (water.js, watergpu.js), the vehicles are
-   * drawn there too, and this canvas is clear but for what goes over
-   * everything, drawn below. */
-  if (!this.drawWater(vehicles)) {
+  /* With the ground on the GPU (water.js, watergpu.js), the vehicles and
+   * the money text are drawn there too, and this canvas is clear but for
+   * what goes over everything, drawn below. */
+  var onGpu = this.drawWater(vehicles.concat(this.textSprites()));
+  if (!onGpu) {
     if (this.groundDirty) this.drawGround();
     this.ctx.drawImage(this.ground, 0, 0);
     this.drawVehicles(vehicles);
@@ -442,7 +446,7 @@ Viewport.prototype.frame = function (now) {
   this.drawMailSign();
   this.drawHelicopter();
   this.drawAircraft();
-  this.drawTexts();
+  if (!onGpu) this.drawTexts();
   cpu("overlays", t0);
   if (!this.shown) {
     /* Fade in once the first frame is on the canvas (see #terrain.ready in css/main.css). */

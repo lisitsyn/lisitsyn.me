@@ -365,7 +365,7 @@ function vehicleInstances(pack, vehicles, rail, phase, scale, data) {
   vehicles.forEach(function (v, i) {
     var e = v.e, onRail = e[0] === rail, sy = e[2] + (onRail ? 0 : pack.y[pack.images.indexOf(e[0])]);
     data.set([e[1], sy, e[3], e[4], (e[5] - phase[0]) / scale + 1, (e[6] - phase[1]) / scale + 1, e[7] / scale, e[8] / scale,
-      onRail ? 1 : 0, v.tx + v.ty + ORDER_BASE], i * VEHICLE_FIELDS);
+      v.glow ? GLOW : onRail ? 1 : 0, v.glow ? OVER_ALL : v.tx + v.ty + ORDER_BASE], i * VEHICLE_FIELDS);
   });
 }
 
@@ -401,6 +401,11 @@ var TREE_SWAY = 2, TREE_SWAYS = 90, TREE_SHIMMER = 0.12, TREE_PUSH = 2.5, TREE_L
  * 1 + HDR_BOOST times as bright: ROLL_GLOW of that everywhere, the rest
  * growing with the square of its brightness, so highlights shine most. */
 var ROLL_MARK = 0.5, ROLL_VIVIDNESS = 1.3, ROLL_GLOW = 0.45;
+/* The money text, drawn with the vehicles (see VEHICLE_SHADER): GLOW in
+ * its instances, of order OVER_ALL so nothing covers it, and alpha
+ * TEXT_MARK in their layer, for the composite shader to show it as
+ * bright as HDR goes. */
+var GLOW = 2, OVER_ALL = 65535, TEXT_MARK = 0.75;
 
 /* Grass, with its surface (grass.js), and beaches (beach.js), shaded
  * into a copy of the ground each time the ground is redrawn rather than
@@ -522,8 +527,13 @@ var COMPOSITE_SHADER = [
   /* The ground point under this pixel, for the trees and the grass,
    * found when first needed. */
   "  vec2 at = floor((xy - uOrigin) / uSeaScale);",
-  /* A vehicle (VEHICLE_SHADER), under the clouds' shadows as the land. */
+  /* A vehicle (VEHICLE_SHADER), under the clouds' shadows as the land;
+   * or the money text, as bright as HDR goes. */
   "  vec4 vehicle = texelFetch(uVehicleLayer, ivec2(gl_FragCoord.xy), 0);",
+  "  if (abs(vehicle.a - " + glslFloat(TEXT_MARK) + ") < 0.1) {",
+  "    fragColor = vec4(p3Encode(p3Linear(toDisplay(vehicle.rgb, uP3)) * (1.0 + uHdrBoost)), 1.0);",
+  "    return;",
+  "  }",
   "  if (vehicle.a > 0.5) {",
   "    fragColor = vec4(toDisplay(vehicle.rgb * cloudShadow(vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5), uP3), 1.0);",
   "    return;",
@@ -701,7 +711,10 @@ var SPRITE_SHADER = [
  * to aTo in the layer's pixels, scaled as drawImage() would. A pixel is
  * left out where a tree or building on a tile nearer the viewer than the
  * vehicle's, of order above aMeta.y, drew the ground's (see the sprite
- * shader). Later ones, nearer, are drawn over earlier ones. */
+ * shader). Later ones, nearer, are drawn over earlier ones. The money
+ * text (textSprites() in money.js) comes last, aMeta.x GLOW and of order
+ * OVER_ALL, so nothing covers it, and is marked with alpha TEXT_MARK for
+ * COMPOSITE_SHADER to show as bright as HDR goes. */
 var VEHICLE_FIELDS = 10;
 var VEHICLE_VERTEX_SHADER = [
   "#version 300 es",
@@ -740,11 +753,11 @@ var VEHICLE_SHADER = [
   GROUND_GLSL,
   "void main() {",
   "  ivec2 p = ivec2(vFrom.xy + floor(floor(vAt) * vFrom.zw / vTo.zw));",
-  "  vec4 c = vMeta.x > 0.5 ? texelFetch(uRail, p, 0) : texelFetch(uVehicles, p, 0);",
+  "  vec4 c = abs(vMeta.x - 1.0) < 0.5 ? texelFetch(uRail, p, 0) : texelFetch(uVehicles, p, 0);",
   "  if (c.a < 0.5) discard;",
   "  vec4 o = texture(uOrder, groundUV(uLowGrid + (floor(gl_FragCoord.xy) - 0.5) * uSeaScale));",
   "  if (floor(o.r * 255.0 + 0.5) * 256.0 + floor(o.g * 255.0 + 0.5) > vMeta.y) discard;",
-  "  fragColor = vec4(c.rgb, 1.0);",
+  "  fragColor = vec4(c.rgb, vMeta.x > " + glslFloat(GLOW - 0.5) + " ? " + glslFloat(TEXT_MARK) + " : 1.0);",
   "}",
 ].join("\n");
 
