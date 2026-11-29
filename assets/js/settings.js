@@ -1,7 +1,8 @@
 /*
  * The toolbar's settings menu: HDR where the screen can show it (hdr.js),
  * which of the map's shader effects are drawn, and whether trees, road
- * vehicles and trains are shown, remembered in this browser. Every shader
+ * vehicles, trains, ships and aircraft are shown, remembered in this
+ * browser. Every shader
  * that has a part in an effect, or draws trees, is given uEffects, a bit
  * per effect that is on (EFFECTS_GLSL), by both renderers (water.js,
  * clouds.js and watergpu.js).
@@ -15,14 +16,15 @@
 
 /* The effects, in the menu's order: their bit, and their name there. */
 export var EFFECT_CLOUDS = 1, EFFECT_SHADOWS = 2, EFFECT_WAVES = 4, EFFECT_REFLECTIONS = 8;
-export var EFFECT_GRASS = 16, EFFECT_WIND = 32, EFFECT_TREES = 64;
-export var SHOW_TREES = 128, SHOW_ROAD_VEHICLES = 256, SHOW_TRAINS = 512;
+export var EFFECT_GRASS = 16, EFFECT_WIND = 32, EFFECT_TREES = 64, EFFECT_HILLS = 1024;
+export var SHOW_TREES = 128, SHOW_ROAD_VEHICLES = 256, SHOW_TRAINS = 512, SHOW_SHIPS = 2048, SHOW_AIRCRAFT = 4096;
 /* Groups of the menu, a divider between them. */
 var EFFECTS = [
   [EFFECT_CLOUDS, "Clouds"],
   [EFFECT_SHADOWS, "Cloud shadows"],
   [EFFECT_WAVES, "Waves and surf"],
   [EFFECT_REFLECTIONS, "Ship reflections"],
+  [EFFECT_HILLS, "Smooth hills"],
   [EFFECT_GRASS, "Grass detail"],
   [EFFECT_WIND, "Wind in the grass"],
   [EFFECT_TREES, "Swaying trees"],
@@ -31,6 +33,8 @@ var SHOWN = [
   [SHOW_TREES, "Trees"],
   [SHOW_ROAD_VEHICLES, "Road vehicles"],
   [SHOW_TRAINS, "Trains"],
+  [SHOW_SHIPS, "Ships"],
+  [SHOW_AIRCRAFT, "Aircraft"],
 ];
 var ALL = EFFECTS.concat(SHOWN).reduce(function (m, e) { return m | e[0]; }, 0);
 /* KEY holds the bits that are on; KNOWN_KEY the bits the menu had when

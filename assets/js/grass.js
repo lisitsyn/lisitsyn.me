@@ -12,7 +12,7 @@
  */
 import { CLOUD_MIDDLE, PUSH_LIFE } from "./clouds.js";
 import { CELL_H, ROW_GRASS, ROW_WATER } from "./map.js";
-import { EFFECT_GRASS, EFFECT_WIND } from "./settings.js";
+import { EFFECT_GRASS, EFFECT_HILLS, EFFECT_WIND } from "./settings.js";
 
 /* The colours of the OpenGFX grass sprites, which the rough land, rocks
  * and shore sprites have grass in too. In the terrain atlas the shader
@@ -49,9 +49,6 @@ export function markGrass(c) {
 var PATCH_CELLS = [21, 61];
 var TUFT_CELLS = 1016;
 var BLADE_PX = 3;
-/* How far, in sprite pixels, the borders between grass tiles soften. On
- * screen a tile is twice as wide as tall, so the reach is too. */
-var BORDER_PX = 10;
 /* The sun, as in the sea shader (water.js): across the ground, toward it. */
 var SUN_XY = [-0.3009, -0.9537];
 
@@ -59,10 +56,9 @@ function glslFloat(v) { return Number.isInteger(v) ? v.toFixed(1) : String(v); }
 function vec3(c) { return "vec3(" + c.map(function (v) { return glslFloat(v / 255); }).join(", ") + ")"; }
 
 /* GLSL for the grass shader: isGrass(c) for a ground colour c (0 to 1),
- * grassBase(ground, frag, size, scale) for the colour of the grass at
- * canvas pixel frag of the ground, softened across tile borders, and
- * grass(base, at, period) for that grass with its surface at the sprite
- * pixel `at` from the map origin. */
+ * grassColour(c) for the OpenGFX colour of grass c, and grass(base, at,
+ * period) for that grass with its surface at the sprite pixel `at` from
+ * the map origin. */
 export var GRASS_GLSL = [
   "const vec3 GRASS[" + GRASS_COLOURS.length + "] = vec3[](" + GRASS_COLOURS.map(vec3).join(", ") + ");",
   "bool isGrass(vec3 c) {",
@@ -113,35 +109,6 @@ export var GRASS_GLSL = [
   "vec3 grassColour(vec3 c) {",
   "  return GRASS[int(floor(c.g * 255.0 + 0.5)) - 1];",
   "}",
-  /* Neighbouring tiles' grass sprites differ in shade, slopes most, so
-   * their borders are hard lines. Each pixel's colour is scaled by the
-   * mean of the grass within BORDER_PX sprite pixels over the mean in
-   * the 3 x 3 pixels round it: inside a tile that is about 1, and the
-   * pixel keeps its own shade; across a border the step is spread over
-   * twice BORDER_PX. Other ground is left out of both means. */
-  "vec3 grassMean(sampler2D ground, vec2 frag, vec2 size, float scale, vec2 o, inout float n) {",
-  "  vec3 c = texture(ground, (frag + o * scale) / size).rgb;",
-  "  if (!isGrass(c)) return vec3(0.0);",
-  "  n += 1.0;",
-  "  return grassColour(c);",
-  "}",
-  "vec3 grassBase(sampler2D ground, vec2 frag, vec2 size, float scale) {",
-  "  vec3 base = grassColour(texture(ground, frag / size).rgb), near = vec3(0.0), far = vec3(0.0);",
-  "  float nn = 0.0, nf = 0.0;",
-  "  for (int j = -1; j <= 1; j++)",
-  "    for (int i = -1; i <= 1; i++) near += grassMean(ground, frag, size, scale, vec2(i, j), nn);",
-  "  far = near;",
-  "  nf = nn;",
-  "  for (int k = 0; k < 12; k++) {",
-  "    float a = float(k) * 0.5236;",
-  "    vec2 o = vec2(cos(a), sin(a) * 0.5);",
-  "    far += grassMean(ground, frag, size, scale, floor(o * " + glslFloat(BORDER_PX) + " + 0.5), nf);",
-  "    far += grassMean(ground, frag, size, scale, floor(o * " + glslFloat(BORDER_PX * 0.67) + " + 0.5), nf);",
-  "    far += grassMean(ground, frag, size, scale, floor(o * " + glslFloat(BORDER_PX / 3) + " + 0.5), nf);",
-  "  }",
-  "  vec3 ratio = (far / nf) / max(near / nn, vec3(1e-3));",
-  "  return base * clamp(ratio, 0.6, 1.6);",
-  "}",
   "vec3 grass(vec3 base, vec2 at, float period) {",
   "  if (!effect(" + EFFECT_GRASS + ")) return base;",
   /* The world point under the sprite pixel at height 0, in periods. */
@@ -162,6 +129,101 @@ export var GRASS_GLSL = [
   "  float row = mod(at.y + stagger, " + glslFloat(BLADE_PX) + ");",
   "  float shade = grassRandom(grassKey(vec2(at.x, at.y - row), period), 1u);",
   "  return g * (0.86 + 0.26 * shade + (row == 0.0 ? 0.08 : 0.0));",
+  "}",
+].join("\n");
+
+/* Hills lit smoothly. Each OpenGFX slope sprite is lit as one flat face,
+ * so hills look cut from facets with sharp angles between tiles. Every
+ * face OpenTTD draws rises 0, 1 or 2 levels a tile across each axis, a
+ * height gradient of -0.5, 0 or 0.5 world units a unit along x and y.
+ * For the grass sprites' face with gradient (0.5 i - 0.5, 0.5 j - 0.5),
+ * measured from OpenGFX, HILL_RGB[i][j] is its mean colour and
+ * HILL_SHADE[i][j] its mean brightness. The sprites tint faces toward
+ * the sun yellow and those away from it blue, so a grass pixel is first
+ * brought back to flat grass, each channel by its face's mean over flat
+ * grass's; then lit, keeping its hue, by the brightness from the table
+ * for the gradient of the corner heights smoothed over HILL_REACH world
+ * units on each side, so the light turns gently over the hills.
+ * Smoothing flattens the hills, so that light is HILL_CONTRAST times as
+ * far from flat ground's, in ratio; and HILL_TINT of the sprites' tint
+ * for that gradient comes back, in ratio too. */
+var HILL_RGB = [
+  [[62.6, 103.6, 18.9], [32.6, 72.8, 14.6], [25.0, 68.4, 10.4]],
+  [[68.5, 107.9, 18.6], [48.9, 86.2, 23.5], [30.0, 70.3, 13.8]],
+  [[91.5, 119.8, 38.0], [85.4, 114.2, 34.9], [35.5, 80.3, 15.4]],
+];
+var HILL_SHADE = [[82.0, 54.3, 49.0], [86.3, 68.1, 52.0], [102.3, 96.8, 59.7]];
+var HILL_REACH = 12, HILL_CONTRAST = 1.6, HILL_TINT = 0.35;
+
+/* GLSL for the grass shader, given uHeight (each tile corner's height in
+ * levels), uPeriod and EFFECTS_GLSL: hillLight(at), what each channel of the grass at
+ * sprite pixel `at` from the map origin is multiplied by to light it
+ * smoothly instead of as its sprite. */
+export var HILL_GLSL = [
+  "float hillShade(vec2 g) {",
+  "  vec2 a = clamp(g * 2.0 + 1.0, 0.0, 2.0), i = min(floor(a), 1.0), f = a - i;",
+  "  float s[9] = float[](" + [].concat.apply([], HILL_SHADE).map(glslFloat).join(", ") + ");",
+  "  int k = int(i.x) * 3 + int(i.y);",
+  "  return mix(mix(s[k], s[k + 1], f.y), mix(s[k + 3], s[k + 4], f.y), f.x);",
+  "}",
+  "vec3 hillColour(vec2 g) {",
+  "  vec3 s[9] = vec3[](" + [].concat.apply([], HILL_RGB).map(function (c) { return "vec3(" + c.map(glslFloat).join(", ") + ")"; }).join(", ") + ");",
+  "  vec2 a = clamp(g * 2.0 + 1.0, 0.0, 2.0), i = min(floor(a), 1.0), f = a - i;",
+  "  int k = int(i.x) * 3 + int(i.y);",
+  "  return mix(mix(s[k], s[k + 1], f.y), mix(s[k + 3], s[k + 4], f.y), f.x);",
+  "}",
+  "float hillCorner(vec2 c) {",
+  "  float n = uPeriod / 16.0;",
+  "  return floor(texelFetch(uHeight, ivec2(mod(c, n)), 0).r * 255.0 + 0.5) * 8.0;",
+  "}",
+  /* The face OpenTTD draws at world point w: its height there and its
+   * gradient. Tiles are halved along the north-south diagonal when the
+   * north and south corners are level with each other, and the east
+   * and west corners are not or are higher; else along east-west. */
+  "vec3 hillFace(vec2 w) {",
+  "  vec2 t = floor(w / 16.0), f = w / 16.0 - t;",
+  "  float hn = hillCorner(t), hw = hillCorner(t + vec2(1.0, 0.0)), he = hillCorner(t + vec2(0.0, 1.0)), hs = hillCorner(t + 1.0);",
+  "  vec2 g;",
+  "  float z;",
+  "  if (hn == hs && (hw != he || hn < hw)) {",
+  "    g = f.x > f.y ? vec2(hw - hn, hs - hw) : vec2(hs - he, he - hn);",
+  "    z = hn + dot(g, f);",
+  "  } else if (f.x + f.y < 1.0) {",
+  "    g = vec2(hw - hn, he - hn);",
+  "    z = hn + dot(g, f);",
+  "  } else {",
+  "    g = vec2(hs - he, hs - hw);",
+  "    z = hs + dot(g, f - 1.0);",
+  "  }",
+  "  return vec3(z, g / 16.0);",
+  "}",
+  /* The corner heights between the corners, bilinearly. */
+  "float hillHeight(vec2 w) {",
+  "  vec2 t = floor(w / 16.0), f = w / 16.0 - t;",
+  "  return mix(mix(hillCorner(t), hillCorner(t + vec2(1.0, 0.0)), f.x), mix(hillCorner(t + vec2(0.0, 1.0)), hillCorner(t + 1.0), f.x), f.y);",
+  "}",
+  "vec3 hillLight(vec2 at) {",
+  "  if (!effect(" + EFFECT_HILLS + ")) return vec3(1.0);",
+  /* Along the line of sight to the face it meets, as groundPoint() in
+   * water.js does. */
+  "  vec2 w = vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5;",
+  "  vec3 face;",
+  "  for (int i = 0; i < 6; i++) {",
+  "    face = hillFace(w);",
+  "    w = vec2(at.y + face.x - at.x * 0.5, at.y + face.x + at.x * 0.5) * 0.5;",
+  "  }",
+  "  face = hillFace(w);",
+  "  float r = " + glslFloat(HILL_REACH) + ";",
+  "  vec2 g = vec2(0.0);",
+  "  for (int k = -1; k <= 1; k++) {",
+  "    float o = float(k) * r * 0.5;",
+  "    g.x += hillHeight(w + vec2(r, o)) - hillHeight(w - vec2(r, o));",
+  "    g.y += hillHeight(w + vec2(o, r)) - hillHeight(w - vec2(o, r));",
+  "  }",
+  "  g /= 6.0 * r;",
+  "  float shade = hillShade(g) / " + glslFloat(HILL_SHADE[1][1]) + ";",
+  "  vec3 level = hillColour(vec2(0.0)), tint = pow(hillColour(g) / level / shade, vec3(" + glslFloat(HILL_TINT) + "));",
+  "  return level / hillColour(face.yz) * pow(shade, " + glslFloat(HILL_CONTRAST) + ") * tint;",
   "}",
 ].join("\n");
 

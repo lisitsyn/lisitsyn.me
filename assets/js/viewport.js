@@ -12,7 +12,7 @@
 import { aircraftMethods } from "./aircraft.js";
 import { catMethods } from "./cat.js";
 import { ATLAS_TERRAIN, ATLAS_TREES } from "./map.js";
-import { SHOW_ROAD_VEHICLES, SHOW_TRAINS, SHOW_TREES, isOn } from "./settings.js";
+import { SHOW_ROAD_VEHICLES, SHOW_SHIPS, SHOW_TRAINS, SHOW_TREES, isOn } from "./settings.js";
 import { helicopterMethods } from "./helicopter.js";
 import { moneyMethods } from "./money.js";
 import { PauseControl } from "./pause.js";
@@ -309,7 +309,7 @@ Viewport.prototype.drawVehicles = function () {
   var list = [];
   /* Road vehicles and trains the settings menu hides still run, unseen. */
   if (isOn(SHOW_ROAD_VEHICLES)) this.trucks.forEach(function (k) { list.push([k, this.drawTruck]); }, this);
-  this.ships.forEach(function (k) { list.push([k, this.drawShip]); }, this);
+  if (isOn(SHOW_SHIPS)) this.ships.forEach(function (k) { list.push([k, this.drawShip]); }, this);
   if (isOn(SHOW_TRAINS)) {
     this.trains.forEach(function (train) {
       train.cars.forEach(function (k) { list.push([k, this.drawCar]); }, this);

@@ -12,6 +12,7 @@
  */
 import { MAX_TRAILS, TRAIL_LIFE } from "./clouds.js";
 import { DIR_DELTA, MAX_HEIGHT_LEVEL } from "./map.js";
+import { SHOW_AIRCRAFT, isOn } from "./settings.js";
 
 export var aircraftMethods = {};
 
@@ -116,9 +117,9 @@ aircraftMethods.updateAircraft = function (dt) {
 
 /* The newest MAX_TRAILS contrails for the shaders, as { data, count }
  * (see MAX_TRAILS in clouds.js), at the copy of the map nearest the
- * camera. */
+ * camera; none while aircraft are hidden. */
 aircraftMethods.contrailUniforms = function () {
-  var now = this.skyTime, list = this.contrails.slice(-MAX_TRAILS);
+  var now = this.skyTime, list = isOn(SHOW_AIRCRAFT) ? this.contrails.slice(-MAX_TRAILS) : [];
   var data = this.trailData || (this.trailData = new Float32Array(MAX_TRAILS * 12));
   list.forEach(function (c, i) {
     var d = DIR_DELTA[c.dir], n = Math.hypot(d[0], d[1]), t = now - c.start;
@@ -144,6 +145,8 @@ aircraftMethods.drawAircraft = function () {
   }
   var skyCtx = sky.getContext("2d");
   skyCtx.clearRect(0, 0, sky.width, sky.height);
+  /* Hidden aircraft fly on unseen, so they come back mid-flight. */
+  if (!isOn(SHOW_AIRCRAFT)) return;
   var ctx = this.ctx, s = this.scale, w = this.world;
   var self = this;
   function blit(img, a, x, y, z) {

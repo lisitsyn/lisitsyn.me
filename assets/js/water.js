@@ -18,10 +18,10 @@
 import { ATLAS_AIRPORT, ATLAS_RAIL, ATLAS_ROLL, ATLAS_TERRAIN, ATLAS_TOWN, ATLAS_TREES, CELL_H, ROW_WATER } from "./map.js";
 import { CLOUD_GLOSS, CLOUD_GLSL, CLOUD_MIDDLE, CLOUD_SHADE, MAX_PUSHES, PUSH_LIFE, cloudDrift, cloudKeys, cloudWind, makeClouds, setSky } from "./clouds.js";
 import { BEACH_GLSL, BEACH_REACH, SWASH_GLSL, coastShaders, markBeach } from "./beach.js";
-import { GRASS_GLSL, GRASS_MOTION_GLSL, grassWind, markGrass } from "./grass.js";
+import { GRASS_GLSL, GRASS_MOTION_GLSL, HILL_GLSL, grassWind, markGrass } from "./grass.js";
 import { P3_GLSL, glslFloat, makeTexture, program, useDisplayP3 } from "./gl.js";
 import { makeRandom } from "./random.js";
-import { EFFECTS_GLSL, EFFECT_REFLECTIONS, EFFECT_TREES, EFFECT_WAVES, SHOW_TREES, effectsOn } from "./settings.js";
+import { EFFECTS_GLSL, EFFECT_REFLECTIONS, EFFECT_TREES, EFFECT_WAVES, SHOW_SHIPS, SHOW_TREES, effectsOn, isOn } from "./settings.js";
 
 export var waterMethods = {};
 
@@ -365,9 +365,11 @@ var GRASS_SHADER = [
   "uniform vec2 uOrigin;",
   "uniform float uScale;",
   "uniform float uPeriod;",
+  "uniform sampler2D uHeight;",
   "out vec4 fragColor;",
   EFFECTS_GLSL,
   GRASS_GLSL,
+  HILL_GLSL,
   BEACH_GLSL,
   "void main() {",
   "  vec4 ground = texture(uGround, gl_FragCoord.xy / uSize);",
@@ -378,7 +380,7 @@ var GRASS_SHADER = [
   "  }",
   "  vec2 at = floor((gl_FragCoord.xy - uOrigin) / uScale);",
   "  float d = texelFetch(uCoast, ivec2(gl_FragCoord.xy / uScale), 0).r * " + glslFloat(BEACH_REACH) + ";",
-  "  fragColor = beach(grassy ? grass(grassBase(uGround, gl_FragCoord.xy, uSize, uScale), at, uPeriod) : vec3(0.0), grassy, at, d, uPeriod);",
+  "  fragColor = beach(grassy ? grass(grassColour(ground.rgb) * hillLight(at), at, uPeriod) : vec3(0.0), grassy, at, d, uPeriod);",
   "  if (grassy && fragColor.a == 1.0) fragColor.a = " + glslFloat(GRASS_ALPHA) + ";",
   "}",
 ].join("\n");
@@ -973,6 +975,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   gl.useProgram(grass);
   gl.uniform1i(grass.u.uGround, UNIT_GROUND);
   gl.uniform1i(grass.u.uCoast, UNIT_COAST);
+  gl.uniform1i(grass.u.uHeight, UNIT_HEIGHT);
   gl.uniform1f(grass.u.uPeriod, period);
   gl.useProgram(coastRows);
   gl.uniform1i(coastRows.u.uGround, UNIT_GROUND);
@@ -1333,9 +1336,11 @@ waterMethods.drawWater = function () {
 };
 
 /* The ships' and the Swiss roll's reflections, at one pixel per sprite
- * pixel, for the sea shader; null when none is in view. */
+ * pixel, for the sea shader; null when none is in view or the ships are
+ * hidden and the roll is not there. */
 waterMethods.reflectionLayer = function () {
-  if (!this.ships.length && !this.world.roll) return null;
+  var ships = this.ships.length && isOn(SHOW_SHIPS);
+  if (!ships && !this.world.roll) return null;
   var w = Math.ceil(this.canvas.width / this.scale), h = Math.ceil(this.canvas.height / this.scale);
   var c = this.water.reflection;
   if (!c) c = this.water.reflection = document.createElement("canvas");
@@ -1346,7 +1351,7 @@ waterMethods.reflectionLayer = function () {
   var ctx = c.getContext("2d");
   ctx.clearRect(0, 0, w, h);
   ctx.imageSmoothingEnabled = false;
-  var ships = this.ships.length ? this.drawShipReflections(ctx) : false;
+  ships = ships ? this.drawShipReflections(ctx) : false;
   return this.drawRollReflection(ctx) || ships ? c : null;
 };
 
