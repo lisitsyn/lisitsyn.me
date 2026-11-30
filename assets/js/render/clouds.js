@@ -311,7 +311,7 @@ export function cloudKeys(gl, unit) {
  * the sunlight on their tops, and their lumps), cloudShadow(w) for world
  * point w on the ground at height 0, 1 in the
  * sun and down to CLOUD_SHADE under thick cloud, its edges soft as the
- * sun is not a point, and the contrails' shadows; and cloudSeen(w, r)
+ * sun is not a point (contrails cast none); and cloudSeen(w, r)
  * for the clouds and contrails, as their colour (premultiplied) and
  * cover, along ray r up from w, for reflections. Contrails are in
  * uTrails, uTrailCount of them (see MAX_TRAILS).
@@ -434,7 +434,7 @@ float cloudShadow(vec2 w) {
     t += cloudAt(c + vec2(cos(a), sin(a)) * SHADOW_SPREAD, 3.5).r;
   }
   t = 0.6 * t / 6.0 + 0.4 * cloudAt(c, 1.0).r;
-  float clear = exp(-SHADOW_DENSITY * t) * exp(-0.8 * trailDepth(vec3(w, 0.0), vec3(${SUN.map(glslFloat).join(", ")})));
+  float clear = exp(-SHADOW_DENSITY * t);
   return mix(1.0, CLOUD_SHADE, 1.0 - clear);
 }
 vec4 cloudSeen(vec2 w, vec3 r, vec3 sunLight, vec3 skyLight) {
