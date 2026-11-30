@@ -11,7 +11,7 @@ function identify(headers) {
   return { response, body: JSON.parse(response.body.data) };
 }
 
-test("/identify answers the viewer's city, region and country as JSON that is never cached", () => {
+test("/identify answers the viewer's city, region and country as JSON that is never cached or indexed", () => {
   const { response, body } = identify({
     "cloudfront-viewer-city": "London",
     "cloudfront-viewer-country-region-name": "England",
@@ -20,6 +20,7 @@ test("/identify answers the viewer's city, region and country as JSON that is ne
   assert.equal(response.statusCode, 200);
   assert.equal(response.headers["content-type"].value, "application/json");
   assert.equal(response.headers["cache-control"].value, "no-store");
+  assert.equal(response.headers["x-robots-tag"].value, "noindex, nofollow");
   assert.deepEqual(body, { city: "London", region: "England", country: "GB" });
 });
 

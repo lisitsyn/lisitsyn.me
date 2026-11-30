@@ -15,6 +15,7 @@ function handler(event) {
     headers: {
       "content-type": { value: "application/json" },
       "cache-control": { value: "no-store" },
+      "x-robots-tag": { value: "noindex, nofollow" },
     },
     body: {
       encoding: "text",
