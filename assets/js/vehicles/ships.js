@@ -87,10 +87,13 @@ function nextCourse(w, x, y, d) {
   return -1;
 }
 
-/* Each view's reflection in calm water, as canvases [type][dir] as wide
- * as the sprite and tall enough for the sprite and its reflection, the
- * sprite's top left at the canvas's. A point's reflection lies as far
- * below the water under it as the point is above it. The sprites hold no
+/* Each view's reflection in calm water, all in one sheet laid out as
+ * the ships' sheet, a row per type and a column per direction, in cells
+ * SHIP_CELL_W wide and tall enough for the tallest view and its
+ * reflection; as { sheet, cells }, cells[type][dir] the view's
+ * [x, y, w, h] in the sheet, the sprite's top left at the cell's. A
+ * point's reflection lies as far below the water under it as the point
+ * is above it. The sprites hold no
  * depth, so the water under a pixel is guessed from the hull's outline:
  *
  *   - the near edge, in each column the lowest pixel, where the hull's
@@ -125,7 +128,14 @@ function reflections(sprites) {
   sheet.height = sprites.height;
   var sctx = sheet.getContext("2d");
   sctx.drawImage(sprites, 0, 0);
-  return SHIP_VIEWS.map(function (views, type) {
+  var cellH = Math.max.apply(null, SHIP_VIEWS.map(function (views) {
+    return Math.max.apply(null, views.map(function (v) { return reflectionHeight(v[1]); }));
+  }));
+  var out = document.createElement("canvas");
+  out.width = SHIP_CELL_W * Math.max.apply(null, SHIP_VIEWS.map(function (views) { return views.length; }));
+  out.height = cellH * SHIP_VIEWS.length;
+  var ctx = out.getContext("2d");
+  var cells = SHIP_VIEWS.map(function (views, type) {
     return views.map(function (v, dir) {
       var w = v[0], h = v[1], src = sctx.getImageData(dir * SHIP_CELL_W, type * SHIP_CELL_H, w, h).data;
       var top = [], bottom = [], left = -1, right = -1;
@@ -143,18 +153,15 @@ function reflections(sprites) {
       }
       var headOn = dir === DIR_N || dir === DIR_S;
       var cx = (left + right) / 2, cy = (bottom[left] + bottom[right]) / 2, tall = Math.max.apply(null, bottom) - Math.min.apply(null, top.filter(function (t) { return t >= 0; })) + 1;
-      var out = document.createElement("canvas");
-      out.width = w;
-      out.height = h + Math.ceil(h * REFLECTION_STRETCH) + 1;
-      var ctx = out.getContext("2d"), img = ctx.createImageData(w, out.height), d = img.data;
+      var height = reflectionHeight(h), img = ctx.createImageData(w, height), d = img.data;
       for (x = 0; x < w; x++) {
         if (bottom[x] < 0) continue;
         var across = bottom[Math.max(left, Math.min(right, Math.round(2 * cx - x)))];
         var middle = across < 0 || headOn ? bottom[x] : Math.min(bottom[x], cy + (bottom[x] - across) / 2);
         /* Each reflection row from the pixel it mirrors, the lower of the
          * two candidates, mirrored about the near edge or the middle. */
-        var length = headOn ? HEAD_ON_REFLECTION : out.height;
-        for (var ry = bottom[x] + 1; ry < out.height && ry <= bottom[x] + length; ry++) {
+        var length = headOn ? HEAD_ON_REFLECTION : height;
+        for (var ry = bottom[x] + 1; ry < height && ry <= bottom[x] + length; ry++) {
           var y = -1, water = 0;
           [bottom[x], middle].forEach(function (wl) {
             var sy = Math.round(wl - (ry - 1 - wl) / REFLECTION_STRETCH);
@@ -171,10 +178,15 @@ function reflections(sprites) {
           d[b + 3] = src[a + 3] * Math.max(0, 1 - 0.7 * (ry - water) / (headOn ? HEAD_ON_REFLECTION : tall * REFLECTION_STRETCH));
         }
       }
-      ctx.putImageData(img, 0, 0);
-      return out;
+      ctx.putImageData(img, dir * SHIP_CELL_W, type * cellH);
+      return [dir * SHIP_CELL_W, type * cellH, w, height];
     });
   });
+  return { sheet: out, cells: cells };
+}
+
+function reflectionHeight(h) {
+  return h + Math.ceil(h * REFLECTION_STRETCH) + 1;
 }
 
 shipMethods.attachShips = function (sprites) {
@@ -287,15 +299,16 @@ shipMethods.shipSprite = function (k) {
 };
 
 /* The ships' reflections in view of a screen w by h sprite pixels, as
- * [image, x, y] in sprite pixels (see reflectionLayer() in water.js). */
+ * [sheet, sx, sy, sw, sh, x, y]: the cell in the reflections' sheet and
+ * where it goes, in sprite pixels (see reflectionLayer() in water.js). */
 shipMethods.shipReflectionSprites = function (w, h) {
-  var s = this.scale, out = [];
+  var s = this.scale, out = [], sheet = this.shipReflections.sheet;
   this.ships.forEach(function (k) {
     if (k.dir < 0) return;
-    var r = this.shipReflections[k.type][k.dir], at = this.shipAt(k);
+    var c = this.shipReflections.cells[k.type][k.dir], at = this.shipAt(k);
     var x = Math.floor(at[0] / s), y = Math.floor(at[1] / s);
-    if (x + r.width < 0 || x > w || y + r.height < 0 || y > h) return;
-    out.push([r, x, y]);
+    if (x + c[2] < 0 || x > w || y + c[3] < 0 || y > h) return;
+    out.push([sheet, c[0], c[1], c[2], c[3], x, y]);
   }, this);
   return out;
 };

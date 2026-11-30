@@ -140,14 +140,15 @@ function vehicleInstances(pack, vehicles, rail, phase, scale, data) {
 }
 
 /* The ships' reflections (shipReflectionSprites() in ships.js), each
- * [image, x, y] in sprite pixels from the canvas's corner, as instances
+ * [sheet, sx, sy, sw, sh, x, y], a cell of the reflections' sheet and
+ * where it goes in sprite pixels from the canvas's corner, as instances
  * for REFLECTION_SHADER into `data`, onto the reflection layer, which
- * starts `border` sprite pixels beyond the canvas; their images stacked
- * in `pack` (see packVehicles()). Returns how many. */
+ * starts `border` sprite pixels beyond the canvas; the sheet stacked in
+ * `pack` (see packVehicles()). Returns how many. */
 function reflectionInstances(pack, sprites, border, data) {
   sprites.forEach(function (p, i) {
-    var img = p[0], sy = pack.y[pack.images.indexOf(img)];
-    data.set([0, sy, img.width, img.height, p[1] + border, p[2] + border, img.width, img.height, 0, 0], i * VEHICLE_FIELDS);
+    var top = pack.y[pack.images.indexOf(p[0])];
+    data.set([p[1], top + p[2], p[3], p[4], p[5] + border, p[6] + border, p[3], p[4], 0, 0], i * VEHICLE_FIELDS);
   });
   return sprites.length;
 }
