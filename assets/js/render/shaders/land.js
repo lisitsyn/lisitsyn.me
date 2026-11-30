@@ -1,0 +1,255 @@
+/*
+ * The land: the ground's grass and beaches shaded once (GRASS_SHADER),
+ * then each frame moving in the wind, the trees swaying, the vehicles
+ * and the Swiss roll on it, under the clouds' shadows, at one pixel per
+ * sprite pixel (COMPOSITE_SHADER), and the canvas from that and the sea
+ * (UPSCALE_SHADER).
+ *
+ * Part of the OpenTTD-style map on the home page; see main.js.
+ *
+ * This file is free software; you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free Software
+ * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+ */
+import { EFFECTS_GLSL, EFFECT_TREES, EFFECT_WAVES } from "../../page/settings.js";
+import { BEACH_GLSL, BEACH_REACH, SWASH_GLSL } from "../beach.js";
+import { CLOUD_GLSL } from "../clouds.js";
+import { P3_GLSL, glsl, glslConsts } from "../gl.js";
+import { GRASS_GLSL, GRASS_MOTION_GLSL, HILL_GLSL } from "../grass.js";
+import { GROUND_GLSL, MARK_TEST, NOISE_GLSL, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_DIM, SHADOW_MARK, TEXT_MARK } from "./common.js";
+
+/* The ground's alpha where it is grass, for the composite shader to
+ * move it in the wind. */
+var GRASS_ALPHA = 254 / 255;
+
+/* Trees sway up to TREE_SWAY sprite pixels at their tops, back and
+ * forth TREE_SWAYS times a loop (LOOP_SECONDS), every 3 seconds or so,
+ * and their leaves flicker by up to TREE_SHIMMER. The ripples a press
+ * sends through the grass (grassRipples() in grass.js) rock them up to
+ * TREE_PUSH times as far again as they pass; in all they lean at most
+ * TREE_LEAN times TREE_SWAY. */
+var TREE_SWAY = 2, TREE_SWAYS = 90, TREE_SHIMMER = 0.12, TREE_PUSH = 2.5, TREE_LEAN = 2.5;
+
+/* Grass, with its surface (grass.js), and beaches (beach.js), shaded
+ * into a copy of the ground each time the ground is redrawn rather than
+ * every frame, as they hold still; uCoast is how far each sprite pixel
+ * is from the water (coastShaders()). Beach sand keeps that distance in
+ * its alpha for the swash; grass has alpha GRASS_ALPHA, for the wind and
+ * the pushes in the composite shader; everything else has alpha 1. The water's MARK
+ * is left as it is. Rows are as in the ground canvas: row 0 at the top. */
+export var GRASS_SHADER = glsl`#version 300 es
+precision highp float;
+${glslConsts({ BEACH_REACH, GRASS_ALPHA })}
+uniform sampler2D uGround;
+uniform sampler2D uCoast;
+uniform vec2 uSize;
+uniform vec2 uOrigin;
+uniform float uScale;
+uniform float uPeriod;
+uniform sampler2D uHeight;
+out vec4 fragColor;
+${EFFECTS_GLSL}
+${GRASS_GLSL}
+${HILL_GLSL}
+${BEACH_GLSL}
+void main() {
+  vec4 ground = texture(uGround, gl_FragCoord.xy / uSize);
+  bool grassy = isGrass(ground.rgb);
+  if (!grassy && !isSand(ground.rgb)) {
+    fragColor = vec4(ground.rgb, 1.0);
+    return;
+  }
+  vec2 at = floor((gl_FragCoord.xy - uOrigin) / uScale);
+  float d = texelFetch(uCoast, ivec2(gl_FragCoord.xy / uScale), 0).r * BEACH_REACH;
+  fragColor = beach(grassy ? grass(grassColour(ground.rgb) * hillLight(at), at, uPeriod) : vec3(0.0), grassy, at, d, uPeriod);
+  if (grassy && fragColor.a == 1.0) fragColor.a = GRASS_ALPHA;
+}`;
+
+/* The land, from the ground with its grass and beaches shaded, moving in
+ * the wind, under the clouds' shadows: at one pixel per sprite pixel, as
+ * all of it is pixel art, into a target laid out like the canvas's
+ * sprite pixels (see lowGround(): its pixel i covers canvas pixels from
+ * uLowGrid.xy + (i - 1) * uSeaScale), rows top first; a quarter of the
+ * work on a high-density screen, a ninth on a phone. The sea is left
+ * clear, alpha 0, for UPSCALE_SHADER to put in. The swash runs up the
+ * beaches here, in time with the surf (see the sea shader). */
+export var COMPOSITE_SHADER = glsl`#version 300 es
+precision highp float;
+${glslConsts({ BEACH_REACH, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_DIM, SHADOW_MARK, TEXT_MARK, TREE_LEAN, TREE_PUSH, TREE_SHIMMER, TREE_SWAY, TREE_SWAYS }, { EFFECT_TREES, EFFECT_WAVES })}
+uniform sampler2D uGround;
+uniform sampler2D uVehicleLayer;
+uniform vec2 uLowGrid;
+uniform float uSeaScale;
+uniform vec2 uOrigin;
+uniform float uPeriod;
+uniform float uLoop;
+uniform float uSurf;
+uniform sampler2D uClouds;
+uniform sampler2D uCloudsNext;
+uniform float uCloudBlend;
+uniform vec2 uCloudDrift;
+uniform bool uP3;
+out vec4 fragColor;
+${MARK_TEST}
+${P3_GLSL}
+${NOISE_GLSL}
+${EFFECTS_GLSL}
+${GRASS_GLSL}
+${SWASH_GLSL}
+${CLOUD_GLSL}
+uniform sampler2D uHeight;
+/* The ground's height at world point w, as World.pixelZ(): corner
+ * heights, a level 8 units, between them bilinearly (texel centres are
+ * the corners, half a tile from the tiles' middles). */
+float heightAt(vec2 w) {
+  return texture(uHeight, (w + 8.0) / uPeriod).r * 255.0 * 8.0;
+}
+/* The world point on the ground under sprite pixel 'at': along the
+ * line of sight (screen v = x + y - z, u = 2 (y - x)) from where it
+ * meets height 0 until it meets the ground. Slopes rise at most half a
+ * unit a unit, so each step at least halves the error. */
+vec3 groundPoint(vec2 at) {
+  vec3 p = vec3(vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5, 0.0);
+  for (int i = 0; i < 5; i++) {
+    p.z = heightAt(p.xy);
+    p.xy = vec2(at.y + p.z - at.x * 0.5, at.y + p.z + at.x * 0.5) * 0.5;
+  }
+  return p;
+}
+${GRASS_MOTION_GLSL}
+uniform sampler2D uTrees;
+/* The wind on the trees about sprite pixel 'at', for treeSway(): how
+ * far they swing, and how far they lean, harder and downwind where a
+ * gust is (grassGust()), and rocked by a press's ripples, at ground
+ * point g. It changes little over the few pixels a tree sways, so a
+ * pixel works it out once, at its own ground point, for all the tree
+ * pixels it looks at. */
+vec2 treeWind(vec3 g) {
+  float gust = grassGust(g.xy, uLoop, uPeriod);
+  vec2 wind = vec2(0.45 + 0.8 * gust, 0.6 * gust * sign(uGrassWind.y - uGrassWind.x + 1e-3));
+  if (uPushCount > 0) {
+    float lean;
+    grassRipples(g.xy, g.z, uPeriod, lean);
+    wind.y += TREE_PUSH * lean;
+  }
+  return wind;
+}
+/* How far, in screen pixels to the right, the tree pixel with mask m
+ * sways in 'wind': a slow sway, each tree in its own time, more at the
+ * top than the trunk. */
+float treeSway(vec4 m, vec2 wind) {
+  float sway = clamp(sin(6.2831853 * (uLoop * TREE_SWAYS + m.b)) * wind.x + wind.y, -TREE_LEAN, TREE_LEAN);
+  return floor(sway * pow(m.g, 1.5) * TREE_SWAY * uSeaScale + 0.5);
+}
+${GROUND_GLSL}
+vec4 treeAt(vec2 q) { return texture(uTrees, groundUV(q)); }
+void main() {
+  /* The middle of the canvas pixels this pixel covers, rows down. */
+  vec2 xy = uLowGrid + (floor(gl_FragCoord.xy) - 0.5) * uSeaScale;
+  /* The ground point under this pixel, for the trees and the grass,
+   * found when first needed. */
+  vec2 at = floor((xy - uOrigin) / uSeaScale);
+  /* A vehicle (VEHICLE_SHADER), under the clouds' shadows as the land;
+   * the money text, as bright as HDR goes; the Swiss roll, glowing in
+   * HDR, brighter than white, its highlights most, and its colours more
+   * saturated than P3 shows the rest; or a shadow, darkening what is
+   * under it ('dim'), on the land here or on the sea (UPSCALE_SHADER). */
+  vec4 vehicle = texelFetch(uVehicleLayer, ivec2(gl_FragCoord.xy), 0);
+  if (abs(vehicle.a - TEXT_MARK) < 0.1) {
+    fragColor = vec4(p3Encode(p3Linear(toDisplay(vehicle.rgb, uP3)) * (1.0 + uHdrBoost)), 1.0);
+    return;
+  }
+  if (vehicle.a > 0.9) {
+    fragColor = vec4(toDisplay(vehicle.rgb * cloudShadow(vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5), uP3), 1.0);
+    return;
+  }
+  if (abs(vehicle.a - ROLL_MARK) < 0.1) {
+    vec3 shown = toDisplay(vehicle.rgb * cloudShadow(vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5), uP3);
+    if (uHdrBoost > 0.0) {
+      vec3 l = p3Linear(shown);
+      float y = dot(l, vec3(0.2289746, 0.6917385, 0.0792869));
+      l = max(y + (l - y) * ROLL_VIVIDNESS, 0.0);
+      float peak = max(max(shown.r, shown.g), shown.b);
+      shown = p3Encode(l * (1.0 + uHdrBoost * (ROLL_GLOW + (1.0 - ROLL_GLOW) * peak * peak)));
+    }
+    fragColor = vec4(shown, 1.0);
+    return;
+  }
+  float dim = abs(vehicle.a - SHADOW_MARK) < 0.1 ? SHADOW_DIM : 0.0;
+  vec3 g = vec3(0.0);
+  bool gKnown = false;
+  /* Trees sway: a tree pixel shows the tree pixel that has swayed onto
+   * it, or else the ground it uncovered beside it; a pixel next to a
+   * tree, the tree when it sways over. */
+  vec2 src = xy;
+  vec4 m = treeAt(xy);
+  bool leaf = false;
+  if (effect(EFFECT_TREES) && m.r > 0.5) {
+    g = groundPoint(at);
+    gKnown = true;
+    src = xy - vec2(treeSway(m, treeWind(g)), 0.0);
+    leaf = treeAt(src).r > 0.5;
+    /* Over the water, a canopy swaying aside would uncover sea the sea
+     * pass has not drawn there: it stays put. */
+    if (!leaf && isWater(texture(uGround, groundUV(src)).rgb)) { src = xy; leaf = true; }
+  } else if (effect(EFFECT_TREES)) {
+    vec2 wind = vec2(0.0);
+    bool windKnown = false;
+    for (int k = 1; k <= ${Math.ceil(TREE_SWAY * TREE_LEAN + 1)}; k++) {
+      for (int side = -1; side <= 1; side += 2) {
+        vec2 q = xy + vec2(float(side * k) * uSeaScale, 0.0);
+        vec4 mq = treeAt(q);
+        if (mq.r < 0.5) continue;
+        if (!windKnown) { g = groundPoint(at); gKnown = true; wind = treeWind(g); windKnown = true; }
+        vec2 c = xy - vec2(treeSway(mq, wind), 0.0);
+        if (treeAt(c).r > 0.5) { src = c; leaf = true; break; }
+      }
+      if (leaf) break;
+    }
+  }
+  vec4 ground = texture(uGround, groundUV(src));
+  /* The sea, shaded in the clouds' shadow by its own shader, is put in
+   * by UPSCALE_SHADER, darkened by this pixel's red: a shadow's dim. */
+  if (isWater(ground.rgb)) {
+    fragColor = vec4(dim, 0.0, 0.0, 0.0);
+    return;
+  }
+  vec2 w = vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5;
+  vec2 uv = w / uPeriod;
+  vec3 c = ground.rgb;
+  if (ground.a < 0.995) { if (effect(EFFECT_WAVES)) c = swash(c, at, ground.a * BEACH_REACH, uv, surfAt(0.0, uv), uPeriod); }
+  else if (ground.a < 0.999) {
+    if (!gKnown) g = groundPoint(at);
+    c = grassMoving(c, g.xy, g.z, uLoop, uPeriod);
+  }
+  /* Leaves flicker as they turn in the wind. */
+  if (leaf) c *= 1.0 + TREE_SHIMMER * noise(vec3(src / (uSeaScale * 2.5), uLoop * 600.0), vec3(4096.0, 4096.0, 600.0)).x;
+  vec3 shown = toDisplay(c * cloudShadow(w), uP3);
+  /* The swash's foam on the sand, as bright as the sea's. */
+  fragColor = vec4((ground.a < 0.995 ? hdrBoost(shown) : shown) * (1.0 - dim), 1.0);
+}`;
+
+/* The canvas: each pixel the land's sprite pixel under it (see
+ * COMPOSITE_SHADER), or where that is sea, the sea, drawn at one pixel
+ * per sprite pixel too, blended between its pixels, so the coastline
+ * stays as sharp as the sprites and the sea smooth. */
+export var UPSCALE_SHADER = glsl`#version 300 es
+precision highp float;
+uniform sampler2D uLand;
+uniform sampler2D uSea;
+uniform vec2 uSize;
+uniform vec2 uSeaSize;
+uniform float uSeaScale;
+uniform vec2 uLowGrid;
+uniform bool uP3;
+out vec4 fragColor;
+${P3_GLSL}
+void main() {
+  vec2 xy = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y);
+  vec4 land = texelFetch(uLand, ivec2(floor((xy - uLowGrid) / uSeaScale) + 1.0), 0);
+  if (land.a > 0.5) {
+    fragColor = vec4(land.rgb, 1.0);
+    return;
+  }
+  fragColor = vec4(hdrBoost(toDisplay(texture(uSea, gl_FragCoord.xy / (uSeaSize * uSeaScale)).rgb, uP3)) * (1.0 - land.r), 1.0);
+}`;

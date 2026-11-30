@@ -1,0 +1,84 @@
+/*
+ * The ground sprites, trees and buildings, drawn from a list of them kept
+ * on the GPU.
+ *
+ * Part of the OpenTTD-style map on the home page; see main.js.
+ *
+ * This file is free software; you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free Software
+ * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+ */
+import { EFFECTS_GLSL, SHOW_TREES } from "../../page/settings.js";
+import { ATLAS_AIRPORT, ATLAS_FACTORY, ATLAS_RAIL, ATLAS_ROLL, ATLAS_STOPS, ATLAS_TERRAIN, ATLAS_TOWN, ATLAS_TREES } from "../../world/map.js";
+import { glsl, glslConsts } from "../gl.js";
+
+/* The ground: each ground sprite, then each tree and building, of every
+ * copy of the map in view, as Viewport.prototype.drawGround() draws them
+ * into a canvas, but from a list of them kept on the GPU (the viewport's
+ * sprites, see cacheTiles()), so moving the camera only moves where they
+ * are drawn from. Each sprite is two triangles, six vertices; its pixels
+ * are fetched from its atlas as they are, as OpenGFX sprites are either
+ * opaque or clear. Rows are as in a canvas: row 0 at the top. Each pixel
+ * also keeps the order of the tile its tree or building is drawn with
+ * (aDepth, x + y, past uDepthBase for its copy of the map), for the
+ * vehicles (see VEHICLE_SHADER): ORDER_BASE more, as two bytes, or 0
+ * under the ground alone. */
+export var SPRITE_FIELDS = 8, ORDER_BASE = 2048;
+export var SPRITE_VERTEX_SHADER = glsl`#version 300 es
+${glslConsts({}, { ORDER_BASE })}
+in ivec3 aSource;
+in ivec4 aRect;
+in int aDepth;
+uniform vec2 uOrigin;
+uniform float uScale;
+uniform vec2 uSize;
+uniform int uDepthBase;
+flat out ivec3 vSource;
+flat out vec4 vRect;
+flat out int vOrder;
+out vec2 vAt;
+void main() {
+  int v = gl_VertexID;
+  vec2 corner = vec2(v == 1 || v == 2 || v == 4 ? 1.0 : 0.0, v == 2 || v == 4 || v == 5 ? 1.0 : 0.0);
+  vec2 size = vec2(aRect.xy);
+  vec2 at = uOrigin + (vec2(aRect.zw) + corner * size) * uScale;
+  gl_Position = vec4(at / uSize * 2.0 - 1.0, 0.0, 1.0);
+  vAt = corner * size;
+  vSource = aSource;
+  vRect = vec4(aRect);
+  vOrder = aDepth < 0 ? 0 : aDepth + uDepthBase + ORDER_BASE;
+}`;
+export var SPRITE_SHADER = glsl`#version 300 es
+precision highp float;
+precision highp int;
+${glslConsts({}, { ATLAS_AIRPORT, ATLAS_FACTORY, ATLAS_RAIL, ATLAS_ROLL, ATLAS_STOPS, ATLAS_TERRAIN, ATLAS_TOWN, ATLAS_TREES, SHOW_TREES })}
+uniform highp sampler2D uAtlas[8];
+${EFFECTS_GLSL}
+flat in ivec3 vSource;
+flat in vec4 vRect;
+flat in int vOrder;
+in vec2 vAt;
+layout(location = 0) out vec4 fragColor;
+layout(location = 2) out vec4 order;
+/* Trees, for the composite shader to sway (see TREE_SWAY): 1, how
+ * far up the sprite (0 at its foot, 1 at its top), a random phase
+ * from where the sprite is, the same on every copy of the map. */
+layout(location = 1) out vec4 treeMask;
+void main() {
+  ivec2 p = vSource.yz + ivec2(floor(vAt));
+  vec4 c;
+  if (vSource.x == ATLAS_TERRAIN) c = texelFetch(uAtlas[${ATLAS_TERRAIN}], p, 0);
+  else if (vSource.x == ATLAS_TREES) c = texelFetch(uAtlas[${ATLAS_TREES}], p, 0);
+  else if (vSource.x == ATLAS_TOWN) c = texelFetch(uAtlas[${ATLAS_TOWN}], p, 0);
+  else if (vSource.x == ATLAS_RAIL) c = texelFetch(uAtlas[${ATLAS_RAIL}], p, 0);
+  else if (vSource.x == ATLAS_AIRPORT) c = texelFetch(uAtlas[${ATLAS_AIRPORT}], p, 0);
+  else if (vSource.x == ATLAS_FACTORY) c = texelFetch(uAtlas[${ATLAS_FACTORY}], p, 0);
+  else if (vSource.x == ATLAS_STOPS) c = texelFetch(uAtlas[${ATLAS_STOPS}], p, 0);
+  else c = vec4(0.0);
+  /* The Swiss roll is drawn with the vehicles (BALL_SHADER) here. */
+  if (c.a < 0.5 || vSource.x == ATLAS_ROLL || (vSource.x == ATLAS_TREES && !effect(SHOW_TREES))) discard;
+  fragColor = vec4(c.rgb, 1.0);
+  order = vec4(float(vOrder >> 8), float(vOrder & 255), 0.0, 255.0) / 255.0;
+  treeMask = vec4(0.0, 0.0, 0.0, 1.0);
+  if (vSource.x == ATLAS_TREES) treeMask = vec4(1.0, 1.0 - vAt.y / vRect.y, fract(sin(dot(vRect.zw, vec2(12.9898, 78.233))) * 43758.5453), 1.0);
+}`;
