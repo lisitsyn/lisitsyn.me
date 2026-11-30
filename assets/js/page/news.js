@@ -2,10 +2,12 @@
  * News of the visit, as an OpenTTD news window (_nested_normal_news_widgets
  * in news_gui.cpp): a white panel that slides up above the status bar with
  * the date and a "Citizens celebrate" headline (STR_NEWS_FIRST_*_ARRIVAL)
- * about the visitor. Everything in it comes from the browser itself: the
- * country from the time zone (or the language's region), the browser and OS
- * from the user agent, and the site the visitor came from.
- * Nothing is sent anywhere.
+ * about the visitor: the browser and OS from the user agent, the site the
+ * visitor came from, and where they are. The place starts as the country
+ * from the time zone (or the language's region), then becomes the city,
+ * region and country that this site's /identify answers from the
+ * visitor's IP address (aws_cloudfront_function.identify in
+ * terraform/main.tf). Nothing goes to anyone else.
  *
  * The window is NEWS_HIDDEN or NEWS_SHOWN. It appears once, shortly after
  * the page loads; its close box hides it, and clicking the status bar's news
@@ -60,15 +62,13 @@ function describeVisit() {
     var region = /-([A-Z]{2})\b/.exec(navigator.language || "");
     code = region ? region[1] : null;
   }
-  if (code) {
-    try { country = new Intl.DisplayNames(["en"], { type: "region" }).of(code); } catch (e) { country = code; }
-  }
+  country = countryName(code);
   var from = "";
   try { from = document.referrer ? new URL(document.referrer).hostname.replace(/^www\./, "") : ""; } catch (e) { /* bad URL */ }
   if (from === window.location.hostname) from = "";
   var now = new Date();
   return {
-    country: country,
+    place: country,
     browser: browser ? browser.name + " " + browser.version : null,
     system: system ? system.name : null,
     from: from,
@@ -76,8 +76,34 @@ function describeVisit() {
   };
 }
 
+function countryName(code) {
+  if (!code) return null;
+  try { return new Intl.DisplayNames(["en"], { type: "region" }).of(code); } catch (e) { return code; }
+}
+
+/* The place in an /identify answer, e.g. "London, England, United
+ * Kingdom", leaving out what is unknown or repeats the name before it
+ * ("Singapore, Singapore"); null when the country is unknown. */
+function placeName(where) {
+  if (!where || !where.country) return null;
+  var parts = [where.city, where.region, countryName(where.country)];
+  return parts.filter(function (part, i) { return part && part !== parts[i - 1]; }).join(", ");
+}
+
+/* Ask /identify where the visitor is, then call back with the place. */
+function identify(done) {
+  if (!window.fetch) return;
+  window.fetch("/identify", { cache: "no-store" })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (where) {
+      var place = placeName(where);
+      if (place) done(place);
+    })
+    .catch(function () { /* the time zone's country stays */ });
+}
+
 function headline(v) {
-  var who = "Visitor from " + (v.country || "parts unknown");
+  var who = "Visitor from " + (v.place || "parts unknown");
   var how = v.browser ? " arrives by " + v.browser + (v.system ? " on " + v.system : "") : " arrives";
   return { celebrate: "Citizens celebrate . . .", line: who + how + (v.from ? " via " + v.from : "") + "!" };
 }
@@ -86,10 +112,18 @@ function headline(v) {
 export function attachNews() {
   var win = document.getElementById("news");
   if (!win) return;
-  var visit = describeVisit(), text = headline(visit);
-  win.querySelector(".news-date").textContent = visit.date;
-  win.querySelector(".news-celebrate").textContent = text.celebrate;
-  win.querySelector(".news-line").textContent = text.line;
+  var visit = describeVisit();
+  function fill() {
+    var text = headline(visit);
+    win.querySelector(".news-date").textContent = visit.date;
+    win.querySelector(".news-celebrate").textContent = text.celebrate;
+    win.querySelector(".news-line").textContent = text.line;
+  }
+  fill();
+  identify(function (place) {
+    visit.place = place;
+    fill();
+  });
 
   var state = NEWS_HIDDEN;
   function set(next) {

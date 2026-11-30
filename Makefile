@@ -17,7 +17,7 @@ check-tfvars:
 		exit 1; \
 	fi
 
-test: ## Run the tests of the map generator
+test: ## Run the tests of the map generator and the identify function
 	node --test test/
 
 build: ## Build the committed site into build/, styles and scripts inlined into the pages

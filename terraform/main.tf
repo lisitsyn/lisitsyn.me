@@ -194,6 +194,40 @@ resource "aws_cloudfront_function" "redirect" {
   EOT
 }
 
+# Answers /identify with where CloudFront places the viewer, from their
+# IP address, as JSON: {"city":"London","region":"England","country":"GB"}.
+# The news window (assets/js/page/news.js) names the visitor with it.
+resource "aws_cloudfront_function" "identify" {
+  name    = "${var.bucket_name}-identify"
+  runtime = "cloudfront-js-2.0"
+  comment = "Answer /identify with the viewer's city, region and country"
+  publish = true
+  code    = file("${path.module}/identify.js")
+}
+
+# Adds CloudFront's viewer location headers to /identify requests, so the
+# identify function can read them.
+resource "aws_cloudfront_origin_request_policy" "identify" {
+  name = "${var.bucket_name}-identify"
+
+  cookies_config {
+    cookie_behavior = "none"
+  }
+  headers_config {
+    header_behavior = "whitelist"
+    headers {
+      items = ["CloudFront-Viewer-City", "CloudFront-Viewer-Country-Region-Name", "CloudFront-Viewer-Country"]
+    }
+  }
+  query_strings_config {
+    query_string_behavior = "none"
+  }
+}
+
+data "aws_cloudfront_cache_policy" "caching_disabled" {
+  name = "Managed-CachingDisabled"
+}
+
 # Pages and files are compressed with Brotli for browsers that take it,
 # gzip otherwise. TTLs follow each object's Cache-Control (see
 # aws_s3_object.website_files) within these bounds.
@@ -304,6 +338,23 @@ resource "aws_cloudfront_distribution" "website" {
     function_association {
       event_type   = "viewer-request"
       function_arn = aws_cloudfront_function.redirect.arn
+    }
+  }
+
+  ordered_cache_behavior {
+    path_pattern     = "/identify"
+    allowed_methods  = ["GET", "HEAD"]
+    cached_methods   = ["GET", "HEAD"]
+    target_origin_id = "S3-${var.bucket_name}"
+
+    cache_policy_id            = data.aws_cloudfront_cache_policy.caching_disabled.id
+    origin_request_policy_id   = aws_cloudfront_origin_request_policy.identify.id
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.website.id
+    viewer_protocol_policy     = "redirect-to-https"
+
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.identify.arn
     }
   }
 
