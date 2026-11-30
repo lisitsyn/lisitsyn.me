@@ -113,7 +113,7 @@ var TRAIL_DEPTH = 1.4;
  * held it). */
 export var MAX_PUSHES = 4;
 export var PUSH_LIFE = 6;
-var PUSH_RADIUS = 20, PUSH_SPREAD = 25, PUSH_SHIFT = 35, PUSH_RECOVER = 2.5;
+var PUSH_RADIUS = 40, PUSH_SPREAD = 50, PUSH_SHIFT = 70, PUSH_RECOVER = 2.5;
 
 /* The wind the clouds drift with, in world units a second, for things
  * that drift with them (the pushes in water.js). */
