@@ -32,10 +32,14 @@ is not checked (importers get a copy, not a live binding).
 The original files stay in <site_dir>, so pages still cached from before
 keep working.
 
+The stylesheet and the bundle are minified with esbuild: comments and
+whitespace go and local names get shorter (index.html: 912 KB to
+637 KB, or 401 KB to 353 KB with Brotli). Everything stays inline.
+
 The bundle is checked with `node --check`, so the build fails rather
 than ship a page whose scripts do not parse.
 
-Usage: python3 -I tools/build_site.py <site_dir>   (needs cwebp and node)
+Usage: python3 -I tools/build_site.py <site_dir>   (needs cwebp, esbuild and node)
 """
 import base64
 import posixpath
@@ -146,10 +150,20 @@ def bundle(js_dir, entries):
         exported = ", ".join(f"{n}: {n}" for n in sorted(wanted.get(name, ())))
         out.append(f"/* {name} */\nvar {module_var(name)} = (function () {{\n"
                    f"{head}{sources[name]}return {{ {exported} }};\n}})();\n")
-    code = "".join(out)
+    code = minify("".join(out), "js")
     check_syntax(code)
     # A "</script" anywhere in the code would end the inline script early.
     return code.replace("</script", "<\\/script")
+
+
+def minify(text, loader):
+    """The JavaScript or CSS text minified by esbuild."""
+    result = subprocess.run(["esbuild", f"--loader={loader}", "--minify", "--log-level=warning"]
+                            + (["--format=esm"] if loader == "js" else []),
+                            input=text, capture_output=True, text=True)
+    if result.returncode:
+        sys.exit(f"esbuild could not minify the {loader}:\n" + result.stderr)
+    return result.stdout
 
 
 def check_syntax(code):
@@ -166,7 +180,7 @@ def check_syntax(code):
 
 def build_page(page, site_dir):
     html = page.read_text()
-    html = STYLESHEET.sub(lambda m: "<style>\n%s</style>" % inline_fonts((site_dir / m.group(1)).read_text(), site_dir), html)
+    html = STYLESHEET.sub(lambda m: "<style>\n%s</style>" % minify(inline_fonts((site_dir / m.group(1)).read_text(), site_dir), "css"), html)
     html = MODULEPRELOAD.sub("", html)
     html = ASSET_PRELOAD.sub("", html)
     html = inline_images(IMG_SRC, html, site_dir)
@@ -192,6 +206,8 @@ def build_page(page, site_dir):
 def main(site_dir):
     if not shutil.which("cwebp"):
         sys.exit("cwebp not found (brew install webp)")
+    if not shutil.which("esbuild"):
+        sys.exit("esbuild not found (brew install esbuild)")
     if not shutil.which("node"):
         sys.exit("node not found (brew install node)")
     for page in sorted(site_dir.glob("*.html")):
