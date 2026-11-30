@@ -13,6 +13,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
+import { glsl, glslConsts } from "./gl.js";
 import { CELL_H, ROW_WATER } from "../world/map.js";
 
 /* The colours of the thin beach in the OpenGFX shore sprites. In the
@@ -65,8 +66,9 @@ var ROW_REACH = Math.ceil(2 * Math.SQRT2 * BEACH_REACH), COLUMN_REACH = Math.cei
  * ground is drawn again only when the camera moves, and so are these.
  * isWater (water.js) is given as markTest. Rows are as in a canvas. */
 export function coastShaders(markTest) {
-  var rows = `#version 300 es
+  var rows = glsl`#version 300 es
 precision highp float;
+${glslConsts({}, { ROW_REACH })}
 uniform sampler2D uGround;
 uniform vec2 uSize;
 uniform float uScale;
@@ -75,27 +77,28 @@ ${markTest}
 void main() {
   vec2 i = floor(gl_FragCoord.xy);
   float best = 255.0;
-  for (int k = -${ROW_REACH}; k <= ${ROW_REACH}; k++) {
+  for (int k = -ROW_REACH; k <= ROW_REACH; k++) {
     vec2 q = (vec2(i.x + float(k), i.y) + 0.5) * uScale;
     if (q.x < 0.0 || q.x > uSize.x) continue;
     if (isWater(texture(uGround, q / uSize).rgb)) best = min(best, abs(float(k)));
   }
   fragColor = vec4(best / 255.0, 0.0, 0.0, 1.0);
 }`;
-  var columns = `#version 300 es
+  var columns = glsl`#version 300 es
 precision highp float;
+${glslConsts({ BEACH_REACH }, { COLUMN_REACH })}
 uniform sampler2D uRows;
 out vec4 fragColor;
 void main() {
   ivec2 i = ivec2(gl_FragCoord.xy), size = textureSize(uRows, 0);
   float best = 1e6;
-  for (int k = -${COLUMN_REACH}; k <= ${COLUMN_REACH}; k++) {
+  for (int k = -COLUMN_REACH; k <= COLUMN_REACH; k++) {
     int y = i.y + k;
     if (y < 0 || y >= size.y) continue;
     float du = texelFetch(uRows, ivec2(i.x, y), 0).r * 255.0;
     if (du < 254.5) best = min(best, du * du * 0.25 + float(k * k));
   }
-  fragColor = vec4(clamp(sqrt(best * 0.5) / ${glslFloat(BEACH_REACH)}, 0.0, 1.0), 0.0, 0.0, 1.0);
+  fragColor = vec4(clamp(sqrt(best * 0.5) / BEACH_REACH, 0.0, 1.0), 0.0, 0.0, 1.0);
 }`;
   return { rows: rows, columns: columns };
 }
@@ -107,21 +110,22 @@ void main() {
  * has colour g when grassy: the sand, with how far from the water it is
  * as its alpha (d / BEACH_REACH), for the swash; or g with alpha 1 where
  * the beach does not reach. */
-export var BEACH_GLSL = `bool isSand(vec3 c) {
+export var BEACH_GLSL = glsl`${glslConsts({ BEACH_REACH, MARK_B, MARK_G, MARK_R, SAND_MAX, SAND_MIN, WET, WRACK })}
+bool isSand(vec3 c) {
   vec3 b = floor(c * 255.0 + 0.5);
-  return b.r == ${glslFloat(MARK_R)} && b.b == ${glslFloat(MARK_B)} && b.g >= ${glslFloat(MARK_G)} && b.g < ${glslFloat(MARK_G + SAND_COLOURS.length)};
+  return b.r == MARK_R && b.b == MARK_B && b.g >= MARK_G && b.g < ${glslFloat(MARK_G + SAND_COLOURS.length)};
 }
 vec4 beach(vec3 g, bool grassy, vec2 at, float d, float period) {
   vec2 p = vec2(at.y - at.x / 2.0, at.y + at.x / 2.0) / (2.0 * period);
   /* How wide the beach is: a slow noise over about five tiles and two,
    * so broad sands give way to narrow strips and back. */
   float broad = smoothstep(-0.45, 0.45, 0.65 * grassNoise(p * 25.0, 25.0) + 0.35 * grassNoise(p * 63.0, 63.0));
-  float sand = mix(${glslFloat(SAND_MIN)}, ${glslFloat(SAND_MAX)}, broad);
+  float sand = mix(SAND_MIN, SAND_MAX, broad);
   /* The edges wander, over about eight units and about three, less where
    * the beach is narrow. */
   float wobble = 0.6 * grassNoise(p * 254.0, 254.0) + 0.4 * grassNoise(p * 635.0, 635.0);
-  float edge = min(sand + (0.5 + 1.3 * broad) * wobble, ${glslFloat(BEACH_REACH - 1.5)});
-  float wetTo = min(${glslFloat(WET)}, 0.5 * sand), wrackAt = min(${glslFloat(WRACK)}, 0.75 * sand);
+  float edge = min(sand + (0.5 + 1.3 * broad) * wobble, (BEACH_REACH - 1.5));
+  float wetTo = min(WET, 0.5 * sand), wrackAt = min(WRACK, 0.75 * sand);
   if (grassy && d > edge + 1.2) return vec4(g, 1.0);
   uvec2 key = grassKey(at, period);
   float grain = grassRandom(key, 5u);
@@ -137,7 +141,7 @@ vec4 beach(vec3 g, bool grassy, vec2 at, float d, float period) {
     float cover = smoothstep(edge - 1.0, edge + 1.2, d);
     if (grassRandom(key, 7u) < cover) return vec4(g, 1.0);
   }
-  return vec4(s, min(d / ${glslFloat(BEACH_REACH)}, 0.99));
+  return vec4(s, min(d / BEACH_REACH, 0.99));
 }`;
 
 /* GLSL for the composite, after NOISE_GLSL (water.js) and GRASS_GLSL:
@@ -146,11 +150,12 @@ vec4 beach(vec3 g, bool grassy, vec2 at, float d, float period) {
  * phase at the shore is `surf` (see the sea shader): each crest reaching
  * the shore, at a whole number of turns, sends the water up the sand
  * quickly, to a height of its own, then lets it drain back slowly. */
-export var SWASH_GLSL = `vec3 swash(vec3 c, vec2 at, float d, vec2 uv, float surf, float period) {
-  if (d > ${glslFloat(RUNUP)}) return c;
+export var SWASH_GLSL = glsl`${glslConsts({ RUNUP })}
+vec3 swash(vec3 c, vec2 at, float d, vec2 uv, float surf, float period) {
+  if (d > RUNUP) return c;
   float turns = surf / 6.2831853, f = fract(turns);
   uvec2 key = grassKey(at, period);
-  float height = ${glslFloat(RUNUP)} * (0.45 + 0.55 * grassRandom(uvec2(uint(mod(floor(turns), 512.0)), uint(floor(fract(uv.x) * 40.0) + floor(fract(uv.y) * 40.0) * 64.0)), 9u));
+  float height = RUNUP * (0.45 + 0.55 * grassRandom(uvec2(uint(mod(floor(turns), 512.0)), uint(floor(fract(uv.x) * 40.0) + floor(fract(uv.y) * 40.0) * 64.0)), 9u));
   float reach = height * (f < 0.3 ? smoothstep(0.0, 0.3, f) : 1.0 - smoothstep(0.3, 1.0, f));
   if (d < reach) {
     /* A thin sheet of water: the sand through it, darker, and the sky. */

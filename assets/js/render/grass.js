@@ -10,6 +10,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
+import { glsl, glslConsts } from "./gl.js";
 import { MAX_PUSHES, PUSH_LIFE } from "./clouds.js";
 import { CELL_H, ROW_GRASS, ROW_WATER } from "../world/map.js";
 import { EFFECT_GRASS, EFFECT_HILLS, EFFECT_WIND } from "../page/settings.js";
@@ -59,10 +60,11 @@ function vec3(c) { return "vec3(" + c.map(function (v) { return glslFloat(v / 25
  * grassColour(c) for the OpenGFX colour of grass c, and grass(base, at,
  * period) for that grass with its surface at the sprite pixel `at` from
  * the map origin. */
-export var GRASS_GLSL = `const vec3 GRASS[${GRASS_COLOURS.length}] = vec3[](${GRASS_COLOURS.map(vec3).join(", ")});
+export var GRASS_GLSL = glsl`${glslConsts({ BLADE_PX, MARK_B, MARK_R, PATCH_CELLS, TUFT_CELLS }, { EFFECT_GRASS })}
+const vec3 GRASS[${GRASS_COLOURS.length}] = vec3[](${GRASS_COLOURS.map(vec3).join(", ")});
 bool isGrass(vec3 c) {
   vec3 b = floor(c * 255.0 + 0.5);
-  return b.r == ${glslFloat(MARK_R)} && b.b == ${glslFloat(MARK_B)} && b.g >= 1.0 && b.g <= ${glslFloat(GRASS_COLOURS.length)};
+  return b.r == MARK_R && b.b == MARK_B && b.g >= 1.0 && b.g <= ${glslFloat(GRASS_COLOURS.length)};
 }
 uint grassHash(uvec2 v) {
   uint h = v.x * 1664525u ^ v.y * 22695477u;
@@ -109,23 +111,23 @@ vec3 grassColour(vec3 c) {
   return GRASS[int(floor(c.g * 255.0 + 0.5)) - 1];
 }
 vec3 grass(vec3 base, vec2 at, float period) {
-  if (!effect(${EFFECT_GRASS})) return base;
+  if (!effect(EFFECT_GRASS)) return base;
   /* The world point under the sprite pixel at height 0, in periods. */
   vec2 p = vec2(at.y - at.x / 2.0, at.y + at.x / 2.0) / (2.0 * period);
   /* Lush, darker patches and dry, yellower ones. */
-  float dryness = 0.6 * grassNoise(p * ${glslFloat(PATCH_CELLS[0])}, ${glslFloat(PATCH_CELLS[0])})
-                + 0.4 * grassNoise(p * ${glslFloat(PATCH_CELLS[1])}, ${glslFloat(PATCH_CELLS[1])});
+  float dryness = 0.6 * grassNoise(p * PATCH_CELLS.x, PATCH_CELLS.x)
+                + 0.4 * grassNoise(p * PATCH_CELLS.y, PATCH_CELLS.y);
   vec3 g = base * mix(vec3(0.86, 1.02, 0.84), vec3(1.16, 1.08, 0.72), smoothstep(-0.35, 0.35, dryness));
   /* Tufts, lying flat on the ground: lit on the side toward the sun,
    * in shadow in the gaps between them. */
-  vec4 tuft = grassCells(p * ${glslFloat(TUFT_CELLS)}, ${glslFloat(TUFT_CELLS)});
+  vec4 tuft = grassCells(p * TUFT_CELLS, TUFT_CELLS);
   float lit = dot(normalize(tuft.zw + 1e-4), vec2(${SUN_XY.map(glslFloat).join(", ")})) * smoothstep(0.05, 0.6, tuft.x);
   float gap = smoothstep(0.0, 0.12, tuft.y - tuft.x);
   g *= (1.0 + 0.22 * lit) * mix(0.68, 1.0, gap);
   /* Blades: strokes BLADE_PX tall, staggered by column, each its own
    * shade with a lighter tip. */
-  float stagger = floor(grassRandom(grassKey(vec2(at.x, 0.0), period), 3u) * ${glslFloat(BLADE_PX)});
-  float row = mod(at.y + stagger, ${glslFloat(BLADE_PX)});
+  float stagger = floor(grassRandom(grassKey(vec2(at.x, 0.0), period), 3u) * BLADE_PX);
+  float row = mod(at.y + stagger, BLADE_PX);
   float shade = grassRandom(grassKey(vec2(at.x, at.y - row), period), 1u);
   return g * (0.86 + 0.26 * shade + (row == 0.0 ? 0.08 : 0.0));
 }`;
@@ -157,7 +159,8 @@ var HILL_REACH = 12, HILL_CONTRAST = 1.6, HILL_TINT = 0.35;
  * levels), uPeriod and EFFECTS_GLSL: hillLight(at), what each channel of the grass at
  * sprite pixel `at` from the map origin is multiplied by to light it
  * smoothly instead of as its sprite. */
-export var HILL_GLSL = `float hillShade(vec2 g) {
+export var HILL_GLSL = glsl`${glslConsts({ HILL_CONTRAST, HILL_REACH, HILL_TINT }, { EFFECT_HILLS })}
+float hillShade(vec2 g) {
   vec2 a = clamp(g * 2.0 + 1.0, 0.0, 2.0), i = min(floor(a), 1.0), f = a - i;
   float s[9] = float[](${[].concat.apply([], HILL_SHADE).map(glslFloat).join(", ")});
   int k = int(i.x) * 3 + int(i.y);
@@ -200,7 +203,7 @@ float hillHeight(vec2 w) {
   return mix(mix(hillCorner(t), hillCorner(t + vec2(1.0, 0.0)), f.x), mix(hillCorner(t + vec2(0.0, 1.0)), hillCorner(t + 1.0), f.x), f.y);
 }
 vec3 hillLight(vec2 at) {
-  if (!effect(${EFFECT_HILLS})) return vec3(1.0);
+  if (!effect(EFFECT_HILLS)) return vec3(1.0);
   /* Along the line of sight to the face it meets, as groundPoint() in
    * water.js does. */
   vec2 w = vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5;
@@ -210,7 +213,7 @@ vec3 hillLight(vec2 at) {
     w = vec2(at.y + face.x - at.x * 0.5, at.y + face.x + at.x * 0.5) * 0.5;
   }
   face = hillFace(w);
-  float r = ${glslFloat(HILL_REACH)};
+  float r = HILL_REACH;
   vec2 g = vec2(0.0);
   for (int k = -1; k <= 1; k++) {
     float o = float(k) * r * 0.5;
@@ -219,8 +222,8 @@ vec3 hillLight(vec2 at) {
   }
   g /= 6.0 * r;
   float shade = hillShade(g) / ${glslFloat(HILL_SHADE[1][1])};
-  vec3 level = hillColour(vec2(0.0)), tint = pow(hillColour(g) / level / shade, vec3(${glslFloat(HILL_TINT)}));
-  return level / hillColour(face.yz) * pow(shade, ${glslFloat(HILL_CONTRAST)}) * tint;
+  vec3 level = hillColour(vec2(0.0)), tint = pow(hillColour(g) / level / shade, vec3(HILL_TINT));
+  return level / hillColour(face.yz) * pow(shade, HILL_CONTRAST) * tint;
 }`;
 
 /* Wind over the grass, as it looks from above: soft, round patches a
@@ -247,7 +250,8 @@ vec3 hillLight(vec2 at) {
  * All of it is laid on the ground where it is, hills and all (see
  * groundPoint() in water.js). */
 var WIND_TILES_PER_SECOND = 0.15, GUST_SECONDS = 9, GUST_CELLS = 48;
-var RIPPLE_LENGTH = 16, RIPPLE_SPEED = 24, RIPPLE_REACH = 40, RIPPLE_WOBBLE = 5, RIPPLE_CLIMB = 4;
+var RIPPLE_LENGTH = 16, RIPPLE_SPEED = 24, RIPPLE_WOBBLE = 5, RIPPLE_CLIMB = 4;
+export var RIPPLE_REACH = 40;
 
 /* The uniform uGrassWind, picked anew on each load: how far the gusts
  * drift per loop of loopSeconds, in gust cells, whole numbers so they
@@ -262,7 +266,8 @@ export function grassWind(period, loopSeconds) {
 /* GLSL for the composite shader, after the sea's noise() and the
  * clouds' pushAt(): grassMoving(c, w, z, loop, period), the grass
  * colour c at world point w, z up, loop of the way through the loop. */
-export var GRASS_MOTION_GLSL = `uniform vec4 uGrassWind;
+export var GRASS_MOTION_GLSL = glsl`${glslConsts({ GUST_CELLS, PUSH_LIFE, RIPPLE_CLIMB, RIPPLE_LENGTH, RIPPLE_REACH, RIPPLE_SPEED, RIPPLE_WOBBLE }, { EFFECT_WIND, MAX_PUSHES })}
+uniform vec4 uGrassWind;
 uniform vec4 uPushGround[${MAX_PUSHES}];
 /* How the ripples from the pushes shade world point w at height z. A
  * push is held at CLOUD_MIDDLE up; its ripples spread from where the
@@ -277,11 +282,11 @@ float grassRipples(vec2 w, float z, float period, out float lean) {
   for (int k = 0; k < uPushCount; k++) {
     vec4 p = uPushes[k];
     vec3 c = uPushGround[k].xyz;
-    vec3 d = vec3(w - c.xy, (z - c.z) * ${glslFloat(RIPPLE_CLIMB)});
+    vec3 d = vec3(w - c.xy, (z - c.z) * RIPPLE_CLIMB);
     vec2 q = w / period;
-    float r = length(d) + ${glslFloat(RIPPLE_WOBBLE)} * (grassNoise(q * 90.0, 90.0) + 0.4 * grassNoise(q * 230.0, 230.0)), front = ${glslFloat(RIPPLE_SPEED)} * p.z, tail = ${glslFloat(RIPPLE_SPEED)} * p.w;
-    float there = (1.0 - smoothstep(front - 6.0, front, r)) * smoothstep(tail, tail + 6.0, r) * exp(-r / ${glslFloat(RIPPLE_REACH)}) * max(1.0 - p.w / ${glslFloat(PUSH_LIFE)}, 0.0);
-    float phase = 6.2831853 * (r - front) / ${glslFloat(RIPPLE_LENGTH)};
+    float r = length(d) + RIPPLE_WOBBLE * (grassNoise(q * 90.0, 90.0) + 0.4 * grassNoise(q * 230.0, 230.0)), front = RIPPLE_SPEED * p.z, tail = RIPPLE_SPEED * p.w;
+    float there = (1.0 - smoothstep(front - 6.0, front, r)) * smoothstep(tail, tail + 6.0, r) * exp(-r / RIPPLE_REACH) * max(1.0 - p.w / PUSH_LIFE, 0.0);
+    float phase = 6.2831853 * (r - front) / RIPPLE_LENGTH;
     shade += there * (0.35 * sin(phase) + 0.2 * cos(phase) * dot(d.xy / max(length(d.xy), 1e-3), vec2(${SUN_XY.map(glslFloat).join(", ")})));
     lean += there * sin(phase) * (d.y - d.x) / max(length(d.xy) * 1.4142136, 1e-3);
   }
@@ -290,14 +295,14 @@ float grassRipples(vec2 w, float z, float period, out float lean) {
 /* How hard the wind gusts at world point w, 0 to 1: smooth noise in
  * space and time, repeating with the map and the loop. */
 float grassGust(vec2 w, float loop, float period) {
-  float g = ${glslFloat(GUST_CELLS)}, n = uGrassWind.z;
+  float g = GUST_CELLS, n = uGrassWind.z;
   vec2 q = w / period * g - uGrassWind.xy * loop;
   float gust = 0.7 * noise(vec3(q, loop * n), vec3(g, g, n)).x
              + 0.3 * noise(vec3(q * 2.0 + 7.0, loop * n * 2.0), vec3(g * 2.0, g * 2.0, n * 2.0)).x;
   return smoothstep(0.0, 0.5, gust);
 }
 vec3 grassMoving(vec3 c, vec2 w, float z, float loop, float period) {
-  if (!effect(${EFFECT_WIND})) return c;
+  if (!effect(EFFECT_WIND)) return c;
   float pressed = 0.0, ripples = 0.0;
   if (uPushCount > 0) {
     vec2 moved = pushAt(w, z, pressed);

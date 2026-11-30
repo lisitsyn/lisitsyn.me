@@ -12,7 +12,7 @@
  */
 
 /* One triangle covering the whole target. */
-export var VERTEX_SHADER = `#version 300 es
+export var VERTEX_SHADER = glsl`#version 300 es
 in vec2 aPos;
 void main() { gl_Position = vec4(aPos, 0.0, 1.0); }`;
 
@@ -56,6 +56,36 @@ export function program(gl, fragment, vertex, attributes) {
 /* A WebGL 2 shader's GLSL for number v. */
 export function glslFloat(v) { return Number.isInteger(v) ? v.toFixed(1) : String(v); }
 
+/* GLSL constants from JavaScript values, one declaration a line: each of
+ * `floats` a float, or a vecN for an array of N numbers; each of `ints`
+ * an int. As glslConsts({ TREE_SWAY }, { ATLAS_TREES }), so a shader uses
+ * the JavaScript names and the values are set in one place. */
+export function glslConsts(floats, ints) {
+  var out = [];
+  Object.keys(floats || {}).forEach(function (k) {
+    var v = floats[k];
+    out.push(Array.isArray(v) ? "const vec" + v.length + " " + k + " = vec" + v.length + "(" + v.map(glslFloat).join(", ") + ");"
+      : "const float " + k + " = " + glslFloat(v) + ";");
+  });
+  Object.keys(ints || {}).forEach(function (k) { out.push("const int " + k + " = " + ints[k] + ";"); });
+  return out.join("\n");
+}
+
+/* The tag for a shader's template string: the shader, with a constant
+ * declared again the same way (by a chunk of GLSL and the shader that
+ * takes it in, as glslConsts() writes them) left out after the first. */
+export function glsl(strings) {
+  var text = strings[0];
+  for (var i = 1; i < arguments.length; i++) text += arguments[i] + strings[i];
+  var seen = {};
+  return text.split("\n").filter(function (line) {
+    if (!/^const \w+ \w+ = .*;$/.test(line)) return true;
+    if (seen[line]) return false;
+    seen[line] = true;
+    return true;
+  }).join("\n");
+}
+
 /* Wide colour: a WebGL 2 canvas whose drawing buffer is Display P3, on
  * screens that show it, can show greens, blues and sands more vivid
  * than sRGB has. useDisplayP3(gl) asks for it and returns whether it got
@@ -71,7 +101,8 @@ export function useDisplayP3(gl) {
   gl.drawingBufferColorSpace = "display-p3";
   return gl.drawingBufferColorSpace === "display-p3";
 }
-export var P3_GLSL = `vec3 p3Linear(vec3 c) {
+export var P3_GLSL = glsl`${glslConsts({ VIVIDNESS })}
+vec3 p3Linear(vec3 c) {
   return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
 }
 vec3 p3Encode(vec3 c) {
@@ -95,6 +126,6 @@ vec3 toDisplay(vec3 c, bool p3) {
   /* Linear sRGB to linear Display P3: the same white, D65. */
   vec3 l = mat3(0.8224621, 0.0331941, 0.0170827, 0.1775380, 0.9668058, 0.0723974, 0.0, 0.0, 0.9105199) * p3Linear(clamp(c, 0.0, 1.0));
   float y = dot(l, vec3(0.2289746, 0.6917385, 0.0792869));
-  l = max(y + (l - y) * ${glslFloat(VIVIDNESS)}, 0.0);
+  l = max(y + (l - y) * VIVIDNESS, 0.0);
   return p3Encode(min(l, 1.0));
 }`;

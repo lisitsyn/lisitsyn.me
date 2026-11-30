@@ -11,7 +11,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { P3_GLSL, glslFloat, makeTexture, program, useDisplayP3 } from "./gl.js";
+import { P3_GLSL, glsl, glslConsts, glslFloat, makeTexture, program, useDisplayP3 } from "./gl.js";
 import { mark } from "./profile.js";
 import { MAP_SIZE } from "../world/map.js";
 import { EFFECTS_GLSL, EFFECT_CLOUDS, EFFECT_SHADOWS, effectsOn } from "../page/settings.js";
@@ -127,7 +127,8 @@ export function cloudDrift(seconds, period) {
   return [CLOUD_DRIFT[0] * loop * period, CLOUD_DRIFT[1] * loop * period];
 }
 
-var NOISE = `uint cloudHash(uvec3 v) {
+var NOISE = glsl`${glslConsts({ CLOUD_CELLS })}
+uint cloudHash(uvec3 v) {
   uint h = v.x * 1664525u ^ v.y * 22695477u ^ v.z * 2654435761u;
   h = h * 747796405u + 2891336453u;
   h ^= h >> 16; h *= 2246822519u; h ^= h >> 13; h *= 3266489917u; h ^= h >> 16;
@@ -152,7 +153,7 @@ float cloudNoise(vec3 p, vec3 n) {
 /* Octaves of it over the map, uv 0 to 1 across it, at time t, 0 to 1
  * through the loop. */
 float cloudFbm(vec2 uv, float t, int octaves) {
-  float s = 0.0, a = 0.5, n = ${glslFloat(CLOUD_CELLS)};
+  float s = 0.0, a = 0.5, n = CLOUD_CELLS;
   for (int k = 0; k < octaves; k++) {
     float m = TIME_CELLS[k];
     s += a * cloudNoise(vec3(uv * n, t * m), vec3(n, n, m));
@@ -164,13 +165,15 @@ float cloudFbm(vec2 uv, float t, int octaves) {
 
 /* How thick cloud is (0 to 1) where the noise is n: rising gently from
  * the edge and rounding off at the top, as cumulus domes do. */
-var THICKNESS_GLSL = `float cloudThickness(float n) {
-  return smoothstep(${glslFloat(CLOUD_COVER)}, ${glslFloat(CLOUD_COVER + CLOUD_RAMP)}, n);
+var THICKNESS_GLSL = glsl`${glslConsts({ CLOUD_COVER, CLOUD_RAMP })}
+float cloudThickness(float n) {
+  return smoothstep(CLOUD_COVER, (CLOUD_COVER + CLOUD_RAMP), n);
 }`;
 
 /* The noise at time uTime (0 to 1 through the loop) into red, 0 to 1. */
-var SHAPE_SHADER = `#version 300 es
+var SHAPE_SHADER = glsl`#version 300 es
 precision highp float;
+${glslConsts({ CLOUD_TEXELS, LUMP_CELLS, LUMP_TIME_CELLS, WORLEY_CELLS, WORLEY_TIME_CELLS })}
 uniform float uTime;
 out vec4 fragColor;
 const float TIME_CELLS[${TIME_CELLS.length}] = float[](${TIME_CELLS.map(glslFloat).join(", ")});
@@ -190,7 +193,7 @@ float worley(vec3 p, vec3 n) {
   return 1.0 - clamp(sqrt(best), 0.0, 1.0);
 }
 float worleyFbm(vec2 uv, float t) {
-  float s = 0.0, a = 0.625, n = ${glslFloat(WORLEY_CELLS)}, m = ${glslFloat(WORLEY_TIME_CELLS)};
+  float s = 0.0, a = 0.625, n = WORLEY_CELLS, m = WORLEY_TIME_CELLS;
   for (int k = 0; k < 3; k++) {
     s += a * worley(vec3(uv * n, t * m), vec3(n, n, m));
     n *= 2.0;
@@ -200,7 +203,7 @@ float worleyFbm(vec2 uv, float t) {
   return s;
 }
 void main() {
-  vec2 uv = gl_FragCoord.xy / ${glslFloat(CLOUD_TEXELS)};
+  vec2 uv = gl_FragCoord.xy / CLOUD_TEXELS;
   vec2 warp = vec2(cloudFbm(uv + vec2(0.31, 0.17), uTime, 3), cloudFbm(uv + vec2(0.73, 0.59), uTime, 3));
   vec2 at = uv + warp * 0.035;
   float perlin = clamp(cloudFbm(at, uTime, ${TIME_CELLS.length}) * 0.7 + 0.5, 0.0, 1.0);
@@ -209,8 +212,8 @@ void main() {
   float cells = worleyFbm(at, uTime);
   float lo = cells - 1.0;
   /* And finer Worley cells into green: the lumps on the clouds' tops. */
-  float lumps = 0.6 * worley(vec3(uv * ${glslFloat(LUMP_CELLS)}, uTime * ${glslFloat(LUMP_TIME_CELLS)}), vec3(${glslFloat(LUMP_CELLS)}, ${glslFloat(LUMP_CELLS)}, ${glslFloat(LUMP_TIME_CELLS)}))
-              + 0.4 * worley(vec3(uv * ${glslFloat(2 * LUMP_CELLS)}, uTime * ${glslFloat(2 * LUMP_TIME_CELLS)}), vec3(${glslFloat(2 * LUMP_CELLS)}, ${glslFloat(2 * LUMP_CELLS)}, ${glslFloat(2 * LUMP_TIME_CELLS)}));
+  float lumps = 0.6 * worley(vec3(uv * LUMP_CELLS, uTime * LUMP_TIME_CELLS), vec3(LUMP_CELLS, LUMP_CELLS, LUMP_TIME_CELLS))
+              + 0.4 * worley(vec3(uv * 2.0 * LUMP_CELLS, uTime * 2.0 * LUMP_TIME_CELLS), vec3(2.0 * LUMP_CELLS, 2.0 * LUMP_CELLS, 2.0 * LUMP_TIME_CELLS));
   fragColor = vec4(clamp((perlin - lo) / (1.0 - lo), 0.0, 1.0), lumps, 0.0, 1.0);
 }`;
 
@@ -218,18 +221,19 @@ void main() {
  * the sun from the top, the cloud standing above the ray takes light, as
  * Beer-Lambert's law has it. The noise stays in red and the lumps move
  * to blue. */
-var LIGHT_SHADER = `#version 300 es
+var LIGHT_SHADER = glsl`#version 300 es
 precision highp float;
+${glslConsts({ CLOUD_TEXELS, CLOUD_THICKNESS, PERIOD, SUN })}
 uniform sampler2D uShape;
 out vec4 fragColor;
 ${THICKNESS_GLSL}
 void main() {
-  vec2 uv = gl_FragCoord.xy / ${glslFloat(CLOUD_TEXELS)};
-  float n = texture(uShape, uv).r, top = cloudThickness(n) * ${glslFloat(CLOUD_THICKNESS)}, depth = 0.0;
-  vec2 toSun = vec2(${glslFloat(SUN[0] / SUN[2])}, ${glslFloat(SUN[1] / SUN[2])}) / ${glslFloat(PERIOD)};
+  vec2 uv = gl_FragCoord.xy / CLOUD_TEXELS;
+  float n = texture(uShape, uv).r, top = cloudThickness(n) * CLOUD_THICKNESS, depth = 0.0;
+  vec2 toSun = vec2(SUN.x / SUN.z, SUN.y / SUN.z) / PERIOD;
   for (int k = 1; k <= 12; k++) {
-    float up = float(k) * ${glslFloat(CLOUD_THICKNESS / 12)};
-    float above = cloudThickness(texture(uShape, uv + toSun * up).r) * ${glslFloat(CLOUD_THICKNESS)} - (top + up);
+    float up = float(k) * CLOUD_THICKNESS / 12.0;
+    float above = cloudThickness(texture(uShape, uv + toSun * up).r) * CLOUD_THICKNESS - (top + up);
     depth += max(above, 0.0);
   }
   fragColor = vec4(n, exp(-depth * 0.035), texture(uShape, uv).g, 1.0);
@@ -316,7 +320,8 @@ export function cloudKeys(gl, unit) {
  * invisible; CLOUD_GLOSS more is added, as the eye expects to see them,
  * as the ships' are (SHIP_REFLECTANCE in water.js). */
 export var CLOUD_GLOSS = 0.1;
-export var CLOUD_GLSL = `uniform vec4 uTrails[${3 * MAX_TRAILS}];
+export var CLOUD_GLSL = glsl`${glslConsts({ CLOUD_BASE, CLOUD_MIDDLE, CLOUD_SHADE, CLOUD_THICKNESS, NOISE_ACROSS, NOISE_ALONG, PUSH_LIFE, PUSH_RADIUS, PUSH_RECOVER, PUSH_SHIFT, PUSH_SPREAD, SHADOW_DENSITY, SHADOW_SPREAD, SUN, TRAIL_DEPTH, TRAIL_FIRM, TRAIL_FORM, TRAIL_LIFE, TRAIL_MERGE, TRAIL_SPREAD_OUT, WOBBLE_LENGTH, WOBBLE_SIZE }, { EFFECT_CLOUDS, EFFECT_SHADOWS, MAX_PUSHES, MAX_TRAILS })}
+uniform vec4 uTrails[${3 * MAX_TRAILS}];
 uniform int uTrailCount;
 uniform vec4 uPushes[${MAX_PUSHES}];
 uniform int uPushCount;
@@ -328,17 +333,17 @@ ${THICKNESS_GLSL}
 vec2 pushAt(vec2 w, float z, out float clear) {
   vec2 moved = vec2(0.0);
   clear = 0.0;
-  for (int k = 0; k < ${MAX_PUSHES}; k++) {
+  for (int k = 0; k < MAX_PUSHES; k++) {
     if (k >= uPushCount) break;
     vec4 p = uPushes[k];
-    vec2 d = w - p.xy - (z - ${glslFloat(CLOUD_MIDDLE)}) * 0.5;
-    float r = length(d), size = ${glslFloat(PUSH_RADIUS)} + ${glslFloat(PUSH_SPREAD)} * sqrt(p.z);
+    vec2 d = w - p.xy - (z - CLOUD_MIDDLE) * 0.5;
+    float r = length(d), size = PUSH_RADIUS + PUSH_SPREAD * sqrt(p.z);
     /* Fading as e^(-t / PUSH_RECOVER), rescaled to be exactly 0 at
      * PUSH_LIFE, when the push is dropped, so nothing jumps then. */
-    float strength = (1.0 - exp(-p.z / 0.3)) * max((exp(-p.w / ${glslFloat(PUSH_RECOVER)}) - ${glslFloat(Math.exp(-PUSH_LIFE / PUSH_RECOVER))}) / ${glslFloat(1 - Math.exp(-PUSH_LIFE / PUSH_RECOVER))}, 0.0);
+    float strength = (1.0 - exp(-p.z / 0.3)) * max((exp(-p.w / PUSH_RECOVER) - (exp(- PUSH_LIFE / PUSH_RECOVER))) / (1.0 - exp(- PUSH_LIFE / PUSH_RECOVER)), 0.0);
     float x = r / size;
     /* x e^(-x^2) peaks at 0.43, a little way out from the middle. */
-    moved += d / max(r, 1e-3) * strength * ${glslFloat(PUSH_SHIFT / 0.43)} * x * exp(-x * x);
+    moved += d / max(r, 1e-3) * strength * PUSH_SHIFT / 0.43 * x * exp(-x * x);
     clear = max(clear, strength * exp(-2.0 * x * x));
   }
   return moved;
@@ -346,12 +351,12 @@ vec2 pushAt(vec2 w, float z, out float clear) {
 /* Where the cloud now over world point w was before the pushes moved
  * it, and how much of it they have cleared. */
 vec2 pushed(vec2 w, out float clear) {
-  return w - pushAt(w, ${glslFloat(CLOUD_MIDDLE)}, clear);
+  return w - pushAt(w, CLOUD_MIDDLE, clear);
 }
 /* The clouds over world point w: their thickness and the sunlight on
  * them, at mipmap level lod. */
 vec4 cloudAt(vec2 w, float lod) {
-  if (!effect(${EFFECT_CLOUDS})) return vec4(0.0, 1.0, 0.0, 0.0);
+  if (!effect(EFFECT_CLOUDS)) return vec4(0.0, 1.0, 0.0, 0.0);
   float clear = 0.0;
   if (uPushCount > 0) w = pushed(w, clear);
   vec2 uv = (w - uCloudDrift) / uPeriod;
@@ -376,48 +381,48 @@ float trailGradient(vec2 p) {
 }
 float trailDepth(vec3 o, vec3 d) {
   float depth = 0.0;
-  for (int k = 0; k < ${MAX_TRAILS}; k++) {
+  for (int k = 0; k < MAX_TRAILS; k++) {
     if (k >= uTrailCount) break;
     vec4 A = uTrails[3 * k], B = uTrails[3 * k + 1], C = uTrails[3 * k + 2];
     vec3 v = B.xyz, w0 = A.xyz - o;
     float vv = dot(v, v), vd = dot(v, d), den = vv - vd * vd;
     float age = clamp(den > 1e-6 ? (vd * dot(d, w0) - dot(v, w0)) / den : A.w, A.w, B.w);
-    if (age < ${glslFloat(TRAIL_FORM * 0.4)}) continue;
+    if (age < TRAIL_FORM * 0.4) continue;
     vec3 p = A.xyz + age * v;
     vec2 side = C.xy, fwd = vec2(side.y, -side.x);
     /* Wobble: the trail meanders sideways, along a slow noise, more the
      * older it is. */
     float along = dot(p.xy, fwd);
-    float wobble = (trailGradient(vec2(along / ${glslFloat(WOBBLE_LENGTH)}, C.w * 13.0)) - 0.5) * 2.0;
-    p.xy += side * wobble * ${glslFloat(WOBBLE_SIZE)} * smoothstep(2.0, ${glslFloat(TRAIL_LIFE * 0.6)}, age);
+    float wobble = (trailGradient(vec2(along / WOBBLE_LENGTH, C.w * 13.0)) - 0.5) * 2.0;
+    p.xy += side * wobble * WOBBLE_SIZE * smoothstep(2.0, TRAIL_LIFE * 0.6, age);
     vec3 off = p - o;
     off -= dot(off, d) * d;
     /* One trail behind each engine, C.z either side of the middle,
      * drawing together over TRAIL_MERGE seconds as their vortices do. */
-    vec3 apart = vec3(side * C.z * mix(0.45, 1.0, exp(-age / ${glslFloat(TRAIL_MERGE)})), 0.0);
+    vec3 apart = vec3(side * C.z * mix(0.45, 1.0, exp(-age / TRAIL_MERGE)), 0.0);
     apart -= dot(apart, d) * d;
     /* Narrow while firm; as it dissolves it spreads out wide. */
-    float r = 0.45 + 0.22 * sqrt(age) + ${glslFloat(TRAIL_SPREAD_OUT)} * (1.0 - exp(-max(age - ${glslFloat(TRAIL_FIRM)}, 0.0) / 6.0));
+    float r = 0.45 + 0.22 * sqrt(age) + TRAIL_SPREAD_OUT * (1.0 - exp(-max(age - TRAIL_FIRM, 0.0) / 6.0));
     float across = exp(-dot(off + apart, off + apart) / (r * r)) + exp(-dot(off - apart, off - apart) / (r * r));
     if (across < 0.002) continue;
-    float form = smoothstep(${glslFloat(TRAIL_FORM * 0.4)}, ${glslFloat(TRAIL_FORM * 1.4)}, age);
+    float form = smoothstep(TRAIL_FORM * 0.4, TRAIL_FORM * 1.4, age);
     /* Noise in the trail's own frame, so it stays put with the trail:
      * along it and across it, where the ray passes it. */
-    vec2 n = vec2(dot(p.xy, fwd) / ${glslFloat(NOISE_ALONG)}, dot(-off, vec3(side, 0.0)) / ${glslFloat(NOISE_ACROSS)} + C.w * 17.0);
+    vec2 n = vec2(dot(p.xy, fwd) / NOISE_ALONG, dot(-off, vec3(side, 0.0)) / NOISE_ACROSS + C.w * 17.0);
     float noise = 0.5 * trailGradient(n) + 0.3 * trailGradient(n * 2.7 + 5.3) + 0.2 * trailGradient(n * vec2(6.1, 5.3) + 9.1);
     /* Firm at first; then the noise eats it, more as it ages, from the
      * edges in. */
-    float eaten = smoothstep(${glslFloat(TRAIL_FIRM)}, ${glslFloat(TRAIL_LIFE * 0.85)}, age) * 1.15 + 0.3 * (1.0 - across) * smoothstep(${glslFloat(TRAIL_FIRM * 0.5)}, ${glslFloat(TRAIL_FIRM * 2)}, age);
+    float eaten = smoothstep(TRAIL_FIRM, TRAIL_LIFE * 0.85, age) * 1.15 + 0.3 * (1.0 - across) * smoothstep(TRAIL_FIRM * 0.5, TRAIL_FIRM * 2.0, age);
     /* Even firm, a trail is uneven: denser and thinner by the noise. */
     float dissolve = smoothstep(eaten - 0.08, eaten + 0.12, noise) * (0.45 + 1.1 * noise);
     float sine = sqrt(max(1.0 - vd * vd / vv, 0.0));
-    depth += ${glslFloat(TRAIL_DEPTH)} * form * 0.82 * inversesqrt(r) * across * dissolve / max(sine, 0.25);
+    depth += TRAIL_DEPTH * form * 0.82 * inversesqrt(r) * across * dissolve / max(sine, 0.25);
   }
   return depth;
 }
 float cloudShadow(vec2 w) {
-  if (!effect(${EFFECT_SHADOWS})) return 1.0;
-  vec2 c = w + vec2(${glslFloat(SUN[0] / SUN[2])}, ${glslFloat(SUN[1] / SUN[2])}) * ${glslFloat(CLOUD_BASE + 0.35 * CLOUD_THICKNESS)};
+  if (!effect(EFFECT_SHADOWS)) return 1.0;
+  vec2 c = w + vec2(SUN.x / SUN.z, SUN.y / SUN.z) * (CLOUD_BASE + 0.35 * CLOUD_THICKNESS);
   /* Sunlight is scattered through a cloud more than blocked by it:
    * its shadow is broad and soft, the blur of several looks at the
    * cloud a little apart, and dappled, as thinner parts and the cloud's
@@ -426,18 +431,18 @@ float cloudShadow(vec2 w) {
   float t = 0.0;
   for (int k = 0; k < 6; k++) {
     float a = float(k) * 1.0472;
-    t += cloudAt(c + vec2(cos(a), sin(a)) * ${glslFloat(SHADOW_SPREAD)}, 3.5).r;
+    t += cloudAt(c + vec2(cos(a), sin(a)) * SHADOW_SPREAD, 3.5).r;
   }
   t = 0.6 * t / 6.0 + 0.4 * cloudAt(c, 1.0).r;
-  float clear = exp(-${glslFloat(SHADOW_DENSITY)} * t) * exp(-0.8 * trailDepth(vec3(w, 0.0), vec3(${SUN.map(glslFloat).join(", ")})));
-  return mix(1.0, ${glslFloat(CLOUD_SHADE)}, 1.0 - clear);
+  float clear = exp(-SHADOW_DENSITY * t) * exp(-0.8 * trailDepth(vec3(w, 0.0), vec3(${SUN.map(glslFloat).join(", ")})));
+  return mix(1.0, CLOUD_SHADE, 1.0 - clear);
 }
 vec4 cloudSeen(vec2 w, vec3 r, vec3 sunLight, vec3 skyLight) {
   if (r.z < 0.05) return vec4(0.0);
   /* Where ray r meets the middle of the cloud layer: the lower r runs,
    * the further off, so a reflection moves and stretches as the waves
    * tilt the water. */
-  vec4 c = cloudAt(w + r.xy / r.z * ${glslFloat(CLOUD_MIDDLE)}, 1.5);
+  vec4 c = cloudAt(w + r.xy / r.z * CLOUD_MIDDLE, 1.5);
   /* Seen from the sea, a cloud's sunlit flank and its base: brighter
    * than the sky where the sun is on it. A low ray crosses more of the
    * layer, 1 / r.z times its thickness, so thin cloud covers more. */
@@ -464,8 +469,9 @@ var MARCH_STEPS = 16;
 /* Extinction per world unit of fully dense cloud: a column of it the
  * full thickness through is all but opaque. */
 var CLOUD_SIGMA = 0.11;
-var CLOUD_SHADER = `#version 300 es
+var CLOUD_SHADER = glsl`#version 300 es
 precision highp float;
+${glslConsts({ CLOUD_BASE, CLOUD_SIGMA, CLOUD_THICKNESS, MARCH_STEPS })}
 uniform sampler2D uClouds;
 uniform sampler2D uCloudsNext;
 uniform float uCloudBlend;
@@ -481,8 +487,8 @@ ${P3_GLSL}
 const vec3 SUN = vec3(${SUN.map(glslFloat).join(", ")});
 const vec3 SUN_LIGHT = vec3(0.80, 0.77, 0.70);
 const vec3 SKY_LIGHT = vec3(0.50, 0.54, 0.58);
-const float BASE = ${glslFloat(CLOUD_BASE)}, THICK = ${glslFloat(CLOUD_THICKNESS)};
-const float SIGMA = ${glslFloat(CLOUD_SIGMA)};
+const float BASE = CLOUD_BASE, THICK = CLOUD_THICKNESS;
+const float SIGMA = CLOUD_SIGMA;
 ${EFFECTS_GLSL}
 ${CLOUD_GLSL}
 const vec3 VIEW = vec3(0.4082483, 0.4082483, 0.8164966);
@@ -531,7 +537,7 @@ vec3 cloud(vec2 w, float h) {
 void main() {
   vec2 px = vec2(gl_FragCoord.x, uLow.y - gl_FragCoord.y) * uPixel;
   vec2 at = (px - uOrigin) / uScale;
-  float dz = THICK / ${glslFloat(MARCH_STEPS)}, ds = dz / VIEW.z;
+  float dz = THICK / MARCH_STEPS, ds = dz / VIEW.z;
   /* Start each pixel's march a random way into its first step, so the
    * steps do not show as bands. */
   float jitter = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);

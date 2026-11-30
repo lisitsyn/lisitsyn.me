@@ -901,8 +901,12 @@ export function translate(fragment, vertex, options) {
       return { d: d, loc: loc };
     });
     attrInputs.forEach(function (a) { vtr.globals.vars[a.d.name] = { c: "z_attr_" + a.d.name, t: a.d.type }; vert.push("var<private> z_attr_" + a.d.name + ": " + wgslType(a.d.type) + ";"); });
+    /* Both shaders go in one module: a constant both declare the same
+     * way (see glslConsts() in gl.js) is declared once. */
     vertDecls.forEach(function (d) {
-      if (d.kind === "global" && !d.q.uniform && !d.q["in"] && !d.q.out) vert.push(vtr.globalDecl(d));
+      if (d.kind !== "global" || d.q.uniform || d.q["in"] || d.q.out) return;
+      var decl = vtr.globalDecl(d);
+      if (frag.indexOf(decl) < 0) vert.push(decl);
     });
     vertDecls.filter(function (d) { return d.kind === "func"; }).forEach(function (f) {
       vert.push(vtr.func(f).replace("fn glsl_main(", "fn glsl_vertex_main("));

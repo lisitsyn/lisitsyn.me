@@ -18,8 +18,8 @@
 import { ATLAS_AIRPORT, ATLAS_FACTORY, ATLAS_RAIL, ATLAS_ROLL, ATLAS_STOPS, ATLAS_TERRAIN, ATLAS_TOWN, ATLAS_TREES, CELL_H, ROW_WATER } from "../world/map.js";
 import { CLOUD_GLOSS, CLOUD_GLSL, CLOUD_MIDDLE, CLOUD_SHADE, MAX_PUSHES, PUSH_LIFE, cloudDrift, cloudKeys, cloudWind, makeClouds, setSky } from "./clouds.js";
 import { BEACH_GLSL, BEACH_REACH, SWASH_GLSL, coastShaders, markBeach } from "./beach.js";
-import { GRASS_GLSL, GRASS_MOTION_GLSL, HILL_GLSL, grassWind, markGrass } from "./grass.js";
-import { P3_GLSL, glslFloat, makeTexture, program, useDisplayP3 } from "./gl.js";
+import { GRASS_GLSL, GRASS_MOTION_GLSL, HILL_GLSL, RIPPLE_REACH, grassWind, markGrass } from "./grass.js";
+import { P3_GLSL, glsl, glslConsts, glslFloat, makeTexture, program, useDisplayP3 } from "./gl.js";
 import { mark } from "./profile.js";
 import { makeRandom } from "../world/random.js";
 import { BALL_LIGHT, BALL_RADIUS } from "../extras/swissroll.js";
@@ -195,7 +195,7 @@ function initialSpectra(period) {
 /* The spectrum at the loop's point uLoop (0 to 1): h(k) = h0(k) e^(iwt) +
  * conj(h0(-k)) e^(-iwt). Out: the x and y slopes, i kx h and i ky h,
  * packed as one complex number (their transforms are real), and h. */
-var SPECTRUM_SHADER = `#version 300 es
+var SPECTRUM_SHADER = glsl`#version 300 es
 precision highp float;
 uniform sampler2D uH0;
 uniform float uN;
@@ -220,7 +220,7 @@ void main() {
 /* One stage of an inverse Stockham FFT along x (uAxis 1) or y (uAxis 0),
  * on two complex sequences at once, as in David Li's WebGL ocean: stage
  * sizes uSub = 2, 4 ... uN, in and out in natural order. */
-var FFT_SHADER = `#version 300 es
+var FFT_SHADER = glsl`#version 300 es
 precision highp float;
 uniform sampler2D uInput;
 uniform float uN;
@@ -260,14 +260,15 @@ var RIPPLE_OCTAVES = [[256, 70], [512, 110], [1024, 170]];
 /* --- The shader ------------------------------------------------------ */
 
 /* Is colour c (0 to 1) the MARK the ground is drawn with where water is? */
-var MARK_TEST = `bool isWater(vec3 c) {
+var MARK_TEST = glsl`bool isWater(vec3 c) {
   return all(lessThan(abs(floor(c * 255.0 + 0.5) - vec3(${MARK.map(function (v) { return v.toFixed(1); }).join(", ")})), vec3(0.5)));
 }`;
 
 /* Gradient noise for the sea and the swash on the beaches: ripple(uv, o)
  * is octave o of the ripples at map point uv, moving with uLoop, which
  * the shader declares. */
-var NOISE_GLSL = `/* A random gradient for lattice point c, repeating every n cells. */
+var NOISE_GLSL = glsl`${glslConsts({ SWELL_K })}
+/* A random gradient for lattice point c, repeating every n cells. */
 vec3 gradientAt(vec3 c, vec3 n) {
   uvec3 v = uvec3(mod(c, n)) * 1664525u + 1013904223u;
   v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
@@ -302,7 +303,7 @@ vec3 ripple(vec2 uv, vec3 o) {
  * goes as the square root of the distance out, as shallow-water waves'
  * speed goes as the square root of the depth), bent by a slow noise. */
 float surfAt(float tiles, vec2 uv) {
-  return ${glslFloat(SWELL_K)} * sqrt(tiles + 0.3) + uSurf + ripple(uv, vec3(40.0, 12.0, 0.0)).x * 6.0;
+  return SWELL_K * sqrt(tiles + 0.3) + uSurf + ripple(uv, vec3(40.0, 12.0, 0.0)).x * 6.0;
 }`;
 
 var GRASS_ALPHA = 254 / 255;
@@ -316,7 +317,7 @@ var GRASS_ALPHA = 254 / 255;
  * scale), where grid is the map origin modulo the scale, so the blocks
  * line up with the sprites (lowGround() in the renderers). groundUV(q)
  * is where the ground texture has screen point q. */
-var GROUND_GLSL = `uniform vec4 uGroundGrid;
+var GROUND_GLSL = glsl`uniform vec4 uGroundGrid;
 uniform vec2 uGroundSize;
 vec2 groundUV(vec2 q) { return (floor((q - uGroundGrid.xy) / uGroundGrid.z) + 1.5) / uGroundSize; }`;
 
@@ -434,8 +435,9 @@ var GLOW = 2, OVER_ALL = 65535, TEXT_MARK = 0.75, SHADOW = 3, SHADOW_MARK = 0.25
  * its alpha for the swash; grass has alpha GRASS_ALPHA, for the wind and
  * the pushes in the composite shader; everything else has alpha 1. The water's MARK
  * is left as it is. Rows are as in the ground canvas: row 0 at the top. */
-var GRASS_SHADER = `#version 300 es
+var GRASS_SHADER = glsl`#version 300 es
 precision highp float;
+${glslConsts({ BEACH_REACH, GRASS_ALPHA })}
 uniform sampler2D uGround;
 uniform sampler2D uCoast;
 uniform vec2 uSize;
@@ -456,9 +458,9 @@ void main() {
     return;
   }
   vec2 at = floor((gl_FragCoord.xy - uOrigin) / uScale);
-  float d = texelFetch(uCoast, ivec2(gl_FragCoord.xy / uScale), 0).r * ${glslFloat(BEACH_REACH)};
+  float d = texelFetch(uCoast, ivec2(gl_FragCoord.xy / uScale), 0).r * BEACH_REACH;
   fragColor = beach(grassy ? grass(grassColour(ground.rgb) * hillLight(at), at, uPeriod) : vec3(0.0), grassy, at, d, uPeriod);
-  if (grassy && fragColor.a == 1.0) fragColor.a = ${glslFloat(GRASS_ALPHA)};
+  if (grassy && fragColor.a == 1.0) fragColor.a = GRASS_ALPHA;
 }`;
 
 /* The land, from the ground with its grass and beaches shaded, moving in
@@ -469,8 +471,9 @@ void main() {
  * work on a high-density screen, a ninth on a phone. The sea is left
  * clear, alpha 0, for UPSCALE_SHADER to put in. The swash runs up the
  * beaches here, in time with the surf (see the sea shader). */
-var COMPOSITE_SHADER = `#version 300 es
+var COMPOSITE_SHADER = glsl`#version 300 es
 precision highp float;
+${glslConsts({ BEACH_REACH, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_DIM, SHADOW_MARK, TEXT_MARK, TREE_LEAN, TREE_PUSH, TREE_SHIMMER, TREE_SWAY, TREE_SWAYS }, { EFFECT_TREES, EFFECT_WAVES })}
 uniform sampler2D uGround;
 uniform sampler2D uVehicleLayer;
 uniform vec2 uLowGrid;
@@ -525,7 +528,7 @@ vec2 treeWind(vec3 g) {
   if (uPushCount > 0) {
     float lean;
     grassRipples(g.xy, g.z, uPeriod, lean);
-    wind.y += ${glslFloat(TREE_PUSH)} * lean;
+    wind.y += TREE_PUSH * lean;
   }
   return wind;
 }
@@ -533,8 +536,8 @@ vec2 treeWind(vec3 g) {
  * sways in 'wind': a slow sway, each tree in its own time, more at the
  * top than the trunk. */
 float treeSway(vec4 m, vec2 wind) {
-  float sway = clamp(sin(6.2831853 * (uLoop * ${glslFloat(TREE_SWAYS)} + m.b)) * wind.x + wind.y, -${glslFloat(TREE_LEAN)}, ${glslFloat(TREE_LEAN)});
-  return floor(sway * pow(m.g, 1.5) * ${glslFloat(TREE_SWAY)} * uSeaScale + 0.5);
+  float sway = clamp(sin(6.2831853 * (uLoop * TREE_SWAYS + m.b)) * wind.x + wind.y, -TREE_LEAN, TREE_LEAN);
+  return floor(sway * pow(m.g, 1.5) * TREE_SWAY * uSeaScale + 0.5);
 }
 ${GROUND_GLSL}
 vec4 treeAt(vec2 q) { return texture(uTrees, groundUV(q)); }
@@ -550,7 +553,7 @@ void main() {
    * saturated than P3 shows the rest; or a shadow, darkening what is
    * under it ('dim'), on the land here or on the sea (UPSCALE_SHADER). */
   vec4 vehicle = texelFetch(uVehicleLayer, ivec2(gl_FragCoord.xy), 0);
-  if (abs(vehicle.a - ${glslFloat(TEXT_MARK)}) < 0.1) {
+  if (abs(vehicle.a - TEXT_MARK) < 0.1) {
     fragColor = vec4(p3Encode(p3Linear(toDisplay(vehicle.rgb, uP3)) * (1.0 + uHdrBoost)), 1.0);
     return;
   }
@@ -558,19 +561,19 @@ void main() {
     fragColor = vec4(toDisplay(vehicle.rgb * cloudShadow(vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5), uP3), 1.0);
     return;
   }
-  if (abs(vehicle.a - ${glslFloat(ROLL_MARK)}) < 0.1) {
+  if (abs(vehicle.a - ROLL_MARK) < 0.1) {
     vec3 shown = toDisplay(vehicle.rgb * cloudShadow(vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5), uP3);
     if (uHdrBoost > 0.0) {
       vec3 l = p3Linear(shown);
       float y = dot(l, vec3(0.2289746, 0.6917385, 0.0792869));
-      l = max(y + (l - y) * ${glslFloat(ROLL_VIVIDNESS)}, 0.0);
+      l = max(y + (l - y) * ROLL_VIVIDNESS, 0.0);
       float peak = max(max(shown.r, shown.g), shown.b);
-      shown = p3Encode(l * (1.0 + uHdrBoost * (${glslFloat(ROLL_GLOW)} + ${glslFloat(1 - ROLL_GLOW)} * peak * peak)));
+      shown = p3Encode(l * (1.0 + uHdrBoost * (ROLL_GLOW + (1.0 - ROLL_GLOW) * peak * peak)));
     }
     fragColor = vec4(shown, 1.0);
     return;
   }
-  float dim = abs(vehicle.a - ${glslFloat(SHADOW_MARK)}) < 0.1 ? ${glslFloat(SHADOW_DIM)} : 0.0;
+  float dim = abs(vehicle.a - SHADOW_MARK) < 0.1 ? SHADOW_DIM : 0.0;
   vec3 g = vec3(0.0);
   bool gKnown = false;
   /* Trees sway: a tree pixel shows the tree pixel that has swayed onto
@@ -579,7 +582,7 @@ void main() {
   vec2 src = xy;
   vec4 m = treeAt(xy);
   bool leaf = false;
-  if (effect(${EFFECT_TREES}) && m.r > 0.5) {
+  if (effect(EFFECT_TREES) && m.r > 0.5) {
     g = groundPoint(at);
     gKnown = true;
     src = xy - vec2(treeSway(m, treeWind(g)), 0.0);
@@ -587,7 +590,7 @@ void main() {
     /* Over the water, a canopy swaying aside would uncover sea the sea
      * pass has not drawn there: it stays put. */
     if (!leaf && isWater(texture(uGround, groundUV(src)).rgb)) { src = xy; leaf = true; }
-  } else if (effect(${EFFECT_TREES})) {
+  } else if (effect(EFFECT_TREES)) {
     vec2 wind = vec2(0.0);
     bool windKnown = false;
     for (int k = 1; k <= ${Math.ceil(TREE_SWAY * TREE_LEAN + 1)}; k++) {
@@ -612,13 +615,13 @@ void main() {
   vec2 w = vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5;
   vec2 uv = w / uPeriod;
   vec3 c = ground.rgb;
-  if (ground.a < 0.995) { if (effect(${EFFECT_WAVES})) c = swash(c, at, ground.a * ${glslFloat(BEACH_REACH)}, uv, surfAt(0.0, uv), uPeriod); }
+  if (ground.a < 0.995) { if (effect(EFFECT_WAVES)) c = swash(c, at, ground.a * BEACH_REACH, uv, surfAt(0.0, uv), uPeriod); }
   else if (ground.a < 0.999) {
     if (!gKnown) g = groundPoint(at);
     c = grassMoving(c, g.xy, g.z, uLoop, uPeriod);
   }
   /* Leaves flicker as they turn in the wind. */
-  if (leaf) c *= 1.0 + ${glslFloat(TREE_SHIMMER)} * noise(vec3(src / (uSeaScale * 2.5), uLoop * 600.0), vec3(4096.0, 4096.0, 600.0)).x;
+  if (leaf) c *= 1.0 + TREE_SHIMMER * noise(vec3(src / (uSeaScale * 2.5), uLoop * 600.0), vec3(4096.0, 4096.0, 600.0)).x;
   vec3 shown = toDisplay(c * cloudShadow(w), uP3);
   /* The swash's foam on the sand, as bright as the sea's. */
   fragColor = vec4((ground.a < 0.995 ? hdrBoost(shown) : shown) * (1.0 - dim), 1.0);
@@ -628,7 +631,7 @@ void main() {
  * COMPOSITE_SHADER), or where that is sea, the sea, drawn at one pixel
  * per sprite pixel too, blended between its pixels, so the coastline
  * stays as sharp as the sprites and the sea smooth. */
-var UPSCALE_SHADER = `#version 300 es
+var UPSCALE_SHADER = glsl`#version 300 es
 precision highp float;
 uniform sampler2D uLand;
 uniform sampler2D uSea;
@@ -661,7 +664,8 @@ void main() {
  * vehicles (see VEHICLE_SHADER): ORDER_BASE more, as two bytes, or 0
  * under the ground alone. */
 var SPRITE_FIELDS = 8, ORDER_BASE = 2048;
-var SPRITE_VERTEX_SHADER = `#version 300 es
+var SPRITE_VERTEX_SHADER = glsl`#version 300 es
+${glslConsts({}, { ORDER_BASE })}
 in ivec3 aSource;
 in ivec4 aRect;
 in int aDepth;
@@ -682,11 +686,12 @@ void main() {
   vAt = corner * size;
   vSource = aSource;
   vRect = vec4(aRect);
-  vOrder = aDepth < 0 ? 0 : aDepth + uDepthBase + ${ORDER_BASE};
+  vOrder = aDepth < 0 ? 0 : aDepth + uDepthBase + ORDER_BASE;
 }`;
-var SPRITE_SHADER = `#version 300 es
+var SPRITE_SHADER = glsl`#version 300 es
 precision highp float;
 precision highp int;
+${glslConsts({}, { ATLAS_AIRPORT, ATLAS_FACTORY, ATLAS_RAIL, ATLAS_ROLL, ATLAS_STOPS, ATLAS_TERRAIN, ATLAS_TOWN, ATLAS_TREES, SHOW_TREES })}
 uniform highp sampler2D uAtlas[8];
 ${EFFECTS_GLSL}
 flat in ivec3 vSource;
@@ -702,20 +707,20 @@ layout(location = 1) out vec4 treeMask;
 void main() {
   ivec2 p = vSource.yz + ivec2(floor(vAt));
   vec4 c;
-  if (vSource.x == ${ATLAS_TERRAIN}) c = texelFetch(uAtlas[${ATLAS_TERRAIN}], p, 0);
-  else if (vSource.x == ${ATLAS_TREES}) c = texelFetch(uAtlas[${ATLAS_TREES}], p, 0);
-  else if (vSource.x == ${ATLAS_TOWN}) c = texelFetch(uAtlas[${ATLAS_TOWN}], p, 0);
-  else if (vSource.x == ${ATLAS_RAIL}) c = texelFetch(uAtlas[${ATLAS_RAIL}], p, 0);
-  else if (vSource.x == ${ATLAS_AIRPORT}) c = texelFetch(uAtlas[${ATLAS_AIRPORT}], p, 0);
-  else if (vSource.x == ${ATLAS_FACTORY}) c = texelFetch(uAtlas[${ATLAS_FACTORY}], p, 0);
-  else if (vSource.x == ${ATLAS_STOPS}) c = texelFetch(uAtlas[${ATLAS_STOPS}], p, 0);
+  if (vSource.x == ATLAS_TERRAIN) c = texelFetch(uAtlas[${ATLAS_TERRAIN}], p, 0);
+  else if (vSource.x == ATLAS_TREES) c = texelFetch(uAtlas[${ATLAS_TREES}], p, 0);
+  else if (vSource.x == ATLAS_TOWN) c = texelFetch(uAtlas[${ATLAS_TOWN}], p, 0);
+  else if (vSource.x == ATLAS_RAIL) c = texelFetch(uAtlas[${ATLAS_RAIL}], p, 0);
+  else if (vSource.x == ATLAS_AIRPORT) c = texelFetch(uAtlas[${ATLAS_AIRPORT}], p, 0);
+  else if (vSource.x == ATLAS_FACTORY) c = texelFetch(uAtlas[${ATLAS_FACTORY}], p, 0);
+  else if (vSource.x == ATLAS_STOPS) c = texelFetch(uAtlas[${ATLAS_STOPS}], p, 0);
   else c = vec4(0.0);
   /* The Swiss roll is drawn with the vehicles (BALL_SHADER) here. */
-  if (c.a < 0.5 || vSource.x == ${ATLAS_ROLL} || (vSource.x == ${ATLAS_TREES} && !effect(${SHOW_TREES}))) discard;
+  if (c.a < 0.5 || vSource.x == ATLAS_ROLL || (vSource.x == ATLAS_TREES && !effect(SHOW_TREES))) discard;
   fragColor = vec4(c.rgb, 1.0);
   order = vec4(float(vOrder >> 8), float(vOrder & 255), 0.0, 255.0) / 255.0;
   treeMask = vec4(0.0, 0.0, 0.0, 1.0);
-  if (vSource.x == ${ATLAS_TREES}) treeMask = vec4(1.0, 1.0 - vAt.y / vRect.y, fract(sin(dot(vRect.zw, vec2(12.9898, 78.233))) * 43758.5453), 1.0);
+  if (vSource.x == ATLAS_TREES) treeMask = vec4(1.0, 1.0 - vAt.y / vRect.y, fract(sin(dot(vRect.zw, vec2(12.9898, 78.233))) * 43758.5453), 1.0);
 }`;
 
 /* The vehicles, signals and cat (see vehicleSprites() in viewport.js),
@@ -730,7 +735,7 @@ void main() {
  * OVER_ALL, so nothing covers it, and is marked with alpha TEXT_MARK for
  * COMPOSITE_SHADER to show as bright as HDR goes. */
 var VEHICLE_FIELDS = 10;
-var VEHICLE_VERTEX_SHADER = `#version 300 es
+var VEHICLE_VERTEX_SHADER = glsl`#version 300 es
 in vec4 aFrom;
 in vec4 aTo;
 in vec2 aMeta;
@@ -749,8 +754,9 @@ void main() {
   vTo = aTo;
   vMeta = aMeta;
 }`;
-var VEHICLE_SHADER = `#version 300 es
+var VEHICLE_SHADER = glsl`#version 300 es
 precision highp float;
+${glslConsts({ GLOW, SHADOW, SHADOW_MARK, TEXT_MARK })}
 uniform sampler2D uVehicles;
 uniform sampler2D uRail;
 uniform sampler2D uOrder;
@@ -768,14 +774,14 @@ void main() {
   if (c.a < 0.5) discard;
   vec4 o = texture(uOrder, groundUV(uLowGrid + (floor(gl_FragCoord.xy) - 0.5) * uSeaScale));
   if (floor(o.r * 255.0 + 0.5) * 256.0 + floor(o.g * 255.0 + 0.5) > vMeta.y) discard;
-  fragColor = vec4(c.rgb, abs(vMeta.x - ${glslFloat(GLOW)}) < 0.5 ? ${glslFloat(TEXT_MARK)} : abs(vMeta.x - ${glslFloat(SHADOW)}) < 0.5 ? ${glslFloat(SHADOW_MARK)} : 1.0);
+  fragColor = vec4(c.rgb, abs(vMeta.x - GLOW) < 0.5 ? TEXT_MARK : abs(vMeta.x - SHADOW) < 0.5 ? SHADOW_MARK : 1.0);
 }`;
 
 /* The ships' reflections, into the reflection layer the sea shader looks
  * them up in (see reflectionInstances()): from the vehicles' atlas as
  * VEHICLE_SHADER draws, with VEHICLE_VERTEX_SHADER, but blended, alpha
  * premultiplied, as their alpha fades. */
-var REFLECTION_SHADER = `#version 300 es
+var REFLECTION_SHADER = glsl`#version 300 es
 precision highp float;
 uniform sampler2D uVehicles;
 flat in vec4 vFrom;
@@ -797,7 +803,8 @@ void main() {
  * VEHICLE_SHADER); or reflected, into the reflection layer, blended,
  * alpha premultiplied. */
 var BALL_FIELDS = 6;
-var BALL_VERTEX_SHADER = `#version 300 es
+var BALL_VERTEX_SHADER = glsl`#version 300 es
+${glslConsts({ BALL_RADIUS })}
 in vec2 aBall;
 in vec4 aTint;
 uniform vec2 uSize;
@@ -808,13 +815,14 @@ void main() {
   int v = gl_VertexID;
   vec2 corner = vec2(v == 1 || v == 2 || v == 4 ? 1.0 : 0.0, v == 2 || v == 4 || v == 5 ? 1.0 : 0.0);
   vec2 middle = uBase + aBall;
-  vec2 at = floor(middle) - ${glslFloat(Math.ceil(BALL_RADIUS))} + corner * ${glslFloat(2 * Math.ceil(BALL_RADIUS) + 1)};
+  vec2 at = floor(middle) - ceil(BALL_RADIUS) + corner * (2.0 * ceil(BALL_RADIUS) + 1.0);
   gl_Position = vec4(at / uSize * 2.0 - 1.0, 0.0, 1.0);
   vMiddle = middle;
   vTint = aTint;
 }`;
-var BALL_SHADER = `#version 300 es
+var BALL_SHADER = glsl`#version 300 es
 precision highp float;
+${glslConsts({ BALL_RADIUS, ROLL_MARK })}
 uniform sampler2D uOrder;
 uniform vec2 uLowGrid;
 uniform float uSeaScale;
@@ -825,7 +833,7 @@ flat in vec4 vTint;
 out vec4 fragColor;
 ${GROUND_GLSL}
 void main() {
-  vec2 d = (gl_FragCoord.xy - vMiddle) / ${glslFloat(BALL_RADIUS)};
+  vec2 d = (gl_FragCoord.xy - vMiddle) / BALL_RADIUS;
   float rr = dot(d, d);
   if (rr > 1.0) discard;
   float lit = max(0.0, dot(vec3(d, sqrt(1.0 - rr)), vec3(${BALL_LIGHT.map(glslFloat).join(", ")})));
@@ -836,7 +844,7 @@ void main() {
   }
   vec4 o = texture(uOrder, groundUV(uLowGrid + (floor(gl_FragCoord.xy) - 0.5) * uSeaScale));
   if (floor(o.r * 255.0 + 0.5) * 256.0 + floor(o.g * 255.0 + 0.5) > uRollOrder) discard;
-  fragColor = vec4(c, ${glslFloat(ROLL_MARK)});
+  fragColor = vec4(c, ROLL_MARK);
 }`;
 
 
@@ -861,269 +869,253 @@ void main() {
  *     and whitecaps where crests meet in gusts. */
 function fragmentShader(slopes) {
   var wind = [Math.cos(WIND_ANGLE), Math.sin(WIND_ANGLE)];
-  return [
-    "#version 300 es",
-    "precision highp float;",
-    "uniform sampler2D uGround;",
-    "uniform sampler2D uDepth;",
-    "uniform vec2 uSize;",
-    "uniform vec2 uOrigin;",
-    "uniform float uScale;",
-    "uniform float uPeriod;",
-    "uniform sampler2D uWaves[" + CASCADES.length + "];",
-    "uniform sampler2D uWavesNext[" + CASCADES.length + "];",
-    "uniform float uWaveBlend;",
-    "uniform float uLoop;",
-    "uniform float uSurf;",
-    "uniform float uSeaScale;",
-    "uniform sampler2D uReflect;",
-    "uniform sampler2D uTrees;",
-    "uniform sampler2D uClouds;",
-    "uniform sampler2D uCloudsNext;",
-    "uniform float uCloudBlend;",
-    "uniform vec2 uCloudDrift;",
-    "uniform vec4 uReflectRect;",
-    "uniform bool uReflectOn;",
-    "out vec4 fragColor;",
-    "const float PI = 3.14159265;",
-    "const vec3 MARK = vec3(" + MARK.map(glslFloat).join(", ") + ");",
-    "const float DEPTH_TILES = " + glslFloat(DEPTH_TILES) + ";",
-    "const float METRES_PER_TILE = " + glslFloat(METRES_PER_TILE) + ";",
-    "const float SLOPE_RMS = " + glslFloat(Math.sqrt(DRAWN_SLOPE_VARIANCE)) + ";",
-    "const vec2 WIND = vec2(" + wind.map(glslFloat).join(", ") + ");",
-    "const float SIGMA_UP2 = " + glslFloat(slopes[0]) + ";",
-    "const float SIGMA_CROSS2 = " + glslFloat(slopes[1]) + ";",
-    /* Seabed slope: metres deeper per metre out from the shore. */
-    "const float SHELF = 0.025;",
-    "const vec3 VIEW = vec3(0.4082483, 0.4082483, 0.8164966);",
-    /* The sun 40 degrees up, behind the scene and a little to the left on
-     * screen, near where the OpenGFX sprites are lit from, so the waves
-     * glitter as the sea does from an aircraft flying toward the sun;
-     * light from it, dimmed by thin cloud, and from a grey sky. */
-    "const vec3 SUN = vec3(-0.2307, -0.7305, 0.6428);",
-    "const vec3 SUN_LIGHT = vec3(0.80, 0.77, 0.70);",
-    "const vec3 SKY_LIGHT = vec3(0.50, 0.54, 0.58);",
-    "const vec3 SKY_ZENITH = vec3(0.26, 0.30, 0.35);",
-    "const vec3 SKY_HORIZON = vec3(0.52, 0.55, 0.58);",
-    /* Diffuse attenuation per metre, red, green, blue, and the share of
-     * light deep water sends back up. */
-    "const vec3 ATTENUATION = vec3(0.55, 0.24, 0.42);",
-    "const vec3 DEEP_WATER = vec3(0.011, 0.025, 0.040);",
-    "const vec3 SEABED = vec3(0.22, 0.20, 0.14);",
-    "const vec3 FOAM = vec3(0.92, 0.93, 0.93);",
-    /* Sand and mud the surf stirs up, clouding the shallows. */
-    "const vec3 SILT = vec3(0.10, 0.095, 0.07);",
-    "const float EXPOSURE = 1.25;",
-    /* Sprite pixels a reflection moves per unit of wave slope, how much
-     * of a ship's light the water sends back, and the sprites' colours
-     * taken as how much light the ships send back of what reaches them. */
-    "const float REFLECT_WOBBLE = " + glslFloat(REFLECT_WOBBLE) + ";",
-    "const float SHIP_REFLECTANCE = " + glslFloat(SHIP_REFLECTANCE) + ";",
-    "const float SHIP_ALBEDO_SCALE = 2.0;",
-    /* Fresnel reflectance of water (refractive index 1.333) for
-     * unpolarised light at incidence cosine c. */
-    "float fresnel(float c) {",
-    "  float g = sqrt(1.7769 - 1.0 + c * c);",
-    "  float a = (g - c) / (g + c), b = (c * (g + c) - 1.0) / (c * (g - c) + 1.0);",
-    "  return 0.5 * a * a * (1.0 + b * b);",
-    "}",
-    "vec3 toLinear(vec3 c) {",
-    "  return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));",
-    "}",
-    "vec3 toSrgb(vec3 c) {",
-    "  return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));",
-    "}",
-    "float hash(vec2 p) {",
-    "  return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);",
-    "}",
-    "float tilesAt(vec2 w) { return texture(uDepth, w / uPeriod).r * DEPTH_TILES; }",
-    GROUND_GLSL,
-    MARK_TEST,
-    NOISE_GLSL,
-    EFFECTS_GLSL,
-    CLOUD_GLSL,
-    "void main() {",
-    /* This pixel covers uSeaScale by uSeaScale screen pixels. Draw the sea
-     * where there is water in it or beside it, for the screen pixels
-     * there to blend from. */
-    "  vec2 full = gl_FragCoord.xy * uSeaScale;",
-    "  vec2 at = vec2(full.x, uSize.y - full.y);",
-    "  bool water = false;",
-    "  for (int j = -1; j <= 1; j++) {",
-    "    for (int i = -1; i <= 1; i++) {",
-    "      vec2 q = clamp(at + vec2(i, j) * uSeaScale, vec2(0.5), uSize - 0.5);",
-    "      water = water || isWater(texture(uGround, groundUV(q)).rgb);",
-    "    }",
-    "  }",
-    "  if (!water) {",
-    "    fragColor = vec4(0.0);",
-    "    return;",
-    "  }",
-    /* The world point on the sea (height 0) under this pixel: the inverse
-     * of RemapCoords(). */
-    "  vec2 p = (at - uOrigin) / uScale;",
-    "  vec2 w = vec2(p.y - p.x * 0.5, p.y + p.x * 0.5) * 0.5;",
-    "  vec2 uv = w / uPeriod;",
-    /* Pressing on the map pushes the water as it does the clouds (see
-     * MAX_PUSHES in clouds.js), at sea level under the finger: the waves
-     * are moved out from it, and in the middle the water is dead calm, a
-     * mirror of the sky, without foam. */
-    "  float calm = 0.0;",
-    "  vec2 wavesAt = uv;",
-    "  if (uPushCount > 0) {",
-    "    wavesAt = (w - pushAt(w, 0.0, calm)) / uPeriod;",
-    "    calm = smoothstep(0.05, 0.6, calm);",
-    "  }",
-    /* Tiles from the shore, and which way is out to sea. */
-    "  float tiles = tilesAt(w);",
-    /* Within 2.5 tiles of the shore, where the surf and the noise for it
-     * are made; near fades their effects out before then, so nothing
-     * changes at the edge. */
-    "  bool shore = tiles < 2.5;",
-    /* The swell: within SWELL_TILES of the shore the waves turn to run in
-     * parallel to it, the open sea's fading under them. */
-    "  bool coast = tiles < " + glslFloat(SWELL_TILES) + ";",
-    "  float swell = smoothstep(" + glslFloat(SWELL_TILES) + ", " + glslFloat(SWELL_TILES - 1.5) + ", tiles);",
-    "  float near = smoothstep(2.4, 1.0, tiles);",
-    "  float depth = 0.3 + tiles * METRES_PER_TILE * SHELF;",
-    "  float open = smoothstep(0.3, 1.8, tiles);",
-    /* The waves' slopes from both cascades, filtered to this pixel's
-     * footprint (computed, as the early return above leaves the GPU's
-     * own derivatives undefined), dying down in the shallows, where
-     * waves feel the bottom and turn to run in to the shore instead. */
-    "  vec2 dx = vec2(-0.25, 0.25) * uSeaScale / (uScale * uPeriod), dy = vec2(0.5, 0.5) * uSeaScale / (uScale * uPeriod);",
-    "  vec2 slope = vec2(0.0);",
-  ].concat(CASCADES.map(function (c, i) {
-    /* Each cascade's waves at the last step and the next (see
-     * WAVE_STEPS), blended by how far between them this frame is. */
-    var r = glslFloat(c.repeats), args = "wavesAt * " + r + ", dx * " + r + ", dy * " + r;
-    return "  slope += mix(textureGrad(uWaves[" + i + "], " + args + ").xy, textureGrad(uWavesNext[" + i + "], " + args + ").xy, uWaveBlend);";
-  }), [
-    "  slope *= mix(0.3, 1.0, open) * (1.0 - 0.6 * swell);",
-    "  float steepness = length(slope) / SLOPE_RMS;",
-    /* Breakers: lines that keep roughly to the coast, bent and broken by
-     * a slow noise so no two run alike. */
-    /* Noise costs the most here, so each kind is made only where it
-     * shows: the surf's near the shore, the finer octaves there and where
-     * a whitecap may break. */
-    "  float gust = ripple(uv, vec3(14.0, 9.0, 0.0)).x;",
-    "  bool breaks = steepness + gust * 2.5 > 1.8;",
-    "  float surf = 0.0, breaking = 0.0, spread = 1.0, straight = 1.0;",
-    "  vec3 r1 = vec3(0.0), r2 = vec3(0.0), r3 = vec3(0.0);",
-    "  if (coast) {",
-    "    vec2 seaward = vec2(tilesAt(w + vec2(6.0, 0.0)) - tilesAt(w - vec2(6.0, 0.0)), tilesAt(w + vec2(0.0, 6.0)) - tilesAt(w - vec2(0.0, 6.0)));",
-    "    surf = surfAt(tiles, uv);",
+  return glsl`#version 300 es
+precision highp float;
+${glslConsts({ CLOUD_GLOSS, CLOUD_SHADE, SEA_HIGHLIGHTS, SEA_PIVOT, SWELL_SHARPNESS, SWELL_SLOPE, SWELL_TILES }, { EFFECT_REFLECTIONS, EFFECT_WAVES })}
+uniform sampler2D uGround;
+uniform sampler2D uDepth;
+uniform vec2 uSize;
+uniform vec2 uOrigin;
+uniform float uScale;
+uniform float uPeriod;
+uniform sampler2D uWaves[${CASCADES.length}];
+uniform sampler2D uWavesNext[${CASCADES.length}];
+uniform float uWaveBlend;
+uniform float uLoop;
+uniform float uSurf;
+uniform float uSeaScale;
+uniform sampler2D uReflect;
+uniform sampler2D uClouds;
+uniform sampler2D uCloudsNext;
+uniform float uCloudBlend;
+uniform vec2 uCloudDrift;
+uniform vec4 uReflectRect;
+uniform bool uReflectOn;
+out vec4 fragColor;
+const float PI = 3.14159265;
+const vec3 MARK = vec3(${MARK.map(glslFloat).join(", ")});
+const float DEPTH_TILES = ${glslFloat(DEPTH_TILES)};
+const float METRES_PER_TILE = ${glslFloat(METRES_PER_TILE)};
+const float SLOPE_RMS = ${glslFloat(Math.sqrt(DRAWN_SLOPE_VARIANCE))};
+const vec2 WIND = vec2(${wind.map(glslFloat).join(", ")});
+const float SIGMA_UP2 = ${glslFloat(slopes[0])};
+const float SIGMA_CROSS2 = ${glslFloat(slopes[1])};
+/* Seabed slope: metres deeper per metre out from the shore. */
+const float SHELF = 0.025;
+const vec3 VIEW = vec3(0.4082483, 0.4082483, 0.8164966);
+/* The sun 40 degrees up, behind the scene and a little to the left on
+ * screen, near where the OpenGFX sprites are lit from, so the waves
+ * glitter as the sea does from an aircraft flying toward the sun;
+ * light from it, dimmed by thin cloud, and from a grey sky. */
+const vec3 SUN = vec3(-0.2307, -0.7305, 0.6428);
+const vec3 SUN_LIGHT = vec3(0.80, 0.77, 0.70);
+const vec3 SKY_LIGHT = vec3(0.50, 0.54, 0.58);
+const vec3 SKY_ZENITH = vec3(0.26, 0.30, 0.35);
+const vec3 SKY_HORIZON = vec3(0.52, 0.55, 0.58);
+/* Diffuse attenuation per metre, red, green, blue, and the share of
+ * light deep water sends back up. */
+const vec3 ATTENUATION = vec3(0.55, 0.24, 0.42);
+const vec3 DEEP_WATER = vec3(0.011, 0.025, 0.040);
+const vec3 SEABED = vec3(0.22, 0.20, 0.14);
+const vec3 FOAM = vec3(0.92, 0.93, 0.93);
+/* Sand and mud the surf stirs up, clouding the shallows. */
+const vec3 SILT = vec3(0.10, 0.095, 0.07);
+const float EXPOSURE = 1.25;
+/* Sprite pixels a reflection moves per unit of wave slope, how much
+ * of a ship's light the water sends back, and the sprites' colours
+ * taken as how much light the ships send back of what reaches them. */
+const float REFLECT_WOBBLE = ${glslFloat(REFLECT_WOBBLE)};
+const float SHIP_REFLECTANCE = ${glslFloat(SHIP_REFLECTANCE)};
+const float SHIP_ALBEDO_SCALE = 2.0;
+/* Fresnel reflectance of water (refractive index 1.333) for
+ * unpolarised light at incidence cosine c. */
+float fresnel(float c) {
+  float g = sqrt(1.7769 - 1.0 + c * c);
+  float a = (g - c) / (g + c), b = (c * (g + c) - 1.0) / (c * (g - c) + 1.0);
+  return 0.5 * a * a * (1.0 + b * b);
+}
+vec3 toLinear(vec3 c) {
+  return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
+}
+vec3 toSrgb(vec3 c) {
+  return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+}
+float hash(vec2 p) {
+  return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+}
+float tilesAt(vec2 w) { return texture(uDepth, w / uPeriod).r * DEPTH_TILES; }
+${GROUND_GLSL}
+${MARK_TEST}
+${NOISE_GLSL}
+${EFFECTS_GLSL}
+${CLOUD_GLSL}
+void main() {
+  /* This pixel covers uSeaScale by uSeaScale screen pixels. Draw the sea
+   * where there is water in it or beside it, for the screen pixels
+   * there to blend from. */
+  vec2 full = gl_FragCoord.xy * uSeaScale;
+  vec2 at = vec2(full.x, uSize.y - full.y);
+  bool water = false;
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      vec2 q = clamp(at + vec2(i, j) * uSeaScale, vec2(0.5), uSize - 0.5);
+      water = water || isWater(texture(uGround, groundUV(q)).rgb);
+    }
+  }
+  if (!water) {
+    fragColor = vec4(0.0);
+    return;
+  }
+  /* The world point on the sea (height 0) under this pixel: the inverse
+   * of RemapCoords(). */
+  vec2 p = (at - uOrigin) / uScale;
+  vec2 w = vec2(p.y - p.x * 0.5, p.y + p.x * 0.5) * 0.5;
+  vec2 uv = w / uPeriod;
+  /* Pressing on the map pushes the water as it does the clouds (see
+   * MAX_PUSHES in clouds.js), at sea level under the finger: the waves
+   * are moved out from it, and in the middle the water is dead calm, a
+   * mirror of the sky, without foam. */
+  float calm = 0.0;
+  vec2 wavesAt = uv;
+  if (uPushCount > 0) {
+    wavesAt = (w - pushAt(w, 0.0, calm)) / uPeriod;
+    calm = smoothstep(0.05, 0.6, calm);
+  }
+  /* Tiles from the shore, and which way is out to sea. */
+  float tiles = tilesAt(w);
+  /* Within 2.5 tiles of the shore, where the surf and the noise for it
+   * are made; near fades their effects out before then, so nothing
+   * changes at the edge. */
+  bool shore = tiles < 2.5;
+  /* The swell: within SWELL_TILES of the shore the waves turn to run in
+   * parallel to it, the open sea's fading under them. */
+  bool coast = tiles < SWELL_TILES;
+  float swell = smoothstep(SWELL_TILES, (SWELL_TILES - 1.5), tiles);
+  float near = smoothstep(2.4, 1.0, tiles);
+  float depth = 0.3 + tiles * METRES_PER_TILE * SHELF;
+  float open = smoothstep(0.3, 1.8, tiles);
+  /* The waves' slopes from both cascades, filtered to this pixel's
+   * footprint (computed, as the early return above leaves the GPU's
+   * own derivatives undefined), dying down in the shallows, where
+   * waves feel the bottom and turn to run in to the shore instead. */
+  vec2 dx = vec2(-0.25, 0.25) * uSeaScale / (uScale * uPeriod), dy = vec2(0.5, 0.5) * uSeaScale / (uScale * uPeriod);
+  vec2 slope = vec2(0.0);
+/* Each cascade's waves at the last step and the next (see
+ * WAVE_STEPS), blended by how far between them this frame is. */
+${cascadeSlopes()}
+  slope *= mix(0.3, 1.0, open) * (1.0 - 0.6 * swell);
+  float steepness = length(slope) / SLOPE_RMS;
+  /* Breakers: lines that keep roughly to the coast, bent and broken by
+   * a slow noise so no two run alike. */
+  /* Noise costs the most here, so each kind is made only where it
+   * shows: the surf's near the shore, the finer octaves there and where
+   * a whitecap may break. */
+  float gust = ripple(uv, vec3(14.0, 9.0, 0.0)).x;
+  bool breaks = steepness + gust * 2.5 > 1.8;
+  float surf = 0.0, breaking = 0.0, spread = 1.0, straight = 1.0;
+  vec3 r1 = vec3(0.0), r2 = vec3(0.0), r3 = vec3(0.0);
+  if (coast) {
+    vec2 seaward = vec2(tilesAt(w + vec2(6.0, 0.0)) - tilesAt(w - vec2(6.0, 0.0)), tilesAt(w + vec2(0.0, 6.0)) - tilesAt(w - vec2(0.0, 6.0)));
+    surf = surfAt(tiles, uv);
     /* In a corner of the sea, shores on two sides are about as near, so
-     * the distance to the nearest grows slowly: `spread` is how fast, 1
+     * the distance to the nearest grows slowly: \`spread\` is how fast, 1
      * off a straight shore (seaward is 0.75 tiles per 12 world units),
      * down to a third in a corner. There the surf lines from both shores
      * meet and pile up; real waves wrap round and break less, so the
      * surf foam fades out. */
-    "    spread = length(seaward) / 0.75;",
-    "    straight = smoothstep(0.6, 0.97, spread);",
-    "    breaking = smoothstep(-0.25, 0.25, ripple(uv, vec3(24.0, 10.0, 0.0)).x + 0.15);",
+    spread = length(seaward) / 0.75;
+    straight = smoothstep(0.6, 0.97, spread);
+    breaking = smoothstep(-0.25, 0.25, ripple(uv, vec3(24.0, 10.0, 0.0)).x + 0.15);
     /* Sharp crests and long flat troughs, growing as they shoal, until
      * they break in the last few metres and the swash takes over. */
-    "    float rise = (1.0 + 0.7 * smoothstep(3.0, 0.6, tiles)) * smoothstep(0.0, 0.4, tiles);",
-    "    float shape = exp(" + glslFloat(SWELL_SHARPNESS) + " * (cos(surf) - 1.0));",
-    "    slope -= " + glslFloat(SWELL_SLOPE) + " * swell * rise * shape * sin(surf) * normalize(seaward + 1e-6);",
-    "  }",
-    "  if (shore || breaks) {",
-    "    r1 = ripple(uv, vec3(" + RIPPLE_OCTAVES[0].map(glslFloat).join(", ") + ", 0.0));",
-    "    r2 = ripple(uv, vec3(" + RIPPLE_OCTAVES[1].map(glslFloat).join(", ") + ", 0.0));",
-    "    r3 = ripple(uv, vec3(" + RIPPLE_OCTAVES[2].map(glslFloat).join(", ") + ", 0.0));",
-    "  }",
-    /* Light focused through the ripples onto the seabed: the bright
-     * lines where two octaves both cross zero. */
-    "  float caustics = near * pow(1.0 - min(abs(r1.x) * 3.0, 1.0), 6.0) * pow(1.0 - min(abs(r2.x) * 3.0, 1.0), 3.0);",
-    "  slope *= 1.0 - calm;",
-    "  if (!effect(" + EFFECT_WAVES + ")) slope = vec2(0.0);",
-    "  vec3 n = normalize(vec3(-slope, 1.0));",
-    /* Light reaching the water: the sky's and, on the sunlit side of each
-     * wave, the sun's. */
-    /* In a cloud's shadow, the sun's share of it goes. */
-    "  float sunny = (cloudShadow(w) - " + glslFloat(CLOUD_SHADE) + ") / " + glslFloat(1 - CLOUD_SHADE) + ";",
-    "  vec3 light = SKY_LIGHT + SUN_LIGHT * SUN.z * sunny;",
-    "  float cosView = max(dot(n, VIEW), 0.05);",
-    /* Up out of the water: the seabed, with light focused on it by the
-     * ripples, seen through twice the depth of water, and deep water's
-     * own colour. */
-    "  vec3 through = exp(-2.0 * ATTENUATION * depth);",
-    "  vec3 seabed = SEABED * (1.0 + near * 0.3 * r3.x) * (1.0 + caustics * 0.6);",
-    "  vec3 below = light / PI * mix(mix(DEEP_WATER, seabed, through), SILT, 0.5 * exp(-tiles * 1.4));",
-    "  below *= 1.0 - fresnel(cosView);",
-    /* The sky reflected. */
-    "  vec3 r = reflect(-VIEW, n);",
-    "  vec3 sky = mix(SKY_HORIZON, SKY_ZENITH, sqrt(clamp(r.z, 0.0, 1.0)));",
-    /* Clouds overhead, reflected, in front of the sky. */
-    "  vec4 cloud = cloudSeen(w, r, SUN_LIGHT, SKY_LIGHT);",
-    "  sky = sky * (1.0 - cloud.a) + cloud.rgb;",
-    /* The clouds' extra gloss (CLOUD_GLOSS) follows Fresnel's law too:
-     * facets tilted away from the eye, seen at a lower angle, reflect
-     * more, and those facing it less, as much as flat water on average. */
-    "  vec3 c = below + sky * fresnel(cosView) + cloud.rgb * " + glslFloat(CLOUD_GLOSS) + " * fresnel(cosView) / fresnel(VIEW.z);",
-    /* Ships reflected, in front of the sky: their reflections (one pixel
-     * per sprite pixel, alpha premultiplied, see reflectionLayer()) are
-     * looked up where the waves tilt the view, so they waver and break. */
-    "  if (uReflectOn && effect(" + EFFECT_REFLECTIONS + ")) {",
-    "    vec2 tilt = vec2(2.0 * (slope.y - slope.x), slope.x + slope.y) * REFLECT_WOBBLE;",
-    "    vec4 ship = texture(uReflect, (at / uSeaScale + tilt - uReflectRect.xy) / uReflectRect.zw);",
-    "    vec3 seen = toLinear(ship.rgb / max(ship.a, 1e-3)) * light / PI * SHIP_ALBEDO_SCALE;",
-    "    c = mix(c, below + seen * SHIP_REFLECTANCE, ship.a);",
-    "  }",
-    /* The sun reflected by the facets too small to draw: Cox and Munk's
-     * distribution of their slopes about the wave drawn, in the wind's
-     * frame, gives how many face it just so. */
-    "  vec3 mirror = normalize(SUN + VIEW);",
-    "  vec2 d = -mirror.xy / mirror.z - slope;",
-    "  vec2 dw = vec2(dot(d, WIND), dot(d, vec2(-WIND.y, WIND.x)));",
-    "  float facets = exp(-0.5 * (dw.x * dw.x / SIGMA_UP2 + dw.y * dw.y / SIGMA_CROSS2)) / (2.0 * PI * sqrt(SIGMA_UP2 * SIGMA_CROSS2));",
-    "  c += SUN_LIGHT * sunny * (1.0 - calm) * fresnel(dot(mirror, VIEW)) * facets / (4.0 * VIEW.z * pow(mirror.z, 4.0));",
-    /* Foam. Surf comes in lines that keep to the coast, sharp in front
-     * and trailing foam behind; a thin wash runs up the sand at the edge;
-     * out at sea a few crests break into whitecaps. */
-    "  float noise = 0.5 + r1.x * 1.2 + r2.x * 0.6;",
-    "  float behind = fract(surf / (2.0 * PI));",
-    "  float foam = near * exp(-tiles * 2.2) * breaking * straight * exp(-behind * 10.0) * smoothstep(0.1, 0.5, noise);",
-    /* The wash at the water's edge: a line a few sprite pixels wide along
-     * the land as drawn. tiles is no good for it, as it comes from whole
-     * tiles: where the coast steps along a diagonal it is 0 over all the
-     * water in a shore tile, which made white wedges. */
-    "  if (tiles < 0.8) {",
-    "    float edge = " + glslFloat(WASH_PX + 1) + ";",
-    "    for (int r = 1; r <= " + WASH_PX + "; r++) {",
-    "      for (int k = 0; k < 8; k++) {",
-    "        vec2 o = vec2(k == 0 || k == 1 || k == 7 ? 1 : k >= 3 && k <= 5 ? -1 : 0, k >= 1 && k <= 3 ? 1 : k >= 5 ? -1 : 0);",
-    "        vec2 q = clamp(at + o * float(r) * uScale, vec2(0.5), uSize - 0.5);",
-    /* Trees standing over the water are not shore: no foam round them. */
-    "        vec2 gq = groundUV(q);",
-    "        vec4 over = texture(uTrees, gq);",
-    "        if (!isWater(texture(uGround, gq).rgb) && over.r < 0.5) edge = min(edge, float(r) * length(o));",
-    "      }",
-    "      if (edge <= float(r)) break;",
-    "    }",
-    "    foam = max(foam, smoothstep(" + glslFloat(WASH_PX + 0.5) + ", 0.5, edge) * (0.35 + 0.35 * noise));",
-    "  }",
-    /* Whitecaps where waves are steepest, mostly in gusts (a slow, broad
-     * noise), torn at the edge: a fraction of a per cent of the sea, as
-     * Monahan's whitecap coverage gives for this wind. */
-    "  float crest = steepness + gust * 2.5 + r1.x * 1.2;",
-    "  float torn = smoothstep(-0.05, 0.2, r2.x + r3.x * 0.8);",
-    "  foam = max(foam, smoothstep(2.6, 3.1, crest) * torn * open * 0.9);",
-    "  if (!effect(" + EFFECT_WAVES + ")) foam = 0.0;",
-    "  c = mix(c, FOAM * light / PI, clamp(foam * (1.0 - calm), 0.0, 1.0));",
-    /* Tone-map the sun's glitter softly, and dither, so the dark sea's
-     * gradients do not band. */
-    "  c = 1.0 - exp(-c * EXPOSURE);",
-    "  vec3 srgb = toSrgb(c);",
-    /* Whiter whites: tones above the sea's middle are stretched toward
-     * white, so the waves' lit faces, glitter and foam stand out, and the
-     * dark water stays as it is. */
-    "  srgb = min(srgb + max(srgb - " + glslFloat(SEA_PIVOT) + ", 0.0) * " + glslFloat(SEA_HIGHLIGHTS) + ", 1.0);",
-    "  srgb += (hash(at) + hash(at + 17.31) - 1.0) / 255.0;",
-    "  fragColor = vec4(srgb, 1.0);",
-    "}",
-  ]).join("\n");
+    float rise = (1.0 + 0.7 * smoothstep(3.0, 0.6, tiles)) * smoothstep(0.0, 0.4, tiles);
+    float shape = exp(SWELL_SHARPNESS * (cos(surf) - 1.0));
+    slope -= SWELL_SLOPE * swell * rise * shape * sin(surf) * normalize(seaward + 1e-6);
+  }
+  if (shore || breaks) {
+    r1 = ripple(uv, vec3(${RIPPLE_OCTAVES[0].map(glslFloat).join(", ")}, 0.0));
+    r2 = ripple(uv, vec3(${RIPPLE_OCTAVES[1].map(glslFloat).join(", ")}, 0.0));
+    r3 = ripple(uv, vec3(${RIPPLE_OCTAVES[2].map(glslFloat).join(", ")}, 0.0));
+  }
+  /* Light focused through the ripples onto the seabed: the bright
+   * lines where two octaves both cross zero. */
+  float caustics = near * pow(1.0 - min(abs(r1.x) * 3.0, 1.0), 6.0) * pow(1.0 - min(abs(r2.x) * 3.0, 1.0), 3.0);
+  slope *= 1.0 - calm;
+  if (!effect(EFFECT_WAVES)) slope = vec2(0.0);
+  vec3 n = normalize(vec3(-slope, 1.0));
+  /* Light reaching the water: the sky's and, on the sunlit side of each
+   * wave, the sun's. */
+  /* In a cloud's shadow, the sun's share of it goes. */
+  float sunny = (cloudShadow(w) - CLOUD_SHADE) / (1.0 - CLOUD_SHADE);
+  vec3 light = SKY_LIGHT + SUN_LIGHT * SUN.z * sunny;
+  float cosView = max(dot(n, VIEW), 0.05);
+  /* Up out of the water: the seabed, with light focused on it by the
+   * ripples, seen through twice the depth of water, and deep water's
+   * own colour. */
+  vec3 through = exp(-2.0 * ATTENUATION * depth);
+  vec3 seabed = SEABED * (1.0 + near * 0.3 * r3.x) * (1.0 + caustics * 0.6);
+  vec3 below = light / PI * mix(mix(DEEP_WATER, seabed, through), SILT, 0.5 * exp(-tiles * 1.4));
+  below *= 1.0 - fresnel(cosView);
+  /* The sky reflected. */
+  vec3 r = reflect(-VIEW, n);
+  vec3 sky = mix(SKY_HORIZON, SKY_ZENITH, sqrt(clamp(r.z, 0.0, 1.0)));
+  /* Clouds overhead, reflected, in front of the sky. */
+  vec4 cloud = cloudSeen(w, r, SUN_LIGHT, SKY_LIGHT);
+  sky = sky * (1.0 - cloud.a) + cloud.rgb;
+  /* The clouds' extra gloss (CLOUD_GLOSS) follows Fresnel's law too:
+   * facets tilted away from the eye, seen at a lower angle, reflect
+   * more, and those facing it less, as much as flat water on average. */
+  vec3 c = below + sky * fresnel(cosView) + cloud.rgb * CLOUD_GLOSS * fresnel(cosView) / fresnel(VIEW.z);
+  /* Ships reflected, in front of the sky: their reflections (one pixel
+   * per sprite pixel, alpha premultiplied, see reflectionLayer()) are
+   * looked up where the waves tilt the view, so they waver and break. */
+  if (uReflectOn && effect(EFFECT_REFLECTIONS)) {
+    vec2 tilt = vec2(2.0 * (slope.y - slope.x), slope.x + slope.y) * REFLECT_WOBBLE;
+    vec4 ship = texture(uReflect, (at / uSeaScale + tilt - uReflectRect.xy) / uReflectRect.zw);
+    vec3 seen = toLinear(ship.rgb / max(ship.a, 1e-3)) * light / PI * SHIP_ALBEDO_SCALE;
+    c = mix(c, below + seen * SHIP_REFLECTANCE, ship.a);
+  }
+  /* The sun reflected by the facets too small to draw: Cox and Munk's
+   * distribution of their slopes about the wave drawn, in the wind's
+   * frame, gives how many face it just so. */
+  vec3 mirror = normalize(SUN + VIEW);
+  vec2 d = -mirror.xy / mirror.z - slope;
+  vec2 dw = vec2(dot(d, WIND), dot(d, vec2(-WIND.y, WIND.x)));
+  float facets = exp(-0.5 * (dw.x * dw.x / SIGMA_UP2 + dw.y * dw.y / SIGMA_CROSS2)) / (2.0 * PI * sqrt(SIGMA_UP2 * SIGMA_CROSS2));
+  c += SUN_LIGHT * sunny * (1.0 - calm) * fresnel(dot(mirror, VIEW)) * facets / (4.0 * VIEW.z * pow(mirror.z, 4.0));
+  /* Foam. Surf comes in lines that keep to the coast, sharp in front
+   * and trailing foam behind;
+   * out at sea a few crests break into whitecaps. */
+  float noise = 0.5 + r1.x * 1.2 + r2.x * 0.6;
+  float behind = fract(surf / (2.0 * PI));
+  float foam = near * exp(-tiles * 2.2) * breaking * straight * exp(-behind * 10.0) * smoothstep(0.1, 0.5, noise);
+  /* Whitecaps where waves are steepest, mostly in gusts (a slow, broad
+   * noise), torn at the edge: a fraction of a per cent of the sea, as
+   * Monahan's whitecap coverage gives for this wind. */
+  float crest = steepness + gust * 2.5 + r1.x * 1.2;
+  float torn = smoothstep(-0.05, 0.2, r2.x + r3.x * 0.8);
+  foam = max(foam, smoothstep(2.6, 3.1, crest) * torn * open * 0.9);
+  if (!effect(EFFECT_WAVES)) foam = 0.0;
+  c = mix(c, FOAM * light / PI, clamp(foam * (1.0 - calm), 0.0, 1.0));
+  /* Tone-map the sun's glitter softly, and dither, so the dark sea's
+   * gradients do not band. */
+  c = 1.0 - exp(-c * EXPOSURE);
+  vec3 srgb = toSrgb(c);
+  /* Whiter whites: tones above the sea's middle are stretched toward
+   * white, so the waves' lit faces, glitter and foam stand out, and the
+   * dark water stays as it is. */
+  srgb = min(srgb + max(srgb - SEA_PIVOT, 0.0) * SEA_HIGHLIGHTS, 1.0);
+  srgb += (hash(at) + hash(at + 17.31) - 1.0) / 255.0;
+  fragColor = vec4(srgb, 1.0);
+}`;
+}
+
+/* The sea shader's lines adding up the cascades' slopes. */
+function cascadeSlopes() {
+  return CASCADES.map(function (c, i) {
+    var r = glslFloat(c.repeats), args = "wavesAt * " + r + ", dx * " + r + ", dy * " + r;
+    return "  slope += mix(textureGrad(uWaves[" + i + "], " + args + ").xy, textureGrad(uWavesNext[" + i + "], " + args + ").xy, uWaveBlend);";
+  }).join("\n");
 }
 
 
@@ -1287,7 +1279,6 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   gl.uniform1iv(sea.u.uWavesNext, CASCADES.map(function (_, i) { return UNIT_WAVES_NEXT + i; }));
   gl.uniform1f(sea.u.uPeriod, period);
   gl.uniform1i(sea.u.uReflect, UNIT_REFLECT);
-  gl.uniform1i(sea.u.uTrees, UNIT_TREES);
   gl.uniform1i(sea.u.uClouds, UNIT_CLOUDS);
   gl.uniform1i(sea.u.uCloudsNext, UNIT_CLOUDS + 1);
   gl.useProgram(grass);
@@ -1670,9 +1661,6 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   return shader;
 }
 
-/* How far from the land, in sprite pixels, the wash at the water's edge
- * reaches. */
-var WASH_PX = 3;
 /* Surf lines reaching the shore per loop, one every 12 seconds or so. */
 var SURF_WAVES = 22;
 /* See REFLECT_WOBBLE and SHIP_REFLECTANCE in the sea shader. Water at
@@ -1830,24 +1818,45 @@ waterMethods.releaseClouds = function () {
  * the wind once let go, at the copy of the map nearest the camera; and
  * where the line of sight from each, CLOUD_MIDDLE up, meets the ground,
  * for the grass's ripples (uPushGround in grass.js). A finger held still
- * keeps pushing. */
+ * keeps pushing. A push is forgotten once it has drifted, or the camera
+ * moved, so far off screen that neither the clouds it moves nor its
+ * ripples, which fade to a twentieth PUSH_REACH out, reach the screen:
+ * the shaders no longer work it out, and the map can drop back to its
+ * idle frame rate (frameMs() in viewport.js). */
+var PUSH_REACH = 3 * RIPPLE_REACH;
 waterMethods.cloudPushes = function () {
   var water = this.water, now = water.ms / 1000;
   if (water.holding) this.pushClouds(water.holding[0], water.holding[1]);
-  var pushes = water.pushes = (water.pushes || []).filter(function (p) { return now - p.last < PUSH_LIFE; });
-  if (!pushes.length) return null;
-  var wind = cloudWind(this.period()), data = water.pushData || (water.pushData = new Float32Array(MAX_PUSHES * 4));
-  var ground = water.pushGround || (water.pushGround = new Float32Array(MAX_PUSHES * 4)), w = this.world;
-  pushes.forEach(function (p, i) {
-    var gone = now - p.last, at = this.nearCamera(p.x + wind[0] * gone, p.y + wind[1] * gone);
-    data.set([at[0], at[1], now - p.start, gone], i * 4);
+  var wind = cloudWind(this.period()), w = this.world, self = this;
+  var placed = (water.pushes || []).filter(function (p) { return now - p.last < PUSH_LIFE; }).map(function (p) {
+    var gone = now - p.last, at = self.nearCamera(p.x + wind[0] * gone, p.y + wind[1] * gone);
     var cx = at[0] - CLOUD_MIDDLE / 2, cy = at[1] - CLOUD_MIDDLE / 2, cz = 0;
     for (var k = 0; k < 5; k++) {
       cz = w.pixelZ(cx, cy);
       cx = at[0] + (cz - CLOUD_MIDDLE) * 0.5;
       cy = at[1] + (cz - CLOUD_MIDDLE) * 0.5;
     }
-    ground.set([cx, cy, cz, 0], i * 4);
-  }, this);
-  return { data: data, ground: ground, count: pushes.length };
+    return { p: p, at: at, ground: [cx, cy, cz] };
+  }).filter(function (e) {
+    return self.nearScreen(e.at[0], e.at[1], CLOUD_MIDDLE, PUSH_REACH) || self.nearScreen(e.ground[0], e.ground[1], e.ground[2], PUSH_REACH);
+  });
+  water.pushes = placed.map(function (e) { return e.p; });
+  if (!placed.length) return null;
+  var data = water.pushData || (water.pushData = new Float32Array(MAX_PUSHES * 4));
+  var ground = water.pushGround || (water.pushGround = new Float32Array(MAX_PUSHES * 4));
+  placed.forEach(function (e, i) {
+    data.set([e.at[0], e.at[1], now - e.p.start, now - e.p.last], i * 4);
+    ground.set([e.ground[0], e.ground[1], e.ground[2], 0], i * 4);
+  });
+  return { data: data, ground: ground, count: placed.length };
+};
+
+/* Is world point (x, y, z), at the copy of the map nearest the camera,
+ * within `reach` world units, any way along the ground, of the screen?
+ * A circle that wide on the ground is 2 sqrt 2 times it across on
+ * screen and sqrt 2 times it down, in sprite pixels. */
+waterMethods.nearScreen = function (x, y, z, reach) {
+  var o = this.origin(), s = this.scale;
+  var px = o[0] + (y - x) * 2 * s, py = o[1] + (x + y - z) * s, mx = 2.9 * reach * s, my = 1.5 * reach * s;
+  return px > -mx && px < this.canvas.width + mx && py > -my && py < this.canvas.height + my;
 };
