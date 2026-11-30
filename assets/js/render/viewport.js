@@ -9,19 +9,19 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { aircraftMethods } from "./aircraft.js";
-import { catMethods } from "./cat.js";
-import { ATLAS_TERRAIN, ATLAS_TREES } from "./map.js";
-import { SHOW_ROAD_VEHICLES, SHOW_SHIPS, SHOW_TRAINS, SHOW_TREES, isOn } from "./settings.js";
+import { aircraftMethods } from "../vehicles/aircraft.js";
+import { catMethods } from "../extras/cat.js";
+import { ATLAS_TERRAIN, ATLAS_TREES } from "../world/map.js";
+import { SHOW_ROAD_VEHICLES, SHOW_SHIPS, SHOW_TRAINS, SHOW_TREES, isOn } from "../page/settings.js";
 import { cpu, frame as profileFrame, now as profileNow } from "./profile.js";
-import { helicopterMethods } from "./helicopter.js";
-import { moneyMethods } from "./money.js";
-import { PauseControl } from "./pause.js";
-import { shipMethods } from "./ships.js";
-import { rollViewMethods } from "./swissroll.js";
-import { trainMethods } from "./trains.js";
-import { truckMethods } from "./trucks.js";
-import { factoryMethods } from "./factory.js";
+import { helicopterMethods } from "../vehicles/helicopter.js";
+import { moneyMethods } from "../extras/money.js";
+import { PauseControl } from "../page/pause.js";
+import { shipMethods } from "../vehicles/ships.js";
+import { rollViewMethods } from "../extras/swissroll.js";
+import { trainMethods } from "../vehicles/trains.js";
+import { truckMethods } from "../vehicles/trucks.js";
+import { factoryMethods } from "../extras/factory.js";
 import { waterMethods } from "./water.js";
 import { gpuWaterMethods } from "./watergpu.js";
 

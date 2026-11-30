@@ -1,4 +1,4 @@
-"""Build the town atlas used by assets/js/towns.js: roads and houses.
+"""Build the town atlas used by assets/js/world/towns.js: roads and houses.
 
 Reads OpenTTD's house tables (src/table/town_land.h: _town_draw_tile_data and
 _original_house_specs) and sprite constants (src/table/sprites.h), looks the
@@ -6,7 +6,7 @@ sprites up in OpenGFX's sprites/base/*.pnml and applies the recolour palettes
 the houses are drawn with. Keeps the 1x1 temperate houses that are neither
 animated nor a stadium and can be built in YEAR, in their finished stage.
 
-Writes <out_dir>/town.png and assets/js/towndata.js, a module exporting
+Writes <out_dir>/town.png and assets/js/world/towndata.js, a module exporting
 TOWN_DATA (a module so index.html can modulepreload it; Safari does not hand
 a preloaded JSON fetch to fetch()):
   sprites: [x, y, w, h, xoffs, yoffs] per atlas sprite
@@ -30,7 +30,7 @@ from build_opengfx_face import COMPANY_COLOURS  # noqa: E402
 # The aircraft are from the 1980s, so the town is too.
 YEAR = 1985
 ATLAS_W = 1024
-TOWN_DATA_JS = Path(__file__).resolve().parent.parent / "assets" / "js" / "towndata.js"
+TOWN_DATA_JS = Path(__file__).resolve().parent.parent / "assets" / "js" / "world" / "towndata.js"
 SPR_ROAD_Y, NUM_SLOPES = 1332, 19
 FINISHED_STAGE = 3
 # Palette-animated colours some house sprites keep (a pond), frozen at one

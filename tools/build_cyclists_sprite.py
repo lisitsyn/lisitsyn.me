@@ -1,4 +1,4 @@
-"""Build the cyclists atlas used by assets/js/trucks.js.
+"""Build the cyclists atlas used by assets/js/vehicles/trucks.js.
 
 Asks OpenAI's image model for a group of road cyclists as an
 OpenTTD-style sprite, riding towards the viewer down to the left, then

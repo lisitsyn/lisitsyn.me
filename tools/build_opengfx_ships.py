@@ -1,4 +1,4 @@
-"""Build the ship atlas used by assets/js/ships.js.
+"""Build the ship atlas used by assets/js/vehicles/ships.js.
 
 Takes OpenGFX's sprites (sprites/base/base-3668-ships.pnml) for the temperate
 oil tanker, cargo ship and passenger ferry OpenTTD sells in 1985

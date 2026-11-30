@@ -10,9 +10,9 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { MAX_TRAILS, TRAIL_LIFE } from "./clouds.js";
-import { DIR_DELTA, MAX_HEIGHT_LEVEL } from "./map.js";
-import { SHOW_AIRCRAFT, isOn } from "./settings.js";
+import { MAX_TRAILS, TRAIL_LIFE } from "../render/clouds.js";
+import { DIR_DELTA, MAX_HEIGHT_LEVEL } from "../world/map.js";
+import { SHOW_AIRCRAFT, isOn } from "../page/settings.js";
 
 export var aircraftMethods = {};
 

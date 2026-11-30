@@ -12,7 +12,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 
-import { checkboxItem, dividerItem } from "./settings.js";
+import { checkboxItem, dividerItem } from "../page/settings.js";
 
 /* How much brighter than white the brightest things may go: their light
  * is multiplied by up to 1 + HDR_BOOST (see hdrBoost() in gl.js). */

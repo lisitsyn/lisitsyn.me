@@ -16,9 +16,9 @@ import { CLOUDS_GLSL, CLOUD_SETUP, cloudDrift } from "./clouds.js";
 import { gpuContext, gpuMipmaps, gpuProgram, gpuTexture } from "./gpu.js";
 import { grassWind } from "./grass.js";
 import { HDR_BOOST, hdrAvailable, hdrDevice, hdrWanted, onHdrChange } from "./hdr.js";
-import { ATLAS_RAIL } from "./map.js";
+import { ATLAS_RAIL } from "../world/map.js";
 import { WATER_GLSL, WATER_SETUP } from "./water.js";
-import { effectsOn } from "./settings.js";
+import { effectsOn } from "../page/settings.js";
 
 export var gpuWaterMethods = {};
 

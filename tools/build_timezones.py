@@ -1,11 +1,11 @@
-"""Build assets/js/timezones.js: IANA time zone name -> ISO 3166 country code.
+"""Build assets/js/page/timezones.js: IANA time zone name -> ISO 3166 country code.
 
 Reads the tz database's zone.tab (public domain) and adds every other zone
 file that is a copy of a listed zone (old names such as Asia/Calcutta, which
 some browsers still report), so the browser's time zone can tell the visitor's
 country without any network request.
 
-Usage: python3 -I tools/build_timezones.py [/usr/share/zoneinfo] > assets/js/timezones.js
+Usage: python3 -I tools/build_timezones.py [/usr/share/zoneinfo] > assets/js/page/timezones.js
 """
 import json
 import sys

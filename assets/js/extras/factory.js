@@ -15,7 +15,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { GROUND_ROCKS, GROUND_ROUGH } from "./map.js";
+import { GROUND_ROCKS, GROUND_ROUGH } from "../world/map.js";
 import { FACTORY_MODEL } from "./factorymodel.js";
 
 export var factoryMethods = {};

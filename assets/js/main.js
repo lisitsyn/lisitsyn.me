@@ -1,8 +1,11 @@
 /*
  * Random OpenTTD-style map drawn with OpenGFX sprites: an island with towns,
  * roads, bus and truck stops, railways, an airport, factories, a Swiss roll over the sea, trees, trucks, trains, ships, aircraft and a cat that a
- * helicopter moves about. This module wires up the page: it loads
- * the sprites, generates the world, and starts the view, panning and timers.
+ * helicopter moves about. This module, the page's only script, wires it up:
+ * the analytics, the toolbar and news window (page/), then the map: it
+ * loads the sprites, generates the world (world/), and starts the view
+ * (render/), the vehicles (vehicles/), the extras (extras/), panning and
+ * timers.
  *
  * The generator and drawing rules are ported from OpenTTD
  * (https://github.com/OpenTTD/OpenTTD): src/tgp.cpp, src/heightmap.cpp,
@@ -14,19 +17,22 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { CAT_URL } from "./cat.js";
-import { CAT_MOVE_INTERVAL, FIRST_CAT_MOVE_DELAY } from "./helicopter.js";
-import { FIRST_FLIGHT_DELAY, FLIGHT_INTERVAL, randomBetween } from "./aircraft.js";
-import { attachHdrOption } from "./hdr.js";
-import { attachSettings, onEffectsChange } from "./settings.js";
-import { PROFILING } from "./profile.js";
-import { MONEY_INTERVAL, TEXT_FONT } from "./money.js";
-import { PauseControl } from "./pause.js";
-import { ROLL_URL, rollAtlas } from "./swissroll.js";
-import { MAIL_URL } from "./trucks.js";
-import { TOWN_DATA } from "./towndata.js";
-import { Viewport } from "./viewport.js";
-import { World } from "./world.js";
+import { startAnalytics } from "./page/analytics.js";
+import { attachNews } from "./page/news.js";
+import { attachToolbar } from "./page/toolbar.js";
+import { CAT_URL } from "./extras/cat.js";
+import { CAT_MOVE_INTERVAL, FIRST_CAT_MOVE_DELAY } from "./vehicles/helicopter.js";
+import { FIRST_FLIGHT_DELAY, FLIGHT_INTERVAL, randomBetween } from "./vehicles/aircraft.js";
+import { attachHdrOption } from "./render/hdr.js";
+import { attachSettings, onEffectsChange } from "./page/settings.js";
+import { PROFILING } from "./render/profile.js";
+import { MONEY_INTERVAL, TEXT_FONT } from "./extras/money.js";
+import { PauseControl } from "./page/pause.js";
+import { ROLL_URL, rollAtlas } from "./extras/swissroll.js";
+import { MAIL_URL } from "./vehicles/trucks.js";
+import { TOWN_DATA } from "./world/towndata.js";
+import { Viewport } from "./render/viewport.js";
+import { World } from "./world/world.js";
 
 /* Atlases built from OpenGFX by tools/build_opengfx_atlas.py,
  * tools/build_opengfx_trees.py, tools/build_opengfx_town.py,
@@ -153,6 +159,9 @@ function loadImage(url) {
  * the world is generated once and the page RUNNING. If any of them fails,
  * the page stays on its black background. */
 function start() {
+  startAnalytics();
+  attachToolbar();
+  attachNews();
   preventZoom();
   attachNewMap(document.getElementById("new-map-button"));
   attachHdrOption(document.getElementById("settings-menu"));

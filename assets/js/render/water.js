@@ -15,15 +15,15 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_AIRPORT, ATLAS_FACTORY, ATLAS_RAIL, ATLAS_ROLL, ATLAS_STOPS, ATLAS_TERRAIN, ATLAS_TOWN, ATLAS_TREES, CELL_H, ROW_WATER } from "./map.js";
+import { ATLAS_AIRPORT, ATLAS_FACTORY, ATLAS_RAIL, ATLAS_ROLL, ATLAS_STOPS, ATLAS_TERRAIN, ATLAS_TOWN, ATLAS_TREES, CELL_H, ROW_WATER } from "../world/map.js";
 import { CLOUD_GLOSS, CLOUD_GLSL, CLOUD_MIDDLE, CLOUD_SHADE, MAX_PUSHES, PUSH_LIFE, cloudDrift, cloudKeys, cloudWind, makeClouds, setSky } from "./clouds.js";
 import { BEACH_GLSL, BEACH_REACH, SWASH_GLSL, coastShaders, markBeach } from "./beach.js";
 import { GRASS_GLSL, GRASS_MOTION_GLSL, HILL_GLSL, grassWind, markGrass } from "./grass.js";
 import { P3_GLSL, glslFloat, makeTexture, program, useDisplayP3 } from "./gl.js";
 import { mark } from "./profile.js";
-import { makeRandom } from "./random.js";
-import { BALL_LIGHT, BALL_RADIUS } from "./swissroll.js";
-import { EFFECTS_GLSL, EFFECT_REFLECTIONS, EFFECT_TREES, EFFECT_WAVES, SHOW_SHIPS, SHOW_TREES, effectsOn, isOn } from "./settings.js";
+import { makeRandom } from "../world/random.js";
+import { BALL_LIGHT, BALL_RADIUS } from "../extras/swissroll.js";
+import { EFFECTS_GLSL, EFFECT_REFLECTIONS, EFFECT_TREES, EFFECT_WAVES, SHOW_SHIPS, SHOW_TREES, effectsOn, isOn } from "../page/settings.js";
 
 export var waterMethods = {};
 
@@ -195,55 +195,51 @@ function initialSpectra(period) {
 /* The spectrum at the loop's point uLoop (0 to 1): h(k) = h0(k) e^(iwt) +
  * conj(h0(-k)) e^(-iwt). Out: the x and y slopes, i kx h and i ky h,
  * packed as one complex number (their transforms are real), and h. */
-var SPECTRUM_SHADER = [
-  "#version 300 es",
-  "precision highp float;",
-  "uniform sampler2D uH0;",
-  "uniform float uN;",
-  "uniform float uSize;",
-  "uniform float uLoop;",
-  "out vec4 outColor;",
-  "const float TAU = 6.28318530718;",
-  "vec2 cmul(vec2 a, vec2 b) { return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x); }",
-  "void main() {",
-  "  ivec2 at = ivec2(gl_FragCoord.xy);",
-  "  vec2 m = vec2(at) - uN * step(uN * 0.5, vec2(at));",
-  "  vec2 k = TAU * m / uSize;",
-  "  float cycles = floor(sqrt(" + GRAVITY.toFixed(2) + " * length(k)) * " + LOOP_SECONDS.toFixed(1) + " / TAU + 0.5);",
-  "  float phase = TAU * fract(cycles * uLoop);",
-  "  vec2 e = vec2(cos(phase), sin(phase));",
-  "  vec4 h0 = texelFetch(uH0, at, 0);",
-  "  vec2 h = cmul(h0.xy, e) + cmul(h0.zw, vec2(e.x, -e.y));",
-  "  vec2 ih = vec2(-h.y, h.x);",
-  "  outColor = vec4(k.x * ih - k.y * h, h);",
-  "}",
-].join("\n");
+var SPECTRUM_SHADER = `#version 300 es
+precision highp float;
+uniform sampler2D uH0;
+uniform float uN;
+uniform float uSize;
+uniform float uLoop;
+out vec4 outColor;
+const float TAU = 6.28318530718;
+vec2 cmul(vec2 a, vec2 b) { return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x); }
+void main() {
+  ivec2 at = ivec2(gl_FragCoord.xy);
+  vec2 m = vec2(at) - uN * step(uN * 0.5, vec2(at));
+  vec2 k = TAU * m / uSize;
+  float cycles = floor(sqrt(${GRAVITY.toFixed(2)} * length(k)) * ${LOOP_SECONDS.toFixed(1)} / TAU + 0.5);
+  float phase = TAU * fract(cycles * uLoop);
+  vec2 e = vec2(cos(phase), sin(phase));
+  vec4 h0 = texelFetch(uH0, at, 0);
+  vec2 h = cmul(h0.xy, e) + cmul(h0.zw, vec2(e.x, -e.y));
+  vec2 ih = vec2(-h.y, h.x);
+  outColor = vec4(k.x * ih - k.y * h, h);
+}`;
 
 /* One stage of an inverse Stockham FFT along x (uAxis 1) or y (uAxis 0),
  * on two complex sequences at once, as in David Li's WebGL ocean: stage
  * sizes uSub = 2, 4 ... uN, in and out in natural order. */
-var FFT_SHADER = [
-  "#version 300 es",
-  "precision highp float;",
-  "uniform sampler2D uInput;",
-  "uniform float uN;",
-  "uniform float uSub;",
-  "uniform float uAxis;",
-  "out vec4 outColor;",
-  "const float TAU = 6.28318530718;",
-  "vec2 cmul(vec2 a, vec2 b) { return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x); }",
-  "void main() {",
-  "  vec2 at = floor(gl_FragCoord.xy);",
-  "  float index = mix(at.y, at.x, uAxis), halfSub = uSub * 0.5;",
-  "  float even = floor(index / uSub) * halfSub + mod(index, halfSub);",
-  "  ivec2 ea = uAxis > 0.5 ? ivec2(even, at.y) : ivec2(at.x, even);",
-  "  ivec2 oa = uAxis > 0.5 ? ivec2(even + uN * 0.5, at.y) : ivec2(at.x, even + uN * 0.5);",
-  "  vec4 e = texelFetch(uInput, ea, 0), o = texelFetch(uInput, oa, 0);",
-  "  float arg = TAU * index / uSub;",
-  "  vec2 t = vec2(cos(arg), sin(arg));",
-  "  outColor = vec4(e.xy + cmul(t, o.xy), e.zw + cmul(t, o.zw));",
-  "}",
-].join("\n");
+var FFT_SHADER = `#version 300 es
+precision highp float;
+uniform sampler2D uInput;
+uniform float uN;
+uniform float uSub;
+uniform float uAxis;
+out vec4 outColor;
+const float TAU = 6.28318530718;
+vec2 cmul(vec2 a, vec2 b) { return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x); }
+void main() {
+  vec2 at = floor(gl_FragCoord.xy);
+  float index = mix(at.y, at.x, uAxis), halfSub = uSub * 0.5;
+  float even = floor(index / uSub) * halfSub + mod(index, halfSub);
+  ivec2 ea = uAxis > 0.5 ? ivec2(even, at.y) : ivec2(at.x, even);
+  ivec2 oa = uAxis > 0.5 ? ivec2(even + uN * 0.5, at.y) : ivec2(at.x, even + uN * 0.5);
+  vec4 e = texelFetch(uInput, ea, 0), o = texelFetch(uInput, oa, 0);
+  float arg = TAU * index / uSub;
+  vec2 t = vec2(cos(arg), sin(arg));
+  outColor = vec4(e.xy + cmul(t, o.xy), e.zw + cmul(t, o.zw));
+}`;
 
 /* Cox and Munk's sea surface slope variances from sun glitter photographed
  * from aircraft (1954): upwind and crosswind, at WIND_SPEED. The waves
@@ -264,54 +260,50 @@ var RIPPLE_OCTAVES = [[256, 70], [512, 110], [1024, 170]];
 /* --- The shader ------------------------------------------------------ */
 
 /* Is colour c (0 to 1) the MARK the ground is drawn with where water is? */
-var MARK_TEST = [
-  "bool isWater(vec3 c) {",
-  "  return all(lessThan(abs(floor(c * 255.0 + 0.5) - vec3(" + MARK.map(function (v) { return v.toFixed(1); }).join(", ") + ")), vec3(0.5)));",
-  "}",
-].join("\n");
+var MARK_TEST = `bool isWater(vec3 c) {
+  return all(lessThan(abs(floor(c * 255.0 + 0.5) - vec3(${MARK.map(function (v) { return v.toFixed(1); }).join(", ")})), vec3(0.5)));
+}`;
 
 /* Gradient noise for the sea and the swash on the beaches: ripple(uv, o)
  * is octave o of the ripples at map point uv, moving with uLoop, which
  * the shader declares. */
-var NOISE_GLSL = [
-  /* A random gradient for lattice point c, repeating every n cells. */
-  "vec3 gradientAt(vec3 c, vec3 n) {",
-  "  uvec3 v = uvec3(mod(c, n)) * 1664525u + 1013904223u;",
-  "  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;",
-  "  v ^= v >> 16u;",
-  "  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;",
-  "  return vec3(v & 1023u) / 511.5 - 1.0;",
-  "}",
-  /* Gradient noise repeating every n cells, with its derivatives in x
-   * and y (Inigo Quilez's analytic form): (value, d/dx, d/dy). */
-  "vec3 noise(vec3 p, vec3 n) {",
-  "  vec3 i = floor(p), f = fract(p);",
-  "  vec3 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);",
-  "  vec3 du = 30.0 * f * f * (f * (f - 2.0) + 1.0);",
-  "  vec3 ga = gradientAt(i, n), gb = gradientAt(i + vec3(1, 0, 0), n), gc = gradientAt(i + vec3(0, 1, 0), n), gd = gradientAt(i + vec3(1, 1, 0), n);",
-  "  vec3 ge = gradientAt(i + vec3(0, 0, 1), n), gf = gradientAt(i + vec3(1, 0, 1), n), gg = gradientAt(i + vec3(0, 1, 1), n), gh = gradientAt(i + vec3(1, 1, 1), n);",
-  "  float va = dot(ga, f), vb = dot(gb, f - vec3(1, 0, 0)), vc = dot(gc, f - vec3(0, 1, 0)), vd = dot(gd, f - vec3(1, 1, 0));",
-  "  float ve = dot(ge, f - vec3(0, 0, 1)), vf = dot(gf, f - vec3(1, 0, 1)), vg = dot(gg, f - vec3(0, 1, 1)), vh = dot(gh, f - vec3(1, 1, 1));",
-  "  float v = va + u.x * (vb - va) + u.y * (vc - va) + u.z * (ve - va) + u.x * u.y * (va - vb - vc + vd) + u.y * u.z * (va - vc - ve + vg) + u.z * u.x * (va - vb - ve + vf) + u.x * u.y * u.z * (-va + vb + vc - vd + ve - vf - vg + vh);",
-  "  vec3 d = ga + u.x * (gb - ga) + u.y * (gc - ga) + u.z * (ge - ga) + u.x * u.y * (ga - gb - gc + gd) + u.y * u.z * (ga - gc - ge + gg) + u.z * u.x * (ga - gb - ge + gf) + u.x * u.y * u.z * (-ga + gb + gc - gd + ge - gf - gg + gh)",
-  "    + du * (vec3(vb - va, vc - va, ve - va) + u.yzx * vec3(va - vb - vc + vd, va - vc - ve + vg, va - vb - ve + vf) + u.zxy * vec3(va - vb - ve + vf, va - vb - vc + vd, va - vc - ve + vg) + u.yzx * u.zxy * (-va + vb + vc - vd + ve - vf - vg + vh));",
-  "  return vec3(v, d.xy);",
-  "}",
-  /* Octave o of the ripples at map point uv. */
-  "vec3 ripple(vec2 uv, vec3 o) {",
-  "  vec3 n = vec3(o.x, o.x, o.y);",
-  "  return noise(vec3(uv * o.x, uLoop * o.y), n);",
-  "}",
-  /* The phase of the swell `tiles` from the shore at map point uv, for
-   * uSurf, which the shader declares, going up a turn per wave: crests,
-   * where it is a whole number of turns, run in to the shore parallel to
-   * it, closing up and slowing as the water gets shallow (their spacing
-   * goes as the square root of the distance out, as shallow-water waves'
-   * speed goes as the square root of the depth), bent by a slow noise. */
-  "float surfAt(float tiles, vec2 uv) {",
-  "  return " + glslFloat(SWELL_K) + " * sqrt(tiles + 0.3) + uSurf + ripple(uv, vec3(40.0, 12.0, 0.0)).x * 6.0;",
-  "}",
-].join("\n");
+var NOISE_GLSL = `/* A random gradient for lattice point c, repeating every n cells. */
+vec3 gradientAt(vec3 c, vec3 n) {
+  uvec3 v = uvec3(mod(c, n)) * 1664525u + 1013904223u;
+  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+  v ^= v >> 16u;
+  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+  return vec3(v & 1023u) / 511.5 - 1.0;
+}
+/* Gradient noise repeating every n cells, with its derivatives in x
+ * and y (Inigo Quilez's analytic form): (value, d/dx, d/dy). */
+vec3 noise(vec3 p, vec3 n) {
+  vec3 i = floor(p), f = fract(p);
+  vec3 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  vec3 du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
+  vec3 ga = gradientAt(i, n), gb = gradientAt(i + vec3(1, 0, 0), n), gc = gradientAt(i + vec3(0, 1, 0), n), gd = gradientAt(i + vec3(1, 1, 0), n);
+  vec3 ge = gradientAt(i + vec3(0, 0, 1), n), gf = gradientAt(i + vec3(1, 0, 1), n), gg = gradientAt(i + vec3(0, 1, 1), n), gh = gradientAt(i + vec3(1, 1, 1), n);
+  float va = dot(ga, f), vb = dot(gb, f - vec3(1, 0, 0)), vc = dot(gc, f - vec3(0, 1, 0)), vd = dot(gd, f - vec3(1, 1, 0));
+  float ve = dot(ge, f - vec3(0, 0, 1)), vf = dot(gf, f - vec3(1, 0, 1)), vg = dot(gg, f - vec3(0, 1, 1)), vh = dot(gh, f - vec3(1, 1, 1));
+  float v = va + u.x * (vb - va) + u.y * (vc - va) + u.z * (ve - va) + u.x * u.y * (va - vb - vc + vd) + u.y * u.z * (va - vc - ve + vg) + u.z * u.x * (va - vb - ve + vf) + u.x * u.y * u.z * (-va + vb + vc - vd + ve - vf - vg + vh);
+  vec3 d = ga + u.x * (gb - ga) + u.y * (gc - ga) + u.z * (ge - ga) + u.x * u.y * (ga - gb - gc + gd) + u.y * u.z * (ga - gc - ge + gg) + u.z * u.x * (ga - gb - ge + gf) + u.x * u.y * u.z * (-ga + gb + gc - gd + ge - gf - gg + gh)
+    + du * (vec3(vb - va, vc - va, ve - va) + u.yzx * vec3(va - vb - vc + vd, va - vc - ve + vg, va - vb - ve + vf) + u.zxy * vec3(va - vb - ve + vf, va - vb - vc + vd, va - vc - ve + vg) + u.yzx * u.zxy * (-va + vb + vc - vd + ve - vf - vg + vh));
+  return vec3(v, d.xy);
+}
+/* Octave o of the ripples at map point uv. */
+vec3 ripple(vec2 uv, vec3 o) {
+  vec3 n = vec3(o.x, o.x, o.y);
+  return noise(vec3(uv * o.x, uLoop * o.y), n);
+}
+/* The phase of the swell 'tiles' from the shore at map point uv, for
+ * uSurf, which the shader declares, going up a turn per wave: crests,
+ * where it is a whole number of turns, run in to the shore parallel to
+ * it, closing up and slowing as the water gets shallow (their spacing
+ * goes as the square root of the distance out, as shallow-water waves'
+ * speed goes as the square root of the depth), bent by a slow noise. */
+float surfAt(float tiles, vec2 uv) {
+  return ${glslFloat(SWELL_K)} * sqrt(tiles + 0.3) + uSurf + ripple(uv, vec3(40.0, 12.0, 0.0)).x * 6.0;
+}`;
 
 var GRASS_ALPHA = 254 / 255;
 
@@ -324,11 +316,9 @@ var GRASS_ALPHA = 254 / 255;
  * scale), where grid is the map origin modulo the scale, so the blocks
  * line up with the sprites (lowGround() in the renderers). groundUV(q)
  * is where the ground texture has screen point q. */
-var GROUND_GLSL = [
-  "uniform vec4 uGroundGrid;",
-  "uniform vec2 uGroundSize;",
-  "vec2 groundUV(vec2 q) { return (floor((q - uGroundGrid.xy) / uGroundGrid.z) + 1.5) / uGroundSize; }",
-].join("\n");
+var GROUND_GLSL = `uniform vec4 uGroundGrid;
+uniform vec2 uGroundSize;
+vec2 groundUV(vec2 q) { return (floor((q - uGroundGrid.xy) / uGroundGrid.z) + 1.5) / uGroundSize; }`;
 
 /* The vehicles' images (see vehicleSprites() in viewport.js), but the
  * rail atlas's, which the GPU has, stacked in one canvas for it, in
@@ -444,34 +434,32 @@ var GLOW = 2, OVER_ALL = 65535, TEXT_MARK = 0.75, SHADOW = 3, SHADOW_MARK = 0.25
  * its alpha for the swash; grass has alpha GRASS_ALPHA, for the wind and
  * the pushes in the composite shader; everything else has alpha 1. The water's MARK
  * is left as it is. Rows are as in the ground canvas: row 0 at the top. */
-var GRASS_SHADER = [
-  "#version 300 es",
-  "precision highp float;",
-  "uniform sampler2D uGround;",
-  "uniform sampler2D uCoast;",
-  "uniform vec2 uSize;",
-  "uniform vec2 uOrigin;",
-  "uniform float uScale;",
-  "uniform float uPeriod;",
-  "uniform sampler2D uHeight;",
-  "out vec4 fragColor;",
-  EFFECTS_GLSL,
-  GRASS_GLSL,
-  HILL_GLSL,
-  BEACH_GLSL,
-  "void main() {",
-  "  vec4 ground = texture(uGround, gl_FragCoord.xy / uSize);",
-  "  bool grassy = isGrass(ground.rgb);",
-  "  if (!grassy && !isSand(ground.rgb)) {",
-  "    fragColor = vec4(ground.rgb, 1.0);",
-  "    return;",
-  "  }",
-  "  vec2 at = floor((gl_FragCoord.xy - uOrigin) / uScale);",
-  "  float d = texelFetch(uCoast, ivec2(gl_FragCoord.xy / uScale), 0).r * " + glslFloat(BEACH_REACH) + ";",
-  "  fragColor = beach(grassy ? grass(grassColour(ground.rgb) * hillLight(at), at, uPeriod) : vec3(0.0), grassy, at, d, uPeriod);",
-  "  if (grassy && fragColor.a == 1.0) fragColor.a = " + glslFloat(GRASS_ALPHA) + ";",
-  "}",
-].join("\n");
+var GRASS_SHADER = `#version 300 es
+precision highp float;
+uniform sampler2D uGround;
+uniform sampler2D uCoast;
+uniform vec2 uSize;
+uniform vec2 uOrigin;
+uniform float uScale;
+uniform float uPeriod;
+uniform sampler2D uHeight;
+out vec4 fragColor;
+${EFFECTS_GLSL}
+${GRASS_GLSL}
+${HILL_GLSL}
+${BEACH_GLSL}
+void main() {
+  vec4 ground = texture(uGround, gl_FragCoord.xy / uSize);
+  bool grassy = isGrass(ground.rgb);
+  if (!grassy && !isSand(ground.rgb)) {
+    fragColor = vec4(ground.rgb, 1.0);
+    return;
+  }
+  vec2 at = floor((gl_FragCoord.xy - uOrigin) / uScale);
+  float d = texelFetch(uCoast, ivec2(gl_FragCoord.xy / uScale), 0).r * ${glslFloat(BEACH_REACH)};
+  fragColor = beach(grassy ? grass(grassColour(ground.rgb) * hillLight(at), at, uPeriod) : vec3(0.0), grassy, at, d, uPeriod);
+  if (grassy && fragColor.a == 1.0) fragColor.a = ${glslFloat(GRASS_ALPHA)};
+}`;
 
 /* The land, from the ground with its grass and beaches shaded, moving in
  * the wind, under the clouds' shadows: at one pixel per sprite pixel, as
@@ -481,189 +469,185 @@ var GRASS_SHADER = [
  * work on a high-density screen, a ninth on a phone. The sea is left
  * clear, alpha 0, for UPSCALE_SHADER to put in. The swash runs up the
  * beaches here, in time with the surf (see the sea shader). */
-var COMPOSITE_SHADER = [
-  "#version 300 es",
-  "precision highp float;",
-  "uniform sampler2D uGround;",
-  "uniform sampler2D uVehicleLayer;",
-  "uniform vec2 uLowGrid;",
-  "uniform float uSeaScale;",
-  "uniform vec2 uOrigin;",
-  "uniform float uPeriod;",
-  "uniform float uLoop;",
-  "uniform float uSurf;",
-  "uniform sampler2D uClouds;",
-  "uniform sampler2D uCloudsNext;",
-  "uniform float uCloudBlend;",
-  "uniform vec2 uCloudDrift;",
-  "uniform bool uP3;",
-  "out vec4 fragColor;",
-  MARK_TEST,
-  P3_GLSL,
-  NOISE_GLSL,
-  EFFECTS_GLSL,
-  GRASS_GLSL,
-  SWASH_GLSL,
-  CLOUD_GLSL,
-  "uniform sampler2D uHeight;",
-  /* The ground's height at world point w, as World.pixelZ(): corner
-   * heights, a level 8 units, between them bilinearly (texel centres are
-   * the corners, half a tile from the tiles' middles). */
-  "float heightAt(vec2 w) {",
-  "  return texture(uHeight, (w + 8.0) / uPeriod).r * 255.0 * 8.0;",
-  "}",
-  /* The world point on the ground under sprite pixel `at`: along the
-   * line of sight (screen v = x + y - z, u = 2 (y - x)) from where it
-   * meets height 0 until it meets the ground. Slopes rise at most half a
-   * unit a unit, so each step at least halves the error. */
-  "vec3 groundPoint(vec2 at) {",
-  "  vec3 p = vec3(vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5, 0.0);",
-  "  for (int i = 0; i < 5; i++) {",
-  "    p.z = heightAt(p.xy);",
-  "    p.xy = vec2(at.y + p.z - at.x * 0.5, at.y + p.z + at.x * 0.5) * 0.5;",
-  "  }",
-  "  return p;",
-  "}",
-  GRASS_MOTION_GLSL,
-  "uniform sampler2D uTrees;",
-  /* The wind on the trees about sprite pixel `at`, for treeSway(): how
-   * far they swing, and how far they lean, harder and downwind where a
-   * gust is (grassGust()), and rocked by a press's ripples, at ground
-   * point g. It changes little over the few pixels a tree sways, so a
-   * pixel works it out once, at its own ground point, for all the tree
-   * pixels it looks at. */
-  "vec2 treeWind(vec3 g) {",
-  "  float gust = grassGust(g.xy, uLoop, uPeriod);",
-  "  vec2 wind = vec2(0.45 + 0.8 * gust, 0.6 * gust * sign(uGrassWind.y - uGrassWind.x + 1e-3));",
-  "  if (uPushCount > 0) {",
-  "    float lean;",
-  "    grassRipples(g.xy, g.z, uPeriod, lean);",
-  "    wind.y += " + glslFloat(TREE_PUSH) + " * lean;",
-  "  }",
-  "  return wind;",
-  "}",
-  /* How far, in screen pixels to the right, the tree pixel with mask m
-   * sways in `wind`: a slow sway, each tree in its own time, more at the
-   * top than the trunk. */
-  "float treeSway(vec4 m, vec2 wind) {",
-  "  float sway = clamp(sin(6.2831853 * (uLoop * " + glslFloat(TREE_SWAYS) + " + m.b)) * wind.x + wind.y, -" + glslFloat(TREE_LEAN) + ", " + glslFloat(TREE_LEAN) + ");",
-  "  return floor(sway * pow(m.g, 1.5) * " + glslFloat(TREE_SWAY) + " * uSeaScale + 0.5);",
-  "}",
-  GROUND_GLSL,
-  "vec4 treeAt(vec2 q) { return texture(uTrees, groundUV(q)); }",
-  "void main() {",
+var COMPOSITE_SHADER = `#version 300 es
+precision highp float;
+uniform sampler2D uGround;
+uniform sampler2D uVehicleLayer;
+uniform vec2 uLowGrid;
+uniform float uSeaScale;
+uniform vec2 uOrigin;
+uniform float uPeriod;
+uniform float uLoop;
+uniform float uSurf;
+uniform sampler2D uClouds;
+uniform sampler2D uCloudsNext;
+uniform float uCloudBlend;
+uniform vec2 uCloudDrift;
+uniform bool uP3;
+out vec4 fragColor;
+${MARK_TEST}
+${P3_GLSL}
+${NOISE_GLSL}
+${EFFECTS_GLSL}
+${GRASS_GLSL}
+${SWASH_GLSL}
+${CLOUD_GLSL}
+uniform sampler2D uHeight;
+/* The ground's height at world point w, as World.pixelZ(): corner
+ * heights, a level 8 units, between them bilinearly (texel centres are
+ * the corners, half a tile from the tiles' middles). */
+float heightAt(vec2 w) {
+  return texture(uHeight, (w + 8.0) / uPeriod).r * 255.0 * 8.0;
+}
+/* The world point on the ground under sprite pixel 'at': along the
+ * line of sight (screen v = x + y - z, u = 2 (y - x)) from where it
+ * meets height 0 until it meets the ground. Slopes rise at most half a
+ * unit a unit, so each step at least halves the error. */
+vec3 groundPoint(vec2 at) {
+  vec3 p = vec3(vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5, 0.0);
+  for (int i = 0; i < 5; i++) {
+    p.z = heightAt(p.xy);
+    p.xy = vec2(at.y + p.z - at.x * 0.5, at.y + p.z + at.x * 0.5) * 0.5;
+  }
+  return p;
+}
+${GRASS_MOTION_GLSL}
+uniform sampler2D uTrees;
+/* The wind on the trees about sprite pixel 'at', for treeSway(): how
+ * far they swing, and how far they lean, harder and downwind where a
+ * gust is (grassGust()), and rocked by a press's ripples, at ground
+ * point g. It changes little over the few pixels a tree sways, so a
+ * pixel works it out once, at its own ground point, for all the tree
+ * pixels it looks at. */
+vec2 treeWind(vec3 g) {
+  float gust = grassGust(g.xy, uLoop, uPeriod);
+  vec2 wind = vec2(0.45 + 0.8 * gust, 0.6 * gust * sign(uGrassWind.y - uGrassWind.x + 1e-3));
+  if (uPushCount > 0) {
+    float lean;
+    grassRipples(g.xy, g.z, uPeriod, lean);
+    wind.y += ${glslFloat(TREE_PUSH)} * lean;
+  }
+  return wind;
+}
+/* How far, in screen pixels to the right, the tree pixel with mask m
+ * sways in 'wind': a slow sway, each tree in its own time, more at the
+ * top than the trunk. */
+float treeSway(vec4 m, vec2 wind) {
+  float sway = clamp(sin(6.2831853 * (uLoop * ${glslFloat(TREE_SWAYS)} + m.b)) * wind.x + wind.y, -${glslFloat(TREE_LEAN)}, ${glslFloat(TREE_LEAN)});
+  return floor(sway * pow(m.g, 1.5) * ${glslFloat(TREE_SWAY)} * uSeaScale + 0.5);
+}
+${GROUND_GLSL}
+vec4 treeAt(vec2 q) { return texture(uTrees, groundUV(q)); }
+void main() {
   /* The middle of the canvas pixels this pixel covers, rows down. */
-  "  vec2 xy = uLowGrid + (floor(gl_FragCoord.xy) - 0.5) * uSeaScale;",
+  vec2 xy = uLowGrid + (floor(gl_FragCoord.xy) - 0.5) * uSeaScale;
   /* The ground point under this pixel, for the trees and the grass,
    * found when first needed. */
-  "  vec2 at = floor((xy - uOrigin) / uSeaScale);",
+  vec2 at = floor((xy - uOrigin) / uSeaScale);
   /* A vehicle (VEHICLE_SHADER), under the clouds' shadows as the land;
    * the money text, as bright as HDR goes; the Swiss roll, glowing in
    * HDR, brighter than white, its highlights most, and its colours more
    * saturated than P3 shows the rest; or a shadow, darkening what is
-   * under it (`dim`), on the land here or on the sea (UPSCALE_SHADER). */
-  "  vec4 vehicle = texelFetch(uVehicleLayer, ivec2(gl_FragCoord.xy), 0);",
-  "  if (abs(vehicle.a - " + glslFloat(TEXT_MARK) + ") < 0.1) {",
-  "    fragColor = vec4(p3Encode(p3Linear(toDisplay(vehicle.rgb, uP3)) * (1.0 + uHdrBoost)), 1.0);",
-  "    return;",
-  "  }",
-  "  if (vehicle.a > 0.9) {",
-  "    fragColor = vec4(toDisplay(vehicle.rgb * cloudShadow(vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5), uP3), 1.0);",
-  "    return;",
-  "  }",
-  "  if (abs(vehicle.a - " + glslFloat(ROLL_MARK) + ") < 0.1) {",
-  "    vec3 shown = toDisplay(vehicle.rgb * cloudShadow(vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5), uP3);",
-  "    if (uHdrBoost > 0.0) {",
-  "      vec3 l = p3Linear(shown);",
-  "      float y = dot(l, vec3(0.2289746, 0.6917385, 0.0792869));",
-  "      l = max(y + (l - y) * " + glslFloat(ROLL_VIVIDNESS) + ", 0.0);",
-  "      float peak = max(max(shown.r, shown.g), shown.b);",
-  "      shown = p3Encode(l * (1.0 + uHdrBoost * (" + glslFloat(ROLL_GLOW) + " + " + glslFloat(1 - ROLL_GLOW) + " * peak * peak)));",
-  "    }",
-  "    fragColor = vec4(shown, 1.0);",
-  "    return;",
-  "  }",
-  "  float dim = abs(vehicle.a - " + glslFloat(SHADOW_MARK) + ") < 0.1 ? " + glslFloat(SHADOW_DIM) + " : 0.0;",
-  "  vec3 g = vec3(0.0);",
-  "  bool gKnown = false;",
+   * under it ('dim'), on the land here or on the sea (UPSCALE_SHADER). */
+  vec4 vehicle = texelFetch(uVehicleLayer, ivec2(gl_FragCoord.xy), 0);
+  if (abs(vehicle.a - ${glslFloat(TEXT_MARK)}) < 0.1) {
+    fragColor = vec4(p3Encode(p3Linear(toDisplay(vehicle.rgb, uP3)) * (1.0 + uHdrBoost)), 1.0);
+    return;
+  }
+  if (vehicle.a > 0.9) {
+    fragColor = vec4(toDisplay(vehicle.rgb * cloudShadow(vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5), uP3), 1.0);
+    return;
+  }
+  if (abs(vehicle.a - ${glslFloat(ROLL_MARK)}) < 0.1) {
+    vec3 shown = toDisplay(vehicle.rgb * cloudShadow(vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5), uP3);
+    if (uHdrBoost > 0.0) {
+      vec3 l = p3Linear(shown);
+      float y = dot(l, vec3(0.2289746, 0.6917385, 0.0792869));
+      l = max(y + (l - y) * ${glslFloat(ROLL_VIVIDNESS)}, 0.0);
+      float peak = max(max(shown.r, shown.g), shown.b);
+      shown = p3Encode(l * (1.0 + uHdrBoost * (${glslFloat(ROLL_GLOW)} + ${glslFloat(1 - ROLL_GLOW)} * peak * peak)));
+    }
+    fragColor = vec4(shown, 1.0);
+    return;
+  }
+  float dim = abs(vehicle.a - ${glslFloat(SHADOW_MARK)}) < 0.1 ? ${glslFloat(SHADOW_DIM)} : 0.0;
+  vec3 g = vec3(0.0);
+  bool gKnown = false;
   /* Trees sway: a tree pixel shows the tree pixel that has swayed onto
    * it, or else the ground it uncovered beside it; a pixel next to a
    * tree, the tree when it sways over. */
-  "  vec2 src = xy;",
-  "  vec4 m = treeAt(xy);",
-  "  bool leaf = false;",
-  "  if (effect(" + EFFECT_TREES + ") && m.r > 0.5) {",
-  "    g = groundPoint(at);",
-  "    gKnown = true;",
-  "    src = xy - vec2(treeSway(m, treeWind(g)), 0.0);",
-  "    leaf = treeAt(src).r > 0.5;",
-  /* Over the water, a canopy swaying aside would uncover sea the sea
-   * pass has not drawn there: it stays put. */
-  "    if (!leaf && isWater(texture(uGround, groundUV(src)).rgb)) { src = xy; leaf = true; }",
-  "  } else if (effect(" + EFFECT_TREES + ")) {",
-  "    vec2 wind = vec2(0.0);",
-  "    bool windKnown = false;",
-  "    for (int k = 1; k <= " + Math.ceil(TREE_SWAY * TREE_LEAN + 1) + "; k++) {",
-  "      for (int side = -1; side <= 1; side += 2) {",
-  "        vec2 q = xy + vec2(float(side * k) * uSeaScale, 0.0);",
-  "        vec4 mq = treeAt(q);",
-  "        if (mq.r < 0.5) continue;",
-  "        if (!windKnown) { g = groundPoint(at); gKnown = true; wind = treeWind(g); windKnown = true; }",
-  "        vec2 c = xy - vec2(treeSway(mq, wind), 0.0);",
-  "        if (treeAt(c).r > 0.5) { src = c; leaf = true; break; }",
-  "      }",
-  "      if (leaf) break;",
-  "    }",
-  "  }",
-  "  vec4 ground = texture(uGround, groundUV(src));",
+  vec2 src = xy;
+  vec4 m = treeAt(xy);
+  bool leaf = false;
+  if (effect(${EFFECT_TREES}) && m.r > 0.5) {
+    g = groundPoint(at);
+    gKnown = true;
+    src = xy - vec2(treeSway(m, treeWind(g)), 0.0);
+    leaf = treeAt(src).r > 0.5;
+    /* Over the water, a canopy swaying aside would uncover sea the sea
+     * pass has not drawn there: it stays put. */
+    if (!leaf && isWater(texture(uGround, groundUV(src)).rgb)) { src = xy; leaf = true; }
+  } else if (effect(${EFFECT_TREES})) {
+    vec2 wind = vec2(0.0);
+    bool windKnown = false;
+    for (int k = 1; k <= ${Math.ceil(TREE_SWAY * TREE_LEAN + 1)}; k++) {
+      for (int side = -1; side <= 1; side += 2) {
+        vec2 q = xy + vec2(float(side * k) * uSeaScale, 0.0);
+        vec4 mq = treeAt(q);
+        if (mq.r < 0.5) continue;
+        if (!windKnown) { g = groundPoint(at); gKnown = true; wind = treeWind(g); windKnown = true; }
+        vec2 c = xy - vec2(treeSway(mq, wind), 0.0);
+        if (treeAt(c).r > 0.5) { src = c; leaf = true; break; }
+      }
+      if (leaf) break;
+    }
+  }
+  vec4 ground = texture(uGround, groundUV(src));
   /* The sea, shaded in the clouds' shadow by its own shader, is put in
    * by UPSCALE_SHADER, darkened by this pixel's red: a shadow's dim. */
-  "  if (isWater(ground.rgb)) {",
-  "    fragColor = vec4(dim, 0.0, 0.0, 0.0);",
-  "    return;",
-  "  }",
-  "  vec2 w = vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5;",
-  "  vec2 uv = w / uPeriod;",
-  "  vec3 c = ground.rgb;",
-  "  if (ground.a < 0.995) { if (effect(" + EFFECT_WAVES + ")) c = swash(c, at, ground.a * " + glslFloat(BEACH_REACH) + ", uv, surfAt(0.0, uv), uPeriod); }",
-  "  else if (ground.a < 0.999) {",
-  "    if (!gKnown) g = groundPoint(at);",
-  "    c = grassMoving(c, g.xy, g.z, uLoop, uPeriod);",
-  "  }",
+  if (isWater(ground.rgb)) {
+    fragColor = vec4(dim, 0.0, 0.0, 0.0);
+    return;
+  }
+  vec2 w = vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5;
+  vec2 uv = w / uPeriod;
+  vec3 c = ground.rgb;
+  if (ground.a < 0.995) { if (effect(${EFFECT_WAVES})) c = swash(c, at, ground.a * ${glslFloat(BEACH_REACH)}, uv, surfAt(0.0, uv), uPeriod); }
+  else if (ground.a < 0.999) {
+    if (!gKnown) g = groundPoint(at);
+    c = grassMoving(c, g.xy, g.z, uLoop, uPeriod);
+  }
   /* Leaves flicker as they turn in the wind. */
-  "  if (leaf) c *= 1.0 + " + glslFloat(TREE_SHIMMER) + " * noise(vec3(src / (uSeaScale * 2.5), uLoop * 600.0), vec3(4096.0, 4096.0, 600.0)).x;",
-  "  vec3 shown = toDisplay(c * cloudShadow(w), uP3);",
+  if (leaf) c *= 1.0 + ${glslFloat(TREE_SHIMMER)} * noise(vec3(src / (uSeaScale * 2.5), uLoop * 600.0), vec3(4096.0, 4096.0, 600.0)).x;
+  vec3 shown = toDisplay(c * cloudShadow(w), uP3);
   /* The swash's foam on the sand, as bright as the sea's. */
-  "  fragColor = vec4((ground.a < 0.995 ? hdrBoost(shown) : shown) * (1.0 - dim), 1.0);",
-  "}",
-].join("\n");
+  fragColor = vec4((ground.a < 0.995 ? hdrBoost(shown) : shown) * (1.0 - dim), 1.0);
+}`;
 
 /* The canvas: each pixel the land's sprite pixel under it (see
  * COMPOSITE_SHADER), or where that is sea, the sea, drawn at one pixel
  * per sprite pixel too, blended between its pixels, so the coastline
  * stays as sharp as the sprites and the sea smooth. */
-var UPSCALE_SHADER = [
-  "#version 300 es",
-  "precision highp float;",
-  "uniform sampler2D uLand;",
-  "uniform sampler2D uSea;",
-  "uniform vec2 uSize;",
-  "uniform vec2 uSeaSize;",
-  "uniform float uSeaScale;",
-  "uniform vec2 uLowGrid;",
-  "uniform bool uP3;",
-  "out vec4 fragColor;",
-  P3_GLSL,
-  "void main() {",
-  "  vec2 xy = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y);",
-  "  vec4 land = texelFetch(uLand, ivec2(floor((xy - uLowGrid) / uSeaScale) + 1.0), 0);",
-  "  if (land.a > 0.5) {",
-  "    fragColor = vec4(land.rgb, 1.0);",
-  "    return;",
-  "  }",
-  "  fragColor = vec4(hdrBoost(toDisplay(texture(uSea, gl_FragCoord.xy / (uSeaSize * uSeaScale)).rgb, uP3)) * (1.0 - land.r), 1.0);",
-  "}",
-].join("\n");
+var UPSCALE_SHADER = `#version 300 es
+precision highp float;
+uniform sampler2D uLand;
+uniform sampler2D uSea;
+uniform vec2 uSize;
+uniform vec2 uSeaSize;
+uniform float uSeaScale;
+uniform vec2 uLowGrid;
+uniform bool uP3;
+out vec4 fragColor;
+${P3_GLSL}
+void main() {
+  vec2 xy = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y);
+  vec4 land = texelFetch(uLand, ivec2(floor((xy - uLowGrid) / uSeaScale) + 1.0), 0);
+  if (land.a > 0.5) {
+    fragColor = vec4(land.rgb, 1.0);
+    return;
+  }
+  fragColor = vec4(hdrBoost(toDisplay(texture(uSea, gl_FragCoord.xy / (uSeaSize * uSeaScale)).rgb, uP3)) * (1.0 - land.r), 1.0);
+}`;
 
 /* The ground: each ground sprite, then each tree and building, of every
  * copy of the map in view, as Viewport.prototype.drawGround() draws them
@@ -677,66 +661,62 @@ var UPSCALE_SHADER = [
  * vehicles (see VEHICLE_SHADER): ORDER_BASE more, as two bytes, or 0
  * under the ground alone. */
 var SPRITE_FIELDS = 8, ORDER_BASE = 2048;
-var SPRITE_VERTEX_SHADER = [
-  "#version 300 es",
-  "in ivec3 aSource;",
-  "in ivec4 aRect;",
-  "in int aDepth;",
-  "uniform vec2 uOrigin;",
-  "uniform float uScale;",
-  "uniform vec2 uSize;",
-  "uniform int uDepthBase;",
-  "flat out ivec3 vSource;",
-  "flat out vec4 vRect;",
-  "flat out int vOrder;",
-  "out vec2 vAt;",
-  "void main() {",
-  "  int v = gl_VertexID;",
-  "  vec2 corner = vec2(v == 1 || v == 2 || v == 4 ? 1.0 : 0.0, v == 2 || v == 4 || v == 5 ? 1.0 : 0.0);",
-  "  vec2 size = vec2(aRect.xy);",
-  "  vec2 at = uOrigin + (vec2(aRect.zw) + corner * size) * uScale;",
-  "  gl_Position = vec4(at / uSize * 2.0 - 1.0, 0.0, 1.0);",
-  "  vAt = corner * size;",
-  "  vSource = aSource;",
-  "  vRect = vec4(aRect);",
-  "  vOrder = aDepth < 0 ? 0 : aDepth + uDepthBase + " + ORDER_BASE + ";",
-  "}",
-].join("\n");
-var SPRITE_SHADER = [
-  "#version 300 es",
-  "precision highp float;",
-  "precision highp int;",
-  "uniform highp sampler2D uAtlas[8];",
-  EFFECTS_GLSL,
-  "flat in ivec3 vSource;",
-  "flat in vec4 vRect;",
-  "flat in int vOrder;",
-  "in vec2 vAt;",
-  "layout(location = 0) out vec4 fragColor;",
-  "layout(location = 2) out vec4 order;",
-  /* Trees, for the composite shader to sway (see TREE_SWAY): 1, how
-   * far up the sprite (0 at its foot, 1 at its top), a random phase
-   * from where the sprite is, the same on every copy of the map. */
-  "layout(location = 1) out vec4 treeMask;",
-  "void main() {",
-  "  ivec2 p = vSource.yz + ivec2(floor(vAt));",
-  "  vec4 c;",
-  "  if (vSource.x == " + ATLAS_TERRAIN + ") c = texelFetch(uAtlas[" + ATLAS_TERRAIN + "], p, 0);",
-  "  else if (vSource.x == " + ATLAS_TREES + ") c = texelFetch(uAtlas[" + ATLAS_TREES + "], p, 0);",
-  "  else if (vSource.x == " + ATLAS_TOWN + ") c = texelFetch(uAtlas[" + ATLAS_TOWN + "], p, 0);",
-  "  else if (vSource.x == " + ATLAS_RAIL + ") c = texelFetch(uAtlas[" + ATLAS_RAIL + "], p, 0);",
-  "  else if (vSource.x == " + ATLAS_AIRPORT + ") c = texelFetch(uAtlas[" + ATLAS_AIRPORT + "], p, 0);",
-  "  else if (vSource.x == " + ATLAS_FACTORY + ") c = texelFetch(uAtlas[" + ATLAS_FACTORY + "], p, 0);",
-  "  else if (vSource.x == " + ATLAS_STOPS + ") c = texelFetch(uAtlas[" + ATLAS_STOPS + "], p, 0);",
-  "  else c = vec4(0.0);",
+var SPRITE_VERTEX_SHADER = `#version 300 es
+in ivec3 aSource;
+in ivec4 aRect;
+in int aDepth;
+uniform vec2 uOrigin;
+uniform float uScale;
+uniform vec2 uSize;
+uniform int uDepthBase;
+flat out ivec3 vSource;
+flat out vec4 vRect;
+flat out int vOrder;
+out vec2 vAt;
+void main() {
+  int v = gl_VertexID;
+  vec2 corner = vec2(v == 1 || v == 2 || v == 4 ? 1.0 : 0.0, v == 2 || v == 4 || v == 5 ? 1.0 : 0.0);
+  vec2 size = vec2(aRect.xy);
+  vec2 at = uOrigin + (vec2(aRect.zw) + corner * size) * uScale;
+  gl_Position = vec4(at / uSize * 2.0 - 1.0, 0.0, 1.0);
+  vAt = corner * size;
+  vSource = aSource;
+  vRect = vec4(aRect);
+  vOrder = aDepth < 0 ? 0 : aDepth + uDepthBase + ${ORDER_BASE};
+}`;
+var SPRITE_SHADER = `#version 300 es
+precision highp float;
+precision highp int;
+uniform highp sampler2D uAtlas[8];
+${EFFECTS_GLSL}
+flat in ivec3 vSource;
+flat in vec4 vRect;
+flat in int vOrder;
+in vec2 vAt;
+layout(location = 0) out vec4 fragColor;
+layout(location = 2) out vec4 order;
+/* Trees, for the composite shader to sway (see TREE_SWAY): 1, how
+ * far up the sprite (0 at its foot, 1 at its top), a random phase
+ * from where the sprite is, the same on every copy of the map. */
+layout(location = 1) out vec4 treeMask;
+void main() {
+  ivec2 p = vSource.yz + ivec2(floor(vAt));
+  vec4 c;
+  if (vSource.x == ${ATLAS_TERRAIN}) c = texelFetch(uAtlas[${ATLAS_TERRAIN}], p, 0);
+  else if (vSource.x == ${ATLAS_TREES}) c = texelFetch(uAtlas[${ATLAS_TREES}], p, 0);
+  else if (vSource.x == ${ATLAS_TOWN}) c = texelFetch(uAtlas[${ATLAS_TOWN}], p, 0);
+  else if (vSource.x == ${ATLAS_RAIL}) c = texelFetch(uAtlas[${ATLAS_RAIL}], p, 0);
+  else if (vSource.x == ${ATLAS_AIRPORT}) c = texelFetch(uAtlas[${ATLAS_AIRPORT}], p, 0);
+  else if (vSource.x == ${ATLAS_FACTORY}) c = texelFetch(uAtlas[${ATLAS_FACTORY}], p, 0);
+  else if (vSource.x == ${ATLAS_STOPS}) c = texelFetch(uAtlas[${ATLAS_STOPS}], p, 0);
+  else c = vec4(0.0);
   /* The Swiss roll is drawn with the vehicles (BALL_SHADER) here. */
-  "  if (c.a < 0.5 || vSource.x == " + ATLAS_ROLL + " || (vSource.x == " + ATLAS_TREES + " && !effect(" + SHOW_TREES + "))) discard;",
-  "  fragColor = vec4(c.rgb, 1.0);",
-  "  order = vec4(float(vOrder >> 8), float(vOrder & 255), 0.0, 255.0) / 255.0;",
-  "  treeMask = vec4(0.0, 0.0, 0.0, 1.0);",
-  "  if (vSource.x == " + ATLAS_TREES + ") treeMask = vec4(1.0, 1.0 - vAt.y / vRect.y, fract(sin(dot(vRect.zw, vec2(12.9898, 78.233))) * 43758.5453), 1.0);",
-  "}",
-].join("\n");
+  if (c.a < 0.5 || vSource.x == ${ATLAS_ROLL} || (vSource.x == ${ATLAS_TREES} && !effect(${SHOW_TREES}))) discard;
+  fragColor = vec4(c.rgb, 1.0);
+  order = vec4(float(vOrder >> 8), float(vOrder & 255), 0.0, 255.0) / 255.0;
+  treeMask = vec4(0.0, 0.0, 0.0, 1.0);
+  if (vSource.x == ${ATLAS_TREES}) treeMask = vec4(1.0, 1.0 - vAt.y / vRect.y, fract(sin(dot(vRect.zw, vec2(12.9898, 78.233))) * 43758.5453), 1.0);
+}`;
 
 /* The vehicles, signals and cat (see vehicleSprites() in viewport.js),
  * every frame, into a layer laid out like the land (see COMPOSITE_SHADER),
@@ -750,69 +730,63 @@ var SPRITE_SHADER = [
  * OVER_ALL, so nothing covers it, and is marked with alpha TEXT_MARK for
  * COMPOSITE_SHADER to show as bright as HDR goes. */
 var VEHICLE_FIELDS = 10;
-var VEHICLE_VERTEX_SHADER = [
-  "#version 300 es",
-  "in vec4 aFrom;",
-  "in vec4 aTo;",
-  "in vec2 aMeta;",
-  "uniform vec2 uSize;",
-  "flat out vec4 vFrom;",
-  "flat out vec4 vTo;",
-  "flat out vec2 vMeta;",
-  "out vec2 vAt;",
-  "void main() {",
-  "  int v = gl_VertexID;",
-  "  vec2 corner = vec2(v == 1 || v == 2 || v == 4 ? 1.0 : 0.0, v == 2 || v == 4 || v == 5 ? 1.0 : 0.0);",
-  "  vec2 at = aTo.xy + corner * aTo.zw;",
-  "  gl_Position = vec4(at / uSize * 2.0 - 1.0, 0.0, 1.0);",
-  "  vAt = corner * aTo.zw;",
-  "  vFrom = aFrom;",
-  "  vTo = aTo;",
-  "  vMeta = aMeta;",
-  "}",
-].join("\n");
-var VEHICLE_SHADER = [
-  "#version 300 es",
-  "precision highp float;",
-  "uniform sampler2D uVehicles;",
-  "uniform sampler2D uRail;",
-  "uniform sampler2D uOrder;",
-  "uniform vec2 uLowGrid;",
-  "uniform float uSeaScale;",
-  "flat in vec4 vFrom;",
-  "flat in vec4 vTo;",
-  "flat in vec2 vMeta;",
-  "in vec2 vAt;",
-  "out vec4 fragColor;",
-  GROUND_GLSL,
-  "void main() {",
-  "  ivec2 p = ivec2(vFrom.xy + floor(floor(vAt) * vFrom.zw / vTo.zw));",
-  "  vec4 c = abs(vMeta.x - 1.0) < 0.5 ? texelFetch(uRail, p, 0) : texelFetch(uVehicles, p, 0);",
-  "  if (c.a < 0.5) discard;",
-  "  vec4 o = texture(uOrder, groundUV(uLowGrid + (floor(gl_FragCoord.xy) - 0.5) * uSeaScale));",
-  "  if (floor(o.r * 255.0 + 0.5) * 256.0 + floor(o.g * 255.0 + 0.5) > vMeta.y) discard;",
-  "  fragColor = vec4(c.rgb, abs(vMeta.x - " + glslFloat(GLOW) + ") < 0.5 ? " + glslFloat(TEXT_MARK) + " : abs(vMeta.x - " + glslFloat(SHADOW) + ") < 0.5 ? " + glslFloat(SHADOW_MARK) + " : 1.0);",
-  "}",
-].join("\n");
+var VEHICLE_VERTEX_SHADER = `#version 300 es
+in vec4 aFrom;
+in vec4 aTo;
+in vec2 aMeta;
+uniform vec2 uSize;
+flat out vec4 vFrom;
+flat out vec4 vTo;
+flat out vec2 vMeta;
+out vec2 vAt;
+void main() {
+  int v = gl_VertexID;
+  vec2 corner = vec2(v == 1 || v == 2 || v == 4 ? 1.0 : 0.0, v == 2 || v == 4 || v == 5 ? 1.0 : 0.0);
+  vec2 at = aTo.xy + corner * aTo.zw;
+  gl_Position = vec4(at / uSize * 2.0 - 1.0, 0.0, 1.0);
+  vAt = corner * aTo.zw;
+  vFrom = aFrom;
+  vTo = aTo;
+  vMeta = aMeta;
+}`;
+var VEHICLE_SHADER = `#version 300 es
+precision highp float;
+uniform sampler2D uVehicles;
+uniform sampler2D uRail;
+uniform sampler2D uOrder;
+uniform vec2 uLowGrid;
+uniform float uSeaScale;
+flat in vec4 vFrom;
+flat in vec4 vTo;
+flat in vec2 vMeta;
+in vec2 vAt;
+out vec4 fragColor;
+${GROUND_GLSL}
+void main() {
+  ivec2 p = ivec2(vFrom.xy + floor(floor(vAt) * vFrom.zw / vTo.zw));
+  vec4 c = abs(vMeta.x - 1.0) < 0.5 ? texelFetch(uRail, p, 0) : texelFetch(uVehicles, p, 0);
+  if (c.a < 0.5) discard;
+  vec4 o = texture(uOrder, groundUV(uLowGrid + (floor(gl_FragCoord.xy) - 0.5) * uSeaScale));
+  if (floor(o.r * 255.0 + 0.5) * 256.0 + floor(o.g * 255.0 + 0.5) > vMeta.y) discard;
+  fragColor = vec4(c.rgb, abs(vMeta.x - ${glslFloat(GLOW)}) < 0.5 ? ${glslFloat(TEXT_MARK)} : abs(vMeta.x - ${glslFloat(SHADOW)}) < 0.5 ? ${glslFloat(SHADOW_MARK)} : 1.0);
+}`;
 
 /* The ships' reflections, into the reflection layer the sea shader looks
  * them up in (see reflectionInstances()): from the vehicles' atlas as
  * VEHICLE_SHADER draws, with VEHICLE_VERTEX_SHADER, but blended, alpha
  * premultiplied, as their alpha fades. */
-var REFLECTION_SHADER = [
-  "#version 300 es",
-  "precision highp float;",
-  "uniform sampler2D uVehicles;",
-  "flat in vec4 vFrom;",
-  "flat in vec4 vTo;",
-  "in vec2 vAt;",
-  "out vec4 fragColor;",
-  "void main() {",
-  "  vec4 c = texelFetch(uVehicles, ivec2(vFrom.xy + floor(vAt)), 0);",
-  "  if (c.a == 0.0) discard;",
-  "  fragColor = vec4(c.rgb * c.a, c.a);",
-  "}",
-].join("\n");
+var REFLECTION_SHADER = `#version 300 es
+precision highp float;
+uniform sampler2D uVehicles;
+flat in vec4 vFrom;
+flat in vec4 vTo;
+in vec2 vAt;
+out vec4 fragColor;
+void main() {
+  vec4 c = texelFetch(uVehicles, ivec2(vFrom.xy + floor(vAt)), 0);
+  if (c.a == 0.0) discard;
+  fragColor = vec4(c.rgb * c.a, c.a);
+}`;
 
 /* The Swiss roll's balls (ballInstances() in swissroll.js), far ones
  * first, each an instance of a quad round its middle aBall.xy, sprite
@@ -823,51 +797,47 @@ var REFLECTION_SHADER = [
  * VEHICLE_SHADER); or reflected, into the reflection layer, blended,
  * alpha premultiplied. */
 var BALL_FIELDS = 6;
-var BALL_VERTEX_SHADER = [
-  "#version 300 es",
-  "in vec2 aBall;",
-  "in vec4 aTint;",
-  "uniform vec2 uSize;",
-  "uniform vec2 uBase;",
-  "flat out vec2 vMiddle;",
-  "flat out vec4 vTint;",
-  "void main() {",
-  "  int v = gl_VertexID;",
-  "  vec2 corner = vec2(v == 1 || v == 2 || v == 4 ? 1.0 : 0.0, v == 2 || v == 4 || v == 5 ? 1.0 : 0.0);",
-  "  vec2 middle = uBase + aBall;",
-  "  vec2 at = floor(middle) - " + glslFloat(Math.ceil(BALL_RADIUS)) + " + corner * " + glslFloat(2 * Math.ceil(BALL_RADIUS) + 1) + ";",
-  "  gl_Position = vec4(at / uSize * 2.0 - 1.0, 0.0, 1.0);",
-  "  vMiddle = middle;",
-  "  vTint = aTint;",
-  "}",
-].join("\n");
-var BALL_SHADER = [
-  "#version 300 es",
-  "precision highp float;",
-  "uniform sampler2D uOrder;",
-  "uniform vec2 uLowGrid;",
-  "uniform float uSeaScale;",
-  "uniform float uRollOrder;",
-  "uniform bool uReflected;",
-  "flat in vec2 vMiddle;",
-  "flat in vec4 vTint;",
-  "out vec4 fragColor;",
-  GROUND_GLSL,
-  "void main() {",
-  "  vec2 d = (gl_FragCoord.xy - vMiddle) / " + glslFloat(BALL_RADIUS) + ";",
-  "  float rr = dot(d, d);",
-  "  if (rr > 1.0) discard;",
-  "  float lit = max(0.0, dot(vec3(d, sqrt(1.0 - rr)), vec3(" + BALL_LIGHT.map(glslFloat).join(", ") + ")));",
-  "  vec3 c = min(vTint.rgb * (0.45 + 0.75 * lit) + pow(lit, 12.0) * 0.6, 1.0);",
-  "  if (uReflected) {",
-  "    fragColor = vec4(c * vTint.a, vTint.a);",
-  "    return;",
-  "  }",
-  "  vec4 o = texture(uOrder, groundUV(uLowGrid + (floor(gl_FragCoord.xy) - 0.5) * uSeaScale));",
-  "  if (floor(o.r * 255.0 + 0.5) * 256.0 + floor(o.g * 255.0 + 0.5) > uRollOrder) discard;",
-  "  fragColor = vec4(c, " + glslFloat(ROLL_MARK) + ");",
-  "}",
-].join("\n");
+var BALL_VERTEX_SHADER = `#version 300 es
+in vec2 aBall;
+in vec4 aTint;
+uniform vec2 uSize;
+uniform vec2 uBase;
+flat out vec2 vMiddle;
+flat out vec4 vTint;
+void main() {
+  int v = gl_VertexID;
+  vec2 corner = vec2(v == 1 || v == 2 || v == 4 ? 1.0 : 0.0, v == 2 || v == 4 || v == 5 ? 1.0 : 0.0);
+  vec2 middle = uBase + aBall;
+  vec2 at = floor(middle) - ${glslFloat(Math.ceil(BALL_RADIUS))} + corner * ${glslFloat(2 * Math.ceil(BALL_RADIUS) + 1)};
+  gl_Position = vec4(at / uSize * 2.0 - 1.0, 0.0, 1.0);
+  vMiddle = middle;
+  vTint = aTint;
+}`;
+var BALL_SHADER = `#version 300 es
+precision highp float;
+uniform sampler2D uOrder;
+uniform vec2 uLowGrid;
+uniform float uSeaScale;
+uniform float uRollOrder;
+uniform bool uReflected;
+flat in vec2 vMiddle;
+flat in vec4 vTint;
+out vec4 fragColor;
+${GROUND_GLSL}
+void main() {
+  vec2 d = (gl_FragCoord.xy - vMiddle) / ${glslFloat(BALL_RADIUS)};
+  float rr = dot(d, d);
+  if (rr > 1.0) discard;
+  float lit = max(0.0, dot(vec3(d, sqrt(1.0 - rr)), vec3(${BALL_LIGHT.map(glslFloat).join(", ")})));
+  vec3 c = min(vTint.rgb * (0.45 + 0.75 * lit) + pow(lit, 12.0) * 0.6, 1.0);
+  if (uReflected) {
+    fragColor = vec4(c * vTint.a, vTint.a);
+    return;
+  }
+  vec4 o = texture(uOrder, groundUV(uLowGrid + (floor(gl_FragCoord.xy) - 0.5) * uSeaScale));
+  if (floor(o.r * 255.0 + 0.5) * 256.0 + floor(o.g * 255.0 + 0.5) > uRollOrder) discard;
+  fragColor = vec4(c, ${glslFloat(ROLL_MARK)});
+}`;
 
 
 

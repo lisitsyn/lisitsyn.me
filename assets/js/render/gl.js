@@ -12,11 +12,9 @@
  */
 
 /* One triangle covering the whole target. */
-export var VERTEX_SHADER = [
-  "#version 300 es",
-  "in vec2 aPos;",
-  "void main() { gl_Position = vec4(aPos, 0.0, 1.0); }",
-].join("\n");
+export var VERTEX_SHADER = `#version 300 es
+in vec2 aPos;
+void main() { gl_Position = vec4(aPos, 0.0, 1.0); }`;
 
 function compile(gl, type, source) {
   var shader = gl.createShader(type);
@@ -73,32 +71,30 @@ export function useDisplayP3(gl) {
   gl.drawingBufferColorSpace = "display-p3";
   return gl.drawingBufferColorSpace === "display-p3";
 }
-export var P3_GLSL = [
-  "vec3 p3Linear(vec3 c) {",
-  "  return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));",
-  "}",
-  "vec3 p3Encode(vec3 c) {",
-  "  return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));",
-  "}",
-  /* On a screen that shows brighter than white, drawn with WebGPU
-   * (watergpu.js), colour e as the canvas has it, brightened by up to
-   * 1 + uHdrBoost where it is nearly white already: the sun's glitter,
-   * foam, sunlit cloud. hdrBoostAs(e, ref) brightens e as much as
-   * colour ref would be. WebGL leaves uHdrBoost 0. */
-  "uniform float uHdrBoost;",
-  "vec3 hdrBoostAs(vec3 e, vec3 ref) {",
-  "  if (uHdrBoost <= 0.0) return e;",
-  "  float peak = max(max(ref.r, ref.g), ref.b);",
-  "  float k = smoothstep(0.65, 1.0, peak);",
-  "  return p3Encode(p3Linear(e) * (1.0 + uHdrBoost * k * k));",
-  "}",
-  "vec3 hdrBoost(vec3 e) { return hdrBoostAs(e, e); }",
-  "vec3 toDisplay(vec3 c, bool p3) {",
-  "  if (!p3) return c;",
+export var P3_GLSL = `vec3 p3Linear(vec3 c) {
+  return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
+}
+vec3 p3Encode(vec3 c) {
+  return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+}
+/* On a screen that shows brighter than white, drawn with WebGPU
+ * (watergpu.js), colour e as the canvas has it, brightened by up to
+ * 1 + uHdrBoost where it is nearly white already: the sun's glitter,
+ * foam, sunlit cloud. hdrBoostAs(e, ref) brightens e as much as
+ * colour ref would be. WebGL leaves uHdrBoost 0. */
+uniform float uHdrBoost;
+vec3 hdrBoostAs(vec3 e, vec3 ref) {
+  if (uHdrBoost <= 0.0) return e;
+  float peak = max(max(ref.r, ref.g), ref.b);
+  float k = smoothstep(0.65, 1.0, peak);
+  return p3Encode(p3Linear(e) * (1.0 + uHdrBoost * k * k));
+}
+vec3 hdrBoost(vec3 e) { return hdrBoostAs(e, e); }
+vec3 toDisplay(vec3 c, bool p3) {
+  if (!p3) return c;
   /* Linear sRGB to linear Display P3: the same white, D65. */
-  "  vec3 l = mat3(0.8224621, 0.0331941, 0.0170827, 0.1775380, 0.9668058, 0.0723974, 0.0, 0.0, 0.9105199) * p3Linear(clamp(c, 0.0, 1.0));",
-  "  float y = dot(l, vec3(0.2289746, 0.6917385, 0.0792869));",
-  "  l = max(y + (l - y) * " + glslFloat(VIVIDNESS) + ", 0.0);",
-  "  return p3Encode(min(l, 1.0));",
-  "}",
-].join("\n");
+  vec3 l = mat3(0.8224621, 0.0331941, 0.0170827, 0.1775380, 0.9668058, 0.0723974, 0.0, 0.0, 0.9105199) * p3Linear(clamp(c, 0.0, 1.0));
+  float y = dot(l, vec3(0.2289746, 0.6917385, 0.0792869));
+  l = max(y + (l - y) * ${glslFloat(VIVIDNESS)}, 0.0);
+  return p3Encode(min(l, 1.0));
+}`;

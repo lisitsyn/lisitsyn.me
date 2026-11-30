@@ -1,4 +1,4 @@
-"""Build the factory atlas used by assets/js/factories.js.
+"""Build the factory atlas used by assets/js/world/factories.js.
 
 Takes OpenGFX's sprites for the finished tiles of OpenTTD's temperate
 Factory (industry tiles 39 to 42 in src/table/industry_land.h

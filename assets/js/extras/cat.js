@@ -12,7 +12,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { FOOTPRINT } from "./factory.js";
-import { NO_TREE } from "./trees.js";
+import { NO_TREE } from "../world/trees.js";
 
 export var catMethods = {};
 

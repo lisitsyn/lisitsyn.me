@@ -9,7 +9,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { DIR_DELTA, GROUND_SEA } from "./map.js";
+import { DIR_DELTA, GROUND_SEA } from "../world/map.js";
 
 export var shipMethods = {};
 

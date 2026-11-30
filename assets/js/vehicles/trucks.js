@@ -9,10 +9,10 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { DIR_DELTA } from "./map.js";
-import { glyphSheet, textWidth } from "./money.js";
-import { SHOW_ROAD_VEHICLES, isOn } from "./settings.js";
-import { ROAD_DIRS } from "./towns.js";
+import { DIR_DELTA } from "../world/map.js";
+import { glyphSheet, textWidth } from "../extras/money.js";
+import { SHOW_ROAD_VEHICLES, isOn } from "../page/settings.js";
+import { ROAD_DIRS } from "../world/towns.js";
 
 export var truckMethods = {};
 

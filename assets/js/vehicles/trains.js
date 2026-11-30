@@ -10,8 +10,8 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_RAIL, DIR_DELTA } from "./map.js";
-import { TRACK_LEFT, TRACK_LOWER, TRACK_RIGHT, TRACK_UPPER, TRACK_X, TRACK_Y } from "./rails.js";
+import { ATLAS_RAIL, DIR_DELTA } from "../world/map.js";
+import { TRACK_LEFT, TRACK_LOWER, TRACK_RIGHT, TRACK_UPPER, TRACK_X, TRACK_Y } from "../world/rails.js";
 
 export var trainMethods = {};
 

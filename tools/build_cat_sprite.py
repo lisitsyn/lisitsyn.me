@@ -1,4 +1,4 @@
-"""Build the cat sprite that sits on the map (assets/js/cat.js).
+"""Build the cat sprite that sits on the map (assets/js/extras/cat.js).
 
 Asks OpenAI's image model to redraw a photo of the cat as an OpenTTD-style
 sprite on a transparent background, then shrinks it to sprite size and

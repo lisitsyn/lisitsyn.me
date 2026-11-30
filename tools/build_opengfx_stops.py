@@ -1,4 +1,4 @@
-"""Build the road stop atlas used by assets/js/stops.js.
+"""Build the road stop atlas used by assets/js/world/stops.js.
 
 Takes OpenGFX's sprites for OpenTTD's road stops, as
 _station_display_datas_bus and _station_display_datas_truck in

@@ -12,7 +12,7 @@
 /* The game's pause state: PAUSE_RUNNING or PAUSE_PAUSED, toggled by the
  * toolbar's pause button (when there is one). This is the only place the
  * state lives: the button's aria-pressed mirrors it, the view listens via
- * onChange(), and the status bar (assets/js/toolbar.js) via the
+ * onChange(), and the status bar (assets/js/page/toolbar.js) via the
  * "pausechange" event on document. It exists before the map has loaded,
  * so pausing early works. */
 var PAUSE_RUNNING = "running", PAUSE_PAUSED = "paused";

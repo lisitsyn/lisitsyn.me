@@ -14,7 +14,7 @@ import { airportMethods } from "./airport.js";
 import { factoryMethods } from "./factories.js";
 import { stopMethods } from "./stops.js";
 import { railMethods } from "./rails.js";
-import { rollWorldMethods } from "./swissroll.js";
+import { rollWorldMethods } from "../extras/swissroll.js";
 import { makeRandom } from "./random.js";
 import { H2I, I2H, adjustWaterLevel, coastLines, generateHeightMap, sineTransform, smoothCoasts, smoothSlopes } from "./tgp.js";
 import { ROAD_FLAT_OFFSET, ROAD_SLOPE_OFFSET, townMethods } from "./towns.js";

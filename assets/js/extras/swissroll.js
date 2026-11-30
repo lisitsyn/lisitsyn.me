@@ -12,8 +12,8 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_ROLL } from "./map.js";
-import { makeRandom } from "./random.js";
+import { ATLAS_ROLL } from "../world/map.js";
+import { makeRandom } from "../world/random.js";
 
 export var ROLL_URL = "https://tapkee.lisitsyn.me";
 

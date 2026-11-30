@@ -9,7 +9,8 @@
  *
  * The window is NEWS_HIDDEN or NEWS_SHOWN. It appears once, shortly after
  * the page loads; its close box hides it, and clicking the status bar's news
- * panel shows it again, like ShowLastNewsMessage().
+ * panel shows it again, like ShowLastNewsMessage(). main.js starts it
+ * with attachNews().
  */
 import { longDate } from "./date.js";
 import { TIMEZONE_COUNTRY } from "./timezones.js";
@@ -81,7 +82,8 @@ function headline(v) {
   return { celebrate: "Citizens celebrate . . .", line: who + how + (v.from ? " via " + v.from : "") + "!" };
 }
 
-(function () {
+/* Fill in the news window and slide it up once the page is in view. */
+export function attachNews() {
   var win = document.getElementById("news");
   if (!win) return;
   var visit = describeVisit(), text = headline(visit);
@@ -110,4 +112,4 @@ function headline(v) {
     }, NEWS_DELAY);
   }
   showWhenVisible();
-})();
+}

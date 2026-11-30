@@ -1,4 +1,4 @@
-"""Build the truck and bus atlas used by assets/js/trucks.js.
+"""Build the truck and bus atlas used by assets/js/vehicles/trucks.js.
 
 Takes OpenGFX's sprites (sprites/base/base-3092-road-vehicles.pnml) for the
 temperate mail and goods trucks and the buses OpenTTD sells in 1985

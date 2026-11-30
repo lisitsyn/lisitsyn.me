@@ -1,14 +1,15 @@
 /*
- * The page's OpenTTD-style chrome: status bar, manager window and help menu.
+ * The page's OpenTTD-style chrome: status bar, manager window and help
+ * menu. main.js starts it with attachToolbar().
  */
 import { longDate } from "./date.js";
 
 /* The status bar: today's date in OpenTTD's long date format, updated at
  * midnight, and the news panel, blank unless the game is paused
- * (STR_STATUSBAR_PAUSED). The pause state lives in assets/js/pause.js
+ * (STR_STATUSBAR_PAUSED). The pause state lives in pause.js
  * (PauseControl), which announces changes with a "pausechange" event;
- * clicking the panel shows the last news (assets/js/news.js). */
-(function () {
+ * clicking the panel shows the last news (news.js). */
+function attachStatusBar() {
   var PAUSED_TEXT = "*  *  PAUSED  *  *";
 
   var date = document.getElementById("statusbar-date");
@@ -27,13 +28,13 @@ import { longDate } from "./date.js";
       news.textContent = e.detail.paused ? PAUSED_TEXT : "";
     });
   }
-})();
+}
 
 /* The manager window (#holster): WINDOW_OPEN or WINDOW_CLOSED. Its close
  * box closes it; the toolbar's manager button opens it again, like the
  * company button opens the company window in OpenTTD. Focus moves to the
  * control that brings it back. */
-(function () {
+function attachManagerWindow() {
   var WINDOW_OPEN = "open", WINDOW_CLOSED = "closed";
   var win = document.getElementById("holster");
   var closeBox = win && win.querySelector(".closebox"), opener = document.getElementById("manager-button");
@@ -49,7 +50,7 @@ import { longDate } from "./date.js";
   }
   if (closeBox) closeBox.addEventListener("click", function () { set(WINDOW_CLOSED); });
   if (opener) opener.addEventListener("click", function () { set(WINDOW_OPEN); });
-})();
+}
 
 /* Moving the manager window by its caption, as in OpenTTD: DRAG_IDLE until
  * the primary button or a finger goes down on the caption, then DRAG_MOVING
@@ -58,7 +59,7 @@ import { longDate } from "./date.js";
  * where it stands. The whole window stays on screen, between the top of the
  * screen and the status bar, also when the browser window is resized; a
  * window too big to fit is pinned to the top left. */
-(function () {
+function attachWindowDrag() {
   var DRAG_IDLE = "idle", DRAG_MOVING = "moving";
   var win = document.getElementById("holster");
   var caption = win && win.querySelector(".caption");
@@ -104,11 +105,11 @@ import { longDate } from "./date.js";
   window.addEventListener("resize", function () {
     if (win.classList.contains("floating")) moveTo(win.offsetLeft, win.offsetTop);
   });
-})();
+}
 
 /* Close the toolbar's help menu (a <details> dropdown) on a click outside it
  * or on Escape, like OpenTTD's dropdown menus. */
-(function () {
+function attachHelpMenu() {
   var menu = document.getElementById("help-menu");
   if (!menu) return;
   document.addEventListener("click", function (e) {
@@ -119,4 +120,12 @@ import { longDate } from "./date.js";
     menu.open = false;
     menu.querySelector("summary").focus();
   });
-})();
+}
+
+/* Start the status bar, the manager window and the help menu. */
+export function attachToolbar() {
+  attachStatusBar();
+  attachManagerWindow();
+  attachWindowDrag();
+  attachHelpMenu();
+}

@@ -22,17 +22,23 @@ for them on their own.
 Each module becomes a function that runs once and returns the names other
 modules import from it, in the order the browser would evaluate them:
 imports depth first, then the module, entry scripts in page order. This
-relies on what assets/js keeps to: only `import { a, b } from "./x.js";`
-on one line, only `export var` and `export function`, and no cycles (the
-build fails otherwise); and no module reassigning what it exports, which
+relies on what assets/js keeps to: only `import { a, b as c } from "./x.js";`
+on one line, from a path relative to the importing module (as
+"../world/map.js") that stays inside the scripts' directory, only
+`export var` and `export function`, and no cycles (the build fails
+otherwise); and no module reassigning what it exports, which
 is not checked (importers get a copy, not a live binding).
 
 The original files stay in <site_dir>, so pages still cached from before
 keep working.
 
-Usage: python3 -I tools/build_site.py <site_dir>   (needs cwebp)
+The bundle is checked with `node --check`, so the build fails rather
+than ship a page whose scripts do not parse.
+
+Usage: python3 -I tools/build_site.py <site_dir>   (needs cwebp and node)
 """
 import base64
+import posixpath
 import re
 import shutil
 import subprocess
@@ -44,7 +50,7 @@ from pathlib import Path
 STYLESHEET = re.compile(r'<link rel="stylesheet" href="/?([^"]+\.css)">')
 MODULEPRELOAD = re.compile(r'[ \t]*<link rel="modulepreload" href="[^"]+">\n')
 MODULE_SCRIPT = re.compile(r'([ \t]*)<script type="module" src="/?([^"]+\.js)"></script>\n')
-IMPORT = re.compile(r'^import \{([^}]*)\} from "\./([\w-]+\.js)";\n', re.M)
+IMPORT = re.compile(r'^import \{([^}]*)\} from "(\.\.?/[\w./-]+\.js)";\n', re.M)
 EXPORT = re.compile(r"^export (var|function) ", re.M)
 ASSET_PRELOAD = re.compile(r'[ \t]*<link rel="preload" href="[^"]+" as="(image|font)"[^>]*>\n')
 FONT_URL = re.compile(r"url\((/assets/fonts/[^)]+\.woff2)\)")
@@ -78,6 +84,25 @@ def module_var(name):
     return "$" + re.sub(r"\W", "_", name[:-len(".js")])
 
 
+def binding(spec):
+    """An import's (exported name, local name), from "a" or "a as b"."""
+    parts = spec.split()
+    if len(parts) == 3 and parts[1] == "as":
+        return parts[0], parts[2]
+    if len(parts) != 1:
+        sys.exit(f"cannot inline import {spec!r}")
+    return parts[0], parts[0]
+
+
+def resolve(importer, path):
+    """The module `path` imported from `importer`, both relative to the
+    scripts' directory."""
+    name = posixpath.normpath(posixpath.join(posixpath.dirname(importer), path))
+    if name.startswith("../"):
+        sys.exit(f"{importer}: {path} is outside the scripts' directory")
+    return name
+
+
 def bundle(js_dir, entries):
     """The entry modules and their imports as one module script."""
     sources, imports, wanted = {}, {}, {}
@@ -86,7 +111,7 @@ def bundle(js_dir, entries):
         if name in sources:
             return
         text = (js_dir / name).read_text()
-        imports[name] = [(dep, [n.strip() for n in names.split(",") if n.strip()])
+        imports[name] = [(resolve(name, dep), [binding(n) for n in names.split(",") if n.strip()])
                          for names, dep in IMPORT.findall(text)]
         body = EXPORT.sub(r"\1 ", IMPORT.sub("", text))
         leftover = re.search(r"^(import|export)\b.*", body, re.M)
@@ -94,7 +119,7 @@ def bundle(js_dir, entries):
             sys.exit(f"{name}: cannot inline {leftover.group(0)!r}")
         sources[name] = body
         for dep, names in imports[name]:
-            wanted.setdefault(dep, set()).update(names)
+            wanted.setdefault(dep, set()).update(n for n, _ in names)
             read(dep)
 
     order, state = [], {}
@@ -116,13 +141,27 @@ def bundle(js_dir, entries):
 
     out = []
     for name in order:
-        head = "".join(f"var {n} = {module_var(dep)}.{n};\n"
-                       for dep, names in imports[name] for n in names)
+        head = "".join(f"var {local} = {module_var(dep)}.{n};\n"
+                       for dep, names in imports[name] for n, local in names)
         exported = ", ".join(f"{n}: {n}" for n in sorted(wanted.get(name, ())))
         out.append(f"/* {name} */\nvar {module_var(name)} = (function () {{\n"
                    f"{head}{sources[name]}return {{ {exported} }};\n}})();\n")
+    code = "".join(out)
+    check_syntax(code)
     # A "</script" anywhere in the code would end the inline script early.
-    return "".join(out).replace("</script", "<\\/script")
+    return code.replace("</script", "<\\/script")
+
+
+def check_syntax(code):
+    """Fail the build if the bundle does not parse: a construct the
+    inlining does not handle would otherwise ship a page that runs no
+    script at all."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "bundle.mjs"
+        path.write_text(code)
+        result = subprocess.run(["node", "--check", str(path)], capture_output=True, text=True)
+    if result.returncode:
+        sys.exit("the inlined scripts do not parse:\n" + result.stderr)
 
 
 def build_page(page, site_dir):
@@ -153,6 +192,8 @@ def build_page(page, site_dir):
 def main(site_dir):
     if not shutil.which("cwebp"):
         sys.exit("cwebp not found (brew install webp)")
+    if not shutil.which("node"):
+        sys.exit("node not found (brew install node)")
     for page in sorted(site_dir.glob("*.html")):
         build_page(page, site_dir)
 

@@ -1,4 +1,4 @@
-"""Build the airport atlas used by assets/js/airport.js.
+"""Build the airport atlas used by assets/js/world/airport.js.
 
 Takes OpenGFX's sprites (sprites/base/base-2633-airports.pnml and the
 transmitter) for the tiles of OpenTTD's City Airport

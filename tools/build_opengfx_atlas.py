@@ -1,4 +1,4 @@
-"""Build the OpenGFX terrain atlas used by assets/js/world.js.
+"""Build the OpenGFX terrain atlas used by assets/js/world/world.js.
 
 Reads 8-bit palettized OpenGFX PNGs (https://github.com/OpenTTD/OpenGFX) and
 writes one palette PNG atlas: a row per ground type, a 64x48 cell per sprite, palette

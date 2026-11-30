@@ -39,7 +39,7 @@ li, p { margin-bottom: 2rem; padding-top: 0.4rem; font-size: 2rem; font-weight: 
 #titlebar .closebox { flex: none; box-sizing: content-box; width: 24px; height: 24px; margin: 0; padding: 0; border-radius: 0; color: #101010; font: inherit; line-height: 24px; letter-spacing: normal; text-align: center; text-transform: none; cursor: pointer; }
 #titlebar .closebox:active { border-color: #626562 #a8a8a8 #a8a8a8 #626562; }
 #holster[hidden] { display: none; }
-/* Moved by its caption (assets/js/toolbar.js): fixed where it was dropped. */
+/* Moved by its caption (assets/js/page/toolbar.js): fixed where it was dropped. */
 #holster.floating { position: fixed; margin: 0; }
 #titlebar .caption { cursor: move; touch-action: none; user-select: none; }
 #titlebar .caption { flex: 1; min-width: 0; padding: 0 8px; background: #548414; box-shadow: inset 2px 2px 0 #626562, inset -2px -2px 0 #a8a8a8; color: #fcfcfc; text-align: center; text-shadow: 2px 2px 0 #101010; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -90,7 +90,7 @@ img { -webkit-user-drag: none; }
 #holster { position: relative; z-index: 1; }
 
 /* Fonts: OpenTTD Sans, Serif and Small (https://github.com/zephyris/openttd-ttf), pixel-perfect at multiples
- * of 10px, 18px and 6px. OpenTTD Small draws the rising money text on the map (assets/js/money.js); OpenTTD
+ * of 10px, 18px and 6px. OpenTTD Small draws the rising money text on the map (assets/js/extras/money.js); OpenTTD
  * Serif, OpenTTD's large font, the news headline. */
 @font-face { font-family: "OpenTTD Sans"; src: url(/assets/fonts/openttd/OpenTTD-Sans.woff2) format("woff2"); font-display: block; }
 @font-face { font-family: "OpenTTD Small"; src: url(/assets/fonts/openttd/OpenTTD-Small.woff2) format("woff2"); font-display: block; }
@@ -133,7 +133,7 @@ body { padding-bottom: 28px; }
 #news .news-headline { margin: 16px 0 12px; padding: 0; font: 18px/22px "OpenTTD Serif", Georgia, serif; -webkit-font-smoothing: none; }
 @media (max-width: 480px) { #statusbar .date { width: auto; padding: 0 12px; } }
 
-/* The planned factory's explainer (assets/js/factory.js): no window, just text on the map beside the
+/* The planned factory's explainer (assets/js/extras/factory.js): no window, just text on the map beside the
  * see-through factory, like the money texts: white and green small font with a black shadow. It sits behind
  * the manager window, and lets clicks and drags through to the map. Factors that raise the
  * prediction have green bars, those that lower it red ones, in the colours of the money texts. */

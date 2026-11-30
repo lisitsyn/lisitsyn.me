@@ -61,10 +61,8 @@ export function onEffectsChange(listener) { listeners.push(listener); }
 
 /* GLSL for every shader with a part in an effect, before anything that
  * uses it: effect(bit), whether that effect is on. */
-export var EFFECTS_GLSL = [
-  "uniform int uEffects;",
-  "bool effect(int bit) { return (uEffects & bit) != 0; }",
-].join("\n");
+export var EFFECTS_GLSL = `uniform int uEffects;
+bool effect(int bit) { return (uEffects & bit) != 0; }`;
 
 /* A menu item with a checkbox named `name`, checked when `checked`;
  * onChange(checked) runs when it is ticked or unticked. */

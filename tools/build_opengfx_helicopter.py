@@ -1,4 +1,4 @@
-"""Build the helicopter atlas used by assets/js/helicopter.js.
+"""Build the helicopter atlas used by assets/js/vehicles/helicopter.js.
 
 Takes OpenGFX's sprites (sprites/base/base-3741-aircraft.pnml) for the
 Tricario Helicopter, the helicopter OpenTTD sells in 1985 (src/table/engines.h,

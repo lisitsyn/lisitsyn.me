@@ -1,4 +1,4 @@
-"""Build the rail atlases used by assets/js/rails.js and assets/js/trains.js.
+"""Build the rail atlases used by assets/js/world/rails.js and assets/js/vehicles/trains.js.
 
 Takes OpenGFX's sprites for normal rail (sprites/base/base-1005-rail-infra.pnml):
 the track pieces on grass, flat and on the four inclined slopes, the level

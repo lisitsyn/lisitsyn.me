@@ -1,4 +1,4 @@
-"""Build the aircraft atlas used by assets/js/aircraft.js.
+"""Build the aircraft atlas used by assets/js/vehicles/aircraft.js.
 
 Takes OpenGFX's sprites (sprites/base/base-3741-aircraft.pnml) for the
 temperate aircraft OpenTTD introduces in the 1980s (src/table/engines.h) and

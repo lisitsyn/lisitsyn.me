@@ -1,4 +1,4 @@
-"""Build the tree atlas used by assets/js/trees.js.
+"""Build the tree atlas used by assets/js/world/trees.js.
 
 Takes OpenGFX's temperate tree sprites 1576-1708 (sprites/base/base-1576-trees.pnml),
 the ones OpenTTD's _tree_layout_sprite uses for temperate tree types. Each atlas
