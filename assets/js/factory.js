@@ -228,8 +228,17 @@ factoryMethods.screenPoint = function (wx, wy, z) {
 
 /* The blueprint's lines as pairs of [wx, wy, z]: edges (the outline),
  * details (windows, door, glazing bars, chimney rings) and plan (dashed,
- * on the ground); and the glass faces as lists of points. */
+ * on the ground); and the glass faces as lists of points. Worked out
+ * once per factory. */
 factoryMethods.factoryShape = function () {
+  var held = this.factoryShapeHeld;
+  if (held && held.factory === this.factory) return held.shape;
+  var shape = this.buildFactoryShape();
+  this.factoryShapeHeld = { factory: this.factory, shape: shape };
+  return shape;
+};
+
+factoryMethods.buildFactoryShape = function () {
   var f = this.factory, x0 = f.x * 16, y0 = f.y * 16, x1 = x0 + FOOTPRINT * 16, y1 = y0 + FOOTPRINT * 16;
   var z0 = f.z, z1 = z0 + HALL_H, roof = z1 + TOOTH_H, edges = [], details = [], plan = [], faces = [], i, k;
   function box(ax, ay, bx, by, lo, hi) {

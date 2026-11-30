@@ -218,13 +218,14 @@ truckMethods.mailSignRect = function () {
   return [Math.round(r[0] + (r[2] - c.width * s) / 2), r[1] - (c.height + SIGN_GAP) * s, c.width * s, c.height * s];
 };
 
-/* Signs go over the vehicles and trees, as OpenTTD draws them last. */
-truckMethods.drawMailSign = function () {
-  if (!this.mailTruck || !isOn(SHOW_ROAD_VEHICLES)) return;
-  var r = this.mailSignRect();
-  if (offScreen(r, this.canvas)) return;
-  this.ctx.imageSmoothingEnabled = false;
-  this.ctx.drawImage(this.mailSign, r[0], r[1], r[2], r[3]);
+/* The sign, as an entry like vehicleSprites()' in viewport.js, or null:
+ * it goes over the vehicles and trees (over: true), as OpenTTD draws
+ * signs last. */
+truckMethods.mailSignSprite = function () {
+  if (!this.mailTruck || !isOn(SHOW_ROAD_VEHICLES)) return null;
+  var r = this.mailSignRect(), c = this.mailSign;
+  if (offScreen(r, this.canvas)) return null;
+  return { e: [c, 0, 0, c.width, c.height, r[0], r[1], r[2], r[3]], over: true };
 };
 
 /* Is canvas pixel (px, py) on the mail truck or its sign? */

@@ -159,33 +159,47 @@ helicopterMethods.updateHelicopter = function (dt) {
   }
 };
 
-/* Draw a helicopter sprite or its shadow: row 0 the body in view `col`,
- * row 1 the rotor in frame `col`, at world (x, y, z). */
-helicopterMethods.blitHelicopter = function (img, row, col, x, y, z) {
+/* A helicopter sprite or its shadow, as drawImage()'s arguments: row 0
+ * the body in view `col`, row 1 the rotor in frame `col`, at world
+ * (x, y, z). */
+helicopterMethods.helicopterSprite = function (img, row, col, x, y, z) {
   var v = (row ? ROTOR_VIEWS : HELICOPTER_VIEWS)[col], s = this.scale, o = this.originAt(this.helicopter.x, this.helicopter.y);
   var dx = o[0] + Math.round((y - x) * 2 + v[2]) * s;
   var dy = o[1] + Math.round(x + y - z + v[3]) * s;
-  this.ctx.drawImage(img, col * HELICOPTER_CELL_W, row * HELICOPTER_CELL_H, v[0], v[1], dx, dy, v[0] * s, v[1] * s);
+  return [img, col * HELICOPTER_CELL_W, row * HELICOPTER_CELL_H, v[0], v[1], dx, dy, v[0] * s, v[1] * s];
 };
 
-/* The helicopter flies above everything but aircraft; while it carries
- * the cat, the cat hangs from it on a rope. */
-helicopterMethods.drawHelicopter = function () {
-  var h = this.helicopter, w = this.world, ctx = this.ctx;
-  if (!h) return;
-  ctx.imageSmoothingEnabled = false;
+/* One pixel of the rope's colour, stretched along it. */
+var rope = null;
+function ropePixel() {
+  if (!rope) {
+    rope = document.createElement("canvas");
+    rope.width = rope.height = 1;
+    var ctx = rope.getContext("2d");
+    ctx.fillStyle = "#101010";
+    ctx.fillRect(0, 0, 1, 1);
+  }
+  return rope;
+}
+
+/* The helicopter, as entries like vehicleSprites()' in viewport.js:
+ * its shadow (shadow: true, see drawSprites()), then, over everything
+ * but aircraft (over: true), the cat it carries on a rope, its body and
+ * its rotor. */
+helicopterMethods.helicopterSpriteList = function () {
+  var h = this.helicopter, w = this.world;
+  if (!h) return [];
   /* Shadow placement as in SetAircraftPosition(). */
   var gy = h.y - (h.z - w.pixelZ(h.x, h.y)) / 8;
-  ctx.globalAlpha = 0.25;
-  this.blitHelicopter(this.helicopterShadow, 0, h.dir, h.x, gy, w.pixelZ(h.x, gy));
-  ctx.globalAlpha = 1;
+  var out = [{ e: this.helicopterSprite(this.helicopterShadow, 0, h.dir, h.x, gy, w.pixelZ(h.x, gy)), shadow: true }];
   if (h.carrying) {
     var r = this.catRect(), s = this.scale, o = this.originAt(h.x, h.y);
-    ctx.fillStyle = "#101010";
-    ctx.fillRect(Math.round(r[0] + r[2] / 2 - s / 2), o[1] + Math.round((h.x + h.y - h.z) * s), s, r[1] - o[1] - Math.round((h.x + h.y - h.z) * s));
-    this.drawCat();
+    var top = o[1] + Math.round((h.x + h.y - h.z) * s), cat = this.catSpriteAt();
+    out.push({ e: [ropePixel(), 0, 0, 1, 1, Math.round(r[0] + r[2] / 2 - s / 2), top, s, r[1] - top], over: true });
+    if (cat) out.push({ e: cat, over: true });
   }
-  this.blitHelicopter(this.helicopterSprites, 0, h.dir, h.x, h.y, h.z);
   var frame = 1 + Math.floor(h.time / ROTOR_FRAME_TIME) % 3;
-  this.blitHelicopter(this.helicopterSprites, 1, frame, h.x, h.y, h.z + ROTOR_Z_OFFSET);
+  out.push({ e: this.helicopterSprite(this.helicopterSprites, 0, h.dir, h.x, h.y, h.z), over: true });
+  out.push({ e: this.helicopterSprite(this.helicopterSprites, 1, frame, h.x, h.y, h.z + ROTOR_Z_OFFSET), over: true });
+  return out;
 };

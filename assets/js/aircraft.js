@@ -136,36 +136,50 @@ aircraftMethods.contrailUniforms = function () {
   return { data: data, count: list.length };
 };
 
+/* Aircraft a's sprite from `img` (the planes or their shadows) at world
+ * (x, y, z), as drawImage()'s arguments; null off screen. */
+aircraftMethods.aircraftSprite = function (img, a, x, y, z) {
+  var v = AIRCRAFT_VIEWS[a.type][a.dir], o = this.originAt(a.x, a.y), s = this.scale;
+  var dx = o[0] + Math.round((y - x) * 2 + v[2]) * s;
+  var dy = o[1] + Math.round(x + y - z + v[3]) * s;
+  if (dx + v[0] * s < 0 || dx > this.canvas.width || dy + v[1] * s < 0 || dy > this.canvas.height) return null;
+  return [img, a.dir * AIRCRAFT_CELL_W, a.type * AIRCRAFT_CELL_H, v[0], v[1], dx, dy, v[0] * s, v[1] * s];
+};
+
+/* The aircraft's shadows on the ground, as entries like vehicleSprites()'
+ * in viewport.js (shadow: true, see drawSprites()). Shadow placement as
+ * in SetAircraftPosition(). */
+aircraftMethods.aircraftShadowSprites = function () {
+  if (!isOn(SHOW_AIRCRAFT)) return [];
+  var w = this.world, out = [];
+  this.aircraft.forEach(function (a) {
+    var gy = a.y - ((a.z - w.pixelZ(a.x, a.y)) / 8);
+    var e = this.aircraftSprite(this.shadows, a, a.x, gy, w.pixelZ(a.x, gy));
+    if (e) out.push({ e: e, shadow: true });
+  }, this);
+  return out;
+};
+
+/* Draw the aircraft on their canvas over the clouds'. Only where they
+ * were drawn last time is cleared, not the whole canvas. */
 aircraftMethods.drawAircraft = function () {
   var sky = this.sky;
   if (!sky) return;
   if (sky.width !== this.canvas.width || sky.height !== this.canvas.height) {
     sky.width = this.canvas.width;
     sky.height = this.canvas.height;
+    this.skyDrawn = [];
   }
-  var skyCtx = sky.getContext("2d");
-  skyCtx.clearRect(0, 0, sky.width, sky.height);
+  var ctx = sky.getContext("2d");
+  (this.skyDrawn || []).forEach(function (r) { ctx.clearRect(r[0] - 1, r[1] - 1, r[2] + 2, r[3] + 2); });
   /* Hidden aircraft fly on unseen, so they come back mid-flight. */
+  var drawn = this.skyDrawn = [];
   if (!isOn(SHOW_AIRCRAFT)) return;
-  var ctx = this.ctx, s = this.scale, w = this.world;
-  var self = this;
-  function blit(img, a, x, y, z) {
-    var v = AIRCRAFT_VIEWS[a.type][a.dir], o = self.originAt(a.x, a.y);
-    var sx = a.dir * AIRCRAFT_CELL_W, sy = a.type * AIRCRAFT_CELL_H;
-    var dx = o[0] + Math.round((y - x) * 2 + v[2]) * s;
-    var dy = o[1] + Math.round(x + y - z + v[3]) * s;
-    if (dx + v[0] * s < 0 || dx > self.canvas.width || dy + v[1] * s < 0 || dy > self.canvas.height) return;
-    ctx.drawImage(img, sx, sy, v[0], v[1], dx, dy, v[0] * s, v[1] * s);
-  }
   ctx.imageSmoothingEnabled = false;
-  /* Shadow placement as in SetAircraftPosition(). */
-  ctx.globalAlpha = 0.25;
   this.aircraft.forEach(function (a) {
-    var gy = a.y - ((a.z - w.pixelZ(a.x, a.y)) / 8);
-    blit(self.shadows, a, a.x, gy, w.pixelZ(a.x, gy));
-  });
-  ctx.globalAlpha = 1;
-  ctx = skyCtx;
-  ctx.imageSmoothingEnabled = false;
-  this.aircraft.forEach(function (a) { blit(self.planes, a, a.x, a.y, a.z); });
+    var e = this.aircraftSprite(this.planes, a, a.x, a.y, a.z);
+    if (!e) return;
+    ctx.drawImage.apply(ctx, e);
+    drawn.push(e.slice(5));
+  }, this);
 };

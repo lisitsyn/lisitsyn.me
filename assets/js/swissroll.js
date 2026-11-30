@@ -30,10 +30,11 @@ export var rollViewMethods = {};
  * SHEET_SCALE per unit, and its lowest point LIFT above the water. */
 var ROLL_POINTS = 300, ROLL_SEED = 1, ROLL_WIDTH = 21;
 var SPIRAL_SCALE = 1.1, HEIGHT_SCALE = 2.6, LIFT = 14, SHEET_SCALE = 1.4;
-/* Each point is a ball BALL_RADIUS sprite pixels across its middle. */
-var BALL_RADIUS = 1.9;
-/* Light from the upper left, towards the viewer. */
-var LIGHT = [-0.5, -0.6, 0.62];
+/* Each point is a ball BALL_RADIUS sprite pixels across its middle, lit
+ * from the upper left, towards the viewer, along BALL_LIGHT (also in
+ * BALL_SHADER in water.js). */
+export var BALL_RADIUS = 1.9;
+export var BALL_LIGHT = [-0.5, -0.6, 0.62];
 /* The reflection fades from REFLECTION_ALPHA at the water down to
  * REFLECTION_ALPHA * (1 - REFLECTION_FADE) at its lowest point. */
 var REFLECTION_ALPHA = 0.9, REFLECTION_FADE = 0.6;
@@ -109,25 +110,43 @@ function jet(v) {
   return [ch(3), ch(2), ch(1)];
 }
 
+/* The points unrolled by `amount`, upright or reflected in the water,
+ * far ones first, as { p, w }: the point and where it is. The camera
+ * looks along (-1, -1, -2): nearer points have larger x + y + 2z. */
+function backToFront(reflected, amount) {
+  return POINTS.map(function (p) {
+    var w = placed(p, amount), z = reflected ? -w[2] : w[2];
+    return { p: p, w: w, depth: w[0] + w[1] + 2 * z };
+  }).sort(function (a, c) { return a.depth - c.depth; });
+}
+
+/* The balls as instances for BALL_SHADER (water.js), BALL_FIELDS = 6
+ * floats each: the middle, in sprite pixels from the roll's middle at
+ * the water, its colour, 0 to 1, and its alpha. */
+function ballInstances(reflected, amount) {
+  var out = new Float32Array(POINTS.length * 6);
+  backToFront(reflected, amount).forEach(function (e, i) {
+    var q = project(e.w, reflected), colour = jet(e.p.v);
+    var alpha = reflected ? REFLECTION_ALPHA * (1 - REFLECTION_FADE * e.w[2] / TOP) : 1;
+    out.set([q[0], q[1], colour[0] / 255, colour[1] / 255, colour[2] / 255, alpha], i * 6);
+  });
+  return out;
+}
+
 /* Draw the points into `canvas` (made when null) as shaded balls, far
- * ones first, unrolled by `amount`, upright or reflected in the water;
+ * ones first, unrolled by `amount`, as BALL_SHADER does on the GPU;
  * returns the canvas. Pixels are opaque or clear, as OpenGFX sprites
- * are, except the reflection's, which fade. */
-function drawPoints(canvas, reflected, amount) {
-  var b = reflected ? REFLECTED : UPRIGHT;
+ * are. Only where there is no GPU. */
+function drawPoints(canvas, amount) {
+  var b = UPRIGHT, LIGHT = BALL_LIGHT;
   if (!canvas) {
     canvas = document.createElement("canvas");
     canvas.width = b[2];
     canvas.height = b[3];
   }
   var ctx = canvas.getContext("2d"), img = ctx.createImageData(b[2], b[3]), d = img.data;
-  /* The camera looks along (-1, -1, -2): nearer points have larger x + y + 2z. */
-  POINTS.map(function (p) {
-    var w = placed(p, amount), z = reflected ? -w[2] : w[2];
-    return { p: p, w: w, depth: w[0] + w[1] + 2 * z };
-  }).sort(function (a, c) { return a.depth - c.depth; }).forEach(function (e) {
-    var q = project(e.w, reflected), cx = q[0] - b[0], cy = q[1] - b[1], colour = jet(e.p.v), r = Math.ceil(BALL_RADIUS);
-    var alpha = reflected ? REFLECTION_ALPHA * (1 - REFLECTION_FADE * e.w[2] / TOP) : 1;
+  backToFront(false, amount).forEach(function (e) {
+    var q = project(e.w, false), cx = q[0] - b[0], cy = q[1] - b[1], colour = jet(e.p.v), r = Math.ceil(BALL_RADIUS);
     for (var j = -r; j <= r; j++) {
       for (var i = -r; i <= r; i++) {
         var dx = (i + 0.5 - (cx % 1)) / BALL_RADIUS, dy = (j + 0.5 - (cy % 1)) / BALL_RADIUS, rr = dx * dx + dy * dy;
@@ -137,7 +156,7 @@ function drawPoints(canvas, reflected, amount) {
         var px = Math.floor(cx) + i, py = Math.floor(cy) + j, k = (py * b[2] + px) * 4;
         if (px < 0 || py < 0 || px >= b[2] || py >= b[3]) continue;
         for (var c = 0; c < 3; c++) d[k + c] = Math.min(255, Math.round(colour[c] * shade + 255 * spec));
-        d[k + 3] = Math.round(255 * alpha);
+        d[k + 3] = 255;
       }
     }
   });
@@ -147,7 +166,7 @@ function drawPoints(canvas, reflected, amount) {
 
 /* The atlas for ATLAS_ROLL: the upright picture, rolled up. The view
  * draws into it again as it unrolls (updateRoll()). */
-export function rollAtlas() { return drawPoints(null, false, 0); }
+export function rollAtlas() { return drawPoints(null, 0); }
 
 /* --- On the map ------------------------------------------------------ */
 
@@ -213,16 +232,37 @@ rollViewMethods.rollOrigin = function () {
   return [o[0] + (wy - wx) * 2 * s, o[1] + (wx + wy) * s];
 };
 
-/* Its reflection, if in view of a screen w by h sprite pixels, as
- * [image, x, y] in sprite pixels (see reflectionLayer() in water.js);
- * or null. */
-rollViewMethods.rollReflectionSprite = function (w, h) {
-  if (!this.world.roll) return null;
-  if (!this.rollReflection) this.rollReflection = drawPoints(null, true, this.rollAmount || 0);
-  var o = this.rollOrigin(), s = this.scale;
-  var x = Math.floor(o[0] / s) + REFLECTED[0], y = Math.floor(o[1] / s) + REFLECTED[1];
-  if (x + REFLECTED[2] < 0 || x > w || y + REFLECTED[3] < 0 || y > h) return null;
-  return [this.rollReflection, x, y];
+/* The roll for the GPU to draw (BALL_SHADER in water.js), if it or its
+ * reflection is in view, as { base, upright, reflected, count, tile }:
+ * its middle at the water in sprite pixels from the canvas's corner;
+ * its balls upright and reflected (see ballInstances()), the same
+ * arrays until it moves; how many; and x + y of the tile it is drawn
+ * with (see rollSprites()), at the copy of the map nearest the camera.
+ * Or null. */
+rollViewMethods.rollBalls = function () {
+  var r = this.world.roll;
+  if (!r) return null;
+  var o = this.rollOrigin(), s = this.scale, W = this.canvas.width, H = this.canvas.height;
+  if (o[0] + (UPRIGHT[0] + UPRIGHT[2]) * s < 0 || o[0] + UPRIGHT[0] * s > W) return null;
+  if (o[1] + (REFLECTED[1] + REFLECTED[3]) * s < 0 || o[1] + UPRIGHT[1] * s > H) return null;
+  var amount = this.rollAmount || 0, balls = this.rollBallCache;
+  if (!balls || balls.amount !== amount) {
+    balls = this.rollBallCache = { amount: amount, upright: ballInstances(false, amount), reflected: ballInstances(true, amount) };
+  }
+  var p = this.nearCamera(r.x * 16, r.y * 16);
+  return {
+    base: [Math.floor(o[0] / s), Math.floor(o[1] / s)], upright: balls.upright, reflected: balls.reflected,
+    count: POINTS.length, tile: Math.floor(p[0] / 16) + Math.floor(p[1] / 16),
+  };
+};
+
+/* Its place among the vehicles (vehicleSprites() in viewport.js), where
+ * the GPU draws it, as { roll, depth }; or null. */
+rollViewMethods.rollEntry = function () {
+  var r = this.world.roll;
+  if (!r || !this.water) return null;
+  var p = this.nearCamera(r.x * 16, r.y * 16);
+  return { roll: true, depth: p[0] + p[1] };
 };
 
 /* Is canvas pixel (px, py) on or around the roll or its reflection? */
@@ -254,14 +294,14 @@ rollViewMethods.updateRoll = function (dt) {
   this.setRollAmount(this.rollTarget > a ? Math.min(a + step, 1) : Math.max(a - step, 0));
 };
 
-/* Draw it unrolled by `amount` into its atlas and its reflection, and have
- * the ground drawn again with the new atlas. */
+/* Unroll it by `amount`. The GPU draws it ball by ball each frame
+ * (rollBalls()); without one, draw it into its atlas and have the
+ * ground drawn again with it. */
 rollViewMethods.setRollAmount = function (amount) {
   this.rollAmount = amount;
-  drawPoints(this.atlases[ATLAS_ROLL], false, amount);
-  if (this.rollReflection) drawPoints(this.rollReflection, true, amount);
-  if (this.water && this.water.shader) this.water.shader.updateAtlas(ATLAS_ROLL, this.atlases[ATLAS_ROLL]);
-  if (this.gpuWater) this.gpuWater.updateAtlas(ATLAS_ROLL, this.atlases[ATLAS_ROLL]);
-  this.groundDirty = true;
+  if (!this.water) {
+    drawPoints(this.atlases[ATLAS_ROLL], amount);
+    this.groundDirty = true;
+  }
   this.requestFrame();
 };

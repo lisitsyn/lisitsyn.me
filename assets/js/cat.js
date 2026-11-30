@@ -104,15 +104,6 @@ catMethods.catSpriteAt = function () {
   return [img, 0, 0, img.width, img.height, r[0], r[1], r[2], r[3]];
 };
 
-/* Draw the cat on the page's canvas, as the helicopter carries it, over
- * everything; returns its screen rectangle, or null off screen. */
-catMethods.drawCat = function () {
-  var e = this.catSpriteAt();
-  if (!e) return null;
-  this.ctx.drawImage.apply(this.ctx, e);
-  return e.slice(5);
-};
-
 /* Is canvas pixel (px, py) on the cat? The whole rectangle counts, as
  * the sprite is small to aim at. */
 catMethods.hitsCat = function (px, py) {

@@ -146,6 +146,7 @@ Viewport.prototype.resize = function () {
   var cssW = window.innerWidth, cssH = window.innerHeight;
   this.canvas.width = Math.round(cssW * dpr);
   this.canvas.height = Math.round(cssH * dpr);
+  this.overlayKey = null;
   /* WebGL draws the ground without it. */
   this.ground.width = this.water ? 1 : this.canvas.width;
   this.ground.height = this.water ? 1 : this.canvas.height;
@@ -336,7 +337,7 @@ Viewport.prototype.vehicleSprites = function () {
   }
   this.signals.forEach(function (k) { list.push([k, this.signalSprite]); }, this);
   if (this.cat && this.cat.z === null) list.push([this.cat, this.catSpriteAt]);
-  var out = [];
+  var roll = this.rollEntry(), out = roll ? [roll] : [];
   list.forEach(function (v) {
     var e = v[1].call(this, v[0]);
     if (!e) return;
@@ -357,9 +358,48 @@ Viewport.prototype.drawVehicles = function (vehicles) {
   var ctx = this.ctx;
   ctx.imageSmoothingEnabled = false;
   vehicles.forEach(function (v) {
+    /* The Swiss roll's place (rollEntry()): the ground has it here. */
+    if (!v.e) return;
     ctx.drawImage.apply(ctx, v.e);
     this.drawOccluders(v.tx, v.ty, v.e.slice(5));
   }, this);
+};
+
+/* What goes over the vehicles but under the clouds, as entries like
+ * vehicleSprites()': { shadows, over }, the shadows of the aircraft and
+ * the helicopter, and then the mail truck's sign and the helicopter. */
+Viewport.prototype.flyingSprites = function () {
+  var heli = this.helicopterSpriteList(), sign = this.mailSignSprite();
+  return {
+    shadows: this.aircraftShadowSprites().concat(heli.filter(function (v) { return v.shadow; })),
+    over: (sign ? [sign] : []).concat(heli.filter(function (v) { return !v.shadow; })),
+  };
+};
+
+/* Draw entries like vehicleSprites()' on the page's canvas, shadows as
+ * black at a quarter alpha; where the GPU does not. */
+Viewport.prototype.drawSprites = function (list) {
+  var ctx = this.ctx;
+  ctx.imageSmoothingEnabled = false;
+  list.forEach(function (v) {
+    ctx.globalAlpha = v.shadow ? 0.25 : 1;
+    ctx.drawImage.apply(ctx, v.e);
+  });
+  ctx.globalAlpha = 1;
+};
+
+/* With the GPU drawing everything else, the page's canvas holds only the
+ * factory's blueprint (factory.js), which moves only with the camera:
+ * drawn again only then, and otherwise left as it is. */
+Viewport.prototype.drawOverlay = function () {
+  var key = [this.canvas.width, this.canvas.height, this.scale, this.factory ? this.screenPoint(0, 0, 0).join() : ""].join();
+  if (key === this.overlayKey) {
+    this.placeFactoryPanel();
+    return;
+  }
+  this.overlayKey = key;
+  this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+  this.drawFactory();
 };
 
 /* Draw again, back to front and only inside the screen rectangle rect,
@@ -428,13 +468,14 @@ Viewport.prototype.frame = function (now) {
   /* With ?profile=1, the frame's parts are timed (see profile.js). */
   profileFrame(now);
   var t0 = profileNow();
-  var vehicles = this.vehicleSprites();
+  var vehicles = this.vehicleSprites(), flying = this.flyingSprites();
   cpu("vehicles", t0);
   t0 = profileNow();
-  /* With the ground on the GPU (water.js, watergpu.js), the vehicles and
-   * the money text are drawn there too, and this canvas is clear but for
-   * what goes over everything, drawn below. */
-  var onGpu = this.drawWater(vehicles.concat(this.textSprites()));
+  /* With the ground on the GPU (water.js, watergpu.js), the vehicles,
+   * the Swiss roll, the shadows, the helicopter, the signs and the money
+   * text are drawn there too, and this canvas has only the factory's
+   * blueprint (drawOverlay()). */
+  var onGpu = this.drawWater(flying.shadows.concat(vehicles, flying.over, this.textSprites()));
   if (!onGpu) {
     if (this.groundDirty) this.drawGround();
     this.ctx.drawImage(this.ground, 0, 0);
@@ -442,11 +483,15 @@ Viewport.prototype.frame = function (now) {
   }
   cpu("ground and sea", t0);
   t0 = profileNow();
-  this.drawFactory();
-  this.drawMailSign();
-  this.drawHelicopter();
+  if (onGpu) {
+    this.drawOverlay();
+  } else {
+    this.overlayKey = null;
+    this.drawFactory();
+    this.drawSprites(flying.shadows.concat(flying.over));
+    this.drawTexts();
+  }
   this.drawAircraft();
-  if (!onGpu) this.drawTexts();
   cpu("overlays", t0);
   if (!this.shown) {
     /* Fade in once the first frame is on the canvas (see #terrain.ready in css/main.css). */
