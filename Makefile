@@ -1,4 +1,4 @@
-.PHONY: help build init plan apply destroy validate fmt check clean status
+.PHONY: help test build init plan apply destroy validate fmt check clean status
 
 # Default target
 help: ## Show this help message
@@ -16,6 +16,9 @@ check-tfvars:
 		echo "   cp $(TERRAFORM_DIR)/terraform.tfvars.example $(TERRAFORM_DIR)/terraform.tfvars"; \
 		exit 1; \
 	fi
+
+test: ## Run the tests of the map generator
+	node --test test/
 
 build: ## Build the committed site into build/, styles and scripts inlined into the pages
 	rm -rf build && mkdir build

@@ -9,7 +9,7 @@
 # byte-for-byte the built one.
 #
 # Refuses to run with uncommitted changes to the site, so what is live is
-# always a commit.
+# always a commit, or when the tests (make test) fail.
 #
 # Usage: tools/deploy.sh   (or: make update)
 set -euo pipefail
@@ -23,6 +23,12 @@ CHECKED_PATHS=("${SITE_PATHS[@]}" tools/build_site.py)
 if [ -n "$(git status --porcelain -- "${CHECKED_PATHS[@]}")" ]; then
   echo "Uncommitted site changes; commit them first:" >&2
   git status --short -- "${CHECKED_PATHS[@]}" >&2
+  exit 1
+fi
+
+if ! test_output=$(make -s test 2>&1); then
+  echo "$test_output" >&2
+  echo "Tests failed; not deploying." >&2
   exit 1
 fi
 
