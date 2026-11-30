@@ -250,8 +250,8 @@ vec3 hillLight(vec2 at) {
  * All of it is laid on the ground where it is, hills and all (see
  * groundPoint() in water.js). */
 var WIND_TILES_PER_SECOND = 0.15, GUST_SECONDS = 9, GUST_CELLS = 48;
-var RIPPLE_LENGTH = 32, RIPPLE_SPEED = 48, RIPPLE_WOBBLE = 10, RIPPLE_CLIMB = 4;
-export var RIPPLE_REACH = 80;
+var RIPPLE_LENGTH = 22.4, RIPPLE_SPEED = 33.6, RIPPLE_WOBBLE = 7, RIPPLE_CLIMB = 4;
+export var RIPPLE_REACH = 56;
 
 /* The uniform uGrassWind, picked anew on each load: how far the gusts
  * drift per loop of loopSeconds, in gust cells, whole numbers so they
@@ -284,8 +284,8 @@ float grassRipples(vec2 w, float z, float period, out float lean) {
     vec3 c = uPushGround[k].xyz;
     vec3 d = vec3(w - c.xy, (z - c.z) * RIPPLE_CLIMB);
     vec2 q = w / period;
-    float r = length(d) + RIPPLE_WOBBLE * (grassNoise(q * 45.0, 45.0) + 0.4 * grassNoise(q * 115.0, 115.0)), front = RIPPLE_SPEED * p.z, tail = RIPPLE_SPEED * p.w;
-    float there = (1.0 - smoothstep(front - 12.0, front, r)) * smoothstep(tail, tail + 12.0, r) * exp(-r / RIPPLE_REACH) * max(1.0 - p.w / PUSH_LIFE, 0.0);
+    float r = length(d) + RIPPLE_WOBBLE * (grassNoise(q * 64.0, 64.0) + 0.4 * grassNoise(q * 164.0, 164.0)), front = RIPPLE_SPEED * p.z, tail = RIPPLE_SPEED * p.w;
+    float there = (1.0 - smoothstep(front - 8.4, front, r)) * smoothstep(tail, tail + 8.4, r) * exp(-r / RIPPLE_REACH) * max(1.0 - p.w / PUSH_LIFE, 0.0);
     float phase = 6.2831853 * (r - front) / RIPPLE_LENGTH;
     shade += there * (0.35 * sin(phase) + 0.2 * cos(phase) * dot(d.xy / max(length(d.xy), 1e-3), vec2(${SUN_XY.map(glslFloat).join(", ")})));
     lean += there * sin(phase) * (d.y - d.x) / max(length(d.xy) * 1.4142136, 1e-3);
