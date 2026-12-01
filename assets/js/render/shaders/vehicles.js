@@ -9,7 +9,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { BALL_LIGHT, BALL_RADIUS } from "../../extras/swissroll.js";
-import { glsl, glslConsts, glslFloat } from "../gl.js";
+import { P3_GLSL, glsl, glslConsts, glslFloat } from "../gl.js";
 import { GLOW, GROUND_GLSL, ROLL_MARK, SHADOW, SHADOW_MARK, TEXT_MARK } from "./common.js";
 
 /* The vehicles, signals and cat (see vehicleSprites() in viewport.js),
@@ -81,6 +81,33 @@ void main() {
   vec4 c = texelFetch(uVehicles, ivec2(vFrom.xy + floor(vAt)), 0);
   if (c.a == 0.0) discard;
   fragColor = vec4(c.rgb * c.a, c.a);
+}`;
+
+/* The aircraft (aircraftSprites() in aircraft.js), where WebGPU shows
+ * brighter than white (watergpu.js): onto a canvas of their own over the
+ * clouds', as VEHICLE_SHADER draws, with VEHICLE_VERTEX_SHADER, in
+ * canvas pixels. Sunlit metal high in the sky, they shine brighter than
+ * anything on the ground: their light up to 1 + uHdrBoost times, as
+ * the brightest cloud's, AIRCRAFT_GLOW of that everywhere and the rest
+ * growing with the square of their brightness, so the white fuselages
+ * shine most. */
+export var AIRCRAFT_GLOW = 0.4;
+export var AIRCRAFT_SHADER = glsl`#version 300 es
+precision highp float;
+${glslConsts({ AIRCRAFT_GLOW })}
+uniform sampler2D uPlanes;
+uniform bool uP3;
+flat in vec4 vFrom;
+flat in vec4 vTo;
+in vec2 vAt;
+out vec4 fragColor;
+${P3_GLSL}
+void main() {
+  vec4 c = texelFetch(uPlanes, ivec2(vFrom.xy + floor(floor(vAt) * vFrom.zw / vTo.zw)), 0);
+  if (c.a < 0.5) discard;
+  vec3 shown = toDisplay(c.rgb, uP3);
+  float peak = max(max(shown.r, shown.g), shown.b);
+  fragColor = vec4(p3Encode(p3Linear(shown) * (1.0 + uHdrBoost * (AIRCRAFT_GLOW + (1.0 - AIRCRAFT_GLOW) * peak * peak))), 1.0);
 }`;
 
 /* The Swiss roll's balls (ballInstances() in swissroll.js), far ones

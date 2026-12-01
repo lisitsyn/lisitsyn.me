@@ -77,8 +77,8 @@ function gpuCloudKeys(gpu, mipmaps, shape, light) {
  * ground layer at groundEnd) out of `atlases`. */
 function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
   var p3 = !!(window.matchMedia && window.matchMedia("(color-gamut: p3)").matches);
-  var ground = hdrCanvas(device, p3, true), sky = hdrCanvas(device, p3, false);
-  if (!ground || !sky) return Promise.resolve(null);
+  var ground = hdrCanvas(device, p3, true), sky = hdrCanvas(device, p3, false), planes = hdrCanvas(device, p3, false);
+  if (!ground || !sky || !planes) return Promise.resolve(null);
   var gpu = gpuContext(device), mipmaps = gpuMipmaps(gpu), G = WATER_GLSL, C = CLOUDS_GLSL;
   var spriteBuffers = [{
     arrayStride: SPRITE_FIELDS * 4, stepMode: "instance",
@@ -112,6 +112,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
     gpuProgram(gpu, G.reflection, G.vehicleVertex, ["rgba8unorm"], Object.assign({ blend: PREMULTIPLIED }, vehicleOptions)),
     gpuProgram(gpu, G.ball, G.ballVertex, ["rgba8unorm"], ballOptions),
     gpuProgram(gpu, G.ball, G.ballVertex, ["rgba8unorm"], Object.assign({ blend: PREMULTIPLIED }, ballOptions)),
+    gpuProgram(gpu, G.aircraft, G.vehicleVertex, [CANVAS_FORMAT], vehicleOptions),
   ]).then(function (p) {
     if (p.some(function (x) { return !x; })) return null;
     return build(p);
@@ -120,7 +121,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
   function build(p) {
     var sprite = p[0], coastRows = p[1], coastColumns = p[2], grass = p[3], spectrum = p[4], fft = p[5], fftLast = p[6];
     var sea = p[7], composite = p[8], shape = p[9], light = p[10], cloudDraw = p[11], upscale = p[12], vehicle = p[13];
-    var reflect = p[14], ballUp = p[15], ballDown = p[16];
+    var reflect = p[14], ballUp = p[15], ballDown = p[16], aircraft = p[17];
     ballUp.set("uReflected", 0);
     ballDown.set("uReflected", 1);
     var skies = gpuCloudKeys(gpu, mipmaps, shape, light);
@@ -207,7 +208,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
       }
       return held;
     }
-    var pack = {}, reflectPack = {}, vehicleHeld = {}, reflectHeld = {};
+    var pack = {}, reflectPack = {}, planePack = {}, vehicleHeld = {}, reflectHeld = {}, planeHeld = {}, planesShown = false;
     /* The Swiss roll's balls, upright and reflected, written when it moves. */
     var balls = [{ held: {}, data: null }, { held: {}, data: null }];
     function ballBuffer(i, data) {
@@ -286,13 +287,41 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
     composite.set("uPeriod", period).set("uP3", p3 ? 1 : 0).set("uGrassWind", wind).set("uHdrBoost", HDR_BOOST);
     upscale.set("uP3", p3 ? 1 : 0).set("uHdrBoost", HDR_BOOST);
     cloudDraw.set("uPeriod", period).set("uP3", p3 ? 1 : 0).set("uHdrBoost", HDR_BOOST);
+    aircraft.set("uP3", p3 ? 1 : 0).set("uHdrBoost", HDR_BOOST);
     sea.set("uPeriod", period);
 
-    var water = { canvas: ground.canvas, clouds: sky.canvas, lost: false };
+    /* The aircraft, `list` as drawImage()'s arguments, onto their canvas
+     * over the clouds' (see AIRCRAFT_SHADER in shaders/vehicles.js). Cleared only
+     * while there are some, or were last time. */
+    function drawAircraft(encoder, width, height, list) {
+      if (planes.canvas.width !== width || planes.canvas.height !== height) {
+        planes.canvas.width = width;
+        planes.canvas.height = height;
+        planesShown = true;
+      }
+      if (!list.length && !planesShown) return;
+      planesShown = list.length > 0;
+      var pass = aircraft.begin(encoder, [planes.ctx.getCurrentTexture().createView()], [CLEAR]);
+      if (list.length) {
+        var tex = packed(planePack, list.map(function (e) { return { e: e }; }));
+        var ph = instances(planeHeld, list.length * VEHICLE_FIELDS);
+        list.forEach(function (e, i) {
+          ph.data.set([e[1], e[2] + planePack.y[planePack.images.indexOf(e[0])], e[3], e[4], e[5], e[6], e[7], e[8], 0, 0], i * VEHICLE_FIELDS);
+        });
+        device.queue.writeBuffer(ph.buffer, 0, ph.data, 0, list.length * VEHICLE_FIELDS);
+        aircraft.set("uSize", width, height);
+        pass.setBindGroup(0, aircraft.bind({ uPlanes: tex }));
+        pass.setVertexBuffer(0, ph.buffer);
+        pass.draw(6, list.length);
+      }
+      pass.end();
+    }
+
+    var water = { canvas: ground.canvas, clouds: sky.canvas, planes: planes.canvas, lost: false };
     device.lost.then(function () { water.lost = true; });
 
     /* As water.js's shader.render() and clouds.render() together. */
-    water.render = function (width, height, origin, copies, scale, seconds, reflection, skyData, vehicles, roll) {
+    water.render = function (width, height, origin, copies, scale, seconds, reflection, skyData, vehicles, roll, flying) {
       if (ground.canvas.width !== width || ground.canvas.height !== height) {
         ground.canvas.width = width;
         ground.canvas.height = height;
@@ -383,6 +412,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
         .set("uScale", scale).set("uPixel", pixel).set("uLow", cw, ch).set("zTargetHeight", ch);
       setSky(cloudDraw, skyData);
       cloudDraw.draw(encoder, [sky.ctx.getCurrentTexture().createView()], [CLEAR], { uClouds: keys.now, uCloudsNext: keys.next });
+      drawAircraft(encoder, width, height, flying || []);
       device.queue.submit([encoder.finish()]);
     };
     return water;
@@ -403,9 +433,11 @@ gpuWaterMethods.attachGpuWater = function () {
     if (!gpuWater || !view.water) return;
     gpuWater.canvas.id = "terrain-gpu";
     gpuWater.clouds.id = "clouds-gpu";
+    gpuWater.planes.id = "sky-gpu";
     var gl = view.water.shader.canvas, glClouds = view.water.clouds ? view.water.clouds.canvas : null;
     gl.parentNode.insertBefore(gpuWater.canvas, gl.nextSibling);
     (glClouds || view.canvas).parentNode.insertBefore(gpuWater.clouds, (glClouds || view.canvas).nextSibling);
+    gpuWater.clouds.parentNode.insertBefore(gpuWater.planes, gpuWater.clouds.nextSibling);
     view.gpuWater = gpuWater;
     view.useGpuWater(hdrWanted());
     hdrAvailable();
@@ -424,7 +456,7 @@ gpuWaterMethods.useGpuWater = function (on) {
     c.style.transition = "none";
     c.classList.toggle("gpu-shown", g.active);
   });
-  [g.canvas, g.clouds].forEach(function (c) { c.classList.toggle("ready", g.active && gl[0].classList.contains("ready")); });
+  [g.canvas, g.clouds, g.planes].forEach(function (c) { c.classList.toggle("ready", g.active && gl[0].classList.contains("ready")); });
   /* The ground must be drawn afresh on the WebGL canvas when it is shown again. */
   this.groundDirty = true;
 };
@@ -438,9 +470,10 @@ gpuWaterMethods.drawGpuWater = function (copies, sky, vehicles, roll) {
     this.useGpuWater(false);
     g.canvas.remove();
     g.clouds.remove();
+    g.planes.remove();
     this.gpuWater = null;
     return false;
   }
-  g.render(this.canvas.width, this.canvas.height, this.origin(), copies, this.scale, this.water.ms / 1000, this.reflectionLayer(), sky, vehicles, roll);
+  g.render(this.canvas.width, this.canvas.height, this.origin(), copies, this.scale, this.water.ms / 1000, this.reflectionLayer(), sky, vehicles, roll, this.aircraftSprites());
   return true;
 };

@@ -160,8 +160,16 @@ aircraftMethods.aircraftShadowSprites = function () {
   return out;
 };
 
-/* Draw the aircraft on their canvas over the clouds'. Only where they
- * were drawn last time is cleared, not the whole canvas. */
+/* The aircraft in view, as drawImage()'s arguments. Hidden aircraft fly
+ * on unseen, so they come back mid-flight. */
+aircraftMethods.aircraftSprites = function () {
+  if (!this.planes || !isOn(SHOW_AIRCRAFT)) return [];
+  return this.aircraft.map(function (a) { return this.aircraftSprite(this.planes, a, a.x, a.y, a.z); }, this).filter(Boolean);
+};
+
+/* Draw the aircraft on their canvas over the clouds'; where WebGPU draws
+ * them instead, brighter than white (watergpu.js), leave it empty. Only
+ * where they were drawn last time is cleared, not the whole canvas. */
 aircraftMethods.drawAircraft = function () {
   var sky = this.sky;
   if (!sky) return;
@@ -172,14 +180,11 @@ aircraftMethods.drawAircraft = function () {
   }
   var ctx = sky.getContext("2d");
   (this.skyDrawn || []).forEach(function (r) { ctx.clearRect(r[0] - 1, r[1] - 1, r[2] + 2, r[3] + 2); });
-  /* Hidden aircraft fly on unseen, so they come back mid-flight. */
   var drawn = this.skyDrawn = [];
-  if (!isOn(SHOW_AIRCRAFT)) return;
+  if (this.gpuWater && this.gpuWater.active) return;
   ctx.imageSmoothingEnabled = false;
-  this.aircraft.forEach(function (a) {
-    var e = this.aircraftSprite(this.planes, a, a.x, a.y, a.z);
-    if (!e) return;
+  this.aircraftSprites().forEach(function (e) {
     ctx.drawImage.apply(ctx, e);
     drawn.push(e.slice(5));
-  }, this);
+  });
 };
