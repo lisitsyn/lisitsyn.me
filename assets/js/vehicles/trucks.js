@@ -27,15 +27,34 @@ var SIGN_PAD = 3, SIGN_GAP = 2;    // px around the text, and above the truck
 
 /* Mail and goods trucks and buses of 1985 wander the roads: at each tile
  * a vehicle picks a random way on, never back unless the road ends. They
- * keep to the left of the road, as in Britain, and round a tile's corner when turning,
+ * keep to the left of the road, as in Britain, queue behind one another
+ * (see FOLLOW_LOOK), and round a tile's corner when turning,
  * the way OpenTTD's road vehicles follow _road_drive_data. Per
  * vehicle, trucks first, then buses, the OpenGFX views for Direction
  * N..NW as [w, h, xoffs, yoffs]; printed by tools/build_opengfx_trucks.py. */
 var TRUCK_VIEWS = [[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]],[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]],[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]],[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]],[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]],[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]]];
 var TRUCK_CELL_W = 32, TRUCK_CELL_H = 32;
 var TRUCK_SPEED = 24;              // world units per second, about 1.5 tiles
-var ROAD_TILES_PER_TRUCK = 12, MAX_TRUCKS = 24;
-var TRUCK_TYPES = 4, ROAD_TILES_PER_BUS = 24, MAX_BUSES = 12;
+var ROAD_TILES_PER_TRUCK = 3, MAX_TRUCKS = 96;
+var TRUCK_TYPES = 4, ROAD_TILES_PER_BUS = 6, MAX_BUSES = 48;
+
+/* Following: a vehicle looks FOLLOW_LOOK world units ahead, the way it is
+ * moving, for the nearest one in its lane, within LANE_HALF of its line,
+ * going the same way give or take a right angle (FOLLOW_SAME, the cosine
+ * between their ways); oncoming and crossing traffic do not count. It
+ * slows as it closes in and stops FOLLOW_GAP behind it, middle to
+ * middle. One held up for FOLLOW_PATIENCE seconds drives on through for
+ * FOLLOW_GHOST seconds, so no queue can lock up for good. */
+var FOLLOW_LOOK = 16, FOLLOW_GAP = 9, LANE_HALF = 2, FOLLOW_SAME = 0.3;
+var FOLLOW_PATIENCE = 4, FOLLOW_GHOST = 1.5;
+
+/* How many trucks and buses a map with `roadTiles` road tiles gets. */
+export function roadVehicleCounts(roadTiles) {
+  return {
+    trucks: Math.min(MAX_TRUCKS, Math.round(roadTiles / ROAD_TILES_PER_TRUCK)),
+    buses: Math.min(MAX_BUSES, Math.round(roadTiles / ROAD_TILES_PER_BUS)),
+  };
+}
 
 /* Groups of road cyclists ride the roads the same way, slower. Their
  * views, laid out like TRUCK_VIEWS in one row, are printed by
@@ -44,7 +63,7 @@ var CYCLIST_VIEWS = [[26,22,-13,-14],[26,22,-13,-14],[33,22,-16,-15],[33,22,-16,
 var CYCLIST_CELL_W = 40, CYCLIST_CELL_H = 32;
 var CYCLIST_SPEED = 14;
 var ROAD_TILES_PER_CYCLISTS = 48, MAX_CYCLISTS = 4;
-var CYCLISTS = -1;                 // the type of a group of cyclists
+export var CYCLISTS = -1;               // the type of a group of cyclists
 
 function viewOf(k) {
   return k.type === CYCLISTS ? CYCLIST_VIEWS[k.dir] : TRUCK_VIEWS[k.type][k.dir];
@@ -98,7 +117,7 @@ function truckRoute(x, y, from, to) {
 }
 
 /* A truck of the given type on road tile t, about to drive on. */
-function newTruck(w, t, type) {
+export function newTruck(w, t, type) {
   var x = t % w.size, y = (t - x) / w.size, exits = w.roadExits(x, y);
   var d = exits[Math.floor(Math.random() * exits.length)];
   var p = lanePoint(x, y, d, 0);
@@ -134,8 +153,7 @@ truckMethods.attachTrucks = function (sprites, cyclistSprites) {
   for (var t = 0; t < w.road.length; t++) {
     if (w.road[t] && w.roadExits(t % w.size, Math.floor(t / w.size)).length) tiles.push(t);
   }
-  var trucks = Math.min(MAX_TRUCKS, Math.round(tiles.length / ROAD_TILES_PER_TRUCK));
-  var buses = Math.min(MAX_BUSES, Math.round(tiles.length / ROAD_TILES_PER_BUS));
+  var counts = roadVehicleCounts(tiles.length), trucks = counts.trucks, buses = counts.buses;
   this.trucks = [];
   for (var i = 0; i < trucks + buses; i++) {
     this.trucks.push(newTruck(w, tiles[Math.floor(Math.random() * tiles.length)], i < trucks
@@ -168,10 +186,48 @@ function enterNextTile(w, k) {
   k.heading = to;
 }
 
+/* The way truck k is moving, as a unit vector: to its next waypoint, or
+ * its heading at a tile's edge. */
+function motionOf(k) {
+  var t = k.route[0], dx = t ? t[0] - k.x : 0, dy = t ? t[1] - k.y : 0, d = Math.sqrt(dx * dx + dy * dy);
+  if (d < 1e-6) {
+    var h = ROAD_DIRS[k.heading];
+    return [h[1], h[2]];
+  }
+  return [dx / d, dy / d];
+}
+
+/* How far ahead of truck k, moving way m, the nearest truck in its lane
+ * going its way is, along m; Infinity if none is within FOLLOW_LOOK. */
+function gapAhead(trucks, ways, i) {
+  var k = trucks[i], m = ways[i], gap = Infinity;
+  for (var j = 0; j < trucks.length; j++) {
+    if (j === i) continue;
+    var o = trucks[j], rx = o.x - k.x, ry = o.y - k.y;
+    var along = rx * m[0] + ry * m[1];
+    if (along <= 0 || along >= gap || along > FOLLOW_LOOK) continue;
+    if (Math.abs(rx * m[1] - ry * m[0]) > LANE_HALF) continue;
+    if (ways[j][0] * m[0] + ways[j][1] * m[1] < FOLLOW_SAME) continue;
+    gap = along;
+  }
+  return gap;
+}
+
 truckMethods.updateTrucks = function (dt) {
-  var w = this.world;
-  this.trucks.forEach(function (k) {
-    var left = (k.type === CYCLISTS ? CYCLIST_SPEED : TRUCK_SPEED) * dt;
+  var w = this.world, trucks = this.trucks, ways = trucks.map(motionOf);
+  trucks.forEach(function (k, i) {
+    var full = (k.type === CYCLISTS ? CYCLIST_SPEED : TRUCK_SPEED) * dt, left = full;
+    if (k.ghost > 0) {
+      k.ghost -= dt;
+    } else {
+      var gap = gapAhead(trucks, ways, i);
+      if (gap < Infinity) left = Math.min(full * Math.max(0, Math.min(1, (gap - FOLLOW_GAP) / (FOLLOW_LOOK - FOLLOW_GAP))), Math.max(0, gap - FOLLOW_GAP));
+      k.waited = left < full * 0.05 ? (k.waited || 0) + dt : 0;
+      if (k.waited > FOLLOW_PATIENCE) {
+        k.ghost = FOLLOW_GHOST;
+        k.waited = 0;
+      }
+    }
     while (left > 0) {
       if (!k.route.length) enterNextTile(w, k);
       var target = k.route[0], dx = target[0] - k.x, dy = target[1] - k.y;
