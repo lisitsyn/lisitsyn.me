@@ -27,7 +27,7 @@ var SIGN_PAD = 3, SIGN_GAP = 2;    // px around the text, and above the truck
 
 /* Mail and goods trucks and buses of 1985 wander the roads: at each tile
  * a vehicle picks a random way on, never back unless the road ends. They
- * keep to the right of the road and round a tile's corner when turning,
+ * keep to the left of the road, as in Britain, and round a tile's corner when turning,
  * the way OpenTTD's road vehicles follow _road_drive_data. Per
  * vehicle, trucks first, then buses, the OpenGFX views for Direction
  * N..NW as [w, h, xoffs, yoffs]; printed by tools/build_opengfx_trucks.py. */
@@ -64,21 +64,22 @@ function directionOf(dx, dy) {
 }
 
 /* Where across a straight road a vehicle heading ROAD_DIRS[d] drives, in
- * world units across its tile: _roadveh_drive_data for driving on the
- * right (table/roadveh_movement.h). The road's middle is a little off the
- * tile's, so the lanes are not 8 either side of it. */
-var LANE = [5, 5, 9, 9];
+ * world units across its tile: on the left, as OpenTTD does with its
+ * road side set to the left (_roadveh_drive_data in
+ * table/roadveh_movement.h). The road's middle is a little off the
+ * tile's, at 7, so the lanes are not 8 either side of it. */
+var LANE = [9, 9, 5, 5];
 
 /* A world point on the lane of a vehicle heading d on tile (x, y), `along`
  * units from the tile's middle that way. */
-function lanePoint(x, y, d, along) {
+export function lanePoint(x, y, d, along) {
   var dir = ROAD_DIRS[d];
   return [x * 16 + (dir[1] ? 8 + dir[1] * along : LANE[d]), y * 16 + (dir[2] ? 8 + dir[2] * along : LANE[d])];
 }
 
 /* Waypoints through tile (x, y) for a truck heading `from`, leaving by
  * `to`. A turn is a curve from lane to lane, TURN_STEPS waypoints along
- * it, bent towards where the lanes cross: a left turn's crossing is out
+ * it, bent towards where the lanes cross: a right turn's crossing is out
  * by the tile's corner, which the road's curve leaves as grass. */
 var TURN_STEPS = 6;
 function truckRoute(x, y, from, to) {
