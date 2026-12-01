@@ -19,6 +19,7 @@
  */
 import { startAnalytics } from "./page/analytics.js";
 import { attachNews } from "./page/news.js";
+import { attachPilot } from "./page/pilot.js";
 import { attachToolbar } from "./page/toolbar.js";
 import { CAT_URL } from "./extras/cat.js";
 import { CAT_MOVE_INTERVAL, FIRST_CAT_MOVE_DELAY } from "./vehicles/helicopter.js";
@@ -84,11 +85,12 @@ function attachNewMap(button) {
  * pointers are ignored while dragging. A press that barely moves is a
  * click: on the cat it opens CAT_URL, on the mail truck or its sign MAIL_URL,
  * around the Swiss roll ROLL_URL; hovering there unrolls it,
- * and on the planned factory it shows or hides the factory's explainer.
+ * on the planned factory it shows or hides the factory's explainer, and on
+ * the helicopter it hands the visitor its controls (pilot.js).
  * Pressing and dragging also push the clouds away (waterMethods.pushClouds()). */
 var DRAG_IDLE = "idle", DRAG_DRAGGING = "dragging";
 var CLICK_SLOP = 4;                // CSS pixels a click may wander
-function attachPanning(canvas, view) {
+function attachPanning(canvas, view, pilot) {
   var drag = { state: DRAG_IDLE, id: null, x: 0, y: 0, moved: 0 };
   function linkAt(e) {
     var dpr = window.devicePixelRatio || 1, x = e.clientX * dpr, y = e.clientY * dpr;
@@ -99,6 +101,10 @@ function attachPanning(canvas, view) {
     return view.hitsRoll(e.clientX * dpr, e.clientY * dpr);
   }
   canvas.addEventListener("pointerleave", function () { view.hoverRoll(false); });
+  function onHelicopter(e) {
+    var dpr = window.devicePixelRatio || 1;
+    return view.hitsHelicopter(e.clientX * dpr, e.clientY * dpr);
+  }
   function onFactory(e) {
     var dpr = window.devicePixelRatio || 1;
     return view.hitsFactory(e.clientX * dpr, e.clientY * dpr);
@@ -114,7 +120,7 @@ function attachPanning(canvas, view) {
   canvas.addEventListener("pointermove", function (e) {
     view.touched();
     if (drag.state !== DRAG_DRAGGING) {
-      canvas.classList.toggle("on-link", linkAt(e) !== null || onFactory(e));
+      canvas.classList.toggle("on-link", linkAt(e) !== null || onFactory(e) || (onHelicopter(e) && !view.piloting()));
       if (e.pointerType === "mouse") view.hoverRoll(onRoll(e));
       return;
     }
@@ -131,8 +137,16 @@ function attachPanning(canvas, view) {
     drag = { state: DRAG_IDLE, id: null, x: 0, y: 0, moved: 0 };
     canvas.classList.remove("dragging");
     view.releaseClouds();
-    var link = click ? linkAt(e) : null;
-    if (link) window.location.assign(link);
+    /* The helicopter flies over everything, the cat on its rope too. */
+    var flying = click && pilot && !view.piloting() && onHelicopter(e);
+    var link = click && !flying ? linkAt(e) : null;
+    if (flying && view.takeHelicopter()) {
+      /* The news window sits where the controls go on a phone. */
+      var news = document.getElementById("news");
+      if (news && !news.hidden) news.querySelector(".closebox").click();
+      pilot.show();
+    }
+    else if (link) window.location.assign(link);
     else if (click && onFactory(e)) view.toggleFactoryPanel();
   }
   canvas.addEventListener("pointerup", end);
@@ -195,7 +209,7 @@ function start() {
     var bottom = statusbar ? statusbar.getBoundingClientRect().top : Infinity;
     if (holster) view.showStartBelow(top, bottom);
     window.addEventListener("resize", function () { view.resize(); });
-    attachPanning(canvas, view);
+    attachPanning(canvas, view, attachPilot(document.getElementById("pilot"), view));
     startFlights(view);
     startMoney(view);
     startTrucks(view);
@@ -241,11 +255,16 @@ function startShips(view) {
 }
 
 /* The cat sits still, so it shows with reduced motion too; only then
- * does the helicopter never come for it. */
+ * does the helicopter never come for it. It sits below the manager
+ * window, or anywhere above the status bar once that is closed. */
 function startCat(view, top, bottom) {
   var sprite = new Image();
   sprite.onload = function () {
     view.attachCat(sprite, top, bottom);
+    document.addEventListener("managerchange", function (e) {
+      var holster = document.getElementById("holster");
+      view.setCatView(e.detail.open && holster ? holster.getBoundingClientRect().bottom : 0, bottom);
+    });
     if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     var helicopter = new Image();
     helicopter.onload = function () {
@@ -258,11 +277,11 @@ function startCat(view, top, bottom) {
           else next(FIRST_CAT_MOVE_DELAY);
         }, delay);
       }
-      /* The first visit comes as soon as the page is in view. */
+      /* The first visit comes as soon as the page is in view and the cat
+       * has a spot (on a phone, maybe only once the manager window is closed). */
       function first() {
         window.setTimeout(function () {
-          if (!view.canSpawn()) return first();
-          view.launchHelicopter(true);
+          if (!view.canSpawn() || !view.launchHelicopter(true)) return first();
           next(randomBetween(CAT_MOVE_INTERVAL));
         }, FIRST_CAT_MOVE_DELAY);
       }

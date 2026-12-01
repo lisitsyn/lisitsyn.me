@@ -439,7 +439,7 @@ Viewport.prototype.touched = function () {
 /* How long to wait between frames at time `now`. */
 Viewport.prototype.frameMs = function (now) {
   var pressed = this.water && this.water.pushes && this.water.pushes.length;
-  var busy = now - (this.lastTouch || 0) < IDLE_AFTER_MS || pressed || this.rollMoving();
+  var busy = now - (this.lastTouch || 0) < IDLE_AFTER_MS || pressed || this.rollMoving() || this.piloting();
   return busy ? TICK_MS : IDLE_FRAME_MS;
 };
 

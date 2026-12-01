@@ -166,3 +166,25 @@ body { padding-bottom: 28px; }
 #settings-menu label { display: flex; align-items: center; gap: 6px; padding: 0 8px; color: #101010; cursor: pointer; }
 #settings-menu label:hover, #settings-menu label:focus-within { background: #101010; color: #fcfcfc; }
 #settings-menu input { margin: 0; accent-color: #548414; }
+
+/* The helicopter's controls (assets/js/page/pilot.js): a small window in the grey widget colours of the
+ * status bar, with a caption, a close box that lands, and a round pad with an arrow at each side and a knob
+ * that leans the way the helicopter flies, and a push button that drops the cat. Bottom right, where a right thumb reaches, above the status bar. */
+#pilot { position: fixed; right: 16px; bottom: 44px; z-index: 3; width: 176px; font-family: "OpenTTD Sans", "Helvetica Neue", Helvetica, sans-serif; font-size: 20px; line-height: 24px; -webkit-font-smoothing: none; user-select: none; -webkit-user-select: none; }
+#pilot[hidden] { display: none; }
+#pilot .caption { display: flex; }
+#pilot .closebox, #pilot h2, #pilot .body { border: 2px solid; border-color: #a8a8a8 #626562 #626562 #a8a8a8; background: #838583; }
+#pilot .closebox { flex: none; box-sizing: content-box; width: 24px; height: 24px; margin: 0; padding: 0; border-radius: 0; color: #101010; font: inherit; line-height: 24px; text-align: center; cursor: pointer; }
+#pilot .closebox:active { border-color: #626562 #a8a8a8 #a8a8a8 #626562; }
+#pilot h2 { flex: 1; margin: 0; padding: 0 6px; background: #548414; color: #fcfcfc; font: inherit; text-shadow: 2px 2px 0 #101010; }
+#pilot .body { padding: 12px; }
+#pilot .pad { position: relative; width: 148px; height: 148px; border-radius: 50%; border: 2px solid; border-color: #626562 #a8a8a8 #a8a8a8 #626562; box-sizing: border-box; background: #626562; touch-action: none; cursor: pointer; }
+#pilot .arrow { position: absolute; width: 0; height: 0; border: 9px solid transparent; }
+#pilot .arrow.up { top: 6px; left: 50%; margin-left: -9px; border-top: 0; border-bottom: 12px solid #a8a8a8; }
+#pilot .arrow.down { bottom: 6px; left: 50%; margin-left: -9px; border-bottom: 0; border-top: 12px solid #a8a8a8; }
+#pilot .arrow.left { left: 6px; top: 50%; margin-top: -9px; border-left: 0; border-right: 12px solid #a8a8a8; }
+#pilot .arrow.right { right: 6px; top: 50%; margin-top: -9px; border-right: 0; border-left: 12px solid #a8a8a8; }
+#pilot .knob { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px; border-radius: 50%; border: 2px solid; border-color: #a8a8a8 #626562 #626562 #a8a8a8; box-sizing: border-box; background: #838583; pointer-events: none; }
+#pilot .drop { display: block; box-sizing: border-box; width: 100%; height: 32px; margin: 10px 0 0; padding: 0; border: 2px solid; border-color: #a8a8a8 #626562 #626562 #a8a8a8; border-radius: 0; background: #838583; color: #fcfcfc; font: inherit; text-shadow: 2px 2px 0 #101010; cursor: pointer; }
+#pilot .drop:active { border-color: #626562 #a8a8a8 #a8a8a8 #626562; }
+#pilot .drop:disabled { color: #a8a8a8; text-shadow: none; cursor: default; }

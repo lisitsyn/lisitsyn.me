@@ -27,6 +27,10 @@ var HELICOPTER_CELL_W = 40, HELICOPTER_CELL_H = 32;
 var ROTOR_Z_OFFSET = 5;            // aircraft.h
 var ROTOR_FRAME_TIME = 0.05;       // seconds per rotor frame
 var CRUISE_HEIGHT = 120;           // world units above the ground
+/* World units between the ground and the paws of a cat on the rope, so
+ * the cat, nearly as tall as the rope is long, clears the ground and its
+ * shadow shows (catShadowSprite() in cat.js). */
+var CARRY_CLEARANCE = 48;
 var ROPE = 24;                     // world units from the helicopter to the cat
 var FLY_SPEED = 64;                // world units per second
 var CLIMB_SPEED = 32;              // world units per second
@@ -34,6 +38,18 @@ var MIN_HOP = 96;                  // world units, six tiles: the shortest move
 export var CAT_MOVE_INTERVAL = [10000, 20000];   // ms between visits
 export var FIRST_CAT_MOVE_DELAY = 1000;          // ms, and between retries
 var NEAR_START = 48;               // world units from the cat on the first visit
+/* Flown by the visitor (pilotMethods below): world units per second, how
+ * fast the camera closes on the helicopter (per second, exponential), and
+ * canvas pixels around its body that still count as a click on it. */
+var PILOT_SPEED = 96;
+var CAMERA_FOLLOW = 6;
+var HIT_SLOP = 8;
+/* World units: flying this near over the cat hooks it on; after setting
+ * it down, the helicopter must first get this far away again; and it
+ * sets the cat down on a free spot at most this far away. */
+var PICKUP_REACH = 12;
+var REARM_REACH = 32;
+var DROP_REACH = 64;
 
 /* The Direction (N..NW) closest to world movement (dx, dy). */
 function directionOf(dx, dy) {
@@ -67,7 +83,7 @@ helicopterMethods.attachHelicopter = function (sprites) {
 helicopterMethods.launchHelicopter = function (nearby) {
   var cat = this.cat, h = this.helicopter;
   if (!cat || cat.z !== null || !this.helicopterSprites) return false;
-  if (h && (h.carrying || h.steps.length > 1)) return false;
+  if (h && (h.piloted || h.carrying || h.steps.length > 1)) return false;
   /* Fly within the copy of the map in view (Viewport.prototype.period()). */
   var near = this.nearCamera(cat.x, cat.y);
   cat.x = near[0];
@@ -85,11 +101,10 @@ helicopterMethods.launchHelicopter = function (nearby) {
   var from = h ? [h.x, h.y] : [cat.x + away[0] / len * start, cat.y + away[1] / len * start];
   var dx = to[0] - cat.x, dy = to[1] - cat.y, hop = Math.hypot(dx, dy);
   var exit = [to[0] + dx / hop * reach, to[1] + dy / hop * reach];
-  var w = this.world, self = this;
-  function hookZ(p) { return w.pixelZ(p[0], p[1]) + self.catHeight() + ROPE; }
+  var hookZ = this.hookZ.bind(this);
   this.helicopter = {
-    x: from[0], y: from[1], z: h ? h.z : w.pixelZ(from[0], from[1]) + CRUISE_HEIGHT,
-    dir: directionOf(cat.x - from[0], cat.y - from[1]), time: h ? h.time : 0,
+    x: from[0], y: from[1], z: h ? h.z : this.world.pixelZ(from[0], from[1]) + CRUISE_HEIGHT,
+    dir: directionOf(cat.x - from[0], cat.y - from[1]), time: h ? h.time : 0, home: [cat.x, cat.y],
     steps: [
       { fly: [cat.x, cat.y] },
       { down: hookZ([cat.x, cat.y]) },
@@ -106,6 +121,18 @@ helicopterMethods.launchHelicopter = function (nearby) {
   return true;
 };
 
+/* The height the helicopter hovers at to hook or unhook the cat at world point p. */
+helicopterMethods.hookZ = function (p) {
+  return this.world.pixelZ(p[0], p[1]) + this.catHeight() + ROPE;
+};
+
+/* The height the helicopter flies at over its spot: CRUISE_HEIGHT, or
+ * high enough to keep a cat on the rope CARRY_CLEARANCE off the ground. */
+helicopterMethods.cruiseZ = function () {
+  var h = this.helicopter, ground = this.world.pixelZ(h.x, h.y);
+  return ground + (h.carrying ? Math.max(CRUISE_HEIGHT, CARRY_CLEARANCE + this.catHeight() + ROPE) : CRUISE_HEIGHT);
+};
+
 /* World units from the middle of the screen to past its corners: a
  * world unit moves at least 2 screen pixels, and the helicopter flies
  * CRUISE_HEIGHT pixels above its ground spot. */
@@ -118,9 +145,12 @@ helicopterMethods.updateHelicopter = function (dt) {
   var h = this.helicopter, w = this.world;
   if (!h) return;
   h.time += dt;
+  /* Flown by the visitor, it follows h.steps only while it hooks or
+   * sets down the cat, and is steered between. */
+  if (h.piloted && !h.steps.length) this.flyPiloted(dt);
   var left = dt;
-  while (h && left > 0) {
-    var step = h.steps[0], cruise = w.pixelZ(h.x, h.y) + CRUISE_HEIGHT;
+  while (h && left > 0 && h.steps.length) {
+    var step = h.steps[0], cruise = this.cruiseZ();
     if (step.fly) {
       var dx = step.fly[0] - h.x, dy = step.fly[1] - h.y, dist = Math.hypot(dx, dy);
       var move = Math.min(dist, FLY_SPEED * left);
@@ -130,7 +160,7 @@ helicopterMethods.updateHelicopter = function (dt) {
         h.y += dy / dist * move;
       }
       /* Follow the lie of the land at cruise height. */
-      var dz = w.pixelZ(h.x, h.y) + CRUISE_HEIGHT - h.z;
+      var dz = this.cruiseZ() - h.z;
       h.z += Math.sign(dz) * Math.min(Math.abs(dz), CLIMB_SPEED * left);
       left -= move / FLY_SPEED;
       if (move < dist) break;
@@ -150,13 +180,15 @@ helicopterMethods.updateHelicopter = function (dt) {
       }
     }
     h.steps.shift();
-    if (!h.steps.length) this.helicopter = h = null;
+    if (!h.steps.length && !h.piloted) this.helicopter = h = null;
+    else if (!h.steps.length) this.notifyPilot();
   }
   if (h && h.carrying) {
     this.cat.x = h.x;
     this.cat.y = h.y;
     this.cat.z = h.z - ROPE - this.catHeight();
   }
+  if (h && h.piloted) this.followHelicopter(dt);
 };
 
 /* A helicopter sprite or its shadow, as drawImage()'s arguments: row 0
@@ -183,7 +215,8 @@ function ropePixel() {
 }
 
 /* The helicopter, as entries like vehicleSprites()' in viewport.js:
- * its shadow (shadow: true, see drawSprites()), then, over everything
+ * its shadow and that of the cat it carries (shadow: true, see
+ * drawSprites()), then, over everything
  * but aircraft (over: true), the cat it carries on a rope, its body and
  * its rotor. */
 helicopterMethods.helicopterSpriteList = function () {
@@ -192,6 +225,8 @@ helicopterMethods.helicopterSpriteList = function () {
   /* Shadow placement as in SetAircraftPosition(). */
   var gy = h.y - (h.z - w.pixelZ(h.x, h.y)) / 8;
   var out = [{ e: this.helicopterSprite(this.helicopterShadow, 0, h.dir, h.x, gy, w.pixelZ(h.x, gy)), shadow: true }];
+  var catShadow = h.carrying ? this.catShadowSprite() : null;
+  if (catShadow) out.push({ e: catShadow, shadow: true });
   if (h.carrying) {
     var r = this.catRect(), s = this.scale, o = this.originAt(h.x, h.y);
     var top = o[1] + Math.round((h.x + h.y - h.z) * s), cat = this.catSpriteAt();
@@ -202,4 +237,139 @@ helicopterMethods.helicopterSpriteList = function () {
   out.push({ e: this.helicopterSprite(this.helicopterSprites, 0, h.dir, h.x, h.y, h.z), over: true });
   out.push({ e: this.helicopterSprite(this.helicopterSprites, 1, frame, h.x, h.y, h.z + ROTOR_Z_OFFSET), over: true });
   return out;
+};
+
+/* The world direction, of length 1, that moves a point the way screen
+ * vector (sx, sy) points, screen y running down: the inverse of
+ * RemapCoords() (u = 2 (y - x), v = x + y). [0, 0] for no movement. */
+export function screenToWorld(sx, sy) {
+  var wx = (sy - sx / 2) / 2, wy = (sy + sx / 2) / 2, len = Math.hypot(wx, wy);
+  return len ? [wx / len, wy / len] : [0, 0];
+}
+
+/* Is canvas pixel (px, py) on the helicopter's body, give or take HIT_SLOP? */
+helicopterMethods.hitsHelicopter = function (px, py) {
+  var h = this.helicopter;
+  if (!h || !this.helicopterSprites) return false;
+  var e = this.helicopterSprite(this.helicopterSprites, 0, h.dir, h.x, h.y, h.z), pad = HIT_SLOP * this.scale;
+  return px >= e[5] - pad && py >= e[6] - pad && px < e[5] + e[7] + pad && py < e[6] + e[8] + pad;
+};
+
+/* The visitor takes the controls: the helicopter stops its errand and
+ * hovers, the camera glides onto it and then follows it, and
+ * steerHelicopter() flies it. A cat on the rope stays on it. */
+helicopterMethods.takeHelicopter = function () {
+  var h = this.helicopter;
+  if (!h) return false;
+  h.piloted = true;
+  h.steps = [];
+  h.steer = [0, 0];
+  h.armed = true;
+  this.updateMode();
+  this.notifyPilot();
+  return true;
+};
+
+/* Tell the controls (pilot.js) that what they offer may have changed. */
+helicopterMethods.notifyPilot = function () {
+  if (this.onPilotChange) this.onPilotChange();
+};
+
+/* Can the visitor set the cat down now: flying it, the cat on the rope,
+ * and not busy hooking or unhooking? */
+helicopterMethods.canDropCat = function () {
+  var h = this.helicopter;
+  return !!(h && h.piloted && h.carrying && !h.steps.length);
+};
+
+/* Set the cat down on the free spot nearest the helicopter, if one is
+ * within DROP_REACH: fly there, hover down, unhook and climb back.
+ * Returns whether there was room. */
+helicopterMethods.dropCat = function () {
+  var h = this.helicopter;
+  if (!this.canDropCat()) return false;
+  var best = this.freeSpotsNear(h.x, h.y, DROP_REACH)[0];
+  if (!best) return false;
+  h.steps = [{ fly: best }, { down: this.hookZ(best) }, { hook: false }, { up: true }];
+  h.armed = false;
+  this.notifyPilot();
+  return true;
+};
+
+/* Screen vector (sx, sy), each in -1..1, screen y running down: the
+ * direction to fly in, and how fast, as a share of PILOT_SPEED. */
+helicopterMethods.steerHelicopter = function (sx, sy) {
+  var h = this.helicopter;
+  if (!h || !h.piloted) return;
+  h.steer = [sx, sy];
+  this.touched();
+};
+
+/* The visitor lets go: the helicopter sets down any cat it carries on the
+ * free spot in view nearest it, as on an errand, and flies off. */
+helicopterMethods.releaseHelicopter = function () {
+  var h = this.helicopter;
+  if (!h || !h.piloted) return;
+  h.piloted = false;
+  this.notifyPilot();
+  var reach = this.offScreenReach(), away = DIR_DELTA[h.dir], len = Math.hypot(away[0], away[1]);
+  if (h.carrying) {
+    /* With no free spot about as far as the screen reaches, the cat goes back where it was picked up. */
+    var to = this.freeSpotsNear(h.x, h.y, this.offScreenReach())[0] || this.nearCamera(h.home[0], h.home[1]);
+    h.steps = [{ fly: to }, { down: this.hookZ(to) }, { hook: false }, { up: true }, { fly: [to[0] + away[0] / len * reach, to[1] + away[1] / len * reach] }];
+  } else {
+    h.steps = [{ up: true }, { fly: [h.x + away[0] / len * reach, h.y + away[1] / len * reach] }];
+  }
+  this.updateMode();
+};
+
+/* A piloted helicopter: fly as steered at cruise height over the land,
+ * and hook the cat on when flying over it. */
+helicopterMethods.flyPiloted = function (dt) {
+  var h = this.helicopter;
+  var len = Math.min(1, Math.hypot(h.steer[0], h.steer[1]));
+  if (len > 0) {
+    var d = screenToWorld(h.steer[0], h.steer[1]);
+    h.dir = directionOf(d[0], d[1]);
+    h.x += d[0] * PILOT_SPEED * len * dt;
+    h.y += d[1] * PILOT_SPEED * len * dt;
+  }
+  var dz = this.cruiseZ() - h.z;
+  h.z += Math.sign(dz) * Math.min(Math.abs(dz), CLIMB_SPEED * dt);
+  var cat = this.cat;
+  if (h.carrying || !cat || cat.z !== null) return;
+  var c = this.nearCamera(cat.x, cat.y), gap = Math.hypot(c[0] - h.x, c[1] - h.y);
+  if (gap > REARM_REACH) h.armed = true;
+  if (!h.armed || gap > PICKUP_REACH) return;
+  h.steps = [{ fly: c }, { down: this.hookZ(c) }, { hook: true }, { up: true }];
+  this.notifyPilot();
+};
+
+/* Keep the camera on a piloted helicopter. */
+helicopterMethods.followHelicopter = function (dt) {
+  var h = this.helicopter;
+  /* Glide the camera's centre onto the helicopter's screen point. */
+  var near = this.nearCamera(h.x, h.y), k = 1 - Math.exp(-CAMERA_FOLLOW * dt);
+  var du = (near[1] - near[0]) * 2 - this.cu, dv = near[0] + near[1] - h.z - this.cv;
+  if (Math.abs(du) + Math.abs(dv) > 0.01) {
+    this.cu += du * k;
+    this.cv += dv * k;
+    this.wrap();
+    this.invalidate();
+  }
+  /* Keep it on the copy of the map in view, so it never drifts far. */
+  var k2 = this.nearestCopy(h.x, h.y), P = this.period();
+  if (!k2[0] && !k2[1]) return;
+  h.x += k2[0] * P;
+  h.y += k2[1] * P;
+  h.steps.forEach(function (step) { if (step.fly) step.fly = [step.fly[0] + k2[0] * P, step.fly[1] + k2[1] * P]; });
+  if (h.carrying) {
+    this.cat.x = h.x;
+    this.cat.y = h.y;
+  }
+};
+
+/* Is the visitor flying the helicopter? */
+helicopterMethods.piloting = function () {
+  return !!(this.helicopter && this.helicopter.piloted);
 };

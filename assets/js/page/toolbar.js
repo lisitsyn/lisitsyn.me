@@ -33,7 +33,8 @@ function attachStatusBar() {
 /* The manager window (#holster): WINDOW_OPEN or WINDOW_CLOSED. Its close
  * box closes it; the toolbar's manager button opens it again, like the
  * company button opens the company window in OpenTTD. Focus moves to the
- * control that brings it back. */
+ * control that brings it back, and a "managerchange" event on document
+ * tells the map (main.js), so the cat can sit where the window was. */
 function attachManagerWindow() {
   var WINDOW_OPEN = "open", WINDOW_CLOSED = "closed";
   var win = document.getElementById("holster");
@@ -47,6 +48,7 @@ function attachManagerWindow() {
     if (opener) opener.setAttribute("aria-expanded", String(state === WINDOW_OPEN));
     var focus = state === WINDOW_OPEN ? closeBox : opener;
     if (focus) focus.focus();
+    document.dispatchEvent(new CustomEvent("managerchange", { detail: { open: state === WINDOW_OPEN } }));
   }
   if (closeBox) closeBox.addEventListener("click", function () { set(WINDOW_CLOSED); });
   if (opener) opener.addEventListener("click", function () { set(WINDOW_OPEN); });
