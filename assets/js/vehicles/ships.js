@@ -126,7 +126,7 @@ function reflections(sprites) {
   var sheet = document.createElement("canvas");
   sheet.width = sprites.width;
   sheet.height = sprites.height;
-  var sctx = sheet.getContext("2d");
+  var sctx = sheet.getContext("2d", { willReadFrequently: true });
   sctx.drawImage(sprites, 0, 0);
   var cellH = Math.max.apply(null, SHIP_VIEWS.map(function (views) {
     return Math.max.apply(null, views.map(function (v) { return reflectionHeight(v[1]); }));

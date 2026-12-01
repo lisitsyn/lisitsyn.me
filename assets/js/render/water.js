@@ -46,7 +46,7 @@ function recolouredAtlas(atlas, colour) {
   var c = document.createElement("canvas");
   c.width = w;
   c.height = atlas.height;
-  var ctx = c.getContext("2d");
+  var ctx = c.getContext("2d", { willReadFrequently: true });
   ctx.drawImage(atlas, 0, 0);
   var img = ctx.getImageData(0, top, w, CELL_H), d = img.data;
   for (var p = 0; p < d.length; p += 4) {
