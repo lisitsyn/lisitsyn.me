@@ -16,7 +16,9 @@
 
 /* The effects, in the menu's order: their bit, and their name there. */
 export var EFFECT_CLOUDS = 1, EFFECT_SHADOWS = 2, EFFECT_WAVES = 4, EFFECT_REFLECTIONS = 8;
-export var EFFECT_GRASS = 16, EFFECT_WIND = 32, EFFECT_TREES = 64, EFFECT_HILLS = 1024;
+/* 32 was the wind in the grass, since dropped; it is not reused, as
+ * browsers may still have it saved. */
+export var EFFECT_GRASS = 16, EFFECT_TREES = 64, EFFECT_HILLS = 1024;
 export var SHOW_TREES = 128, SHOW_ROAD_VEHICLES = 256, SHOW_TRAINS = 512, SHOW_SHIPS = 2048, SHOW_AIRCRAFT = 4096;
 /* Groups of the menu, a divider between them. */
 var EFFECTS = [
@@ -26,7 +28,6 @@ var EFFECTS = [
   [EFFECT_REFLECTIONS, "Ship reflections"],
   [EFFECT_HILLS, "Smooth hills"],
   [EFFECT_GRASS, "Grass detail"],
-  [EFFECT_WIND, "Wind in the grass"],
   [EFFECT_TREES, "Swaying trees"],
 ];
 var SHOWN = [

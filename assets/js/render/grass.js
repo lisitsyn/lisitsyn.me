@@ -13,7 +13,7 @@
 import { glsl, glslConsts } from "./gl.js";
 import { MAX_PUSHES, PUSH_LIFE } from "./clouds.js";
 import { CELL_H, ROW_GRASS, ROW_WATER } from "../world/map.js";
-import { EFFECT_GRASS, EFFECT_HILLS, EFFECT_WIND } from "../page/settings.js";
+import { EFFECT_GRASS, EFFECT_HILLS } from "../page/settings.js";
 
 /* The colours of the OpenGFX grass sprites, which the rough land, rocks
  * and shore sprites have grass in too. In the terrain atlas the shader
@@ -226,17 +226,15 @@ vec3 hillLight(vec2 at) {
   return level / hillColour(face.yz) * pow(shade, HILL_CONTRAST) * tint;
 }`;
 
-/* Wind over the grass, as it looks from above: soft, round patches a
- * few tiles across where a gust bends the blades over to show their
- * paler undersides. Each swells and fades where it is over
- * GUST_SECONDS or so, and they all drift slowly, at
- * WIND_TILES_PER_SECOND, a way picked anew on each load. Gusts are
+/* The wind, for the trees to sway in (see treeWind() in
+ * shaders/land.js): soft, round gusts a few tiles across, each swelling
+ * and fading where it is over GUST_SECONDS or so, all drifting slowly,
+ * at WIND_TILES_PER_SECOND, a way picked anew on each load. Gusts are
  * GUST_CELLS per map period across; smaller ones, half the size, come
- * and go twice as fast among them.
+ * and go twice as fast among them. The grass does not show them.
  *
- * Pressing on the map (see MAX_PUSHES in clouds.js) pushes the gusts out
- * from under the finger, as it pushes the clouds and the sea, and sends
- * ripples through the grass while held: rings RIPPLE_LENGTH world units
+ * Pressing on the map (see MAX_PUSHES in clouds.js) sends ripples
+ * through the grass while held: rings RIPPLE_LENGTH world units
  * apart running out at RIPPLE_SPEED, dying away over RIPPLE_REACH. Once
  * the finger lifts the last ring runs on out and the rest settle. Noise
  * bends the rings by up to about RIPPLE_WOBBLE units. Rises and falls
@@ -263,10 +261,11 @@ export function grassWind(period, loopSeconds) {
   return [Math.round(cells * Math.cos(a)), Math.round(cells * Math.sin(a)), Math.round(loopSeconds / GUST_SECONDS), 0];
 }
 
-/* GLSL for the composite shader, after the sea's noise() and the
- * clouds' pushAt(): grassMoving(c, w, z, loop, period), the grass
- * colour c at world point w, z up, loop of the way through the loop. */
-export var GRASS_MOTION_GLSL = glsl`${glslConsts({ GUST_CELLS, PUSH_LIFE, RIPPLE_CLIMB, RIPPLE_LENGTH, RIPPLE_REACH, RIPPLE_SPEED, RIPPLE_WOBBLE }, { EFFECT_WIND, MAX_PUSHES })}
+/* GLSL for the composite shader, after the sea's noise():
+ * grassMoving(c, w, z, loop, period), the grass colour c at world point
+ * w, z up, with a press's ripples; and grassGust(w, loop, period), the
+ * wind for the trees, loop of the way through the loop. */
+export var GRASS_MOTION_GLSL = glsl`${glslConsts({ GUST_CELLS, PUSH_LIFE, RIPPLE_CLIMB, RIPPLE_LENGTH, RIPPLE_REACH, RIPPLE_SPEED, RIPPLE_WOBBLE }, { MAX_PUSHES })}
 uniform vec4 uGrassWind;
 uniform vec4 uPushGround[${MAX_PUSHES}];
 /* How the ripples from the pushes shade world point w at height z. A
@@ -302,17 +301,7 @@ float grassGust(vec2 w, float loop, float period) {
   return smoothstep(0.0, 0.5, gust);
 }
 vec3 grassMoving(vec3 c, vec2 w, float z, float loop, float period) {
-  if (!effect(EFFECT_WIND)) return c;
-  float pressed = 0.0, ripples = 0.0;
-  if (uPushCount > 0) {
-    vec2 moved = pushAt(w, z, pressed);
-    pressed = smoothstep(0.05, 0.6, pressed);
-    float lean;
-    ripples = grassRipples(w, z, period, lean);
-    w -= moved;
-  }
-  float bent = grassGust(w, loop, period) * (1.0 - pressed);
-  c *= 1.0 + 0.14 * bent;
-  c = mix(c, c * vec3(1.06, 1.06, 0.86), 0.5 * bent);
-  return c * (1.0 + ripples);
+  if (uPushCount == 0) return c;
+  float lean;
+  return c * (1.0 + grassRipples(w, z, period, lean));
 }`;
