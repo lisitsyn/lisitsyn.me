@@ -46,7 +46,9 @@ li, p { margin-bottom: 2rem; padding-top: 0.4rem; font-size: 2rem; font-weight: 
 
 #bio { display: flex; flex-wrap: wrap; gap: 12px 24px; padding: 12px; color: #fcfcfc; text-shadow: 2px 2px 0 #101010; }
 #bio .manager { margin: 0 auto; text-align: center; }
-#bio .manager img { display: block; margin: 0 auto; width: 184px; height: 238px; image-rendering: pixelated; }
+#bio .manager img, #bio .manager canvas { display: block; margin: 0 auto; width: 184px; height: 238px; image-rendering: pixelated; }
+/* The portrait shows as its <img> or, brighter than white, as a canvas (see portrait.js). */
+#bio .manager [hidden] { display: none; }
 #bio h1 { margin: 6px 0 0; padding: 0; color: #fcfcfc; font: inherit; }
 #bio .role { color: #90e05c; }
 #bio .details { flex: 1; min-width: 200px; display: grid; grid-template-columns: auto 1fr; gap: 12px; align-content: start; margin: 0; }

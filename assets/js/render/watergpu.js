@@ -15,7 +15,7 @@
 import { CLOUDS_GLSL, CLOUD_SETUP, cloudDrift } from "./clouds.js";
 import { gpuContext, gpuMipmaps, gpuProgram, gpuTexture } from "./gpu.js";
 import { grassWind } from "./grass.js";
-import { HDR_BOOST, hdrAvailable, hdrDevice, hdrWanted, onHdrChange } from "./hdr.js";
+import { HDR_BOOST, HDR_FORMAT, hdrAvailable, hdrCanvas, hdrDevice, hdrWanted, onHdrChange } from "./hdr.js";
 import { ATLAS_RAIL } from "../world/map.js";
 import { WATER_GLSL, WATER_SETUP } from "./water.js";
 import { effectsOn } from "../page/settings.js";
@@ -30,23 +30,7 @@ var PREMULTIPLIED = {
   alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha", operation: "add" },
 };
 var BLACK = [0, 0, 0, 1], CLEAR = [0, 0, 0, 0];
-var CANVAS_FORMAT = "rgba16float";
-
-/* A canvas showing brighter than white, or null where it cannot be had. */
-function hdrCanvas(device, p3, opaque) {
-  var canvas = document.createElement("canvas"), ctx = canvas.getContext("webgpu");
-  if (!ctx) return null;
-  try {
-    ctx.configure({
-      device: device, format: CANVAS_FORMAT, colorSpace: p3 ? "display-p3" : "srgb", toneMapping: { mode: "extended" },
-      alphaMode: opaque ? "opaque" : "premultiplied",
-    });
-  } catch (e) {
-    return null;
-  }
-  canvas.setAttribute("aria-hidden", "true");
-  return { canvas: canvas, ctx: ctx };
-}
+var CANVAS_FORMAT = HDR_FORMAT;
 
 /* The clouds' key frames, as cloudKeys() in clouds.js makes them. */
 function gpuCloudKeys(gpu, mipmaps, shape, light) {

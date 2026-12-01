@@ -1,9 +1,11 @@
 /*
  * High dynamic range: on a screen that can show brighter than white, the
  * sun's glitter on the sea, the foam and the clouds' sunlit tops are
- * shown brighter than white. Browsers show more than white only from a
+ * shown brighter than white, and so are the aircraft and the highlights
+ * of the manager's portrait. Browsers show more than white only from a
  * WebGPU canvas made for it, so there the map is drawn with WebGPU
- * (watergpu.js) instead of WebGL, while HDR is wanted.
+ * (watergpu.js) instead of WebGL, and the portrait on a canvas of its
+ * own (portrait.js) instead of its <img>, while HDR is wanted.
  *
  * Part of the OpenTTD-style map on the home page; see main.js.
  *
@@ -17,6 +19,26 @@ import { checkboxItem, dividerItem } from "../page/settings.js";
 /* How much brighter than white the brightest things may go: their light
  * is multiplied by up to 1 + HDR_BOOST (see hdrBoost() in gl.js). */
 export var HDR_BOOST = 2.5;
+
+/* The format of canvases that show brighter than white. */
+export var HDR_FORMAT = "rgba16float";
+
+/* A canvas of device's showing brighter than white, in Display P3 where
+ * p3, as { canvas, ctx }; null where it cannot be had. */
+export function hdrCanvas(device, p3, opaque) {
+  var canvas = document.createElement("canvas"), ctx = canvas.getContext("webgpu");
+  if (!ctx) return null;
+  try {
+    ctx.configure({
+      device: device, format: HDR_FORMAT, colorSpace: p3 ? "display-p3" : "srgb", toneMapping: { mode: "extended" },
+      alphaMode: opaque ? "opaque" : "premultiplied",
+    });
+  } catch (e) {
+    return null;
+  }
+  canvas.setAttribute("aria-hidden", "true");
+  return { canvas: canvas, ctx: ctx };
+}
 
 /* Whether the visitor wants HDR: HDR_ON unless they turned it off in the
  * settings menu, remembered in this browser. */

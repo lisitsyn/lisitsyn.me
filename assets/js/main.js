@@ -24,6 +24,7 @@ import { CAT_URL } from "./extras/cat.js";
 import { CAT_MOVE_INTERVAL, FIRST_CAT_MOVE_DELAY } from "./vehicles/helicopter.js";
 import { FIRST_FLIGHT_DELAY, FLIGHT_INTERVAL, randomBetween } from "./vehicles/aircraft.js";
 import { attachHdrOption } from "./render/hdr.js";
+import { attachHdrPortrait } from "./render/portrait.js";
 import { attachSettings, onEffectsChange } from "./page/settings.js";
 import { PROFILING } from "./render/profile.js";
 import { MONEY_INTERVAL, TEXT_FONT } from "./extras/money.js";
@@ -162,6 +163,7 @@ function start() {
   startAnalytics();
   attachToolbar();
   attachNews();
+  attachHdrPortrait(document.querySelector("#bio .manager img"));
   preventZoom();
   attachNewMap(document.getElementById("new-map-button"));
   attachHdrOption(document.getElementById("settings-menu"));
