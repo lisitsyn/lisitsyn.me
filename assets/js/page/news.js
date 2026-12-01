@@ -3,11 +3,11 @@
  * in news_gui.cpp): a white panel that slides up above the status bar with
  * the date and a "Citizens celebrate" headline (STR_NEWS_FIRST_*_ARRIVAL)
  * about the visitor: the browser and OS from the user agent, the site the
- * visitor came from, and where they are. The place starts as the country
- * from the time zone (or the language's region), then becomes the city,
- * region and country that this site's /identify answers from the
- * visitor's IP address (aws_cloudfront_function.identify in
- * terraform/main.tf). Nothing goes to anyone else.
+ * visitor came from, and where they are. The place is the city, region
+ * and country that this site's /identify answers from the visitor's IP
+ * address (aws_cloudfront_function.identify in terraform/main.tf); until
+ * it answers, or if it cannot, the country of the language's region
+ * (en-GB: United Kingdom). Nothing goes to anyone else.
  *
  * The window is NEWS_HIDDEN or NEWS_SHOWN. It appears once, shortly after
  * the page loads; its close box hides it, and clicking the status bar's news
@@ -15,7 +15,6 @@
  * with attachNews().
  */
 import { longDate } from "./date.js";
-import { TIMEZONE_COUNTRY } from "./timezones.js";
 
 var NEWS_HIDDEN = "hidden", NEWS_SHOWN = "shown";
 var NEWS_DELAY = 1500;              // ms after load, once the map has faded in
@@ -54,21 +53,13 @@ function describeVisit() {
   var browser = match(BROWSERS, ua), system = match(SYSTEMS, ua);
   /* iPads ask for desktop sites and say they are Macs; they have touch. */
   if (system && system.name === "macOS" && navigator.maxTouchPoints > 1) system = { name: "iPadOS" };
-  var zone = "", country = null;
-  try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) { /* old browser */ }
-  var code = TIMEZONE_COUNTRY[zone];
-  if (!code) {
-    /* No time zone: fall back to the region in the language, e.g. en-GB. */
-    var region = /-([A-Z]{2})\b/.exec(navigator.language || "");
-    code = region ? region[1] : null;
-  }
-  country = countryName(code);
+  var region = /-([A-Z]{2})\b/.exec(navigator.language || "");
   var from = "";
   try { from = document.referrer ? new URL(document.referrer).hostname.replace(/^www\./, "") : ""; } catch (e) { /* bad URL */ }
   if (from === window.location.hostname) from = "";
   var now = new Date();
   return {
-    place: country,
+    place: countryName(region ? region[1] : null),
     browser: browser ? browser.name + " " + browser.version : null,
     system: system ? system.name : null,
     from: from,
@@ -99,7 +90,7 @@ function identify(done) {
       var place = placeName(where);
       if (place) done(place);
     })
-    .catch(function () { /* the time zone's country stays */ });
+    .catch(function () { /* the language's country stays */ });
 }
 
 function headline(v) {
