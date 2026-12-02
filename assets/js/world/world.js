@@ -22,6 +22,7 @@ import { treeMethods } from "./trees.js";
 
 /* town: the sprite and house tables from towndata.js. */
 export function World(seed, town) {
+  this.seed = seed;
   var rnd = makeRandom(seed);
   this.town = town;
   var size = MAP_SIZE, dim = size + 1;

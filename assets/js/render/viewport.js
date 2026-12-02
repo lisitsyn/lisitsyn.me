@@ -11,6 +11,8 @@
  */
 import { aircraftMethods } from "../vehicles/aircraft.js";
 import { catMethods } from "../extras/cat.js";
+import { courierMethods } from "../extras/courier.js";
+import { townNameMethods } from "../extras/townnames.js";
 import { ATLAS_TERRAIN, ATLAS_TREES } from "../world/map.js";
 import { SHOW_ROAD_VEHICLES, SHOW_SHIPS, SHOW_TRAINS, SHOW_TREES, isOn } from "../page/settings.js";
 import { cpu, frame as profileFrame, now as profileNow } from "./profile.js";
@@ -367,12 +369,13 @@ Viewport.prototype.drawVehicles = function (vehicles) {
 
 /* What goes over the vehicles but under the clouds, as entries like
  * vehicleSprites()': { shadows, over }, the shadows of the aircraft and
- * the helicopter, and then the mail truck's sign and the helicopter. */
+ * the helicopter, and then the mail truck's sign, the helicopter and the
+ * town names. */
 Viewport.prototype.flyingSprites = function () {
   var heli = this.helicopterSpriteList(), sign = this.mailSignSprite();
   return {
     shadows: this.aircraftShadowSprites().concat(heli.filter(function (v) { return v.shadow; })),
-    over: (sign ? [sign] : []).concat(heli.filter(function (v) { return !v.shadow; })),
+    over: (sign ? [sign] : []).concat(heli.filter(function (v) { return !v.shadow; }), this.townLabelSprites()),
   };
 };
 
@@ -389,10 +392,11 @@ Viewport.prototype.drawSprites = function (list) {
 };
 
 /* With the GPU drawing everything else, the page's canvas holds only the
- * factory's blueprint (factory.js), which moves only with the camera:
- * drawn again only then, and otherwise left as it is. */
-Viewport.prototype.drawOverlay = function () {
-  var key = [this.canvas.width, this.canvas.height, this.scale, this.factory ? this.screenPoint(0, 0, 0).join() : ""].join();
+ * factory's blueprint (factory.js), which moves only with the camera, and
+ * the outline of the courier's landing spot (courier.js), which blinks:
+ * drawn again only when either changes, and otherwise left as it is. */
+Viewport.prototype.drawOverlay = function (now) {
+  var key = [this.canvas.width, this.canvas.height, this.scale, this.factory ? this.screenPoint(0, 0, 0).join() : "", this.courierKey(now)].join();
   if (key === this.overlayKey) {
     this.placeFactoryPanel();
     return;
@@ -400,6 +404,7 @@ Viewport.prototype.drawOverlay = function () {
   this.overlayKey = key;
   this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
   this.drawFactory();
+  this.drawCourierTarget(now);
 };
 
 /* Draw again, back to front and only inside the screen rectangle rect,
@@ -484,14 +489,16 @@ Viewport.prototype.frame = function (now) {
   cpu("ground and sea", t0);
   t0 = profileNow();
   if (onGpu) {
-    this.drawOverlay();
+    this.drawOverlay(now);
   } else {
     this.overlayKey = null;
     this.drawFactory();
+    this.drawCourierTarget(now);
     this.drawSprites(flying.shadows.concat(flying.over));
     this.drawTexts();
   }
   this.drawAircraft();
+  if (this.onFrame) this.onFrame();
   cpu("overlays", t0);
   if (!this.shown) {
     /* Fade in once the first frame is on the canvas (see #terrain.ready in css/main.css). */
@@ -504,4 +511,4 @@ Viewport.prototype.frame = function (now) {
   this.updateMode();
 };
 
-Object.assign(Viewport.prototype, factoryMethods, moneyMethods, aircraftMethods, truckMethods, shipMethods, rollViewMethods, trainMethods, catMethods, helicopterMethods, waterMethods, gpuWaterMethods);
+Object.assign(Viewport.prototype, factoryMethods, moneyMethods, aircraftMethods, truckMethods, shipMethods, rollViewMethods, trainMethods, catMethods, courierMethods, townNameMethods, helicopterMethods, waterMethods, gpuWaterMethods);

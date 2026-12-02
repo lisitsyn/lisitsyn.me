@@ -10,7 +10,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { DIR_DELTA } from "../world/map.js";
-import { glyphSheet, textWidth } from "../extras/money.js";
+import { signCanvas } from "../extras/money.js";
 import { SHOW_ROAD_VEHICLES, isOn } from "../page/settings.js";
 import { ROAD_DIRS } from "../world/towns.js";
 
@@ -22,8 +22,8 @@ export var truckMethods = {};
  * click on it or its sign opens MAIL_URL (see main.js). */
 export var MAIL_ADDRESS = "lisitsyn@hey.com", MAIL_URL = "mailto:" + MAIL_ADDRESS;
 var MAIL_TRUCK = 0;                // row of the MPS Mail Truck in TRUCK_VIEWS
-var SIGN_TEXT = "#fcfcfc", SIGN_FILL = "#548414", SIGN_EDGE = "#101010";
-var SIGN_PAD = 3, SIGN_GAP = 2;    // px around the text, and above the truck
+var SIGN_FILL = "#548414";
+var SIGN_GAP = 2;                  // px above the truck
 
 /* Mail and goods trucks and buses of 1985 wander the roads: at each tile
  * a vehicle picks a random way on, never back unless the road ends. They
@@ -127,25 +127,6 @@ export function newTruck(w, t, type) {
   };
 }
 
-/* The mail truck's sign, drawn once at 1x: the address over the company
- * colour in a dark frame. */
-function mailSign() {
-  var sheet = glyphSheet(SIGN_TEXT), glyphs = sheet.canvas;
-  var c = document.createElement("canvas"), ctx = c.getContext("2d");
-  c.width = textWidth(sheet, MAIL_ADDRESS) + 1 + 2 * SIGN_PAD + 2;
-  c.height = glyphs.height + 2;
-  ctx.fillStyle = SIGN_EDGE;
-  ctx.fillRect(0, 0, c.width, c.height);
-  ctx.fillStyle = SIGN_FILL;
-  ctx.fillRect(1, 1, c.width - 2, c.height - 2);
-  for (var k = 0, x = 1 + SIGN_PAD; k < MAIL_ADDRESS.length; k++) {
-    var g = sheet.glyphs[MAIL_ADDRESS[k]];
-    ctx.drawImage(glyphs, g.sx, 0, g.advance + 1, glyphs.height, x, 1, g.advance + 1, glyphs.height);
-    x += g.advance;
-  }
-  return c;
-}
-
 truckMethods.attachTrucks = function (sprites, cyclistSprites) {
   this.truckSprites = sprites;
   this.cyclistSprites = cyclistSprites;
@@ -167,7 +148,7 @@ truckMethods.attachTrucks = function (sprites, cyclistSprites) {
     var st = this.start, near = function (t) { return Math.abs(t % w.size - st[0]) + Math.abs(Math.floor(t / w.size) - st[1]); };
     var nearest = tiles.reduce(function (a, b) { return near(b) < near(a) ? b : a; });
     this.mailTruck = newTruck(w, nearest, MAIL_TRUCK);
-    this.mailSign = mailSign();
+    this.mailSign = signCanvas(MAIL_ADDRESS, SIGN_FILL);
     this.trucks.push(this.mailTruck);
   }
   this.updateMode();

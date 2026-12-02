@@ -28,7 +28,8 @@ var SHOP_HOUSES = /SHOPS|TOWN_HOUSES|OFFICE|WAREHOUSE|CINEMA|THEATER/, HOME_HOUS
 var TEXT_STEP_MS = 30, TEXT_STEPS = 74;
 /* {TINY_FONT} at 2x so it stays readable; TextColour::Red and ::Green. */
 export var TEXT_FONT = '12px "OpenTTD Small"', TEXT_HEIGHT = 14;
-var TEXT_COST = "#fc0000", TEXT_INCOME = "#90e05c", TEXT_SHADOW = "#101010";
+var TEXT_COST = "#fc0000", TEXT_SHADOW = "#101010";
+export var TEXT_INCOME = "#90e05c";
 
 function randomGmv() {
   /* Box-Muller */
@@ -41,7 +42,9 @@ function randomGmv() {
  * glyph sheet per colour, made once: every character the texts use, side by side, so showing text never makes new
  * canvases. Each glyph is the font drawn at 1x with its antialiasing
  * dropped, over a black shadow 1 px down and right. */
-var TEXT_CHARS = "0123456789$+- CPMGVEOW@.cehilmnosty";
+/* Digits and signs for the money, and every letter for the mail truck's
+ * address and the town names. */
+var TEXT_CHARS = "0123456789$+-,.!@ ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 var glyphSheets = {};
 
 export function glyphSheet(colour) {
@@ -80,6 +83,30 @@ export function textWidth(sheet, text) {
   var w = 0;
   for (var k = 0; k < text.length; k++) w += sheet.glyphs[text[k]].advance;
   return w;
+}
+
+/* `text` in white small text with its shadow, drawn once at 1x: on a
+ * sign, over `fill` in a dark frame like a station sign in OpenTTD (the
+ * mail truck's, trucks.js), or with no `fill` on its own (the town
+ * names, townnames.js). */
+var SIGN_TEXT = "#fcfcfc", SIGN_EDGE = "#101010", SIGN_PAD = 3;
+export function signCanvas(text, fill) {
+  var sheet = glyphSheet(SIGN_TEXT), glyphs = sheet.canvas, frame = fill ? 1 + SIGN_PAD : 0;
+  var c = document.createElement("canvas"), ctx = c.getContext("2d");
+  c.width = textWidth(sheet, text) + 1 + 2 * frame;
+  c.height = glyphs.height + (fill ? 2 : 0);
+  if (fill) {
+    ctx.fillStyle = SIGN_EDGE;
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.fillStyle = fill;
+    ctx.fillRect(1, 1, c.width - 2, c.height - 2);
+  }
+  for (var k = 0, x = frame; k < text.length; k++) {
+    var g = sheet.glyphs[text[k]];
+    ctx.drawImage(glyphs, g.sx, 0, g.advance + 1, glyphs.height, x, fill ? 1 : 0, g.advance + 1, glyphs.height);
+    x += g.advance;
+  }
+  return c;
 }
 
 function hexRgb(hex) {

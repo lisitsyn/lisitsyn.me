@@ -12,7 +12,8 @@
  * The window is NEWS_HIDDEN or NEWS_SHOWN. It appears once, shortly after
  * the page loads; its close box hides it, and clicking the status bar's news
  * panel shows it again, like ShowLastNewsMessage(). main.js starts it
- * with attachNews().
+ * with attachNews(), whose show() brings later news, such as the cat
+ * courier's orders (orders.js), in the same window.
  */
 import { longDate } from "./date.js";
 
@@ -103,8 +104,9 @@ function headline(v) {
 export function attachNews() {
   var win = document.getElementById("news");
   if (!win) return;
-  var visit = describeVisit();
+  var visit = describeVisit(), later = false;
   function fill() {
+    if (later) return;
     var text = headline(visit);
     win.querySelector(".news-date").textContent = visit.date;
     win.querySelector(".news-celebrate").textContent = text.celebrate;
@@ -137,4 +139,13 @@ export function attachNews() {
     }, NEWS_DELAY);
   }
   showWhenVisible();
+  return {
+    show: function (head, line) {
+      later = true;
+      win.querySelector(".news-date").textContent = longDate(new Date());
+      win.querySelector(".news-celebrate").textContent = head;
+      win.querySelector(".news-line").textContent = line;
+      set(NEWS_SHOWN);
+    },
+  };
 }

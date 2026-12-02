@@ -35,6 +35,7 @@ var ROPE = 24;                     // world units from the helicopter to the cat
 var FLY_SPEED = 64;                // world units per second
 var CLIMB_SPEED = 32;              // world units per second
 var MIN_HOP = 96;                  // world units, six tiles: the shortest move
+var SHORT_HOP = 32;                 // world units, two tiles: the shortest on a small screen
 export var CAT_MOVE_INTERVAL = [10000, 20000];   // ms between visits
 export var FIRST_CAT_MOVE_DELAY = 1000;          // ms, and between retries
 var NEAR_START = 48;               // world units from the cat on the first visit
@@ -93,7 +94,10 @@ helicopterMethods.launchHelicopter = function (nearby) {
     h.x = near[0];
     h.y = near[1];
   }
-  var spots = this.catSpots().filter(function (p) { return Math.hypot(p[0] - cat.x, p[1] - cat.y) >= MIN_HOP; });
+  /* On a small screen every spot may be nearer than MIN_HOP: then the farthest, if past SHORT_HOP. */
+  var all = this.catSpots(), gap = function (p) { return Math.hypot(p[0] - cat.x, p[1] - cat.y); };
+  var spots = all.filter(function (p) { return gap(p) >= MIN_HOP; });
+  if (!spots.length) spots = all.filter(function (p) { return gap(p) >= SHORT_HOP; }).sort(function (a, b) { return gap(b) - gap(a); }).slice(0, 1);
   if (!spots.length) return false;
   var to = spots[Math.floor(Math.random() * spots.length)];
   var reach = this.offScreenReach(), start = nearby ? NEAR_START : reach;
@@ -177,6 +181,7 @@ helicopterMethods.updateHelicopter = function (dt) {
         this.cat.y = h.y;
         this.cat.z = null;
         this.showMeow();
+        if (h.piloted) this.courierLanded();
       }
     }
     h.steps.shift();

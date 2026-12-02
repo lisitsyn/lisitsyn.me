@@ -188,3 +188,14 @@ body { padding-bottom: 28px; }
 #pilot .drop { display: block; box-sizing: border-box; width: 100%; height: 32px; margin: 10px 0 0; padding: 0; border: 2px solid; border-color: #a8a8a8 #626562 #626562 #a8a8a8; border-radius: 0; background: #838583; color: #fcfcfc; font: inherit; text-shadow: 2px 2px 0 #101010; cursor: pointer; }
 #pilot .drop:active { border-color: #626562 #a8a8a8 #a8a8a8 #626562; }
 #pilot .drop:disabled { color: #a8a8a8; text-shadow: none; cursor: default; }
+
+/* The cat courier (assets/js/page/orders.js), whose orders come as news: the arrow to the landing spot, a
+ * yellow triangle with a black edge that turns about its point; and the money earned, a status bar panel
+ * like OpenTTD's company money. Where the news window and the helicopter's controls would overlap, the
+ * controls sit above the news while it is up. */
+@media (max-width: 800px) { body:has(#news:not([hidden])) #pilot { bottom: 196px; } }
+#courier-arrow { position: fixed; left: 0; top: 0; z-index: 2; width: 0; height: 0; margin: -14px 0 0 -28px; border: 14px solid transparent; border-right: 0; border-left: 28px solid #fcf880; transform-origin: 28px 14px; filter: drop-shadow(2px 2px 0 #101010); pointer-events: none; }
+#courier-arrow[hidden] { display: none; }
+#statusbar .money { flex: none; width: 200px; color: #fcfcfc; }
+#statusbar .money[hidden] { display: none; }
+@media (max-width: 480px) { #statusbar .money { width: auto; padding: 0 12px; } }

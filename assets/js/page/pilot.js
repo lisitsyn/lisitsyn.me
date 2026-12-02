@@ -43,7 +43,8 @@ export function keysVector(held) {
   return len ? [sx / len, sy / len] : [0, 0];
 }
 
-export function attachPilot(root, view) {
+/* onHide: called when the visitor hands the controls back. */
+export function attachPilot(root, view, onHide) {
   if (!root) return null;
   var pad = root.querySelector(".pad"), knob = root.querySelector(".knob"), drop = root.querySelector(".drop");
   var state = PILOT_HIDDEN, press = null, held = new Set(), noRoom = null;
@@ -74,7 +75,10 @@ export function attachPilot(root, view) {
     root.hidden = state === PILOT_HIDDEN;
     press = null;
     held.clear();
-    if (state === PILOT_HIDDEN) view.releaseHelicopter();
+    if (state === PILOT_HIDDEN) {
+      view.releaseHelicopter();
+      if (onHide) onHide();
+    }
     else steer();
     refresh();
   }

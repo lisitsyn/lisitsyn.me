@@ -19,6 +19,7 @@
  */
 import { startAnalytics } from "./page/analytics.js";
 import { attachNews } from "./page/news.js";
+import { attachOrders } from "./page/orders.js";
 import { attachPilot } from "./page/pilot.js";
 import { attachToolbar } from "./page/toolbar.js";
 import { CAT_URL } from "./extras/cat.js";
@@ -86,11 +87,12 @@ function attachNewMap(button) {
  * click: on the cat it opens CAT_URL, on the mail truck or its sign MAIL_URL,
  * around the Swiss roll ROLL_URL; hovering there unrolls it,
  * on the planned factory it shows or hides the factory's explainer, and on
- * the helicopter it hands the visitor its controls (pilot.js).
+ * the helicopter it hands the visitor its controls (pilot.js) and a town
+ * asks for the cat (orders.js).
  * Pressing and dragging also push the clouds away (waterMethods.pushClouds()). */
 var DRAG_IDLE = "idle", DRAG_DRAGGING = "dragging";
 var CLICK_SLOP = 4;                // CSS pixels a click may wander
-function attachPanning(canvas, view, pilot) {
+function attachPanning(canvas, view, pilot, orders) {
   var drag = { state: DRAG_IDLE, id: null, x: 0, y: 0, moved: 0 };
   function linkAt(e) {
     var dpr = window.devicePixelRatio || 1, x = e.clientX * dpr, y = e.clientY * dpr;
@@ -141,10 +143,8 @@ function attachPanning(canvas, view, pilot) {
     var flying = click && pilot && !view.piloting() && onHelicopter(e);
     var link = click && !flying ? linkAt(e) : null;
     if (flying && view.takeHelicopter()) {
-      /* The news window sits where the controls go on a phone. */
-      var news = document.getElementById("news");
-      if (news && !news.hidden) news.querySelector(".closebox").click();
       pilot.show();
+      if (orders) orders.show();
     }
     else if (link) window.location.assign(link);
     else if (click && onFactory(e)) view.toggleFactoryPanel();
@@ -176,7 +176,7 @@ function loadImage(url) {
 function start() {
   startAnalytics();
   attachToolbar();
-  attachNews();
+  var news = attachNews();
   attachHdrPortrait(document.querySelector("#bio .manager img"));
   preventZoom();
   attachNewMap(document.getElementById("new-map-button"));
@@ -209,9 +209,12 @@ function start() {
     var bottom = statusbar ? statusbar.getBoundingClientRect().top : Infinity;
     if (holster) view.showStartBelow(top, bottom);
     window.addEventListener("resize", function () { view.resize(); });
-    attachPanning(canvas, view, attachPilot(document.getElementById("pilot"), view));
+    var orders = attachOrders(news, document.getElementById("courier-arrow"), document.getElementById("statusbar-money"), view);
+    var pilot = attachPilot(document.getElementById("pilot"), view, orders && orders.hide);
+    attachPanning(canvas, view, pilot, orders);
     startFlights(view);
     startMoney(view);
+    startTownNames(view);
     startTrucks(view);
     startShips(view);
     startTrains(view);
@@ -227,6 +230,14 @@ function startMoney(view) {
       if (view.canSpawn()) view.showMoney();
     }, MONEY_INTERVAL);
   }
+  if (document.fonts && document.fonts.load) document.fonts.load(TEXT_FONT).then(run, run);
+  else run();
+}
+
+/* The town names are drawn in TEXT_FONT, so wait for it; they show
+ * with reduced motion too. */
+function startTownNames(view) {
+  function run() { view.attachTownNames(); }
   if (document.fonts && document.fonts.load) document.fonts.load(TEXT_FONT).then(run, run);
   else run();
 }
