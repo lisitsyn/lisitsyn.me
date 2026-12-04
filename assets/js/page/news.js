@@ -9,16 +9,20 @@
  * it answers, or if it cannot, the country of the language's region
  * (en-GB: United Kingdom). Nothing goes to anyone else.
  *
- * The window is NEWS_HIDDEN or NEWS_SHOWN. It appears once, shortly after
- * the page loads; its close box hides it, and clicking the status bar's news
- * panel shows it again, like ShowLastNewsMessage(). main.js starts it
+ * The window is NEWS_HIDDEN, NEWS_SHOWN or NEWS_LEAVING. It appears once,
+ * shortly after the page loads, and NEWS_STAY later rolls back down
+ * (NEWS_LEAVING, for NEWS_ROLL) unless the pointer is over it; its close
+ * box hides it at once, and clicking the status bar's news panel shows it
+ * again, like ShowLastNewsMessage(). main.js starts it
  * with attachNews(), whose show() brings later news, such as the cat
  * courier's orders (orders.js), in the same window.
  */
 import { longDate } from "./date.js";
 
-var NEWS_HIDDEN = "hidden", NEWS_SHOWN = "shown";
+var NEWS_HIDDEN = "hidden", NEWS_SHOWN = "shown", NEWS_LEAVING = "leaving";
 var NEWS_DELAY = 1500;              // ms after load, once the map has faded in
+var NEWS_STAY = 10000;              // ms a news item stays up
+var NEWS_ROLL = 500;                // ms of the roll down, as in main.css
 
 /* User agent patterns, most specific first: Edge and Opera also say Chrome,
  * and Chrome also says Safari. */
@@ -118,12 +122,30 @@ export function attachNews() {
     fill();
   });
 
-  var state = NEWS_HIDDEN;
+  var state = NEWS_HIDDEN, timer = null, hovered = false;
   function set(next) {
+    window.clearTimeout(timer);
+    timer = null;
+    if (next === NEWS_SHOWN) stay();
+    if (next === NEWS_LEAVING) timer = window.setTimeout(function () { set(NEWS_HIDDEN); }, NEWS_ROLL);
     if (next === state) return;
     state = next;
     win.hidden = state === NEWS_HIDDEN;
+    win.classList.toggle("leaving", state === NEWS_LEAVING);
   }
+  /* Roll down NEWS_STAY from now, or once the pointer leaves the window. */
+  function stay() {
+    window.clearTimeout(timer);
+    timer = hovered ? null : window.setTimeout(function () { set(NEWS_LEAVING); }, NEWS_STAY);
+  }
+  win.addEventListener("pointerenter", function () {
+    hovered = true;
+    if (state === NEWS_SHOWN) stay();
+  });
+  win.addEventListener("pointerleave", function () {
+    hovered = false;
+    if (state === NEWS_SHOWN) stay();
+  });
   win.querySelector(".closebox").addEventListener("click", function () { set(NEWS_HIDDEN); });
   var panel = document.getElementById("statusbar-news");
   if (panel) panel.addEventListener("click", function () { set(NEWS_SHOWN); });
