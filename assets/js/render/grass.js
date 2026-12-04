@@ -154,12 +154,21 @@ var HILL_RGB = [
 ];
 var HILL_SHADE = [[82.0, 54.3, 49.0], [86.3, 68.1, 52.0], [102.3, 96.8, 59.7]];
 var HILL_REACH = 12, HILL_CONTRAST = 1.6, HILL_TINT = 0.35;
+/* Where a tile is halved along the north-south diagonal, a vertical fold
+ * in its sprite, OpenGFX blends the two faces over a few pixel columns:
+ * the column left of the fold is about a quarter of the way from the west
+ * face's colour to the east face's, the fold's column half, the next nine
+ * tenths. The faces' colours blend across the fold as well, over
+ * FOLD_BLEND sprite pixels, or that column stands out as a line. */
+var FOLD_BLEND = 3;
 
 /* GLSL for the grass shader, given uHeight (each tile corner's height in
  * levels), uPeriod and EFFECTS_GLSL: hillLight(at), what each channel of the grass at
- * sprite pixel `at` from the map origin is multiplied by to light it
- * smoothly instead of as its sprite. */
-export var HILL_GLSL = glsl`${glslConsts({ HILL_CONTRAST, HILL_REACH, HILL_TINT }, { EFFECT_HILLS })}
+ * point `at` from the map origin, in sprite pixels, is multiplied by to light it
+ * smoothly instead of as its sprite. Pass a pixel's centre: its corner lies on the
+ * edge between two faces for the pixels along tile edges and folds, and the wrong
+ * face's colour there shows as a line. */
+export var HILL_GLSL = glsl`${glslConsts({ FOLD_BLEND, HILL_CONTRAST, HILL_REACH, HILL_TINT }, { EFFECT_HILLS })}
 float hillShade(vec2 g) {
   vec2 a = clamp(g * 2.0 + 1.0, 0.0, 2.0), i = min(floor(a), 1.0), f = a - i;
   float s[9] = float[](${[].concat.apply([], HILL_SHADE).map(glslFloat).join(", ")});
@@ -197,6 +206,17 @@ vec3 hillFace(vec2 w) {
   }
   return vec3(z, g / 16.0);
 }
+/* The mean colour of the sprite's face at world point w, face being
+ * hillFace(w), blended across a north-south fold (see FOLD_BLEND). */
+vec3 hillFaceColour(vec2 w, vec3 face) {
+  vec2 t = floor(w / 16.0), f = w / 16.0 - t;
+  float hn = hillCorner(t), hw = hillCorner(t + vec2(1.0, 0.0)), he = hillCorner(t + vec2(0.0, 1.0)), hs = hillCorner(t + 1.0);
+  if (hn != hs || (hw == he && hn >= hw)) return hillColour(face.yz);
+  /* Sprite pixels east of the fold; the fold's column is 0 to 1. */
+  float u = 32.0 * (f.y - f.x);
+  float k = clamp((u - 0.5) / FOLD_BLEND + 0.5, 0.0, 1.0);
+  return mix(hillColour(vec2(hw - hn, hs - hw) / 16.0), hillColour(vec2(hs - he, he - hn) / 16.0), k);
+}
 /* The corner heights between the corners, bilinearly. */
 float hillHeight(vec2 w) {
   vec2 t = floor(w / 16.0), f = w / 16.0 - t;
@@ -223,7 +243,7 @@ vec3 hillLight(vec2 at) {
   g /= 6.0 * r;
   float shade = hillShade(g) / ${glslFloat(HILL_SHADE[1][1])};
   vec3 level = hillColour(vec2(0.0)), tint = pow(hillColour(g) / level / shade, vec3(HILL_TINT));
-  return level / hillColour(face.yz) * pow(shade, HILL_CONTRAST) * tint;
+  return level / hillFaceColour(w, face) * pow(shade, HILL_CONTRAST) * tint;
 }`;
 
 /* The wind, for the trees to sway in (see treeWind() in

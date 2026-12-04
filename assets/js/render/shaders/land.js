@@ -61,7 +61,7 @@ void main() {
   }
   vec2 at = floor((gl_FragCoord.xy - uOrigin) / uScale);
   float d = texelFetch(uCoast, ivec2(gl_FragCoord.xy / uScale), 0).r * BEACH_REACH;
-  fragColor = beach(grassy ? grass(grassColour(ground.rgb) * hillLight(at), at, uPeriod) : vec3(0.0), grassy, at, d, uPeriod);
+  fragColor = beach(grassy ? grass(grassColour(ground.rgb) * hillLight(at + 0.5), at, uPeriod) : vec3(0.0), grassy, at, d, uPeriod);
   if (grassy && fragColor.a == 1.0) fragColor.a = GRASS_ALPHA;
 }`;
 
