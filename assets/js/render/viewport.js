@@ -30,13 +30,19 @@ import { gpuWaterMethods } from "./watergpu.js";
 /* Sprite entries: atlas, sx, sy, w, h, left, top, and for a tree or
  * building the x + y of the tile it is drawn with, which decides what
  * it hides (see vehicleSprites()), or -1 for the ground. */
-/* MILLISECONDS_PER_TICK */
-var TICK_MS = 27;
-/* Left alone for IDLE_AFTER_MS, with nothing pressed into the clouds or
- * the roll still, the map draws only every IDLE_FRAME_MS, about 30 times
- * a second rather than 37; everything moves by the time gone, so as far
- * all the same. Any pointer on the map brings it back at once. */
-var IDLE_AFTER_MS = 3000, IDLE_FRAME_MS = 33;
+/* While anything is busy (see frameMs()) the map draws every TICK_MS,
+ * 60 times a second, so vehicles move in small, even steps. */
+var TICK_MS = 1000 / 60;
+/* Left alone for IDLE_AFTER_MS, with nothing pressed into the clouds,
+ * the roll still and no vehicle moving on screen, the map draws only
+ * every IDLE_FRAME_MS, 30 times a second; everything moves by the time
+ * gone, so as far all the same. Any pointer on the map brings it back
+ * at once. */
+var IDLE_AFTER_MS = 3000, IDLE_FRAME_MS = 1000 / 30;
+/* requestAnimationFrame's times wobble by a little: a frame is drawn once
+ * this close to its time, or a frame due every second refresh would now
+ * and then wait for a third, and the steps would come unevenly. */
+var FRAME_SLACK_MS = 4;
 var SPRITE_FIELDS = 8;
 /* Trees and buildings up to this many tiles away from a vehicle, in x and
  * in y, can hide it; the tallest OpenGFX houses reach about 3 tiles up. */
@@ -340,12 +346,17 @@ Viewport.prototype.vehicleSprites = function () {
   this.signals.forEach(function (k) { list.push([k, this.signalSprite]); }, this);
   if (this.cat && this.cat.z === null) list.push([this.cat, this.catSpriteAt]);
   var roll = this.rollEntry(), out = roll ? [roll] : [];
+  /* Signals and the sitting cat hold still; anything else on screen
+   * keeps the frame rate up (frameMs()). */
+  var moving = false;
   list.forEach(function (v) {
     var e = v[1].call(this, v[0]);
     if (!e) return;
+    if (v[1] !== this.signalSprite && v[1] !== this.catSpriteAt) moving = true;
     var p = this.nearCamera(v[0].x, v[0].y);
     out.push({ e: e, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: p[0] + p[1] });
   }, this);
+  this.movingInView = moving;
   /* By how near the viewer each is, x + y in world units, not by tile:
    * two wagons either side of a tile's edge would sort the wrong way
    * round, and swap as the train rolls. */
@@ -444,16 +455,16 @@ Viewport.prototype.touched = function () {
 /* How long to wait between frames at time `now`. */
 Viewport.prototype.frameMs = function (now) {
   var pressed = this.water && this.water.pushes && this.water.pushes.length;
-  var busy = now - (this.lastTouch || 0) < IDLE_AFTER_MS || pressed || this.rollMoving() || this.piloting();
+  var busy = now - (this.lastTouch || 0) < IDLE_AFTER_MS || pressed || this.rollMoving() || this.piloting() || this.movingInView;
   return busy ? TICK_MS : IDLE_FRAME_MS;
 };
 
 Viewport.prototype.frame = function (now) {
   if (this.mode === MODE_ANIMATING) {
-    /* Move things at OpenTTD's tick rate rather than every display frame,
-     * which saves battery, and less often still when left alone (see
-     * IDLE_AFTER_MS); camera moves still draw at once. */
-    if (this.lastTick !== null && now - this.lastTick < this.frameMs(now) && !this.groundDirty) {
+    /* Move things at most 60 times a second rather than every display
+     * frame, which saves battery on faster screens, and 30 times when
+     * nothing is busy (see frameMs()); camera moves still draw at once. */
+    if (this.lastTick !== null && now - this.lastTick < this.frameMs(now) - FRAME_SLACK_MS && !this.groundDirty) {
       this.requestFrame();
       return;
     }
