@@ -211,12 +211,21 @@ function straightAhead(w, k) {
   return d;
 }
 
-/* The speed truck k, whose own speed is `base`, wants now: SPRINT with
- * SPRINT_TILES of straight road ahead, else its own, and never so fast
- * that braking at BRAKING cannot bring it down to CORNER by the turn. */
-function wantedSpeed(w, k, base) {
-  var d = straightAhead(w, k), top = d >= SPRINT_TILES * 16 ? SPRINT : 1;
+/* The speed a vehicle whose own speed is `base` wants `d` world units
+ * before its next turn: SPRINT with SPRINT_TILES of straight ahead, else
+ * its own, and never so fast that braking at BRAKING cannot bring it
+ * down to CORNER by the turn. Ships (ships.js) go by it too. */
+export function speedBeforeTurn(d, base) {
+  var top = d >= SPRINT_TILES * 16 ? SPRINT : 1;
   return base * Math.min(top, Math.sqrt(CORNER * CORNER + 2 * BRAKING * d / base));
+}
+
+/* Speed `speed` moved towards `want` over dt seconds, for a vehicle
+ * whose own speed is `base`; braking follows the curve in
+ * speedBeforeTurn(), and twice BRAKING here keeps it on the curve
+ * between frames. */
+export function nextSpeed(speed, want, base, dt) {
+  return speed < want ? Math.min(want, speed + ACCELERATION * base * dt) : Math.max(want, speed - 2 * BRAKING * base * dt);
 }
 
 /* The way truck k is moving, as a unit vector: to its next waypoint, or
@@ -249,11 +258,9 @@ function gapAhead(trucks, ways, i) {
 truckMethods.updateTrucks = function (dt) {
   var w = this.world, trucks = this.trucks, ways = trucks.map(motionOf);
   trucks.forEach(function (k, i) {
-    var base = k.type === CYCLISTS ? CYCLIST_SPEED : TRUCK_SPEED, want = wantedSpeed(w, k, base);
+    var base = k.type === CYCLISTS ? CYCLIST_SPEED : TRUCK_SPEED, want = speedBeforeTurn(straightAhead(w, k), base);
     if (k.speed === undefined) k.speed = Math.min(base, want);
-    /* Braking follows the curve in wantedSpeed(); twice BRAKING here
-     * keeps it on the curve between frames. */
-    k.speed = k.speed < want ? Math.min(want, k.speed + ACCELERATION * base * dt) : Math.max(want, k.speed - 2 * BRAKING * base * dt);
+    k.speed = nextSpeed(k.speed, want, base, dt);
     var full = k.speed * dt, left = full;
     if (k.ghost > 0) {
       k.ghost -= dt;

@@ -10,13 +10,16 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { DIR_DELTA, GROUND_SEA } from "../world/map.js";
+import { nextSpeed, speedBeforeTurn } from "./trucks.js";
 
 export var shipMethods = {};
 
 /* Oil tankers, cargo ships and ferries of 1985 wander the open sea: from
  * each tile's middle a ship sails on to a neighbouring sea tile, mostly
  * straight ahead, otherwise turning by at most 45 degrees, so it sweeps
- * round like OpenTTD's ships. It turns back only when cornered. Per ship,
+ * round like OpenTTD's ships. It turns back only when cornered. Like the
+ * road vehicles (speedBeforeTurn() in trucks.js), it speeds up on a long
+ * straight course and slows for a turn, planning SHIP_PLAN tiles ahead. Per ship,
  * the OpenGFX views for Direction N..NW as [w, h, xoffs, yoffs]; printed
  * by tools/build_opengfx_ships.py. */
 var SHIP_VIEWS = [[[19,39,-8,-15],[56,32,-44,-1],[73,18,-35,-6],[56,33,-5,-2],[19,42,-8,-18],[56,33,-44,-4],[73,18,-37,-7],[56,31,-8,0]],[[19,51,-8,-19],[67,41,-62,-3],[86,22,-42,-9],[67,42,-5,-4],[19,53,-8,-25],[66,42,-60,-4],[86,22,-44,-10],[66,42,-3,-3]],[[16,32,-7,-15],[42,28,-44,2],[52,19,-24,-6],[42,25,2,3],[16,26,-7,-12],[42,25,-45,4],[52,19,-26,-8],[42,28,2,1]]];
@@ -227,13 +230,45 @@ function blocked(ships, k, period) {
   });
 }
 
-/* Ship k turns round, to sail back to the middle of the tile it left. */
+/* Ship k turns round, to sail back to the middle of the tile it left,
+ * pulling away from a standstill and planning its course afresh. */
 function turnBack(w, k) {
   var dd = DIR_DELTA[k.dir];
   k.tx += dd[0];
   k.ty += dd[1];
   k.dir = (k.dir + 4) % 8;
+  k.plan = [];
+  k.speed = 0;
   wrapShip(w, k);
+}
+
+/* Fill ship k's `plan` with the courses it will leave the next SHIP_PLAN
+ * tile middles by (nextCourse()), the first the one it is sailing to;
+ * planning stops at one with no way on (-1). */
+var SHIP_PLAN = 5;
+function planCourse(w, k) {
+  var plan = k.plan || (k.plan = []), x = k.tx, y = k.ty, d = k.dir;
+  for (var i = 0; i < plan.length && d >= 0; i++) {
+    x += DIR_DELTA[d][0];
+    y += DIR_DELTA[d][1];
+    d = plan[i];
+  }
+  while (plan.length < SHIP_PLAN && d >= 0) {
+    x += DIR_DELTA[d][0];
+    y += DIR_DELTA[d][1];
+    d = nextCourse(w, x, y, d);
+    plan.push(d);
+  }
+}
+
+/* How far ship k sails straight on before its next turn, in world units,
+ * at most to the end of its plan. */
+function straightAhead(w, k) {
+  planCourse(w, k);
+  var dd = DIR_DELTA[k.dir], step = 16 * Math.hypot(dd[0], dd[1]);
+  var d = Math.hypot((k.tx + dd[0]) * 16 + 8 - k.x, (k.ty + dd[1]) * 16 + 8 - k.y);
+  for (var i = 0; i < k.plan.length && k.plan[i] === k.dir; i++) d += step;
+  return d;
 }
 
 shipMethods.updateShips = function (dt) {
@@ -250,7 +285,10 @@ shipMethods.updateShips = function (dt) {
       k.stopped = SHIP_STOP_SECONDS;
       return;
     }
-    var left = SHIP_SPEED * dt;
+    var want = speedBeforeTurn(straightAhead(w, k), SHIP_SPEED);
+    if (k.speed === undefined) k.speed = Math.min(SHIP_SPEED, want);
+    k.speed = nextSpeed(k.speed, want, SHIP_SPEED, dt);
+    var left = k.speed * dt;
     while (left > 0 && k.dir >= 0) {
       var dd = DIR_DELTA[k.dir];
       var gx = (k.tx + dd[0]) * 16 + 8, gy = (k.ty + dd[1]) * 16 + 8;
@@ -262,7 +300,8 @@ shipMethods.updateShips = function (dt) {
         k.ty += dd[1];
         wrapShip(w, k);
         left -= dist;
-        k.dir = nextCourse(w, k.tx, k.ty, k.dir);
+        planCourse(w, k);
+        k.dir = k.plan.shift();
       } else {
         k.x += dx / dist * left;
         k.y += dy / dist * left;
