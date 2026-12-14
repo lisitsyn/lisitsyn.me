@@ -14,7 +14,7 @@ import { catMethods } from "../extras/cat.js";
 import { courierMethods } from "../extras/courier.js";
 import { townNameMethods } from "../extras/townnames.js";
 import { ATLAS_TERRAIN, ATLAS_TREES } from "../world/map.js";
-import { SHOW_ROAD_VEHICLES, SHOW_SHIPS, SHOW_TRAINS, SHOW_TREES, isOn } from "../page/settings.js";
+import { SHOW_AIRCRAFT, SHOW_ROAD_VEHICLES, SHOW_SHIPS, SHOW_TRAINS, SHOW_TREES, isOn } from "../page/settings.js";
 import { cpu, frame as profileFrame, now as profileNow } from "./profile.js";
 import { helicopterMethods } from "../vehicles/helicopter.js";
 import { moneyMethods } from "../extras/money.js";
@@ -455,7 +455,9 @@ Viewport.prototype.touched = function () {
 /* How long to wait between frames at time `now`. */
 Viewport.prototype.frameMs = function (now) {
   var pressed = this.water && this.water.pushes && this.water.pushes.length;
-  var busy = now - (this.lastTouch || 0) < IDLE_AFTER_MS || pressed || this.rollMoving() || this.piloting() || this.movingInView;
+  /* An aircraft only flies while crossing the screen (launchAircraft()). */
+  var flying = this.aircraft.length > 0 && isOn(SHOW_AIRCRAFT);
+  var busy = now - (this.lastTouch || 0) < IDLE_AFTER_MS || pressed || this.rollMoving() || this.piloting() || this.movingInView || flying;
   return busy ? TICK_MS : IDLE_FRAME_MS;
 };
 

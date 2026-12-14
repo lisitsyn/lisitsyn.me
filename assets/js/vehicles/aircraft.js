@@ -137,11 +137,15 @@ aircraftMethods.contrailUniforms = function () {
 };
 
 /* Aircraft a's sprite from `img` (the planes or their shadows) at world
- * (x, y, z), as drawImage()'s arguments; null off screen. */
-aircraftMethods.aircraftSprite = function (img, a, x, y, z) {
+ * (x, y, z), as drawImage()'s arguments; null off screen. Placed to the
+ * sprite pixel, or with `fine` to the canvas pixel: the planes are drawn
+ * on a canvas of their own at its full resolution, and they fly fast
+ * enough that whole sprite pixels make them judder on a sharp screen;
+ * their shadows go on the ground's layer, a sprite pixel a pixel. */
+aircraftMethods.aircraftSprite = function (img, a, x, y, z, fine) {
   var v = AIRCRAFT_VIEWS[a.type][a.dir], o = this.originAt(a.x, a.y), s = this.scale;
-  var dx = o[0] + Math.round((y - x) * 2 + v[2]) * s;
-  var dy = o[1] + Math.round(x + y - z + v[3]) * s;
+  var dx = o[0] + (fine ? Math.round(((y - x) * 2 + v[2]) * s) : Math.round((y - x) * 2 + v[2]) * s);
+  var dy = o[1] + (fine ? Math.round((x + y - z + v[3]) * s) : Math.round(x + y - z + v[3]) * s);
   if (dx + v[0] * s < 0 || dx > this.canvas.width || dy + v[1] * s < 0 || dy > this.canvas.height) return null;
   return [img, a.dir * AIRCRAFT_CELL_W, a.type * AIRCRAFT_CELL_H, v[0], v[1], dx, dy, v[0] * s, v[1] * s];
 };
@@ -164,7 +168,7 @@ aircraftMethods.aircraftShadowSprites = function () {
  * on unseen, so they come back mid-flight. */
 aircraftMethods.aircraftSprites = function () {
   if (!this.planes || !isOn(SHOW_AIRCRAFT)) return [];
-  return this.aircraft.map(function (a) { return this.aircraftSprite(this.planes, a, a.x, a.y, a.z); }, this).filter(Boolean);
+  return this.aircraft.map(function (a) { return this.aircraftSprite(this.planes, a, a.x, a.y, a.z, true); }, this).filter(Boolean);
 };
 
 /* Draw the aircraft on their canvas over the clouds'; where WebGPU draws
