@@ -33,7 +33,49 @@ function drive(view, seconds, each) {
 
 const straightRoad = { size: 1000, roadExits: () => [SW, NE] };
 
+/* Straight along x on row 50 up to x = 20, where it turns onto column 20. */
+const NW = 0, SE = 2;
+const cornerRoad = {
+  size: 1000,
+  roadExits: (x, y) => (y === 50 && x < 20 ? [SW, NE] : x === 20 && y === 50 ? [NE, SE] : x === 20 && y > 50 ? [NW, SE] : []),
+};
+
+/* The truck's speed each frame, in world units a second, with the tile it is on. */
+function speeds(truck, seconds) {
+  const view = { world: cornerRoad, trucks: [truck] }, out = [];
+  let last = [truck.x, truck.y];
+  drive(view, seconds, () => {
+    out.push({ v: Math.hypot(truck.x - last[0], truck.y - last[1]) / FRAME, tx: truck.tx, ty: truck.ty });
+    last = [truck.x, truck.y];
+  });
+  return out;
+}
+
 describe("Road vehicles", () => {
+  test("a truck speeds up on a long straight and slows down before the turn", () => {
+    const run = speeds(vehicleOn(TRUCK, 5, SW), 10);
+    const straight = run.filter((s) => s.ty === 50 && s.tx < 20), turn = run.find((s) => s.tx === 20 && s.ty === 50);
+    const top = Math.max(...straight.map((s) => s.v));
+    assert.ok(top > 1.4 * 24, `top speed ${top.toFixed(1)} on the straight`);
+    assert.ok(turn.v < 0.7 * 24, `${turn.v.toFixed(1)} entering the turn`);
+    const lastTiles = straight.filter((s) => s.tx >= 17).map((s) => s.v);
+    assert.ok(lastTiles.every((v, i) => i === 0 || v <= lastTiles[i - 1] + 1e-9), "it never speeds up over the last three tiles");
+    assert.ok(lastTiles[0] > 1.4 * 24, "it holds its top speed until three tiles before the turn");
+  });
+
+  test("a truck with a turn two tiles ahead does not speed up", () => {
+    const run = speeds(vehicleOn(TRUCK, 18, SW), 1).filter((s) => s.tx < 20);
+    assert.ok(Math.max(...run.map((s) => s.v)) <= 24 + 1e-9);
+  });
+
+  test("a truck speeds up again after the turn, and no speed changes by a jolt", () => {
+    const run = speeds(vehicleOn(TRUCK, 15, SW), 8);
+    assert.ok(run.some((s) => s.ty > 55 && s.v > 1.4 * 24), "it is back up to speed on the long road after the turn");
+    for (let i = 1; i < run.length; i++) {
+      assert.ok(Math.abs(run[i].v - run[i - 1].v) < 2 * 24 * FRAME + 1e-6, `speed jumps from ${run[i - 1].v.toFixed(2)} to ${run[i].v.toFixed(2)} at frame ${i}`);
+    }
+  });
+
   test("there are four times as many trucks and buses as there were", () => {
     for (const tiles of [48, 120, 240, 395, 923]) {
       const before = { trucks: Math.min(24, Math.round(tiles / 12)), buses: Math.min(12, Math.round(tiles / 24)) };

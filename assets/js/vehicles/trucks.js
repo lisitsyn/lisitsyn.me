@@ -28,7 +28,8 @@ var SIGN_GAP = 2;                  // px above the truck
 /* Mail and goods trucks and buses of 1985 wander the roads: at each tile
  * a vehicle picks a random way on, never back unless the road ends. They
  * keep to the left of the road, as in Britain, queue behind one another
- * (see FOLLOW_LOOK), and round a tile's corner when turning,
+ * (see FOLLOW_LOOK), speed up on long straights and slow for turns (see
+ * SPRINT_TILES), and round a tile's corner when turning,
  * the way OpenTTD's road vehicles follow _road_drive_data. Per
  * vehicle, trucks first, then buses, the OpenGFX views for Direction
  * N..NW as [w, h, xoffs, yoffs]; printed by tools/build_opengfx_trucks.py. */
@@ -47,6 +48,17 @@ var TRUCK_TYPES = 4, ROAD_TILES_PER_BUS = 6, MAX_BUSES = 48;
  * FOLLOW_GHOST seconds, so no queue can lock up for good. */
 var FOLLOW_LOOK = 16, FOLLOW_GAP = 9, LANE_HALF = 2, FOLLOW_SAME = 0.3;
 var FOLLOW_PATIENCE = 4, FOLLOW_GHOST = 1.5;
+
+/* Speeding up and slowing down, as fractions of a vehicle's own speed
+ * (TRUCK_SPEED or CYCLIST_SPEED): with SPRINT_TILES or more of straight
+ * road ahead it speeds up to SPRINT; it takes turns, and turns back at a
+ * road's end, at CORNER, braking in time to be down to it there. It
+ * gains ACCELERATION and sheds up to BRAKING of its speed a second. It
+ * picks its way PLAN_TILES ahead, so it knows how far the road runs
+ * straight: enough for SPRINT_TILES and the braking after them. */
+var SPRINT_TILES = 3, SPRINT = 1.5, CORNER = 0.6;
+var ACCELERATION = 0.5, BRAKING = 1;
+var PLAN_TILES = 5;
 
 /* How many trucks and buses a map with `roadTiles` road tiles gets. */
 export function roadVehicleCounts(roadTiles) {
@@ -154,17 +166,57 @@ truckMethods.attachTrucks = function (sprites, cyclistSprites) {
   this.updateMode();
 };
 
+/* Fill truck k's `plan` up to PLAN_TILES tiles past the one it is on:
+ * for each, the tile, the way it enters by (`from`) and the way it
+ * leaves by (`to`), picked at random, never back unless the road ends. */
+function planAhead(w, k) {
+  var plan = k.plan || (k.plan = []);
+  var last = plan[plan.length - 1], x = last ? last.x : k.tx, y = last ? last.y : k.ty, heading = last ? last.to : k.heading;
+  while (plan.length < PLAN_TILES) {
+    var h = ROAD_DIRS[heading], back = (heading + 2) % 4;
+    x += h[1];
+    y += h[2];
+    var exits = w.roadExits(x, y).filter(function (d) { return d !== back; });
+    var to = exits.length ? exits[Math.floor(Math.random() * exits.length)] : back;
+    plan.push({ x: x, y: y, from: heading, to: to });
+    heading = to;
+  }
+}
+
 /* A truck crosses one tile at a time, following `route`, the waypoints
  * through tile (tx, ty). Using up the route means it is at the tile's edge:
- * it enters the next tile in direction `heading` and picks a way on. */
+ * it enters the next tile in direction `heading`, the way it planned. */
 function enterNextTile(w, k) {
-  var h = ROAD_DIRS[k.heading], back = (k.heading + 2) % 4;
-  k.tx += h[1];
-  k.ty += h[2];
-  var exits = w.roadExits(k.tx, k.ty).filter(function (d) { return d !== back; });
-  var to = exits.length ? exits[Math.floor(Math.random() * exits.length)] : back;
-  k.route = truckRoute(k.tx, k.ty, k.heading, to);
-  k.heading = to;
+  planAhead(w, k);
+  var next = k.plan.shift();
+  k.tx = next.x;
+  k.ty = next.y;
+  k.route = truckRoute(next.x, next.y, next.from, next.to);
+  k.heading = next.to;
+  k.turning = next.to !== next.from;
+}
+
+/* How far truck k can drive straight on before its next turn, in world
+ * units: 0 while turning, and at most to the end of its plan. */
+function straightAhead(w, k) {
+  if (k.turning) return 0;
+  planAhead(w, k);
+  var d = 0, x = k.x, y = k.y;
+  k.route.forEach(function (p) {
+    d += Math.hypot(p[0] - x, p[1] - y);
+    x = p[0];
+    y = p[1];
+  });
+  for (var i = 0; i < k.plan.length && k.plan[i].to === k.plan[i].from; i++) d += 16;
+  return d;
+}
+
+/* The speed truck k, whose own speed is `base`, wants now: SPRINT with
+ * SPRINT_TILES of straight road ahead, else its own, and never so fast
+ * that braking at BRAKING cannot bring it down to CORNER by the turn. */
+function wantedSpeed(w, k, base) {
+  var d = straightAhead(w, k), top = d >= SPRINT_TILES * 16 ? SPRINT : 1;
+  return base * Math.min(top, Math.sqrt(CORNER * CORNER + 2 * BRAKING * d / base));
 }
 
 /* The way truck k is moving, as a unit vector: to its next waypoint, or
@@ -197,12 +249,19 @@ function gapAhead(trucks, ways, i) {
 truckMethods.updateTrucks = function (dt) {
   var w = this.world, trucks = this.trucks, ways = trucks.map(motionOf);
   trucks.forEach(function (k, i) {
-    var full = (k.type === CYCLISTS ? CYCLIST_SPEED : TRUCK_SPEED) * dt, left = full;
+    var base = k.type === CYCLISTS ? CYCLIST_SPEED : TRUCK_SPEED, want = wantedSpeed(w, k, base);
+    if (k.speed === undefined) k.speed = Math.min(base, want);
+    /* Braking follows the curve in wantedSpeed(); twice BRAKING here
+     * keeps it on the curve between frames. */
+    k.speed = k.speed < want ? Math.min(want, k.speed + ACCELERATION * base * dt) : Math.max(want, k.speed - 2 * BRAKING * base * dt);
+    var full = k.speed * dt, left = full;
     if (k.ghost > 0) {
       k.ghost -= dt;
     } else {
       var gap = gapAhead(trucks, ways, i);
       if (gap < Infinity) left = Math.min(full * Math.max(0, Math.min(1, (gap - FOLLOW_GAP) / (FOLLOW_LOOK - FOLLOW_GAP))), Math.max(0, gap - FOLLOW_GAP));
+      /* Held up, it pulls away again from the speed it was held to. */
+      if (dt > 0) k.speed = Math.min(k.speed, left / dt);
       k.waited = left < full * 0.05 ? (k.waited || 0) + dt : 0;
       if (k.waited > FOLLOW_PATIENCE) {
         k.ghost = FOLLOW_GHOST;
