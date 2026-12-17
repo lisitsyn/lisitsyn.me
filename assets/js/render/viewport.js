@@ -14,7 +14,7 @@ import { catMethods } from "../extras/cat.js";
 import { courierMethods } from "../extras/courier.js";
 import { townNameMethods } from "../extras/townnames.js";
 import { ATLAS_TERRAIN, ATLAS_TREES } from "../world/map.js";
-import { SHOW_AIRCRAFT, SHOW_ROAD_VEHICLES, SHOW_SHIPS, SHOW_TRAINS, SHOW_TREES, isOn } from "../page/settings.js";
+import { SHOW_ROAD_VEHICLES, SHOW_SHIPS, SHOW_TRAINS, SHOW_TREES, isOn } from "../page/settings.js";
 import { cpu, frame as profileFrame, now as profileNow } from "./profile.js";
 import { helicopterMethods } from "../vehicles/helicopter.js";
 import { moneyMethods } from "../extras/money.js";
@@ -332,7 +332,8 @@ Viewport.prototype.drawGround = function () {
  * the parent sprites (ViewportSortParentSprites()): trees and buildings
  * on tiles nearer the viewer, with a bigger x + y, cover them. Where the
  * GPU draws the ground it draws these too (see VEHICLE_SHADER in
- * water.js); else drawVehicles() does. Aircraft fly above everything. */
+ * water.js); else drawVehicles() does. Aircraft fly above everything but
+ * when they land (landingSprites() in aircraft.js). */
 Viewport.prototype.vehicleSprites = function () {
   var list = [];
   /* Road vehicles, ships and trains the settings menu hides still run, unseen. */
@@ -356,6 +357,12 @@ Viewport.prototype.vehicleSprites = function () {
     var p = this.nearCamera(v[0].x, v[0].y);
     out.push({ e: e, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: p[0] + p[1] });
   }, this);
+  /* Aircraft landing on the airport, once on the ground (aircraft.js). */
+  this.landingSprites().forEach(function (v) {
+    if (v.over) return;
+    out.push(v);
+    moving = true;
+  });
   this.movingInView = moving;
   /* By how near the viewer each is, x + y in world units, not by tile:
    * two wagons either side of a tile's edge would sort the wrong way
@@ -380,13 +387,14 @@ Viewport.prototype.drawVehicles = function (vehicles) {
 
 /* What goes over the vehicles but under the clouds, as entries like
  * vehicleSprites()': { shadows, over }, the shadows of the aircraft and
- * the helicopter, and then the mail truck's sign, the helicopter and the
- * town names. */
+ * the helicopter, and then aircraft coming in to land, the mail truck's
+ * sign, the helicopter and the town names. */
 Viewport.prototype.flyingSprites = function () {
   var heli = this.helicopterSpriteList(), sign = this.mailSignSprite();
+  var landing = this.landingSprites().filter(function (v) { return v.over; });
   return {
     shadows: this.aircraftShadowSprites().concat(heli.filter(function (v) { return v.shadow; })),
-    over: (sign ? [sign] : []).concat(heli.filter(function (v) { return !v.shadow; }), this.townLabelSprites()),
+    over: landing.concat(sign ? [sign] : [], heli.filter(function (v) { return !v.shadow; }), this.townLabelSprites()),
   };
 };
 
@@ -403,11 +411,12 @@ Viewport.prototype.drawSprites = function (list) {
 };
 
 /* With the GPU drawing everything else, the page's canvas holds only the
- * factory's blueprint (factory.js), which moves only with the camera, and
- * the outline of the courier's landing spot (courier.js), which blinks:
- * drawn again only when either changes, and otherwise left as it is. */
+ * factory's blueprint (factory.js) and the airport's approach chart
+ * (aircraft.js), which move only with the camera, and the outline of the
+ * courier's landing spot (courier.js), which blinks: drawn again only
+ * when one of them changes, and otherwise left as it is. */
 Viewport.prototype.drawOverlay = function (now) {
-  var key = [this.canvas.width, this.canvas.height, this.scale, this.factory ? this.screenPoint(0, 0, 0).join() : "", this.courierKey(now)].join();
+  var key = [this.canvas.width, this.canvas.height, this.scale, this.factory ? this.screenPoint(0, 0, 0).join() : "", this.approachChartKey(), this.courierKey(now)].join();
   if (key === this.overlayKey) {
     this.placeFactoryPanel();
     return;
@@ -415,6 +424,7 @@ Viewport.prototype.drawOverlay = function (now) {
   this.overlayKey = key;
   this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
   this.drawFactory();
+  this.drawApproachChart();
   this.drawCourierTarget(now);
 };
 
@@ -455,8 +465,8 @@ Viewport.prototype.touched = function () {
 /* How long to wait between frames at time `now`. */
 Viewport.prototype.frameMs = function (now) {
   var pressed = this.water && this.water.pushes && this.water.pushes.length;
-  /* An aircraft only flies while crossing the screen (launchAircraft()). */
-  var flying = this.aircraft.length > 0 && isOn(SHOW_AIRCRAFT);
+  /* Aircraft in view keep the rate up; those out of it fly on unseen. */
+  var flying = this.aircraft.length > 0 && (this.aircraftSprites().length > 0 || this.landingSprites().length > 0);
   var busy = now - (this.lastTouch || 0) < IDLE_AFTER_MS || pressed || this.rollMoving() || this.piloting() || this.movingInView || flying;
   return busy ? TICK_MS : IDLE_FRAME_MS;
 };
@@ -506,6 +516,7 @@ Viewport.prototype.frame = function (now) {
   } else {
     this.overlayKey = null;
     this.drawFactory();
+    this.drawApproachChart();
     this.drawCourierTarget(now);
     this.drawSprites(flying.shadows.concat(flying.over));
     this.drawTexts();

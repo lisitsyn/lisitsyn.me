@@ -26,6 +26,8 @@ var GMV_MEDIAN = 80, GMV_SIGMA = 0.6, GMV_RANGE = [12, 600];
 var SHOP_HOUSES = /SHOPS|TOWN_HOUSES|OFFICE|WAREHOUSE|CINEMA|THEATER/, HOME_HOUSES = /HOUSES|FLATS/;
 /* move_all_text_effects_interval: up 1 px every 30 ms for Ticks::DAY_TICKS. */
 var TEXT_STEP_MS = 30, TEXT_STEPS = 74;
+/* How far, in sprite pixels, a text rises before it goes. */
+export var TEXT_RISE = TEXT_STEPS;
 /* {TINY_FONT} at 2x so it stays readable; TextColour::Red and ::Green. */
 export var TEXT_FONT = '12px "OpenTTD Small"', TEXT_HEIGHT = 14;
 var TEXT_COST = "#fc0000", TEXT_SHADOW = "#101010";

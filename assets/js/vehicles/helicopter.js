@@ -53,7 +53,7 @@ var REARM_REACH = 32;
 var DROP_REACH = 64;
 
 /* The Direction (N..NW) closest to world movement (dx, dy). */
-function directionOf(dx, dy) {
+export function directionOf(dx, dy) {
   var best = 0, bestDot = -Infinity;
   DIR_DELTA.forEach(function (d, i) {
     var dot = (d[0] * dx + d[1] * dy) / Math.sqrt(d[0] * d[0] + d[1] * d[1]);

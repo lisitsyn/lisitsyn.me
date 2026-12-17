@@ -1,6 +1,7 @@
 /*
- * Aircraft flying over the map now and then, above the clouds, leaving
- * contrails.
+ * Aircraft arriving now and then, above the clouds, leaving contrails,
+ * then sequenced down onto the airport, where they land and taxi into
+ * its hangar.
  *
  * Part of the OpenTTD-style map on the home page, ported from OpenTTD
  * (https://github.com/OpenTTD/OpenTTD) and drawn with OpenGFX sprites
@@ -10,9 +11,11 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { MAX_TRAILS, TRAIL_LIFE } from "../render/clouds.js";
-import { DIR_DELTA, MAX_HEIGHT_LEVEL } from "../world/map.js";
+import { CLOUD_MIDDLE, MAX_TRAILS, TRAIL_LIFE } from "../render/clouds.js";
+import { MAX_HEIGHT_LEVEL } from "../world/map.js";
+import { directionOf } from "./helicopter.js";
 import { SHOW_AIRCRAFT, isOn } from "../page/settings.js";
+import { TEXT_HEIGHT, TEXT_RISE } from "../extras/money.js";
 
 export var aircraftMethods = {};
 
@@ -32,7 +35,7 @@ var AIRCRAFT_CELL_W = 80, AIRCRAFT_CELL_H = 48;
 var FLIGHT_ALTITUDE = 120 + MAX_HEIGHT_LEVEL * 8;
 var FLIGHT_SPEED = 70;                    // world units per second
 export var FIRST_FLIGHT_DELAY = [1000, 3000];    // ms
-export var FLIGHT_INTERVAL = [4000, 12000];      // ms
+export var FLIGHT_INTERVAL = [7000, 15000];      // ms
 
 export function randomBetween(range) { return range[0] + Math.random() * (range[1] - range[0]); }
 
@@ -43,6 +46,85 @@ export function randomBetween(range) { return range[0] + Math.random() * (range[
 var TRAIL_BACK = [7, 8, 9, 10];
 var TRAIL_SPREAD = [5, 6, 7, 8];
 var TRAIL_SINK = 0.4;
+
+/* Every flight is an arrival at the City Airport (airport.js): it comes
+ * in at cruising height, leaving a contrail, and is sequenced onto the
+ * final approach as larger airports do with "point merge" (Eurocontrol,
+ * https://www.eurocontrol.int/concept/point-merge), flown on the eight
+ * headings the sprites have, so every leg is straight and every turn a
+ * multiple of 45 degrees. Either side of the extended runway centreline
+ * a sequencing leg runs through SEQUENCE: from a fix, parallel to the
+ * runway and outbound, then at 45 degrees and then square towards the
+ * centreline, half an octagon around a merge point MERGE out along the
+ * centreline (the point merge arc, in straight pieces). An aircraft flies
+ * in on one of the eight headings to the fix of its side, where it
+ * starts down to SEQUENCE_LEVEL and its contrail stops, and follows the
+ * sequencing leg until the aircraft ahead of it are SEPARATION further
+ * on. Then it turns in for the merge point on at most two legs, each on
+ * one of the eight headings (mergeRoute()), and from it along the
+ * centreline. It glides down GLIDE_SLOPE world units per unit flown,
+ * rounding out over the last FLARE units, and touches down at the
+ * runway's far end. World units: SEQUENCE from the merge point, for the
+ * +y side (the other is its mirror); TOUCHDOWN from the airport's north
+ * corner, which is airport_movement.h _airport_moving_data_city's 14,
+ * and the runway runs towards -x. */
+var TOUCHDOWN = [89, 87];
+var MERGE = 112;
+var SEQUENCE = [[-60, 176], [60, 176], [150, 86], [150, 64]];
+var SEQUENCE_LEVEL = 72;             // world units above the runway
+var SEPARATION = 320;                // world units of flight
+var GLIDE_SLOPE = 0.75;
+var FLARE = 48;
+/* Flying: world units per second sequencing, turning in for the merge,
+ * and over the runway's end; how fast it changes speed (per second), how
+ * fast it turns (radians a second), and how fast it comes down (world
+ * units a second). It turns from one leg onto the next as it nears their
+ * corner, so it rolls out on the next leg; off a leg, it heads back for it
+ * at TRACK_GAIN radians per world unit off, up to TRACK_MAX. Within
+ * FINAL_LOCK of touchdown it is on the centreline. An aircraft not
+ * cleared to turn in by the end of its sequencing leg flies a full turn
+ * away from the centreline and tries again. */
+var ARC_SPEED = 52, MERGE_SPEED = 46, TOUCHDOWN_SPEED = 40;
+var ACCELERATION = 10;
+var TURN_RATE = 2.0;
+var DESCENT_RATE = 40;
+var TRACK_GAIN = 1 / 40, TRACK_MAX = 0.3;
+var FINAL_LOCK = 48;
+/* An aircraft on final within DECISION of touchdown while another is
+ * still on the runway (on its row of tiles, RUNWAY_ROW world units from
+ * the airport's north corner) goes around: it climbs back up at
+ * CLIMB_RATE world units a second, straight ahead to MISSED past the
+ * airport's far end, square out to its sequencing leg's line and back
+ * along it to its fix, and is sequenced again from there. */
+var DECISION = 40;
+var RUNWAY_ROW = 80;
+var MISSED = 48;
+var CLIMB_RATE = 20;
+var OCTANT = Math.PI / 4;
+/* What air traffic control tells an arrival, under its CALLSIGN and a
+ * number from CALLSIGN_NUMBERS, rises above it in grey like the money
+ * text (money.js): its fix as it sets off, its turn for the merge point
+ * and a go-around. A call waits until the aircraft is on screen: the
+ * first while it flies in, the others CALL_WAIT seconds, then they lapse.
+ * It starts CALL_RISE world units above the aircraft, which must be
+ * CALL_MARGIN sprite pixels in from the screen's sides, and the text's
+ * height and rise in from its top, so all of it is seen. */
+var CALLSIGN = "OTD", CALLSIGN_NUMBERS = [10, 99];
+var TEXT_ATC = "#a8a8a8";
+var CALL_WAIT = 2, CALL_RISE = 10, CALL_MARGIN = 80;
+/* At most this many aircraft are in the air for the airport at once. */
+var MAX_ARRIVALS = 4;
+/* After touchdown, along _airport_moving_data_city: brake to a stop at
+ * the runway's near end (15), taxi to the crossing (17), the airport's
+ * centre (7), outside the hangar (1) and into it (0), where the aircraft
+ * goes, each as [x, y, world units per second there] from the airport's
+ * north corner. It waits STOP_TIME seconds wherever it stops, and rolls
+ * off again from CREEP world units per second. On the ground it turns a
+ * Direction step every TURN_TIME seconds. */
+var LANDING_PATH = [[20, 87, 0], [36, 71, 16], [44, 63, 16], [85, 22, 16], [85, 3, 8]];
+var HANGAR_TILE = [5, 0];
+var TURN_TIME = 0.12;
+var STOP_TIME = 0.6, CREEP = 2;
 
 /* --- Flights --------------------------------------------------------- */
 
@@ -70,49 +152,354 @@ aircraftMethods.attachAircraft = function (sprites) {
   this.canvas.parentNode.insertBefore(this.sky, (clouds || this.canvas).nextSibling);
 };
 
-/* Start a flight that crosses the screen through a random point near its middle. */
+/* The airport's north corner in world units, at its copy nearest the
+ * camera, and its ground's height; null without one. */
+aircraftMethods.airportCorner = function () {
+  var site = this.world.airport;
+  if (!site) return null;
+  var c = this.nearCamera(site.x * 16, site.y * 16);
+  return [c[0], c[1], site.level * 8];
+};
+
+/* Start an arrival, unless MAX_ARRIVALS are already in the air. It flies
+ * in from off screen, at the copy of the airport nearest the camera, to
+ * the fix of a side picked at random, on whichever of the headings
+ * inboundHeadings() allows passes nearest a random point near the
+ * screen's middle. With no airport on the map, no aircraft fly. */
 aircraftMethods.launchAircraft = function () {
-  var dir = Math.floor(Math.random() * 8);
-  var d = DIR_DELTA[dir];
+  var corner = this.airportCorner();
+  if (!corner || this.aircraft.filter(function (a) { return !a.route; }).length >= MAX_ARRIVALS) return;
   var z = FLIGHT_ALTITUDE + Math.random() * 60;
   var halfW = this.canvas.width / this.scale / 2, halfH = this.canvas.height / this.scale / 2;
   var su = this.cu + (Math.random() - 0.5) * halfW, sv = this.cv + (Math.random() - 0.5) * halfH;
-  /* Inverse of RemapCoords() at height z. */
+  /* Inverse of RemapCoords() at height z, at the airport's copy. */
   var cx = (sv + z - su / 2) / 2, cy = (sv + z + su / 2) / 2;
-  /* Screen pixels covered per world unit along this direction. */
-  var perUnit = Math.sqrt(Math.pow((d[1] - d[0]) * 2, 2) + Math.pow(d[0] + d[1], 2));
-  var reach = (Math.sqrt(halfW * halfW + halfH * halfH) + 80) / perUnit;
-  var type = Math.floor(Math.random() * AIRCRAFT_VIEWS.length);
-  var n = Math.hypot(d[0], d[1]), back = TRAIL_BACK[type];
-  /* Where the engines are as the flight starts, and when. */
+  var geo = approachGeometry(corner), side = Math.random() < 0.5 ? 1 : -1;
+  /* Back from that point until off screen: a world unit moves the
+   * aircraft at least 2 screen pixels, past the screen's half diagonal
+   * and the sprite's size. */
+  var start = inboundStart(geo, side, cx, cy, (Math.sqrt(halfW * halfW + halfH * halfH) + 80) / 2);
+  var x = start[0], y = start[1], ux = Math.cos(start[2]), uy = Math.sin(start[2]);
+  var type = Math.floor(Math.random() * AIRCRAFT_VIEWS.length), back = TRAIL_BACK[type];
+  /* Where the engines are as the flight starts, when, and how they move. */
   var trail = {
-    type: type, dir: dir, seed: Math.random(), start: this.skyTime, end: null,
-    x: cx - d[0] * reach - d[0] / n * back, y: cy - d[1] * reach - d[1] / n * back, z: z,
+    type: type, seed: Math.random(), start: this.skyTime, end: null,
+    x: x - ux * back, y: y - uy * back, z: z, vx: ux * FLIGHT_SPEED, vy: uy * FLIGHT_SPEED,
   };
   this.contrails.push(trail);
-  this.aircraft.push({
-    type: type,
-    dir: dir,
-    x: cx - d[0] * reach, y: cy - d[1] * reach, z: z,
-    left: 2 * reach,
-    trail: trail,
-  });
+  var a = newArrival(geo, type, x, y, z, side, trail);
+  a.callsign = CALLSIGN + Math.round(randomBetween(CALLSIGN_NUMBERS));
+  say(a, "DIRECT " + FIX_NAMES[side]);
+  this.aircraft.push(a);
   this.updateMode();
 };
 
+/* Where the approach lies for an airport with its north corner at
+ * corner[0], corner[1] and its ground at corner[2]. */
+export function approachGeometry(corner) {
+  var tx = corner[0] + TOUCHDOWN[0], ty = corner[1] + TOUCHDOWN[1];
+  return {
+    ax: corner[0], ay: corner[1], ground: corner[2], tx: tx, ty: ty, mx: tx + MERGE, my: ty,
+    hangar: [corner[0] + HANGAR_TILE[0] * 16, corner[1] + HANGAR_TILE[1] * 16],
+  };
+}
+
+/* The sequencing leg of `side` (+1 towards +y), its fix first. */
+export function sequencePath(geo, side) {
+  return SEQUENCE.map(function (p) { return [geo.mx + p[0], geo.my + side * p[1]]; });
+}
+
+/* The headings an arrival may fly in on to the fix of `side`: the eight,
+ * less those that would have it turn back on itself or cross the
+ * centreline to its fix. */
+export function inboundHeadings(side) {
+  var all = [];
+  for (var k = -2; k <= 2; k++) if (side * k <= 1) all.push(side * k * OCTANT);
+  return all;
+}
+
+/* Where an arrival for `side` starts, as [x, y, heading]: `reach` back
+ * from the point nearest (cx, cy) on the line to the fix, on whichever
+ * of inboundHeadings() has that line pass nearest (cx, cy) before the
+ * fix; when none passes it before the fix, `reach` back from the fix on
+ * the heading that comes nearest to. */
+export function inboundStart(geo, side, cx, cy, reach) {
+  var fix = sequencePath(geo, side)[0], best = null;
+  inboundHeadings(side).forEach(function (h) {
+    var ux = Math.cos(h), uy = Math.sin(h), dx = fix[0] - cx, dy = fix[1] - cy;
+    var before = dx * ux + dy * uy, off = before >= 0 ? Math.abs(dx * uy - dy * ux) : Infinity;
+    if (!best || off < best.off || (off === Infinity && best.off === Infinity && before > best.before)) best = { h: h, before: before, off: off };
+  });
+  var back = Math.max(best.before, 0) + reach;
+  return [fix[0] - Math.cos(best.h) * back, fix[1] - Math.sin(best.h) * back, best.h];
+}
+
+/* An aircraft at (x, y, z) flying straight for the fix of `side`, up to
+ * where it starts turning onto the sequencing leg (a.join), so it rolls
+ * out on it. */
+export function newArrival(geo, type, x, y, z, side, trail) {
+  var path = sequencePath(geo, side), fix = path[0], heading = Math.atan2(fix[1] - y, fix[0] - x);
+  var lead = Math.min(turnLead(FLIGHT_SPEED, angleDiff(headingOf(fix, path[1]), heading)), Math.hypot(fix[0] - x, fix[1] - y));
+  return {
+    type: type, x: x, y: y, z: z, v: FLIGHT_SPEED, heading: heading,
+    dir: directionOf(Math.cos(heading), Math.sin(heading)), turn: 0, geo: geo, ground: geo.ground,
+    hangar: geo.hangar, side: side, fix: fix, join: [fix[0] - Math.cos(heading) * lead, fix[1] - Math.sin(heading) * lead],
+    prev: fix, path: path.slice(1), phase: "inbound", trail: trail || null,
+  };
+}
+
+/* World units an aircraft d from touchdown glides above the runway. */
+export function glideHeight(d) {
+  return d >= FLARE ? GLIDE_SLOPE * (d - FLARE / 2) : GLIDE_SLOPE * d * d / (2 * FLARE);
+}
+
+function angleDiff(a, b) { return Math.atan2(Math.sin(a - b), Math.cos(a - b)); }
+function headingOf(p, q) { return Math.atan2(q[1] - p[1], q[0] - p[0]); }
+
+/* How far before a corner turning dh radians at speed v starts, to roll out on the next leg. */
+function turnLead(v, dh) { return v / TURN_RATE * Math.tan(Math.min(Math.abs(dh), 2.6) / 2); }
+
+/* The way in for the merge point from (x, y) flying heading h at speed
+ * v, as { path, length }: on to where the first turn ends, one leg on
+ * one of the eight headings and one on the next, to the merge point,
+ * then the centreline to touchdown; length is the flight left to
+ * touchdown. Of the two orders of the legs, the one whose first turn is
+ * the smaller. Null when the legs are too short for their turns or the
+ * second would meet the centreline at more than 45 degrees. */
+export function mergeRoute(geo, x, y, h, v) {
+  var m = [geo.mx, geo.my], bearing = Math.atan2(m[1] - y, m[0] - x);
+  var lo = Math.floor(bearing / OCTANT) * OCTANT, hi = lo + OCTANT;
+  var first = Math.abs(angleDiff(lo, h)) <= Math.abs(angleDiff(hi, h)) ? lo : hi, second = first === lo ? hi : lo;
+  var l0 = turnLead(v, angleDiff(first, h)), c = [x + Math.cos(h) * l0, y + Math.sin(h) * l0];
+  /* m - c = a (first) + b (second). */
+  var dx = m[0] - c[0], dy = m[1] - c[1], det = Math.cos(first) * Math.sin(second) - Math.sin(first) * Math.cos(second);
+  var a = (dx * Math.sin(second) - dy * Math.cos(second)) / det, b = (Math.cos(first) * dy - Math.sin(first) * dx) / det;
+  var l1 = turnLead(v, angleDiff(second, first)), l2 = turnLead(v, angleDiff(Math.PI, second));
+  if (Math.abs(angleDiff(Math.PI, second)) > OCTANT + 1e-9 || a < l0 + l1 || b < l1 + l2) return null;
+  var corner = [c[0] + Math.cos(first) * a, c[1] + Math.sin(first) * a];
+  return { path: [c, corner, m, [geo.tx, geo.ty]], length: l0 + a + b + MERGE };
+}
+
+/* World units of flight left to touchdown for an aircraft turned in for
+ * the merge point, or that would be if it turned in now (Infinity when
+ * it cannot). */
+export function toTouchdown(a) {
+  var g = a.geo;
+  if (a.phase !== "merge") {
+    var r = mergeRoute(g, a.x, a.y, a.heading, a.v);
+    return r ? r.length : Infinity;
+  }
+  var d = 0, p = [a.x, a.y];
+  a.path.forEach(function (q) { d += Math.hypot(q[0] - p[0], q[1] - p[1]); p = q; });
+  return d;
+}
+
+/* May aircraft a turn in now, with `length` left to touchdown: is every
+ * aircraft already turned in SEPARATION ahead of or behind it, counting
+ * one still on the runway as at touchdown? */
+function cleared(a, length, all) {
+  return all.every(function (b) {
+    if (b === a) return true;
+    if (b.phase === "merge") return Math.abs(length - toTouchdown(b)) >= SEPARATION;
+    return !(b.route && b.y >= a.geo.ay + RUNWAY_ROW) || length >= SEPARATION;
+  });
+}
+
+/* Turn aircraft a towards heading h, at most TURN_RATE * dt. */
+function turnTowards(a, h, dt) {
+  var d = angleDiff(h, a.heading), max = TURN_RATE * dt;
+  a.heading += Math.max(-max, Math.min(max, d));
+}
+
+/* Steer aircraft a along its legs, from a.prev through a.path, for dt
+ * seconds: onto the next leg as it nears their corner, back onto its leg
+ * when off it. Returns false past the end of the last leg. */
+function followLegs(a, dt) {
+  var h = headingOf(a.prev, a.path[0]);
+  while (a.path.length > 1) {
+    var next = headingOf(a.path[0], a.path[1]);
+    var left = (a.path[0][0] - a.x) * Math.cos(h) + (a.path[0][1] - a.y) * Math.sin(h);
+    if (left > turnLead(a.v, angleDiff(next, h))) break;
+    a.prev = a.path.shift();
+    a.turning = true;
+    h = next;
+  }
+  var off = (a.y - a.prev[1]) * Math.cos(h) - (a.x - a.prev[0]) * Math.sin(h);
+  if (a.turning && Math.abs(angleDiff(h, a.heading)) < 0.05) a.turning = false;
+  turnTowards(a, a.turning ? h : h - Math.max(-TRACK_MAX, Math.min(TRACK_MAX, off * TRACK_GAIN)), dt);
+  return (a.path[0][0] - a.x) * Math.cos(h) + (a.path[0][1] - a.y) * Math.sin(h) > 0 || a.path.length > 1;
+}
+
+/* Have air traffic control tell aircraft a `text`, after its callsign. */
+function say(a, text) {
+  a.call = { text: (a.callsign ? a.callsign + " " : "") + text, age: 0 };
+}
+
+/* Whether an aircraft other than a is on the runway. */
+function runwayBusy(a, all) {
+  var g = a.geo;
+  return all.some(function (b) { return b !== a && b.route && b.y >= g.ay + RUNWAY_ROW; });
+}
+
+/* Abort the landing: from where it is, straight ahead along the
+ * centreline to MISSED past the airport, square out to the line of the
+ * sequencing leg of its side, and back along it to the fix. */
+function goAround(a) {
+  var g = a.geo, x = g.ax - MISSED, y = g.ty + a.side * SEQUENCE[0][1];
+  a.phase = "goaround";
+  say(a, "GO AROUND");
+  a.prev = [a.x, a.y];
+  a.path = [[x, g.ty], [x, y], a.fix].concat(sequencePath(g, a.side).slice(1));
+  a.turning = false;
+}
+
+/* Fly arriving aircraft a for dt seconds, among all aircraft `all`, up
+ * to touchdown, then hand it to flyLanding() along LANDING_PATH. Returns
+ * false once it is in the hangar. */
+export function flyArrival(a, dt, all) {
+  if (a.route) return flyLanding(a, dt);
+  var g = a.geo, step;
+  if (a.phase === "inbound") {
+    var ex = a.join[0] - a.x, ey = a.join[1] - a.y, left = Math.hypot(ex, ey);
+    step = FLIGHT_SPEED * dt;
+    if (step < left) {
+      a.x += ex / left * step;
+      a.y += ey / left * step;
+      return true;
+    }
+    a.x = a.join[0];
+    a.y = a.join[1];
+    a.phase = "arc";
+    a.turning = true;
+  }
+  if (a.phase === "goaround" && a.prev === a.fix) a.phase = "arc";
+  if (a.phase === "arc") {
+    var way = mergeRoute(g, a.x, a.y, a.heading, a.v);
+    if (way && !a.turning && cleared(a, way.length, all)) {
+      a.phase = "merge";
+      a.prev = [a.x, a.y];
+      a.path = way.path;
+      say(a, "TURN " + (angleDiff(headingOf(way.path[0], way.path[1]), a.heading) > 0 ? "LEFT" : "RIGHT") + " DIRECT MERGE");
+    } else if (!followLegs(a, dt)) {
+      a.phase = "orbit";
+      a.orbit = 0;
+    }
+  } else if (a.phase === "orbit") {
+    /* Not cleared by the leg's end: a full turn away from the centreline, then try again. */
+    a.heading += a.side * TURN_RATE * dt;
+    a.orbit += TURN_RATE * dt;
+    if (a.orbit >= 2 * Math.PI) a.phase = "arc";
+  }
+  if (a.phase === "merge" && a.x - g.tx <= DECISION && runwayBusy(a, all)) goAround(a);
+  var along = a.x - g.tx, target = a.phase !== "merge" ? ARC_SPEED
+    : along < MERGE ? TOUCHDOWN_SPEED + (MERGE_SPEED - TOUCHDOWN_SPEED) * Math.max(along, 0) / MERGE : MERGE_SPEED;
+  a.v += Math.max(-ACCELERATION * dt, Math.min(ACCELERATION * dt, target - a.v));
+  step = a.v * dt;
+  if (a.phase === "merge" && along <= FINAL_LOCK) {
+    /* On the centreline: what is left off it closes by touchdown. */
+    var next = Math.max(along - step, 0);
+    a.y = g.ty + (a.y - g.ty) * (along > 0 ? next / along : 0);
+    a.x = g.tx + next;
+    a.heading = Math.PI;
+  } else {
+    if (a.phase === "merge" || a.phase === "goaround") followLegs(a, dt);
+    a.x += Math.cos(a.heading) * step;
+    a.y += Math.sin(a.heading) * step;
+  }
+  a.dir = directionOf(Math.cos(a.heading), Math.sin(a.heading));
+  along = a.x - g.tx;
+  var level = g.ground + (a.phase === "merge" ? Math.min(SEQUENCE_LEVEL, glideHeight(Math.max(along, 0))) : SEQUENCE_LEVEL);
+  a.z = a.z > level ? Math.max(level, a.z - DESCENT_RATE * dt) : Math.min(level, a.z + CLIMB_RATE * dt);
+  if (a.phase === "merge" && along <= 0) {
+    /* Touchdown. */
+    a.phase = "landed";
+    a.x = g.tx;
+    a.y = g.ty;
+    a.z = g.ground;
+    a.heading = Math.PI;
+    a.route = LANDING_PATH.map(function (p) { return { x: g.ax + p[0], y: g.ay + p[1], v: p[2] }; });
+  }
+  return true;
+}
+
+/* Move landed aircraft a by dt seconds along its route, its speed
+ * changing evenly with distance (v squared, as under a steady push)
+ * from where each stretch starts to what the stretch's end asks for,
+ * but never below CREEP, so it gets there and gets going again; where
+ * the end asks for 0 it stops and waits STOP_TIME before turning.
+ * Returns false once it is in the hangar. */
+export function flyLanding(a, dt) {
+  var left = dt;
+  while (left > 0 && a.route.length) {
+    if (a.hold > 0) {
+      var wait = Math.min(a.hold, left);
+      a.hold -= wait;
+      left -= wait;
+      continue;
+    }
+    var p = a.route[0], dx = p.x - a.x, dy = p.y - a.y, dist = Math.hypot(dx, dy);
+    if (a.from === undefined) {
+      a.from = a.v;
+      a.len = dist;
+    }
+    var f = a.len > 0 ? dist / a.len : 0;
+    var v = Math.max(CREEP, Math.sqrt(p.v * p.v + (a.from * a.from - p.v * p.v) * f));
+    var move = v * left;
+    if (move < dist) {
+      a.x += dx / dist * move;
+      a.y += dy / dist * move;
+      a.v = v;
+      steer(a, directionOf(dx, dy), left);
+      break;
+    }
+    a.x = p.x;
+    a.y = p.y;
+    a.v = p.v;
+    left -= dist / v;
+    a.route.shift();
+    a.from = undefined;
+    if (dist > 0) steer(a, directionOf(dx, dy), 0);
+    if (p.v === 0) a.hold = STOP_TIME;
+  }
+  a.z = a.ground;
+  return a.route.length > 0;
+}
+
+/* Turn a landed aircraft towards Direction `to`, a step every TURN_TIME seconds. */
+function steer(a, to, dt) {
+  a.turn += dt;
+  while (a.dir !== to && a.turn >= TURN_TIME) {
+    a.turn -= TURN_TIME;
+    a.dir = (a.dir + ((to - a.dir + 8) % 8 <= 4 ? 1 : 7)) % 8;
+  }
+  if (a.dir === to) a.turn = 0;
+}
+
 aircraftMethods.updateAircraft = function (dt) {
-  var step = FLIGHT_SPEED * dt, now = this.skyTime += dt;
-  this.aircraft = this.aircraft.filter(function (a) {
-    var d = DIR_DELTA[a.dir];
-    a.x += d[0] * step;
-    a.y += d[1] * step;
-    a.left -= step;
-    if (a.left > 0) return true;
-    a.trail.end = now;
-    return false;
+  var now = this.skyTime += dt, all = this.aircraft;
+  var self = this;
+  this.aircraft = all.filter(function (a) {
+    var on = flyArrival(a, dt, all);
+    /* The contrail stops where the descent starts. */
+    if (a.trail && a.trail.end === null && a.phase !== "inbound") a.trail.end = now;
+    if (a.call) self.passCall(a, dt);
+    return on;
   });
   /* A contrail goes once the last of it has faded. */
   this.contrails = this.contrails.filter(function (c) { return c.end === null || now - c.end < TRAIL_LIFE; });
+};
+
+/* Show aircraft a's call above it once it is on screen, or let it lapse (see CALL_WAIT). */
+aircraftMethods.passCall = function (a, dt) {
+  var c = a.call, s = this.scale, o = this.originAt(a.x, a.y);
+  c.age += dt;
+  var u = (a.y - a.x) * 2, v = a.x + a.y - a.z - CALL_RISE - TEXT_HEIGHT;
+  var px = o[0] + u * s, py = o[1] + v * s;
+  var side = CALL_MARGIN * s, top = (TEXT_RISE + TEXT_HEIGHT) * s;
+  if (isOn(SHOW_AIRCRAFT) && px >= side && py >= top && px < this.canvas.width - side && py < this.canvas.height - side) {
+    this.addTextAt([u, v], c.text, TEXT_ATC, -1);
+    a.call = null;
+  } else if (c.age > CALL_WAIT && a.phase !== "inbound") a.call = null;
 };
 
 /* The newest MAX_TRAILS contrails for the shaders, as { data, count }
@@ -122,16 +509,16 @@ aircraftMethods.contrailUniforms = function () {
   var now = this.skyTime, list = isOn(SHOW_AIRCRAFT) ? this.contrails.slice(-MAX_TRAILS) : [];
   var data = this.trailData || (this.trailData = new Float32Array(MAX_TRAILS * 12));
   list.forEach(function (c, i) {
-    var d = DIR_DELTA[c.dir], n = Math.hypot(d[0], d[1]), t = now - c.start;
+    var n = Math.hypot(c.vx, c.vy), t = now - c.start;
     /* Where the engines would be now; and how a part of the trail a
      * second older lies from there: back along the flight, and sunk. */
-    var ex = c.x + d[0] * FLIGHT_SPEED * t, ey = c.y + d[1] * FLIGHT_SPEED * t;
-    var vx = -d[0] * FLIGHT_SPEED, vy = -d[1] * FLIGHT_SPEED;
+    var ex = c.x + c.vx * t, ey = c.y + c.vy * t;
+    var vx = -c.vx, vy = -c.vy;
     var young = c.end === null ? 0 : now - c.end, old = Math.min(t, TRAIL_LIFE);
     var mid = (young + old) / 2, near = this.nearCamera(ex + vx * mid, ey + vy * mid);
     ex += near[0] - (ex + vx * mid);
     ey += near[1] - (ey + vy * mid);
-    data.set([ex, ey, c.z, young, vx, vy, -TRAIL_SINK, old, -d[1] / n, d[0] / n, TRAIL_SPREAD[c.type] / 2, c.seed], i * 12);
+    data.set([ex, ey, c.z, young, vx, vy, -TRAIL_SINK, old, -c.vy / n, c.vx / n, TRAIL_SPREAD[c.type] / 2, c.seed], i * 12);
   }, this);
   return { data: data, count: list.length };
 };
@@ -157,6 +544,7 @@ aircraftMethods.aircraftShadowSprites = function () {
   if (!isOn(SHOW_AIRCRAFT)) return [];
   var w = this.world, out = [];
   this.aircraft.forEach(function (a) {
+    if (a.z <= a.ground) return;
     var gy = a.y - ((a.z - w.pixelZ(a.x, a.y)) / 8);
     var e = this.aircraftSprite(this.shadows, a, a.x, gy, w.pixelZ(a.x, gy));
     if (e) out.push({ e: e, shadow: true });
@@ -164,11 +552,36 @@ aircraftMethods.aircraftShadowSprites = function () {
   return out;
 };
 
-/* The aircraft in view, as drawImage()'s arguments. Hidden aircraft fly
- * on unseen, so they come back mid-flight. */
+/* The aircraft in view above the clouds, as drawImage()'s arguments.
+ * Hidden aircraft fly on unseen, so they come back mid-flight. */
 aircraftMethods.aircraftSprites = function () {
   if (!this.planes || !isOn(SHOW_AIRCRAFT)) return [];
-  return this.aircraft.map(function (a) { return this.aircraftSprite(this.planes, a, a.x, a.y, a.z, true); }, this).filter(Boolean);
+  return this.aircraft.filter(aboveClouds).map(function (a) { return this.aircraftSprite(this.planes, a, a.x, a.y, a.z, true); }, this).filter(Boolean);
+};
+
+function aboveClouds(a) { return a.z > CLOUD_MIDDLE; }
+
+/* Landing aircraft below the clouds, as entries like vehicleSprites()'
+ * in viewport.js: in the air over everything on the ground (over: true);
+ * on it among the vehicles, behind the buildings nearer the viewer, and
+ * inside the hangar once in its tile. */
+aircraftMethods.landingSprites = function () {
+  if (!this.planes || !isOn(SHOW_AIRCRAFT)) return [];
+  var out = [];
+  this.aircraft.forEach(function (a) {
+    if (aboveClouds(a)) return;
+    var e = this.aircraftSprite(this.planes, a, a.x, a.y, a.z, false);
+    if (!e) return;
+    if (a.z > a.ground) {
+      out.push({ e: e, over: true });
+      return;
+    }
+    var p = this.nearCamera(a.x, a.y), tx = Math.floor(p[0] / 16), ty = Math.floor(p[1] / 16);
+    /* Behind the hangar's tile, which then covers it. */
+    if (a.y < a.hangar[1] + 16 && a.x >= a.hangar[0]) ty--;
+    out.push({ e: e, tx: tx, ty: ty, depth: p[0] + p[1] });
+  }, this);
+  return out;
 };
 
 /* Draw the aircraft on their canvas over the clouds'; where WebGPU draws
@@ -191,4 +604,127 @@ aircraftMethods.drawAircraft = function () {
     ctx.drawImage.apply(ctx, e);
     drawn.push(e.slice(5));
   });
+};
+
+/* The approach chart, which a click on the airport shows or hides: the
+ * paths arrivals fly at the copy of the airport nearest the camera, drawn
+ * at the heights they fly them, as a point merge chart shows them. Each
+ * fix (named in FIX_NAMES by side) starts a sequencing leg, flown
+ * towards the centreline; CHART_FAN dashed ways in (mergeRoute()), from
+ * points spread along each sequencing leg where aircraft may turn in,
+ * lead to the merge point, and the final approach glides from there down
+ * onto the runway, over its track on the ground. */
+var AIRPORT_EXTENT = 6 * 16;
+var CHART_LINE = "rgba(252, 252, 252, 0.95)", CHART_FAINT = "rgba(252, 252, 252, 0.6)", CHART_SHADOW = "rgba(0, 0, 0, 0.6)";
+var CHART_FAN = 4, CHART_STEP = 2, CHEVRON = 4;
+var FIX_NAMES = { "-1": "KITTY", "1": "MOUSE" };
+var CHART_FONT = '"OpenTTD Small"', CHART_TEXT = 12;
+
+aircraftMethods.toggleApproachChart = function () {
+  this.approachChart = !this.approachChart;
+};
+
+/* Whether canvas pixel (px, py) is on the airport's ground. */
+aircraftMethods.hitsAirport = function (px, py) {
+  var c = this.airportCorner();
+  if (!c) return false;
+  var s = this.scale, o = this.originAt(c[0], c[1]);
+  var u = (px - o[0]) / (2 * s), v = (py - o[1]) / s + c[2];
+  var x = (v - u) / 2 - c[0], y = (v + u) / 2 - c[1];
+  return x >= 0 && y >= 0 && x < AIRPORT_EXTENT && y < AIRPORT_EXTENT;
+};
+
+/* What the chart looks like on screen, for drawOverlay() to tell when to draw it again. */
+aircraftMethods.approachChartKey = function () {
+  var c = this.approachChart && this.airportCorner();
+  return c ? this.originAt(c[0], c[1]).concat(c).join() : "";
+};
+
+aircraftMethods.drawApproachChart = function () {
+  var c = this.approachChart && this.airportCorner();
+  if (!c) return;
+  var geo = approachGeometry(c), ctx = this.ctx, s = this.scale, o = this.originAt(c[0], c[1]);
+  var top = geo.ground + SEQUENCE_LEVEL, mz = geo.ground + Math.min(SEQUENCE_LEVEL, glideHeight(MERGE));
+  function at(p) { return [o[0] + (p[1] - p[0]) * 2 * s, o[1] + (p[0] + p[1] - p[2]) * s]; }
+  function line(points, colour, dash) {
+    ctx.strokeStyle = colour;
+    ctx.setLineDash(dash);
+    ctx.beginPath();
+    points.forEach(function (p, i) { var q = at(p); if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); });
+    ctx.stroke();
+  }
+  /* An arrowhead at world point p on the line from world point from,
+   * pointing along it as drawn, CHEVRON sprite pixels long. */
+  function chevron(from, p) {
+    var q = at(p), f = at(from), dx = q[0] - f[0], dy = q[1] - f[1], n = Math.hypot(dx, dy) || 1;
+    dx *= CHEVRON * s / n;
+    dy *= CHEVRON * s / n;
+    ctx.setLineDash([]);
+    ctx.strokeStyle = CHART_LINE;
+    ctx.beginPath();
+    ctx.moveTo(q[0] - dx - dy, q[1] - dy + dx);
+    ctx.lineTo(q[0], q[1]);
+    ctx.lineTo(q[0] - dx + dy, q[1] - dy - dx);
+    ctx.stroke();
+  }
+  function label(p, text, below) {
+    var q = at(p);
+    ctx.fillText(text, Math.round(q[0]), Math.round(q[1] + (below ? 1 : -1) * CHART_TEXT * s));
+  }
+  function marker(p) {
+    var q = at(p), r = 2.5 * s;
+    ctx.setLineDash([]);
+    ctx.strokeStyle = CHART_LINE;
+    ctx.beginPath();
+    ctx.moveTo(q[0], q[1] - r);
+    ctx.lineTo(q[0] + r, q[1] + r * 0.7);
+    ctx.lineTo(q[0] - r, q[1] + r * 0.7);
+    ctx.closePath();
+    ctx.stroke();
+  }
+  ctx.save();
+  ctx.lineWidth = Math.max(1, Math.round(s));
+  ctx.lineJoin = "round";
+  ctx.shadowColor = CHART_SHADOW;
+  ctx.shadowOffsetX = ctx.shadowOffsetY = Math.max(1, Math.round(s));
+  ctx.font = Math.round(CHART_TEXT * s) + "px " + CHART_FONT;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = CHART_LINE;
+  var merge = [geo.mx, geo.my, mz];
+  function up(p) { return [p[0], p[1], top]; }
+  [-1, 1].forEach(function (side) {
+    var legs = sequencePath(geo, side), ways = [];
+    /* Every point CHART_STEP apart along the legs a way in starts from. */
+    for (var i = 1; i < legs.length; i++) {
+      var p = legs[i - 1], q = legs[i], h = headingOf(p, q), n = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      for (var d = 0; d < n; d += CHART_STEP) {
+        var x = p[0] + Math.cos(h) * d, y = p[1] + Math.sin(h) * d, way = mergeRoute(geo, x, y, h, ARC_SPEED);
+        if (way) ways.push([[x, y]].concat(way.path.slice(0, 2)));
+      }
+    }
+    for (var k = 0; k < CHART_FAN && ways.length; k++) {
+      line(ways[Math.round(k * (ways.length - 1) / (CHART_FAN - 1))].map(up).concat([merge]), CHART_FAINT, [2 * s, 2 * s]);
+    }
+    line(legs.map(up), CHART_LINE, []);
+    for (i = 1; i < legs.length; i++) {
+      var from = legs[i - 1], to = legs[i];
+      chevron(up(from), up([(from[0] + to[0]) / 2, (from[1] + to[1]) / 2]));
+    }
+    marker(up(legs[0]));
+    label(up(legs[0]), FIX_NAMES[side], false);
+  });
+  var glide = [], ground = [];
+  for (var d = MERGE; d >= 0; d -= 4) {
+    glide.push([geo.tx + d, geo.ty, geo.ground + Math.min(SEQUENCE_LEVEL, glideHeight(d))]);
+    ground.push([geo.tx + d, geo.ty, geo.ground]);
+  }
+  line(ground, CHART_FAINT, [2 * s, 2 * s]);
+  line([merge, [geo.mx, geo.my, geo.ground]], CHART_FAINT, [s, 2 * s]);
+  line(glide, CHART_LINE, []);
+  var half = Math.floor(glide.length / 2);
+  chevron(glide[half - 1], glide[half]);
+  marker(merge);
+  label(merge, "MERGE", false);
+  ctx.restore();
 };
