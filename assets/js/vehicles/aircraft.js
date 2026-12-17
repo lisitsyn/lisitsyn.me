@@ -617,7 +617,7 @@ aircraftMethods.drawAircraft = function () {
 var AIRPORT_EXTENT = 6 * 16;
 var CHART_LINE = "rgba(252, 252, 252, 0.95)", CHART_FAINT = "rgba(252, 252, 252, 0.6)", CHART_SHADOW = "rgba(0, 0, 0, 0.6)";
 var CHART_FAN = 4, CHART_STEP = 2, CHEVRON = 4;
-var FIX_NAMES = { "-1": "KITTY", "1": "MOUSE" };
+var FIX_NAMES = { "-1": "ZOOMY", "1": "NAPPY" };
 var CHART_FONT = '"OpenTTD Small"', CHART_TEXT = 12;
 
 aircraftMethods.toggleApproachChart = function () {
