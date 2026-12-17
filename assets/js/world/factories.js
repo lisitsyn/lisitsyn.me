@@ -101,7 +101,7 @@ factoryMethods.factorySite = function (x0, y0, layout, town) {
     for (i = -1; i <= SIZE; i++) {
       t = x0 + i + (y0 + j) * size;
       g = this.ground[t];
-      if (g === GROUND_SEA || g === GROUND_SHORE || this.road[t] || this.house[t] >= 0 || this.isAirport(t) || this.factoryTile[t] >= 0) return null;
+      if (g === GROUND_SEA || g === GROUND_SHORE || this.road[t] || this.house[t] >= 0 || this.isAirport(t) || this.isApproach(t) || this.factoryTile[t] >= 0) return null;
     }
   }
   var gap = 1 + FACTORY_GAP, spread = 0;

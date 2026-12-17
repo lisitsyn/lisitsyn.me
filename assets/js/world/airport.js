@@ -98,6 +98,13 @@ var EDGE_MARGIN = 3;
 /* The road comes in at the north-east side, by the terminals in the first
  * ENTRANCE_ROWS rows; the middle one, by terminal A, if it can. */
 var ENTRANCE_ROWS = [1, 0, 2];
+/* Aircraft come in to land over the APPROACH tiles past the runway's end
+ * (x, y from the airport's north tile; see TOUCHDOWN in aircraft.js), at
+ * a few world units: those are kept clear of houses, roads, railways,
+ * trees, factories and the Swiss roll, and no corner of them is higher
+ * than the airport. They are marked APPROACH_TILE in airportTile. */
+var APPROACH = [[SIZE, SIZE - 1], [SIZE + 1, SIZE - 1]];
+var APPROACH_TILE = -2;
 
 /* Pick the site, level it, claim its tiles and lay a road from its
  * entrance to the nearest town; after the towns, before the railways and
@@ -146,6 +153,7 @@ airportMethods.buildAirport = function (site) {
       this.ground[t] = GROUND_GRASS;
     }
   }
+  APPROACH.forEach(function (a) { this.airportTile[x0 + a[0] + (y0 + a[1]) * size] = APPROACH_TILE; }, this);
   this.updateRoadAxes(x0, y0);
   var cx = x0 + SIZE / 2, cy = y0 + SIZE / 2, town = null, d = Infinity;
   this.towns.forEach(function (tw) {
@@ -170,6 +178,7 @@ airportMethods.buildAirport = function (site) {
       this.ground[t] = ground[j * SIZE + i];
     }
   }
+  APPROACH.forEach(function (a) { this.airportTile[x0 + a[0] + (y0 + a[1]) * size] = -1; }, this);
   this.updateRoadAxes(x0, y0);
   return false;
 };
@@ -194,11 +203,19 @@ airportMethods.airportSite = function (x0, y0) {
       if (g === GROUND_SEA || g === GROUND_SHORE || this.road[t] || this.house[t] >= 0) return null;
     }
   }
-  var sum = 0;
+  var sum = 0, approach = [];
+  for (var k = 0; k < APPROACH.length; k++) {
+    t = x0 + APPROACH[k][0] + (y0 + APPROACH[k][1]) * size;
+    if (this.road[t] || this.house[t] >= 0) return null;
+    for (j = 0; j <= 1; j++) {
+      for (i = 0; i <= 1; i++) approach.push(this.tileHeight(x0 + APPROACH[k][0] + i, y0 + APPROACH[k][1] + j));
+    }
+  }
   for (j = 0; j <= SIZE; j++) {
     for (i = 0; i <= SIZE; i++) sum += this.tileHeight(x0 + i, y0 + j);
   }
   var level = Math.max(1, Math.round(sum / ((SIZE + 1) * (SIZE + 1)))), dig = 0;
+  if (Math.max.apply(null, approach) > level) return null;
   for (j = -1; j <= SIZE + 1; j++) {
     for (i = -1; i <= SIZE + 1; i++) {
       var h = this.tileHeight(x0 + i, y0 + j);
@@ -225,6 +242,11 @@ airportMethods.airportSite = function (x0, y0) {
 
 airportMethods.isAirport = function (t) {
   return this.airportTile !== undefined && this.airportTile[t] >= 0;
+};
+
+/* Whether tile t is one of the APPROACH tiles kept clear for landing. */
+airportMethods.isApproach = function (t) {
+  return this.airportTile !== undefined && this.airportTile[t] === APPROACH_TILE;
 };
 
 function airportSprite(id, wx, wy, z) {

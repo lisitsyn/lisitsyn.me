@@ -194,7 +194,7 @@ rollWorldMethods.generateSwissRoll = function () {
 rollWorldMethods.rollSiteClear = function (x, y) {
   for (var j = -SITE_CLEAR; j < SITE_CLEAR; j++) {
     for (var i = -SITE_CLEAR; i < SITE_CLEAR; i++) {
-      if (!this.isSea(x + i, y + j)) return false;
+      if (!this.isSea(x + i, y + j) || this.isApproach(x + i + (y + j) * this.size)) return false;
     }
   }
   return true;

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { GROUND_SEA, GROUND_SHORE, MAX_HEIGHT_LEVEL } from "../assets/js/world/map.js";
 import { TOWN_DATA } from "../assets/js/world/towndata.js";
+import { NO_TREE } from "../assets/js/world/trees.js";
 import { World } from "../assets/js/world/world.js";
 
 const SEEDS = Array.from({ length: 20 }, (_, i) => i + 1);
@@ -75,6 +76,20 @@ describe("World generation", () => {
           assert.ok(!isWater(world, town.x + town.y * world.size), `town at ${town.x},${town.y}`);
         }
         assert.ok(world.airport, "airport");
+      });
+
+      test("the two tiles before the runway are kept clear and no higher than the airport", () => {
+        const { x, y, level } = world.airport, size = world.size;
+        for (const tx of [x + 6, x + 7]) {
+          const t = tx + (y + 5) * size;
+          assert.ok(world.isApproach(t), `reserved at ${tx},${y + 5}`);
+          assert.equal(world.house[t], -1);
+          assert.equal(world.treeType[t], NO_TREE, `no tree at ${tx},${y + 5}`);
+          assert.deepEqual(tileUses(world, t), [], `nothing built at ${tx},${y + 5}`);
+          for (const [cx, cy] of [[tx, y + 5], [tx + 1, y + 5], [tx, y + 6], [tx + 1, y + 6]]) {
+            assert.ok(world.tileHeight(cx, cy) <= level, `corner ${cx},${cy} no higher than the airport`);
+          }
+        }
       });
 
       test("tiles share only road with a stop or a level crossing", () => {

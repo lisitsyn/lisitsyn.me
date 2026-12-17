@@ -149,7 +149,7 @@ World.prototype.isSea = function (x, y) {
 World.prototype.isClear = function (x, y) {
   if (!this.isInner(x, y)) return false;
   var t = x + y * this.size, g = this.ground[t];
-  return g !== GROUND_SEA && g !== GROUND_SHORE && !this.isAirport(t) && !this.isFactory(t) && !this.isStop(t);
+  return g !== GROUND_SEA && g !== GROUND_SHORE && !this.isAirport(t) && !this.isApproach(t) && !this.isFactory(t) && !this.isStop(t);
 };
 
 /* clear_cmd.cpp GenerateRough() / GenerateRocks(). Rocks may hop over
