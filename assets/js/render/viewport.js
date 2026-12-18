@@ -263,7 +263,7 @@ Viewport.prototype.requestFrame = function () {
 
 Viewport.prototype.nextMode = function () {
   if (this.pause.isPaused() || document.hidden) return MODE_PAUSED;
-  return this.aircraft.length || (this.contrails && this.contrails.length) || this.trucks.length || this.ships.length || this.trains.length || this.helicopter || this.texts.length || this.water || this.rollMoving() ? MODE_ANIMATING : MODE_STILL;
+  return this.aircraft.length || (this.contrails && this.contrails.length) || (this.dissolves && this.dissolves.length) || this.trucks.length || this.ships.length || this.trains.length || this.helicopter || this.texts.length || this.water || this.rollMoving() ? MODE_ANIMATING : MODE_STILL;
 };
 
 Viewport.prototype.updateMode = function () {

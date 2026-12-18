@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { directionOf } from "../assets/js/vehicles/helicopter.js";
-import { aircraftMethods, approachGeometry, flyArrival, glideHeight, inboundStart, landingRoute, lowOverRunway, newArrival, sequencePath, toTouchdown } from "../assets/js/vehicles/aircraft.js";
+import { aircraftMethods, approachGeometry, dissolveAt, dissolvePoints, flyArrival, glideHeight, inboundStart, landingRoute, lowOverRunway, newArrival, sequencePath, toTouchdown } from "../assets/js/vehicles/aircraft.js";
 
 /* A screen at scale 2 with the map's origin at the canvas's corner. */
 const view = { scale: 2, canvas: { width: 4000, height: 4000 }, originAt: () => [0, 0] };
@@ -303,6 +303,57 @@ test("a landing aircraft goes among the trees two tiles before the runway, and s
   assert.ok(at(127, 87) && at(100, 87) && at(20, 87) && at(120, 81), "over the runway's row up to two tiles out");
   assert.ok(!at(129, 87) && !at(200, 87), "further out");
   assert.ok(!at(100, 79) && !at(100, 96), "beside the runway's row");
+});
+
+test("an aircraft going into the hangar breaks up into its pixels, which fly apart and go out within a second", () => {
+  /* A 6 by 4 cell at (2, 1) of an 8 by 6 sheet, opaque but for its corners. */
+  const width = 8, data = new Uint8Array(width * 6 * 4);
+  const opaque = [];
+  for (let y = 0; y < 4; y++) {
+    for (let x = 0; x < 6; x++) {
+      if ((x === 0 || x === 5) && (y === 0 || y === 3)) continue;
+      data[((1 + y) * width + 2 + x) * 4 + 3] = 255;
+      opaque.push([x, y]);
+    }
+  }
+  let seed = 1;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const points = dissolvePoints({ data, width }, 2, 1, 6, 4, random);
+  assert.deepEqual(points.map((p) => [p.x, p.y]), opaque, "one point for each opaque pixel, where it was");
+  for (const p of points) {
+    assert.deepEqual(dissolveAt(p, 0), [p.x, p.y], "set off from its pixel");
+    const later = dissolveAt(p, Math.min(0.29, p.life - 0.01));
+    const out = Math.hypot(later[0] - 2.5, later[1] - 1.5 + 4) >= Math.hypot(p.x - 2.5, p.y - 1.5 + 4) - 1;
+    assert.ok(out, `flies away from the middle and up: ${[p.x, p.y]} to ${later}`);
+    assert.equal(dissolveAt(p, 1.1), null, "gone within 1.1 s");
+  }
+  const goneAt = points.map((p) => p.life).sort((a, b) => a - b);
+  assert.ok(goneAt[goneAt.length - 1] - goneAt[0] > 0.3, "they go out one by one, not all at once");
+});
+
+test("an aircraft vanishes at the hangar's door into points, which go out soon after", () => {
+  const view = {
+    ...aircraftMethods, skyTime: 0, contrails: [], scale: 1, planes: {}, planePixels: { data: new Uint8Array(4 * 4 * 4).fill(255), width: 4 },
+    aircraftSprite: () => [{}, 0, 0, 4, 4, 0, 0, 4, 4], passCall() {},
+  };
+  view.aircraft = [newArrival(geo, 0, 1600, 1600, 200, -1)];
+  const a = view.aircraft[0];
+  let t = 0, goneAt = null;
+  while (view.aircraft.length) {
+    view.updateAircraft(DT);
+    t += DT;
+    if (a.gone && goneAt === null) {
+      goneAt = [a.x - geo.ax, a.y - geo.ay];
+      assert.equal(view.dissolves.length, 1, "its points set off");
+      const drawn = view.landingSprites();
+      assert.equal(drawn.length, 16, "only its points drawn, not the aircraft");
+      assert.ok(drawn.every((v) => v.over && v.e[3] === 1 && v.e[4] === 1), "a pixel each, over the hangar");
+    }
+    assert.ok(t < 300);
+  }
+  assert.ok(goneAt && goneAt[1] < 16 && goneAt[1] > 14, `at the door: ${goneAt}`);
+  for (let i = 0; i < 70; i++) view.updateAircraft(DT);
+  assert.equal(view.dissolves.length, 0, "all gone in the end");
 });
 
 test("a click on the airport's ground hits it, and one beside it does not", () => {

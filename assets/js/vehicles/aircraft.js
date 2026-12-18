@@ -181,7 +181,7 @@ aircraftMethods.attachAircraft = function (sprites) {
   var clouds = document.getElementById("clouds");
   this.canvas.parentNode.insertBefore(this.sky, (clouds || this.canvas).nextSibling);
   /* Where each view's wingtip lights go (lights.js). */
-  var pix = sheetPixels(sprites);
+  var pix = this.planePixels = sheetPixels(sprites);
   this.planeTips = AIRCRAFT_VIEWS.map(function (views, type) {
     return views.map(function (v, dir) { return wingtips(pix, dir * AIRCRAFT_CELL_W, type * AIRCRAFT_CELL_H, v[0], v[1], dir); });
   });
@@ -622,6 +622,7 @@ aircraftMethods.updateAircraft = function (dt) {
   var self = this;
   this.aircraft = all.filter(function (a) {
     var on = flyArrival(a, dt, all);
+    if (a.route && !a.gone && inHangar(a)) self.dissolve(a);
     /* The contrail stops where the descent starts. */
     if (a.trail && a.trail.end === null && a.phase !== "inbound") a.trail.end = now;
     if (a.call) self.passCall(a, dt);
@@ -629,6 +630,10 @@ aircraftMethods.updateAircraft = function (dt) {
   });
   /* A contrail goes once the last of it has faded. */
   this.contrails = this.contrails.filter(function (c) { return c.end === null || now - c.end < TRAIL_LIFE; });
+  this.dissolves = (this.dissolves || []).filter(function (d) {
+    d.t += dt;
+    return d.t < DISSOLVE_LIFE[1];
+  });
 };
 
 /* Show aircraft a's call above it once it is on screen, or let it lapse (see CALL_WAIT). */
@@ -710,14 +715,14 @@ aircraftMethods.skySprites = function () {
 };
 
 /* At night, the red lights on the wingtips (lights.js) of the aircraft
- * over the clouds, or of those under them but out of the hangar, placed
+ * over the clouds, or of those under them not gone into the hangar, placed
  * as their sprites are (aircraftSprites(), landingSprites()), while they
  * blink on. */
 aircraftMethods.aircraftLights = function (over) {
   if (!this.planes || !this.planeTips || !isOn(SHOW_AIRCRAFT) || !isOn(MODE_NIGHT)) return [];
   var out = [], s = this.scale;
   this.aircraft.forEach(function (a) {
-    if (aboveClouds(a) !== over || (a.z <= a.ground && a.y < a.hangar[1] + 16 && a.x >= a.hangar[0]) || !blinkOn(a.blink)) return;
+    if (aboveClouds(a) !== over || a.gone || !blinkOn(a.blink)) return;
     var e = this.aircraftSprite(this.planes, a, a.x, a.y, a.z, over);
     if (!e) return;
     this.planeTips[a.type][a.dir].forEach(function (p) { out.push(lightSprite(p, e[5], e[6], s)); });
@@ -727,13 +732,13 @@ aircraftMethods.aircraftLights = function (over) {
 
 /* Landing aircraft below the clouds, as entries like vehicleSprites()'
  * in viewport.js: in the air over everything on the ground (over: true);
- * on it among the vehicles, behind the buildings nearer the viewer, and
- * inside the hangar once in its tile. */
+ * on it among the vehicles, behind the buildings nearer the viewer; and
+ * the points of those that went into the hangar (dissolveSprites()). */
 aircraftMethods.landingSprites = function () {
   if (!this.planes || !isOn(SHOW_AIRCRAFT)) return [];
   var out = [];
   this.aircraft.forEach(function (a) {
-    if (aboveClouds(a)) return;
+    if (aboveClouds(a) || a.gone) return;
     var e = this.aircraftSprite(this.planes, a, a.x, a.y, a.z, false);
     if (!e) return;
     var p = this.nearCamera(a.x, a.y), tx = Math.floor(p[0] / 16), ty = Math.floor(p[1] / 16);
@@ -745,18 +750,9 @@ aircraftMethods.landingSprites = function () {
       else out.push({ e: e, over: true });
       return;
     }
-    /* Behind the hangar's tile, which then covers it, and cut to the
-     * tile's width, so no wing shows past its walls. */
-    var inHangar = a.y < a.hangar[1] + 16 && a.x >= a.hangar[0];
-    if (inHangar) {
-      ty--;
-      var o = this.originAt(a.x, a.y), mid = o[0] + (a.hangar[1] - a.hangar[0]) * 2 * this.scale;
-      e = clipAcross(e, mid - 32 * this.scale, mid + 32 * this.scale, this.scale);
-      if (!e) return;
-    }
-    out.push({ e: e, tx: tx, ty: ty, depth: p[0] + p[1], aircraft: !inHangar });
+    out.push({ e: e, tx: tx, ty: ty, depth: p[0] + p[1], aircraft: true });
   }, this);
-  return out;
+  return out.concat(this.dissolveSprites());
 };
 
 /* Whether aircraft a flies over the runway's row of tiles, from its far
@@ -768,13 +764,73 @@ export function lowOverRunway(a) {
   return a.x >= g.ax && a.x < g.ax + RUNWAY_LENGTH + LOW_REACH && Math.floor((a.y - g.ay) / 16) === Math.floor(RUNWAY_ROW / 16);
 }
 
-/* Sprite e (drawImage()'s arguments at scale s) cut to canvas columns
- * from left to right, or null if nothing is left. */
-function clipAcross(e, left, right, s) {
-  var cutL = Math.max(0, Math.ceil((left - e[5]) / s)), cutR = Math.max(0, Math.ceil((e[5] + e[7] - right) / s));
-  if (cutL + cutR >= e[3]) return null;
-  return [e[0], e[1] + cutL, e[2], e[3] - cutL - cutR, e[4], e[5] + cutL * s, e[6], (e[3] - cutL - cutR) * s, e[8]];
+/* An aircraft going into the hangar vanishes at its door, its sprite
+ * breaking up into its pixels, which fly apart and go out one by one:
+ * each sets off from where it was at DISSOLVE_SPEED sprite pixels a
+ * second, away from the sprite's middle and DISSOLVE_RISE upwards, slows
+ * down at DISSOLVE_DRAG and goes after DISSOLVE_LIFE seconds. */
+var DISSOLVE_SPEED = [8, 30], DISSOLVE_RISE = [4, 16], DISSOLVE_DRAG = 2.5, DISSOLVE_LIFE = [0.3, 1.1];
+
+/* Whether aircraft a is in the hangar's tile, through its door. */
+function inHangar(a) {
+  return a.y < a.hangar[1] + 16 && a.x >= a.hangar[0];
 }
+
+/* The points the opaque pixels of the w by h cell at (sx, sy) of sheet
+ * pixels pix (sheetPixels() in lights.js) break up into, as { x, y, vx,
+ * vy, life }: where each was in the cell, its speed, and when it goes;
+ * random numbers from random(). */
+export function dissolvePoints(pix, sx, sy, w, h, random) {
+  var out = [], cx = w / 2, cy = h / 2;
+  for (var y = 0; y < h; y++) {
+    for (var x = 0; x < w; x++) {
+      if (pix.data[((sy + y) * pix.width + sx + x) * 4 + 3] <= 128) continue;
+      var dx = x + 0.5 - cx, dy = y + 0.5 - cy, n = Math.hypot(dx, dy) || 1, angle = (random() - 0.5) * 0.8;
+      var speed = between(DISSOLVE_SPEED), c = Math.cos(angle), s = Math.sin(angle);
+      out.push({
+        x: x, y: y, life: between(DISSOLVE_LIFE),
+        vx: (dx * c - dy * s) / n * speed, vy: (dx * s + dy * c) / n * speed - between(DISSOLVE_RISE),
+      });
+    }
+  }
+  return out;
+  function between(r) { return r[0] + random() * (r[1] - r[0]); }
+}
+
+/* Where point p is t seconds after setting off, as whole sprite pixels in
+ * its cell, or null once it has gone. */
+export function dissolveAt(p, t) {
+  if (t >= p.life) return null;
+  var f = (1 - Math.exp(-DISSOLVE_DRAG * t)) / DISSOLVE_DRAG;
+  return [Math.round(p.x + p.vx * f), Math.round(p.y + p.vy * f)];
+}
+
+/* Aircraft a vanishing at the hangar's door: its points, set off now. */
+aircraftMethods.dissolve = function (a) {
+  a.gone = true;
+  var e = this.planes && this.planePixels && this.aircraftSprite(this.planes, a, a.x, a.y, a.z, false);
+  if (!e) return;
+  this.dissolves = (this.dissolves || []).concat({
+    plane: { type: a.type, dir: a.dir, x: a.x, y: a.y, z: a.z }, t: 0,
+    points: dissolvePoints(this.planePixels, e[1], e[2], e[3], e[4], Math.random),
+  });
+};
+
+/* The points of the aircraft vanishing at the hangar's door, as entries
+ * like vehicleSprites()' in viewport.js, over everything on the ground:
+ * each its pixel of the aircraft's sprite. */
+aircraftMethods.dissolveSprites = function () {
+  var out = [], s = this.scale;
+  (this.dissolves || []).forEach(function (d) {
+    var a = d.plane, e = this.aircraftSprite(this.planes, a, a.x, a.y, a.z, false);
+    if (!e) return;
+    d.points.forEach(function (p) {
+      var at = dissolveAt(p, d.t);
+      if (at) out.push({ e: [e[0], e[1] + p.x, e[2] + p.y, 1, 1, e[5] + at[0] * s, e[6] + at[1] * s, s, s], over: true });
+    });
+  }, this);
+  return out;
+};
 
 /* Draw the aircraft on their canvas over the clouds'; where WebGPU draws
  * them instead, brighter than white (watergpu.js), leave it empty. Only
