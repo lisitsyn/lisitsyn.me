@@ -22,7 +22,9 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { MODE_NIGHT, isOn } from "../page/settings.js";
-import { lightSprite } from "../vehicles/lights.js";
+import { blinkOn, lightSprite } from "../vehicles/lights.js";
+import { ATLAS_FACTORY } from "../world/map.js";
+import { POWER_BEACONS, POWER_TILE, powerBuildingSprite } from "../world/power.js";
 
 /* OpenGFX palette entries 128-133: window glass. */
 var WINDOW_COLOURS = [[36, 40, 68], [48, 52, 84], [64, 64, 100], [80, 80, 116], [100, 100, 136], [132, 132, 164]];
@@ -66,8 +68,9 @@ export function townLamps(world) {
 
 /* How far a lamp's light reaches, in world units, and how it falls off.
  * The airport's ground is floodlit: AIRPORT_FLOOD at each corner of its
- * tiles (AIRPORT_TILES across, from its north corner). */
-var LAMP_REACH = 18, LAMP_FALLOFF = 1.5, AIRPORT_FLOOD = 0.45, AIRPORT_TILES = 6;
+ * tiles (AIRPORT_TILES across, from its north corner); so are the power
+ * stations' (power.js), POWER_FLOOD. */
+var LAMP_REACH = 18, LAMP_FALLOFF = 1.5, AIRPORT_FLOOD = 0.45, AIRPORT_TILES = 6, POWER_FLOOD = 0.35;
 
 /* The ground texture of the shaders (uHeight): per tile corner, the
  * corners of the map's tiles but its last row and column (which are its
@@ -93,6 +96,11 @@ export function groundTexels(world) {
     for (var ay = 0; ay <= AIRPORT_TILES; ay++) {
       for (var ax = 0; ax <= AIRPORT_TILES; ax++) light[(site.x + ax) % n + ((site.y + ay) % n) * n] += AIRPORT_FLOOD;
     }
+  }
+  for (var t = 0; t < world.size * world.size; t++) {
+    if (!world.factoryTile || world.factoryTile[t] < POWER_TILE) continue;
+    var px = t % world.size, py = (t - px) / world.size;
+    for (var cy = 0; cy <= 1; cy++) for (var cx = 0; cx <= 1; cx++) light[(px + cx) % n + ((py + cy) % n) * n] += POWER_FLOOD;
   }
   for (var k = 0; k < n * n; k++) out[k * 2 + 1] = Math.round(Math.min(light[k], 1) * 255);
   return out;
@@ -203,5 +211,27 @@ cityLightMethods.lampSprites = function () {
   if (corner) {
     runwayLights(this.skyTime || 0).forEach(function (r) { light(corner[0] + r[0], corner[1] + r[1], corner[2] + 1, r[2]); });
   }
+  /* The power stations' beacons, in screen pixels from the map origin at 1x. */
+  if (!this.beacons) this.beacons = powerBeacons(this.world);
+  this.beacons.forEach(function (b) {
+    if (!blinkOn(b.phase)) return;
+    var o = this.originAtScreen(b.u, b.v), px = o[0] + b.u * s, py = o[1] + b.v * s;
+    if (px < -4 * s || py < -4 * s || px > W + 4 * s || py > H + 4 * s) return;
+    out.push({ e: lightSprite([0, 0], px, py, s), lit: true, tx: b.tx, ty: b.ty });
+  }, this);
   return out;
 };
+
+/* Where the power stations' beacons are (POWER_BEACONS in power.js), as
+ * { u, v, tx, ty, phase }: screen pixels from the map origin at 1x, the
+ * tile, and when each blinks. */
+function powerBeacons(world) {
+  var out = [], size = world.size;
+  for (var t = 0; world.factoryTile && t < size * size; t++) {
+    var k = world.factoryTile[t] - POWER_TILE, spot = POWER_BEACONS[k];
+    if (k < 0 || !spot) continue;
+    var x = t % size, y = (t - x) / size, e = powerBuildingSprite(ATLAS_FACTORY, k, x, y, world.tileHeight(x, y));
+    out.push({ u: e[5] + spot[0], v: e[6] + spot[1], tx: x, ty: y, phase: ((x * 7 + y * 13) % 10) / 10 });
+  }
+  return out;
+}

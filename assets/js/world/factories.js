@@ -13,6 +13,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { ATLAS_FACTORY, GROUND_GRASS, GROUND_SEA, GROUND_SHORE, tileHash } from "./map.js";
+import { POWER_TILE, powerBuildingSprite, powerGroundSprite } from "./power.js";
 
 export var factoryMethods = {};
 
@@ -210,14 +211,18 @@ function factorySprite(id, colour, wx, wy, z) {
   return [ATLAS_FACTORY, s[0], colour * CELL_H, s[1], s[2], (wy - wx) * 2 + s[3], wx + wy - z * 8 + s[4]];
 }
 
-/* A factory tile's yard, or null off the factories. */
+/* A factory tile's yard, or a power station's bare ground (power.js), or
+ * null off them. */
 factoryMethods.factoryGroundSprite = function (x, y, z) {
   var k = this.factoryTile ? this.factoryTile[x + y * this.size] : -1;
+  if (k >= POWER_TILE) return powerGroundSprite(ATLAS_FACTORY, x, y, z);
   return k < 0 ? null : factorySprite(YARD + k % 4, k >> 2, x * 16, y * 16, z);
 };
 
-/* The building standing on a factory tile: tiles 39 to 41 have one. */
+/* The building standing on a factory tile: tiles 39 to 41 have one; or
+ * on a power station's, each has one. */
 factoryMethods.factorySprites = function (x, y, z) {
   var k = this.factoryTile ? this.factoryTile[x + y * this.size] : -1;
+  if (k >= POWER_TILE) return [powerBuildingSprite(ATLAS_FACTORY, k - POWER_TILE, x, y, z)];
   return k < 0 || k % 4 === 3 ? [] : [factorySprite(BUILDING + k % 4, k >> 2, x * 16, y * 16, z)];
 };

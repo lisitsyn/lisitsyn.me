@@ -36,6 +36,7 @@ import { MAIL_URL } from "./vehicles/trucks.js";
 import { TOWN_DATA } from "./world/towndata.js";
 import { Viewport } from "./render/viewport.js";
 import { World } from "./world/world.js";
+import { withPowerSprites } from "./world/power.js";
 
 /* Atlases built from OpenGFX by tools/build_opengfx_atlas.py,
  * tools/build_opengfx_trees.py, tools/build_opengfx_town.py,
@@ -50,6 +51,7 @@ var RAIL_URL = "/assets/images/opengfx/rail.png";
 var AIRPORT_URL = "/assets/images/opengfx/airport.png";
 var FACTORY_URL = "/assets/images/opengfx/factory.png";
 var STOPS_URL = "/assets/images/opengfx/stops.png";
+var POWER_URL = "/assets/images/opengfx/power.png";
 var AIRCRAFT_URL = "/assets/images/opengfx/aircraft.png";
 var TRUCKS_URL = "/assets/images/opengfx/trucks.png";
 /* Drawn by OpenAI's image model through tools/build_cyclists_sprite.py. */
@@ -187,8 +189,11 @@ function start() {
   if (!canvas || !canvas.getContext) return;
   var pause = new PauseControl(document.getElementById("pause-button"));
   Promise.all([
-    loadImage(ATLAS_URL), loadImage(TREES_URL), loadImage(TOWN_URL), loadImage(RAIL_URL), loadImage(AIRPORT_URL), loadImage(FACTORY_URL), loadImage(STOPS_URL),
+    loadImage(ATLAS_URL), loadImage(TREES_URL), loadImage(TOWN_URL), loadImage(RAIL_URL), loadImage(AIRPORT_URL), loadImage(FACTORY_URL), loadImage(STOPS_URL), loadImage(POWER_URL),
   ]).then(function (loaded) {
+    /* The power stations' sprites go below the factories' (power.js). */
+    var power = loaded.pop();
+    loaded[5] = withPowerSprites(loaded[5], power);
     /* In ATLAS_* order: the roll's goes between the airport's and the factories'. */
     loaded.splice(5, 0, rollAtlas());
     var view = new Viewport(canvas, new World(seedFromUrl(), TOWN_DATA), loaded, pause);

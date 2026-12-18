@@ -44,7 +44,9 @@ test("the lamps light the ground round them and nothing far from them", async ()
     const x = k % n, y = (k - x) / n;
     const near = lamps.some((l) => Math.hypot(x * 16 - l.x, y * 16 - l.y) < 18);
     const a = w.airport, onAirport = x >= a.x && x <= a.x + 6 && y >= a.y && y <= a.y + 6;
+    const power = [[0, 0], [-1, 0], [0, -1], [-1, -1]].some(([dx, dy]) => w.factoryTile[(x + dx) + (y + dy) * w.size] >= 16);
     if (onAirport) assert.ok(texels[k * 2 + 1] > 100, `the airport is floodlit at ${x},${y}`);
+    else if (power) assert.ok(texels[k * 2 + 1] > 60, `a power station is floodlit at ${x},${y}`);
     else if (!near) assert.equal(texels[k * 2 + 1], 0, `dark at ${x},${y}`);
   }
 });

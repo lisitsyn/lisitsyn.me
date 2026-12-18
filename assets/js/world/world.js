@@ -12,6 +12,7 @@
 import { ATLAS_TERRAIN, ATLAS_TOWN, CELL_H, CELL_W, DIAG, FLOOD_FROM, GROUND_ROCKS, GROUND_ROUGH, GROUND_SEA, GROUND_SHORE, MAP_HEIGHT_LIMIT, MAP_SIZE, MAX_HEIGHT_LEVEL, ROUGH_FLAT, ROW_GRASS, ROW_ROCKS, ROW_ROUGH, ROW_WATER, SLOPE_E, SLOPE_FLAT, SLOPE_N, SLOPE_S, SLOPE_STEEP, SLOPE_TO_SPRITE, SLOPE_W, SMOOTHNESS, SPRITE_H, SPRITE_Y, scaleBySize, tileHash } from "./map.js";
 import { airportMethods } from "./airport.js";
 import { factoryMethods } from "./factories.js";
+import { powerMethods } from "./power.js";
 import { stopMethods } from "./stops.js";
 import { railMethods } from "./rails.js";
 import { rollWorldMethods } from "../extras/swissroll.js";
@@ -54,6 +55,7 @@ export function World(seed, town) {
   this.generateTowns(rnd);
   this.generateAirport();
   this.generateFactories();
+  this.generatePowerStations();
   this.generateBusStops();
   this.generateSwissRoll();
   this.generateRails();
@@ -286,4 +288,4 @@ World.prototype.pixelZ = function (wx, wy) {
   return h * 8;
 };
 
-Object.assign(World.prototype, treeMethods, townMethods, airportMethods, factoryMethods, stopMethods, railMethods, rollWorldMethods);
+Object.assign(World.prototype, treeMethods, townMethods, airportMethods, factoryMethods, powerMethods, stopMethods, railMethods, rollWorldMethods);
