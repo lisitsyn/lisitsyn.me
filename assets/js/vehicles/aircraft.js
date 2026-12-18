@@ -127,9 +127,9 @@ var MAX_ARRIVALS = 4;
 var LANDING_PATH = [[20, 87, 0, 15], [36, 71, 16, 17], [44, 63, 16, 7], [80, 27, 16, 6], [85, 22, 16, 1], [85, 3, 8, 0]];
 /* From the centre (7) to each terminal's stand and away again, as
  * _airport_fta_city goes: terminal 1 (2) and back by the centre;
- * terminal 2 (3) by the taxiway (6); terminal 3 (4) by 6 and the taxiway
- * in front of terminals 2 and 3 (5); then on along LANDING_PATH from
- * `rejoin`. At its stand an aircraft stops, turns to face the terminal
+ * terminal 2 (3) by the taxiway (6); then on along LANDING_PATH from
+ * `rejoin`. Terminal 3 (4), in the airport's north corner behind
+ * terminal 2's taxiway, is left unused: too far out of the way. At its stand an aircraft stops, turns to face the terminal
  * (Direction SW or SE, as there), and stands for GATE_TIME seconds. One
  * aircraft to a terminal: it holds it until it rejoins, so no two
  * aircraft ever meet head on, on a way in and out of a terminal. */
@@ -137,7 +137,6 @@ var TAXI_SPEED = 16, SW = 5, SE = 3;
 var GATE_PATHS = [
   { to: [], stand: [26, 41, SW, 2], away: [[44, 63, 7]], rejoin: 3 },
   { to: [[80, 27, 6]], stand: [56, 22, SE, 3], away: [[80, 27, 6]], rejoin: 4 },
-  { to: [[80, 27, 6], [65, 6, 5]], stand: [38, 8, SW, 4], away: [[65, 6, 5], [80, 27, 6]], rejoin: 4 },
 ];
 /* The hangar (0) takes any number of aircraft; every other position one
  * at a time: an aircraft goes on to the next only once no other is at it

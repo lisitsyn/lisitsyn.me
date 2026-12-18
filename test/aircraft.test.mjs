@@ -193,7 +193,7 @@ test("a landed aircraft parks at a terminal's stand facing it, stands a while, t
     stand = [a.x - geo.ax, a.y - geo.ay, a.face];
     gateWhileParked = a.gate;
   });
-  const stands = [[26, 41, 5], [56, 22, 3], [38, 8, 5]];
+  const stands = [[26, 41, 5], [56, 22, 3]];
   assert.ok(stands.some((s) => s.join() === stand.join()), `at a stand: ${stand}`);
   assert.equal(stands.findIndex((s) => s.join() === stand.join()), gateWhileParked, "holding that terminal");
   assert.ok(parked >= 8 - 0.1 && parked <= 14 + 0.1, `stood ${parked} s`);
@@ -201,15 +201,16 @@ test("a landed aircraft parks at a terminal's stand facing it, stands a while, t
   assert.deepEqual([a.x, a.y], [1085, 2003], "into the hangar");
 });
 
-test("one aircraft to a terminal: it takes a free one, and with all three taken taxis straight to the hangar", () => {
+test("one aircraft to a terminal: it takes a free one, never the north corner's, and with both taken taxis straight to the hangar", () => {
   /* Land b among aircraft holding terminals `held`; its route. */
   const land = (held) => {
     const b = newArrival(geo, 0, 1600, 1600, 200, 1), planes = [b, ...held.map((gate) => ({ gate, route: [] }))];
     while (!b.route) flyArrival(b, DT, planes);
     return b;
   };
-  for (let n = 0; n < 20; n++) assert.equal(land([1, 2]).gate, 0, "the only free terminal");
-  const b = land([0, 1, 2]);
+  for (let n = 0; n < 20; n++) assert.equal(land([1]).gate, 0, "the only free terminal");
+  for (let n = 0; n < 20; n++) assert.ok(land([]).gate !== 2, "never the one in the north corner");
+  const b = land([0, 1]);
   assert.equal(b.gate, undefined, "none free");
   /* Where it goes, rounded; holding short 20 units before the taxiway (6) on the way from the centre. */
   const way = (route) => route.map((p) => [Math.round(p.x - geo.ax), Math.round(p.y - geo.ay)]);
@@ -219,7 +220,7 @@ test("one aircraft to a terminal: it takes a free one, and with all three taken 
 
 test("on the ground an aircraft never rolls sideways, by any terminal or none", () => {
   const steps = (a, b) => Math.min((b - a + 8) % 8, (a - b + 8) % 8);
-  for (const held of [[1, 2], [0, 2], [0, 1], [0, 1, 2]]) {
+  for (const held of [[1], [0], [0, 1]]) {
     const a = newArrival(geo, 0, 1600, 1600, 200, 1), planes = [a, ...held.map((gate) => ({ gate, route: [] }))];
     let x = a.x, y = a.y, t = 0, gate;
     while (flyArrival(a, DT, planes)) {
@@ -233,7 +234,7 @@ test("on the ground an aircraft never rolls sideways, by any terminal or none", 
       t += DT;
       assert.ok(t < 180, "into the hangar in time");
     }
-    assert.equal(gate, [0, 1, 2].find((k) => !held.includes(k)), "by the free terminal");
+    assert.equal(gate, [0, 1].find((k) => !held.includes(k)), "by the free terminal");
   }
 });
 
