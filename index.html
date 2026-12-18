@@ -94,6 +94,9 @@
       <button id="new-map-button" class="tool" type="button" title="New map">
         <img src="/assets/images/opengfx/newmap.png" width="40" height="40" alt="New map">
       </button>
+      <button id="map-button" class="tool" type="button" aria-controls="minimap" aria-expanded="false" aria-pressed="false" title="Map">
+        <img src="/assets/images/opengfx/map.png" width="40" height="40" alt="Map">
+      </button>
       <button id="manager-button" class="tool" type="button" aria-controls="holster" aria-expanded="true" title="Manager">
         <img src="/assets/images/opengfx/company.png" width="40" height="40" alt="Manager">
       </button>
@@ -137,6 +140,10 @@
         </div>
         <button class="drop" type="button" title="Set the cat down (Space)" disabled>Drop off</button>
       </div>
+    </section>
+    <section id="minimap" aria-label="Map" hidden>
+      <div class="caption"><button class="closebox" type="button" aria-label="Close" title="Close">&times;</button><h2>Map - Contours</h2></div>
+      <div class="body"><canvas title="Click or drag to look there"></canvas></div>
     </section>
     <footer id="statusbar">
       <div class="panel date" id="statusbar-date"></div>

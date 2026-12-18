@@ -8,12 +8,13 @@ arrow of the vehicle window's reverse button, centred on a 40x40 icon, and
 its HDR button sprite 4085, the lighthouse of the scenario editor's
 landscaping toolbar (base-4077-gui-toolbar-pointer.pnml), for the light;
 and its settings menu SPR_IMG_SETTINGS (751), the gear of the game options
-button (WID_TN_SETTINGS). The page uses OpenGFX's 2x zoom alternatives of those
+button (WID_TN_SETTINGS); its map button SPR_IMG_SMALLMAP (708), the map
+menu's (WID_TN_SMALL_MAP). The page uses OpenGFX's 2x zoom alternatives of those
 sprites to match its 2x interface scale; sprites/base/base-0674-gui.pnml
 defines them as tmpl_gui2x_file_toolbar(x, y, gui2x.png).
 
 Writes <out_dir>/pause.png, <out_dir>/newmap.png, <out_dir>/company.png,
-<out_dir>/help.png, <out_dir>/hdr.png and <out_dir>/settings.png.
+<out_dir>/help.png, <out_dir>/hdr.png, <out_dir>/settings.png and <out_dir>/map.png.
 
 Usage: python3 -I tools/build_opengfx_toolbar.py <opengfx_dir> <out_dir>
 """
@@ -33,6 +34,7 @@ ICONS = {
     "help.png": (578, 72, 40, 40),
     "hdr.png": (290, 392, 40, 40),
     "settings.png": (434, 200, 40, 40),
+    "map.png": (146, 72, 40, 40),
 }
 
 

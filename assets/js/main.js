@@ -28,6 +28,7 @@ import { FIRST_FLIGHT_DELAY, FLIGHT_INTERVAL, randomBetween } from "./vehicles/a
 import { attachHdrOption } from "./render/hdr.js";
 import { attachHdrPortrait } from "./render/portrait.js";
 import { attachNightButton, attachSettings, onEffectsChange } from "./page/settings.js";
+import { attachMinimap } from "./page/minimap.js";
 import { PROFILING } from "./render/profile.js";
 import { MONEY_INTERVAL, TEXT_FONT } from "./extras/money.js";
 import { PauseControl } from "./page/pause.js";
@@ -224,6 +225,7 @@ function start() {
     startShips(view);
     startTrains(view);
     startCat(view, top, bottom);
+    attachMinimap(document.getElementById("minimap"), document.getElementById("map-button"), view);
   });
 }
 
