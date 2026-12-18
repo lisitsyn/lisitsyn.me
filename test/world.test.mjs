@@ -4,6 +4,7 @@ import { GROUND_SEA, GROUND_SHORE, MAX_HEIGHT_LEVEL } from "../assets/js/world/m
 import { TOWN_DATA } from "../assets/js/world/towndata.js";
 import { NO_TREE } from "../assets/js/world/trees.js";
 import { World } from "../assets/js/world/world.js";
+import { ROAD_DIRS } from "../assets/js/world/towns.js";
 
 const SEEDS = Array.from({ length: 20 }, (_, i) => i + 1);
 const worlds = new Map(SEEDS.map((seed) => [seed, new World(seed, TOWN_DATA)]));
@@ -138,6 +139,71 @@ describe("World generation", () => {
           }
         }
         assert.ok(lone.some(([x, y]) => world.besideRoad(x, y)), "some along the roads");
+      });
+
+      test("a ring road goes round each town outside its edge, broken only where the land is", () => {
+        let covered = 0, land = 0;
+        for (const town of world.towns) {
+          assert.ok(town.ring, `${town.x},${town.y} has a ring road`);
+          const edge = Math.sqrt(town.radii[0]);
+          assert.ok(town.ring.radius >= edge + 2, "outside the town");
+          for (const p of town.ring.points) {
+            assert.ok(world.road[p.x + p.y * world.size], `road at ${p.x},${p.y}`);
+            assert.ok(Math.hypot(p.x - town.x, p.y - town.y) > edge, "its points out of town");
+          }
+          /* Round the town, in each of 72 directions over land, a road near the ring's circle. */
+          for (let k = 0; k < 72; k++) {
+            const a = k / 72 * 2 * Math.PI, R = town.ring.radius;
+            const lx = Math.round(town.x + R * Math.cos(a)), ly = Math.round(town.y + R * Math.sin(a));
+            let road = false;
+            for (let r = R - 2; r <= R + 4 && !road; r += 0.5) {
+              const x = Math.round(town.x + r * Math.cos(a)), y = Math.round(town.y + r * Math.sin(a));
+              road = world.isInner(x, y) && world.road[x + y * world.size] > 0;
+            }
+            if (!road && !(world.isInner(lx, ly) && world.ground[lx + ly * world.size] !== GROUND_SEA && world.ground[lx + ly * world.size] !== GROUND_SHORE)) continue;
+            land++;
+            if (road) covered++;
+          }
+        }
+        assert.ok(covered >= land * 0.75, `round the towns over land ${covered} of ${land} directions`);
+      });
+
+      test("towns by the sea build up their shore: a house on every quay, quays on the shore by them, not steep", () => {
+        let quays = 0;
+        eachTile(world, (x, y, t) => {
+          if (!world.quay[t]) return;
+          quays++;
+          assert.equal(world.ground[t], GROUND_SHORE, `quay on the shore at ${x},${y}`);
+          const slope = world.slope(x, y)[0];
+          assert.ok(slope !== 0 && !(slope & 0x10), `on a slope a foundation levels at ${x},${y}`);
+          assert.ok(world.house[t] >= 0 && !world.road[t], `a house on the quay at ${x},${y}`);
+          assert.ok(world.towns.some((town) => Math.hypot(x - town.x, y - town.y) < Math.sqrt(town.radii[0]) + 1), `by a town at ${x},${y}`);
+        });
+        const coastal = world.towns.some((town) => {
+          for (let y = town.y - 8; y <= town.y + 8; y++) {
+            for (let x = town.x - 8; x <= town.x + 8; x++) if (world.isInner(x, y) && world.ground[x + y * world.size] === GROUND_SHORE) return true;
+          }
+          return false;
+        });
+        if (coastal) assert.ok(quays > 0, "a town right by the sea has a waterfront");
+      });
+
+      test("every road can be driven to from a town's centre", () => {
+        const n = world.size, seen = new Uint8Array(n * n), queue = [];
+        for (const town of world.towns) {
+          const t = town.x + town.y * n;
+          if (world.road[t] && !seen[t]) { seen[t] = 1; queue.push(t); }
+        }
+        while (queue.length) {
+          const t = queue.pop(), x = t % n, y = (t - x) / n;
+          for (const d of world.roadExits(x, y)) {
+            const u = x + ROAD_DIRS[d][1] + (y + ROAD_DIRS[d][2]) * n;
+            if (!seen[u]) { seen[u] = 1; queue.push(u); }
+          }
+        }
+        eachTile(world, (x, y, t) => {
+          if (world.road[t]) assert.ok(seen[t], `road at ${x},${y} cut off`);
+        });
       });
 
       test("every rail station tile is rail marked as a station", () => {

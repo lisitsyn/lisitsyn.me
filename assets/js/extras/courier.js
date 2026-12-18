@@ -15,6 +15,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
+import { loadBalance, saveBalance } from "../page/balance.js";
 import { TEXT_HEIGHT, TEXT_INCOME } from "./money.js";
 import { randomBetween } from "../vehicles/aircraft.js";
 
@@ -47,10 +48,11 @@ export function wrappedGap(a, b, period) {
 
 /* The order state: no order until the visitor first takes the
  * helicopter, then { town, name, spot, reward } until the cat is
- * delivered, null for a while in NEXT_ORDER_DELAY, and a new order. */
+ * delivered, null for a while in NEXT_ORDER_DELAY, and a new order; the
+ * money earned, kept over visits (balance.js). */
 courierMethods.startCourier = function () {
   var c = this.courier;
-  if (!c) c = this.courier = { order: null, earned: 0, timer: null };
+  if (!c) c = this.courier = { order: null, earned: loadBalance(), timer: null };
   if (!c.order && c.timer === null) this.newCourierOrder();
   this.notifyCourier();
 };
@@ -100,6 +102,7 @@ courierMethods.courierLanded = function () {
   var k = this.cat, z = this.world.pixelZ(k.x, k.y);
   this.addTextAt([(k.y - k.x) * 2, k.x + k.y - z - this.catHeight() - TEXT_HEIGHT - 2], "+$" + o.reward.toLocaleString("en-GB"), TEXT_INCOME, -1);
   c.earned += o.reward;
+  saveBalance(c.earned);
   c.order = null;
   var self = this;
   c.timer = window.setTimeout(function () {

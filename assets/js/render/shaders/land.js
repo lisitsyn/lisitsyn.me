@@ -35,6 +35,9 @@ var TREE_SWAY = 2, TREE_SWAYS = 90, TREE_SHIMMER = 0.12, TREE_PUSH = 2.5, TREE_L
  * WINDOW_ROOM sprite pixels square, brightened WINDOW_GLOW of the way to
  * as bright as HDR goes. */
 var WINDOW_LIT = 0.55, WINDOW_ROOM = 4, WINDOW_GLOW = 0.5;
+/* A lit window's reflection in the sea (waterfront.js) at its brightest,
+ * linear. */
+var REFLECTED_WINDOW = [0.75, 0.48, 0.18];
 /* And a halo around them: what is within HALO_RINGS rings of
  * HALO_STEP sprite pixels of a lit window, sampled at HALO_POINTS
  * points on each, takes on HALO_LIGHT, the more
@@ -330,7 +333,7 @@ uniform float uSeaScale;
 uniform vec2 uLowGrid;
 uniform bool uP3;
 out vec4 fragColor;
-${glslConsts({ TEXT_MARK })}
+${glslConsts({ TEXT_MARK, REFLECTED_WINDOW, WINDOW_GLOW })}
 ${P3_GLSL}
 ${EFFECTS_GLSL}
 ${NIGHT_GLSL}
@@ -341,5 +344,11 @@ void main() {
     fragColor = vec4(abs(land.a - TEXT_MARK) < 0.1 ? land.rgb : night(land.rgb), 1.0);
     return;
   }
-  fragColor = vec4(night(hdrBoost(toDisplay(texture(uSea, gl_FragCoord.xy / (uSeaSize * uSeaScale)).rgb, uP3)) * (1.0 - land.r)), 1.0);
+  vec4 sea = texture(uSea, gl_FragCoord.xy / (uSeaSize * uSeaScale));
+  vec3 shown = night(hdrBoost(toDisplay(sea.rgb, uP3)) * (1.0 - land.r));
+  /* Lit windows reflected (the sea's alpha, REFLECT_GLOW_ALPHA in
+   * common.js): their light over the night, brighter in HDR. */
+  float glow = 1.0 - sea.a;
+  if (glow > 0.0) shown = p3Encode(p3Linear(shown) + REFLECTED_WINDOW * glow * (1.0 + uHdrBoost * WINDOW_GLOW));
+  fragColor = vec4(shown, 1.0);
 }`;

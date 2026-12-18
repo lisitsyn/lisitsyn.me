@@ -258,9 +258,14 @@ ${cascadeSlopes()}
   /* Ships reflected, in front of the sky: their reflections (one pixel
    * per sprite pixel, alpha premultiplied, see reflectionLayer()) are
    * looked up where the waves tilt the view, so they waver and break. */
+  float glow = 0.0;
   if (uReflectOn && effect(EFFECT_REFLECTIONS)) {
     vec2 tilt = vec2(2.0 * (slope.y - slope.x), slope.x + slope.y) * REFLECT_WOBBLE;
     vec4 ship = texture(uReflect, (at / uSeaScale + tilt - uReflectRect.xy) / uReflectRect.zw);
+    /* Lit windows' light, red no premultiplied colour has (REFLECT_GLOW_ALPHA
+     * in common.js), passed on to UPSCALE_SHADER in the alpha. */
+    glow = clamp(ship.r - ship.a, 0.0, 1.0);
+    ship.r -= glow;
     vec3 seen = toLinear(ship.rgb / max(ship.a, 1e-3)) * light / PI * SHIP_ALBEDO_SCALE;
     c = mix(c, below + seen * SHIP_REFLECTANCE, ship.a);
   }
@@ -295,7 +300,7 @@ ${cascadeSlopes()}
    * dark water stays as it is. */
   srgb = min(srgb + max(srgb - SEA_PIVOT, 0.0) * SEA_HIGHLIGHTS, 1.0);
   srgb += (hash(at) + hash(at + 17.31) - 1.0) / 255.0;
-  fragColor = vec4(srgb, 1.0);
+  fragColor = vec4(srgb, 1.0 - glow);
 }`;
 }
 

@@ -268,7 +268,9 @@ World.prototype.groundSprite = function (x, y, slope, z) {
     return [ATLAS_TOWN, s[0], s[1], s[2], s[3], u + s[4], v + s[5]];
   }
   if (this.house[t] >= 0) {
-    s = this.town.sprites[this.houseTile(x, y)[0]];
+    /* A quay's foundation (DrawFoundation()), its house's ground over it (quaySprites()). */
+    if (this.isQuay(x, y)) s = this.town.sprites[this.town.foundations[slope]];
+    else s = this.town.sprites[this.houseTile(x, y)[0]];
     return [ATLAS_TOWN, s[0], s[1], s[2], s[3], u + s[4], v + s[5]];
   }
   var sp = this.sprite(x, y, slope), col = sp[1];

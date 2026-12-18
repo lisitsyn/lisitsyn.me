@@ -9,7 +9,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_TOWN, GROUND_ROCKS, MAP_LOG, SLOPE_E, SLOPE_FLAT, SLOPE_N, SLOPE_S, SLOPE_W, tileHash } from "./map.js";
+import { ATLAS_TOWN, GROUND_ROCKS, GROUND_SEA, GROUND_SHORE, MAP_LOG, SLOPE_E, SLOPE_FLAT, SLOPE_N, SLOPE_S, SLOPE_STEEP, SLOPE_W, tileHash } from "./map.js";
 import { makeRandom } from "./random.js";
 
 export var townMethods = {};
@@ -111,7 +111,182 @@ townMethods.generateTowns = function (rnd) {
     }
   }
   this.connectTowns();
+  this.buildRingRoads();
   this.setRoadBits();
+  this.removeUnreachableRoads();
+  this.buildWaterfronts();
+};
+
+/* Waterfronts: where a town, or WATERFRONT_REACH tiles beyond its edge,
+ * meets the sea, its shore is built up as a harbour front. Each shore
+ * tile there that is not steep becomes a quay (this.quay): the tile kept
+ * as it is, but drawn as OpenTTD draws a building on a slope, on a
+ * leveled foundation, its stone walls going down to the water, and a
+ * house on it, flat, a level up (quaySprites()). The flat land beside
+ * the water gets a house too, where it is free. The houses are picked
+ * among those the tile's town zone allows, by the tile, so the rest of
+ * the map comes out as without them. */
+var WATERFRONT_REACH = 1;
+
+townMethods.buildWaterfronts = function () {
+  var size = this.size, houses = this.town.houses;
+  this.quay = new Uint8Array(size * size);
+  this.towns.forEach(function (town) {
+    var R = Math.sqrt(town.radii[0]) + WATERFRONT_REACH, r = Math.ceil(R);
+    for (var y = town.y - r; y <= town.y + r; y++) {
+      for (var x = town.x - r; x <= town.x + r; x++) {
+        if (!this.isInner(x, y) || Math.hypot(x - town.x, y - town.y) >= R) continue;
+        var t = x + y * size, g = this.ground[t], slope = this.slope(x, y)[0];
+        if (this.road[t] || this.house[t] >= 0) continue;
+        var quay = g === GROUND_SHORE && slope !== SLOPE_FLAT && !(slope & SLOPE_STEEP) && this.besideLand(x, y);
+        var front = g !== GROUND_SHORE && g !== GROUND_SEA && g !== GROUND_ROCKS && slope === SLOPE_FLAT && this.isClear(x, y) && this.besideWater(x, y);
+        if (!quay && !front) continue;
+        var zone = townZone(town, x, y), allowed = [];
+        houses.forEach(function (h, k) { if ((h.zones >> zone & 1) && !h.church) allowed.push(k); });
+        if (!allowed.length) continue;
+        this.house[t] = allowed[tileHash(x * 16, y * 16) % allowed.length];
+        if (quay) this.quay[t] = 1;
+      }
+    }
+  }, this);
+};
+
+/* Whether any of the eight tiles round (x, y) is land and not shore. */
+townMethods.besideLand = function (x, y) {
+  for (var dy = -1; dy <= 1; dy++) {
+    for (var dx = -1; dx <= 1; dx++) {
+      var g = this.ground[x + dx + (y + dy) * this.size];
+      if ((dx || dy) && g !== GROUND_SEA && g !== GROUND_SHORE) return true;
+    }
+  }
+  return false;
+};
+
+/* Whether any of the eight tiles round (x, y) is sea or shore. */
+townMethods.besideWater = function (x, y) {
+  for (var dy = -1; dy <= 1; dy++) {
+    for (var dx = -1; dx <= 1; dx++) {
+      var g = this.ground[x + dx + (y + dy) * this.size];
+      if ((dx || dy) && (g === GROUND_SEA || g === GROUND_SHORE)) return true;
+    }
+  }
+  return false;
+};
+
+/* Whether tile (x, y) is a waterfront quay (buildWaterfronts()). */
+townMethods.isQuay = function (x, y) {
+  return !!this.quay && this.quay[x + y * this.size] === 1;
+};
+
+/* A quay's flat top, a level above its lowest corner, as ground sprites:
+ * its house's ground there (houseTile()). [] for any other tile. */
+townMethods.quaySprites = function (x, y, z) {
+  if (!this.isQuay(x, y)) return [];
+  var s = this.town.sprites[this.houseTile(x, y)[0]], u = (y - x) * 32, v = (x + y) * 16 - (z + 1) * 8;
+  return [[ATLAS_TOWN, s[0], s[1], s[2], s[3], u + s[4], v + s[5]]];
+};
+
+/* Take up every road no vehicle could drive to from a town's centre (a
+ * ring road's arc no street reached, say), following roadExits(), and
+ * the ring roads' points on them. */
+townMethods.removeUnreachableRoads = function () {
+  var size = this.size, seen = new Uint8Array(size * size), queue = [];
+  this.towns.forEach(function (town) {
+    var t = town.x + town.y * size;
+    if (this.road[t] && !seen[t]) { seen[t] = 1; queue.push(t); }
+  }, this);
+  while (queue.length) {
+    var t = queue.pop(), x = t % size, y = (t - x) / size;
+    this.roadExits(x, y).forEach(function (d) {
+      var u = x + ROAD_DIRS[d][1] + (y + ROAD_DIRS[d][2]) * size;
+      if (!seen[u]) { seen[u] = 1; queue.push(u); }
+    });
+  }
+  var removed = 0;
+  for (var i = 0; i < size * size; i++) {
+    if (!this.road[i] || seen[i]) continue;
+    this.road[i] = this.paved[i] = this.roadBits[i] = 0;
+    removed++;
+  }
+  if (!removed) return;
+  this.towns.forEach(function (town) {
+    if (!town.ring) return;
+    town.ring.points = town.ring.points.filter(function (p) { return this.road[p.x + p.y * size]; }, this);
+    if (!town.ring.points.length) delete town.ring;
+  }, this);
+  this.setRoadBits();
+};
+
+/* Ring roads, as the M25 goes round London: round each town, RING_GAP
+ * tiles out of its edge, a road through RING_SPACING tiles apart points
+ * on that circle, each the buildable tile nearest it within RING_SNAP,
+ * kept within RING_BAND of the circle, a point it cannot reach skipped
+ * for up to RING_SKIP further on; where the sea or the hills break it
+ * for longer, an arc. A spoke from the end of each of the town's main streets
+ * (the grid lines through its centre) joins it, and the roads between the
+ * towns cross it. No random numbers, so the rest of the map is as without. */
+var RING_GAP = 3, RING_SPACING = 4, RING_SNAP = 3, RING_BAND = [-2, 4], RING_SKIP = 2;
+
+townMethods.buildRingRoads = function () {
+  this.towns.forEach(function (town) { this.buildRingRoad(town); }, this);
+};
+
+townMethods.buildRingRoad = function (town) {
+  var size = this.size, R = Math.sqrt(town.radii[0]) + RING_GAP;
+  function dist(x, y) { return Math.hypot(x - town.x, y - town.y); }
+  function inBand(x, y) { var d = dist(x, y) - R; return d >= RING_BAND[0] && d <= RING_BAND[1]; }
+  var self = this, count = Math.max(8, Math.round(2 * Math.PI * R / RING_SPACING)), points = [];
+  for (var k = 0; k < count; k++) {
+    var a = 2 * Math.PI * k / count;
+    points.push(this.ringPoint(town.x + R * Math.cos(a), town.y + R * Math.sin(a), inBand));
+  }
+  /* Each point on to the next it can reach, skipping up to RING_SKIP
+   * that it cannot. */
+  var ring = [];
+  points.forEach(function (p, k) {
+    if (!p) return;
+    for (var j = 1; j <= RING_SKIP + 1 && j < count; j++) {
+      var q = points[(k + j) % count];
+      if (q && self.buildRoadPath(p, q, inBand)) {
+        self.road[p.x + p.y * size] = 1;
+        ring.push(p);
+        return;
+      }
+    }
+  });
+  if (!ring.length) return;
+  town.ring = { radius: R, points: ring };
+  /* The spokes: out along each main street to the ring road. */
+  [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) {
+    var x = town.x, y = town.y;
+    while (this.road[x + d[0] + (y + d[1]) * size] && dist(x + d[0], y + d[1]) < R) {
+      x += d[0];
+      y += d[1];
+    }
+    var to = ring.reduce(function (best, p) {
+      var gap = Math.hypot(p.x - (town.x + d[0] * R), p.y - (town.y + d[1] * R));
+      return !best || gap < best.gap ? { p: p, gap: gap } : best;
+    }, null);
+    if (to.gap > RING_SPACING) return;
+    this.buildRoadPath({ x: x, y: y }, to.p, function (tx, ty) { return dist(tx, ty) <= R + RING_BAND[1]; });
+  }, this);
+};
+
+/* The tile nearest point (px, py) where a road can go or already goes,
+ * within RING_SNAP and on tiles `ok` allows, as { x, y }, or null. */
+townMethods.ringPoint = function (px, py, ok) {
+  var best = null, size = this.size;
+  for (var y = Math.floor(py) - RING_SNAP; y <= Math.ceil(py) + RING_SNAP; y++) {
+    for (var x = Math.floor(px) - RING_SNAP; x <= Math.ceil(px) + RING_SNAP; x++) {
+      if (!this.isInner(x, y) || !ok(x, y)) continue;
+      var t = x + y * size;
+      if (!this.road[t] && !this.canBuildRoad(x, y, this.roadAxes[t] || 0)) continue;
+      if (!this.road[t] && !this.roadAxes[t]) continue;
+      var gap = Math.hypot(x - px, y - py);
+      if (!best || gap < best.gap) best = { x: x, y: y, gap: gap };
+    }
+  }
+  return best && { x: best.x, y: best.y };
 };
 
 townMethods.canFoundTown = function (x, y) {
@@ -219,9 +394,10 @@ townMethods.connectTowns = function () {
   }
 };
 
-/* A* from one town centre to another; reuses roads where it can. Returns
- * the tile after a on the way, as { x, y }, or false without a way. */
-townMethods.buildRoadPath = function (a, b) {
+/* A* from one town centre to another; reuses roads where it can, and,
+ * given `allowed`, goes only on tiles (x, y) it allows. Returns the tile
+ * after a on the way, as { x, y }, or false without a way. */
+townMethods.buildRoadPath = function (a, b, allowed) {
   var size = this.size, n = size * size;
   var cost = new Float64Array(n).fill(Infinity), from = new Int32Array(n).fill(-1), done = new Uint8Array(n);
   var start = a.x + a.y * size, goal = b.x + b.y * size;
@@ -262,6 +438,7 @@ townMethods.buildRoadPath = function (a, b) {
       var dir = ROAD_DIRS[d], nx = x + dir[1], ny = y + dir[2], nt = nx + ny * size;
       var axis = dir[1] ? ROAD_X : ROAD_Y;
       if (!(this.roadAxes[t] & axis) || !this.canBuildRoad(nx, ny, axis)) continue;
+      if (allowed && !allowed(nx, ny)) continue;
       var c = cost[t] + (this.road[nt] ? ROAD_EXISTING_COST : ROAD_NEW_COST) + (this.roadAxes[nt] === (ROAD_X | ROAD_Y) ? 0 : ROAD_SLOPE_COST);
       if (c < cost[nt]) {
         cost[nt] = c;
@@ -412,6 +589,8 @@ townMethods.houseTile = function (x, y) {
 /* The building on a house tile, placed like AddSortableSpriteToDraw(). */
 townMethods.houseSprites = function (x, y, z) {
   if (this.house[x + y * this.size] < 0) return [];
+  /* On a quay, on its foundation, a level up. */
+  if (this.isQuay(x, y)) z += 1;
   var tile = this.houseTile(x, y);
   if (tile[1] < 0) return [];
   var s = this.town.sprites[tile[1]], wx = x * 16 + tile[2], wy = y * 16 + tile[3];

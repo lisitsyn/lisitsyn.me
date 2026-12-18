@@ -81,18 +81,22 @@ test("the lamps light the ground round them and nothing far from them", async ()
   }
 });
 
-test("the towns glow up at the clouds, and the open country does not", async () => {
+test("the towns glow up at the clouds, and the open country does not, but for the floodlit power stations", async () => {
   const { World } = await import("../assets/js/world/world.js");
   const { TOWN_DATA } = await import("../assets/js/world/towndata.js");
   const { cityGlow } = await import("../assets/js/render/citylights.js");
+  const { POWER_TILE } = await import("../assets/js/world/power.js");
   const w = new World(3, TOWN_DATA), glow = cityGlow(w), n = glow.n;
   const at = w.towns.map((t) => glow.data[t.x + t.y * n]);
   assert.ok(at.every((g) => g > 60), `every town glows: ${at}`);
   assert.ok(Math.max(...at) > 200, "the big ones most");
+  const power = [];
+  for (let t = 0; t < w.size * w.size; t++) if (w.factoryTile[t] >= POWER_TILE) power.push({ x: t % w.size, y: Math.floor(t / w.size) });
   let dark = 0;
   for (let k = 0; k < n * n; k++) {
     const x = k % n, y = (k - x) / n;
-    const far = [...w.towns, { x: w.airport.x + 3, y: w.airport.y + 3 }].every((t) => Math.hypot(t.x - x, t.y - y) > 30);
+    const far = [...w.towns, { x: w.airport.x + 3, y: w.airport.y + 3 }].every((t) => Math.hypot(t.x - x, t.y - y) > 30) &&
+      power.every((p) => Math.hypot(p.x - x, p.y - y) > 12);
     if (far) { dark++; assert.equal(glow.data[k], 0, `dark at ${x},${y}`); }
   }
   assert.ok(dark > 100, "some open country checked");

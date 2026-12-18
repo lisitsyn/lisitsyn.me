@@ -109,3 +109,10 @@ export var GLOW = 2, OVER_ALL = 65535, TEXT_MARK = 0.75, SHADOW = 3, SHADOW_MARK
  * the composite shader leaves it out of the headlights' beams, which
  * pass under it as under buildings. */
 export var STANDING = 4, STANDING_MARK = 0.93;
+
+/* A reflection sheet's pixel of alpha REFLECT_GLOW_ALPHA (of 255) is a lit
+ * window's reflection (waterfront.js), its red how bright: REFLECTION_SHADER
+ * adds it to the reflection layer as light alone, red over no alpha, which
+ * no premultiplied colour is, so the sea shader tells it apart, and passes
+ * it on in its own alpha for UPSCALE_SHADER to add after the night. */
+export var REFLECT_GLOW_ALPHA = 51;

@@ -53,7 +53,8 @@ export function pixelAt(u, v, n) {
  * colours either side. */
 export function tileColours(world, x, y, colours) {
   var C = colours || MINIMAP_COLOURS, t = x + y * world.size, g = world.ground[t];
-  if (g === GROUND_SEA || g === GROUND_SHORE) return [C.water, C.water, C.water, C.water];
+  /* Shore but for the quays, built on (isQuay() in towns.js). */
+  if (g === GROUND_SEA || (g === GROUND_SHORE && !(world.isQuay && world.isQuay(x, y)))) return [C.water, C.water, C.water, C.water];
   if ((world.isAirport && world.isAirport(t)) || (world.isStop && world.isStop(t)) || (world.station && world.station[t] >= 0)) {
     return [C.station, C.station, C.station, C.station];
   }

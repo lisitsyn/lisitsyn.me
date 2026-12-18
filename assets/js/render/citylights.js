@@ -27,7 +27,7 @@ import { ATLAS_FACTORY } from "../world/map.js";
 import { POWER_BEACONS, POWER_TILE, powerBuildingSprite } from "../world/power.js";
 
 /* OpenGFX palette entries 128-133: window glass. */
-var WINDOW_COLOURS = [[36, 40, 68], [48, 52, 84], [64, 64, 100], [80, 80, 116], [100, 100, 136], [132, 132, 164]];
+export var WINDOW_COLOURS = [[36, 40, 68], [48, 52, 84], [64, 64, 100], [80, 80, 116], [100, 100, 136], [132, 132, 164]];
 export var WINDOW_ALPHA = 0.8;
 var LAMP_HEIGHT = 7, LAMP_SPOT = [2, 2];
 export var LAMP_COLOURS = [[255, 240, 190], [255, 176, 64]];

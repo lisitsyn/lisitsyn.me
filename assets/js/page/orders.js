@@ -3,7 +3,8 @@
  * news window (news.js), "Citizens of <town> demand the cat!" with the
  * reward, or the celebration of a delivery; a yellow arrow at the
  * screen's edge pointing to the landing spot while it is out of view; and,
- * once the first order is in, the money earned in the status bar.
+ * once the first order is in, or from the start with money kept from
+ * an earlier visit (balance.js), the money earned in the status bar.
  *
  * The orders are ORDERS_HIDDEN or ORDERS_SHOWN: shown while the visitor
  * flies the helicopter. main.js starts them with attachOrders().
@@ -12,6 +13,8 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
+import { loadBalance } from "./balance.js";
+
 var ORDERS_HIDDEN = "hidden", ORDERS_SHOWN = "shown";
 /* CSS pixels the arrow keeps from the screen's edges: [top, right, bottom,
  * left], clear of the toolbar and the status bar; on screens narrower than
@@ -36,6 +39,11 @@ export function ordersText(c, delivered) {
 export function attachOrders(news, arrow, money, view) {
   if (!news || !arrow) return null;
   var state = ORDERS_HIDDEN;
+  var kept = loadBalance();
+  if (money && kept > 0) {
+    money.hidden = false;
+    money.textContent = dollars(kept);
+  }
 
   /* Between a delivery and the next order, the celebration stays up. */
   view.onCourierChange = function (c, delivered) {

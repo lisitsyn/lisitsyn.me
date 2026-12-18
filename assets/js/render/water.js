@@ -827,8 +827,10 @@ var REFLECT_BORDER = REFLECT_WOBBLE + 2;
 waterMethods.reflectionLayer = function () {
   var w = Math.ceil(this.canvas.width / this.scale), h = Math.ceil(this.canvas.height / this.scale), b = REFLECT_BORDER;
   var on = isOn(EFFECT_REFLECTIONS);
+  /* The waterfront's buildings (waterfront.js), then the ships over them. */
+  var buildings = on ? this.waterfrontReflectionSprites(w, h) : [];
   return {
-    sprites: on && this.ships.length && isOn(SHOW_SHIPS) ? this.shipReflectionSprites(w, h) : [],
+    sprites: buildings.concat(on && this.ships.length && isOn(SHOW_SHIPS) ? this.shipReflectionSprites(w, h) : []),
     rect: [-b, -b, w + 2 * b, h + 2 * b],
     roll: on,
   };

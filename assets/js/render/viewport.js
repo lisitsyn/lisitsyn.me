@@ -24,6 +24,7 @@ import { rollViewMethods } from "../extras/swissroll.js";
 import { trainMethods } from "../vehicles/trains.js";
 import { truckMethods } from "../vehicles/trucks.js";
 import { cityLightMethods } from "./citylights.js";
+import { waterfrontMethods } from "./waterfront.js";
 import { waterMethods } from "./water.js";
 import { gpuWaterMethods } from "./watergpu.js";
 
@@ -116,6 +117,7 @@ Viewport.prototype.cacheTiles = function () {
       var y = sum - x;
       var sz = w.slope(x, y);
       ground.push(w.groundSprite(x, y, sz[0], sz[1]));
+      Array.prototype.push.apply(ground, w.quaySprites(x, y, sz[1]));
       Array.prototype.push.apply(ground, w.railJunctionSprites(x, y, (y - x) * 32, (x + y) * 16 - sz[1] * 8));
       Array.prototype.push.apply(ground, w.airportFlatSprites(x, y, sz[1]));
       start[x + y * w.size] = parents.length;
@@ -565,4 +567,4 @@ Viewport.prototype.frame = function (now) {
   this.updateMode();
 };
 
-Object.assign(Viewport.prototype, cityLightMethods, moneyMethods, aircraftMethods, truckMethods, shipMethods, rollViewMethods, trainMethods, catMethods, courierMethods, townNameMethods, helicopterMethods, waterMethods, gpuWaterMethods);
+Object.assign(Viewport.prototype, cityLightMethods, waterfrontMethods, moneyMethods, aircraftMethods, truckMethods, shipMethods, rollViewMethods, trainMethods, catMethods, courierMethods, townNameMethods, helicopterMethods, waterMethods, gpuWaterMethods);
