@@ -133,16 +133,19 @@ float headlightsAt(vec2 g) {
 
 /* The towns' glow on the clouds over them at night (the cloud shader in
  * clouds.js): from the lamps' light and HOUSE_GLOW for each building's
- * lit windows at each tile corner, spread GLOW_SPREAD tiles each way by
+ * lit windows at each tile corner (not the lone ones out in the
+ * country and the mansions' parks, generateCountryHouses() in towns.js),
+ * spread GLOW_SPREAD tiles each way by
  * two box blurs, and scaled so GLOW_FULL of it is the brightest. As
  * { data, n }: n by n, R8, per tile corner as groundTexels(). */
 var HOUSE_GLOW = 0.5, GLOW_SPREAD = 3, GLOW_FULL = 2.5;
 export function cityGlow(world) {
   var n = world.size - 1, texels = groundTexels(world), field = new Float32Array(n * n);
   for (var k = 0; k < n * n; k++) field[k] = texels[k * 2 + 1] / 255;
+  var houses = world.town ? world.town.houses : [];
   for (var t = 0; t < world.size * world.size; t++) {
-    var x = t % world.size, y = (t - x) / world.size;
-    if (world.house[t] >= 0 && x < n && y < n) field[x + y * n] += HOUSE_GLOW;
+    var x = t % world.size, y = (t - x) / world.size, h = houses[world.house[t]];
+    if (h && h.zones && !(world.lawn && world.lawn[t]) && x < n && y < n) field[x + y * n] += HOUSE_GLOW;
   }
   for (var pass = 0; pass < 2; pass++) {
     field = boxBlur(field, n, 1, 0);
@@ -192,16 +195,17 @@ export var cityLightMethods = {};
 
 /* At night, the lamps and the runway's lights on screen as entries like
  * vehicleSprites()' in viewport.js, lit (drawn as bright as HDR goes,
- * among the vehicles). */
+ * among the vehicles by depth); the runway's, set in the ground, flush:
+ * under every vehicle, so aircraft on the runway cover them. */
 cityLightMethods.lampSprites = function () {
   if (!isOn(MODE_NIGHT)) return [];
   if (!this.lamps) this.lamps = townLamps(this.world);
   var out = [], s = this.scale, W = this.canvas.width, H = this.canvas.height, o0 = this.origin();
   /* At world point (x, y, z) at the copy of the map nearest the camera. */
-  function light(x, y, z, colours) {
+  function light(x, y, z, colours, flush) {
     var px = o0[0] + Math.round((y - x) * 2) * s, py = o0[1] + Math.round(x + y - z) * s;
     if (px < -4 * s || py < -4 * s || px > W + 4 * s || py > H + 4 * s) return;
-    out.push({ e: lightSprite([0, 0], px, py, s, colours), lit: true, tx: Math.floor(x / 16), ty: Math.floor(y / 16) });
+    out.push({ e: lightSprite([0, 0], px, py, s, colours), lit: true, flush: !!flush, tx: Math.floor(x / 16), ty: Math.floor(y / 16), depth: x + y });
   }
   this.lamps.forEach(function (l) {
     var p = this.nearCamera(l.x, l.y);
@@ -209,15 +213,16 @@ cityLightMethods.lampSprites = function () {
   }, this);
   var corner = this.airportCorner && this.airportCorner();
   if (corner) {
-    runwayLights(this.skyTime || 0).forEach(function (r) { light(corner[0] + r[0], corner[1] + r[1], corner[2] + 1, r[2]); });
+    runwayLights(this.skyTime || 0).forEach(function (r) { light(corner[0] + r[0], corner[1] + r[1], corner[2] + 1, r[2], true); });
   }
-  /* The power stations' beacons, in screen pixels from the map origin at 1x. */
+  /* The power stations' beacons, in screen pixels from the map origin at
+   * 1x, high on their chimneys: over every vehicle. */
   if (!this.beacons) this.beacons = powerBeacons(this.world);
   this.beacons.forEach(function (b) {
     if (!blinkOn(b.phase)) return;
     var o = this.originAtScreen(b.u, b.v), px = o[0] + b.u * s, py = o[1] + b.v * s;
     if (px < -4 * s || py < -4 * s || px > W + 4 * s || py > H + 4 * s) return;
-    out.push({ e: lightSprite([0, 0], px, py, s), lit: true, tx: b.tx, ty: b.ty });
+    out.push({ e: lightSprite([0, 0], px, py, s), lit: true, tx: b.tx, ty: b.ty, depth: Infinity });
   }, this);
   return out;
 };

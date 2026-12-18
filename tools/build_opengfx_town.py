@@ -4,7 +4,8 @@ Reads OpenTTD's house tables (src/table/town_land.h: _town_draw_tile_data and
 _original_house_specs) and sprite constants (src/table/sprites.h), looks the
 sprites up in OpenGFX's sprites/base/*.pnml and applies the recolour palettes
 the houses are drawn with. Keeps the 1x1 temperate houses that are neither
-animated nor a stadium and can be built in YEAR, in their finished stage.
+animated nor a stadium and can be built in YEAR, in their finished stage,
+and a few older ones for the country (COUNTRY_HOUSES).
 
 Writes <out_dir>/town.png and assets/js/world/towndata.js, a module exporting
 TOWN_DATA (a module so index.html can modulepreload it; Safari does not hand
@@ -36,7 +37,9 @@ FINISHED_STAGE = 3
 # Palette-animated colours some house sprites keep (a pond), frozen at one
 # frame of DoPaletteAnimations() in src/palette.cpp: dark blue water and a
 # calm frame of glittery water (_extra_palette_values in table/palettes.h).
-STILL_ANIMATED_COLOURS = {249: (48, 84, 128), 250: (72, 100, 144)}
+STILL_ANIMATED_COLOURS = {249: (48, 84, 128), 250: (72, 100, 144), 251: (72, 100, 144)}
+# OLD_HOUSES_1, COTTAGES_1 and HOUSES_2 (see main()).
+COUNTRY_HOUSES = {24: "country", 25: "country", 37: "country", 46: "country", 56: "country", 48: "mansion", 62: "mansion"}
 # PALETTE_TO_DARK_BLUE .. PALETTE_TO_WHITE (775-790), in COMPANY_COLOURS order.
 COMPANY_PALETTES = list(COMPANY_COLOURS)
 
@@ -268,6 +271,16 @@ def main(src, ottd, out):
             variants.append([g, b, t["dx"], t["dy"]])
         houses.append({"id": hid, "name": name, "zones": sum(1 << i for i, z in enumerate(ZONES) if z in zones),
                        "church": "IsChurch" in flags, "tiles": variants})
+    # Houses standing alone in the country (towns.js generateCountryHouses()),
+    # which towns never build (no zones): OpenTTD's older temperate houses
+    # and sub-arctic ones below the snow line, by _original_house_specs
+    # index, as "country" or, the two big ones, "mansion".
+    for hid, kind in COUNTRY_HOUSES.items():
+        variants = []
+        for v in range(4):
+            t = tiles[hid << 4 | v << 2 | FINISHED_STAGE]
+            variants.append([add(*t["ground"]), add(*t["building"]) if t["building"][0] else -1, t["dx"], t["dy"]])
+        houses.append({"id": hid, "name": specs[hid][4], "zones": 0, "church": False, kind: True, "tiles": variants})
 
     # Shelf-pack the sprites.
     x = y = shelf = 0

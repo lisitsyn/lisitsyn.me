@@ -108,6 +108,38 @@ describe("World generation", () => {
         });
       });
 
+      test("houses stand alone in the country, out of the towns, and mansions on a lawn without trees, with parks behind them where flat", () => {
+        const lone = [], mansions = [];
+        eachTile(world, (x, y, t) => {
+          const house = TOWN_DATA.houses[world.house[t]];
+          if (house && house.country) lone.push([x, y]);
+          if (house && house.mansion) mansions.push([x, y]);
+        });
+        assert.ok(lone.length >= 10, `${lone.length} country houses`);
+        assert.ok(mansions.length >= 1 && mansions.length <= 4, `${mansions.length} mansions`);
+        for (const [x, y] of lone.concat(mansions)) {
+          for (const town of world.towns) assert.ok(Math.hypot(x - town.x, y - town.y) >= Math.sqrt(town.radii[0]) + 3, `house at ${x},${y} out of town`);
+          assert.equal(world.slope(x, y)[0], 0, `flat at ${x},${y}`);
+          const near = lone.concat(mansions).filter(([u, v]) => Math.max(Math.abs(u - x), Math.abs(v - y)) < 4);
+          assert.equal(near.length, 1, `house at ${x},${y} stands alone`);
+        }
+        for (const [x, y] of mansions) {
+          for (let j = -1; j <= 1; j++) {
+            for (let i = -1; i <= 1; i++) {
+              const t = x + i + (y + j) * world.size;
+              if (i || j) assert.ok(world.lawn[t] && world.treeCount[t] === 0 && !world.road[t], `lawn at ${x + i},${y + j}`);
+            }
+          }
+        }
+        for (const [x, y] of mansions) {
+          for (const [i, j] of [[-1, 0], [0, -1]]) {
+            const flat = world.slope(x + i, y + j)[0] === 0, house = TOWN_DATA.houses[world.house[x + i + (y + j) * world.size]];
+            assert.equal(house ? house.name : "lawn", flat ? "PARK_1" : "lawn", `park behind ${x},${y} where flat`);
+          }
+        }
+        assert.ok(lone.some(([x, y]) => world.besideRoad(x, y)), "some along the roads");
+      });
+
       test("every rail station tile is rail marked as a station", () => {
         for (const station of world.railStations) {
           for (const [x, y] of station.tiles) {

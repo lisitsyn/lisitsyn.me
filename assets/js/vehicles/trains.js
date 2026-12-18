@@ -293,7 +293,7 @@ trainMethods.trainLights = function () {
       var p = this.nearCamera(l[0][0], l[0][1]), z = w.pixelZ(p[0], p[1]) + l[1];
       var px = o[0] + Math.round((p[1] - p[0]) * 2) * s, py = o[1] + Math.round(p[0] + p[1] - z) * s;
       if (px < -4 * s || py < -4 * s || px > W + 4 * s || py > H + 4 * s) return;
-      out.push({ e: lightSprite([0, 0], px, py, s, l[2]), lit: true, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16) });
+      out.push({ e: lightSprite([0, 0], px, py, s, l[2]), lit: true, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: p[0] + p[1] });
     }, this);
   }, this);
   return out;

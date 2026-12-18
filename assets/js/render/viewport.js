@@ -409,6 +409,26 @@ Viewport.prototype.drawSprites = function (list) {
   ctx.globalAlpha = 1;
 };
 
+/* Draw entries like vehicleSprites()' on the page's canvas under the
+ * night's veil (NIGHT_VEIL), as it covers what was drawn before it. */
+Viewport.prototype.drawVeiled = function (list) {
+  var ctx = this.ctx, c = this.veilCanvas || (this.veilCanvas = document.createElement("canvas"));
+  list.forEach(function (v) {
+    var e = v.e, w = Math.ceil(e[7]), h = Math.ceil(e[8]);
+    if (c.width < w) c.width = w;
+    if (c.height < h) c.height = h;
+    var g = c.getContext("2d");
+    g.clearRect(0, 0, c.width, c.height);
+    g.imageSmoothingEnabled = false;
+    g.globalCompositeOperation = "source-over";
+    g.drawImage(e[0], e[1], e[2], e[3], e[4], 0, 0, e[7], e[8]);
+    g.globalCompositeOperation = "source-atop";
+    g.fillStyle = NIGHT_VEIL;
+    g.fillRect(0, 0, w, h);
+    ctx.drawImage(c, 0, 0, w, h, e[5], e[6], w, h);
+  });
+};
+
 /* With the GPU drawing everything else, the page's canvas holds only the
  * airport's approach chart (aircraft.js), which moves only with the
  * camera, and the outline of the courier's landing spot (courier.js),
@@ -501,7 +521,11 @@ Viewport.prototype.frame = function (now) {
   /* At night, the towns' lamps among the vehicles, and the ships' and
    * low aircraft's lights over everything, as bright as HDR goes. */
   var lamps = this.lampSprites().concat(this.trainLights()), lights = this.navLights().concat(this.aircraftLights(false));
-  var onGpu = this.drawWater(flying.shadows.concat(vehicles, lamps, flying.over, lights.map(function (e) { return { e: e, glow: true }; }), this.textSprites()));
+  /* The runway's lights, flush with the ground, under every vehicle; the
+   * other lamps among them by depth, so what is nearer covers them. */
+  var flush = lamps.filter(function (v) { return v.flush; });
+  var among = vehicles.concat(lamps.filter(function (v) { return !v.flush; })).sort(function (a, b) { return a.depth - b.depth; });
+  var onGpu = this.drawWater(flying.shadows.concat(flush, among, flying.over, lights.map(function (e) { return { e: e, glow: true }; }), this.textSprites()));
   if (!onGpu) {
     if (this.groundDirty) this.drawGround();
     this.ctx.drawImage(this.ground, 0, 0);
@@ -521,7 +545,10 @@ Viewport.prototype.frame = function (now) {
       this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     }
     /* What glows at night (town labels) again over the night. */
-    this.drawSprites(lamps.concat(lights.map(function (e) { return { e: e }; }), flying.over.filter(function (v) { return v.glow; })));
+    this.drawSprites(flush);
+    /* Aircraft on the runway over its lights, under the night as before. */
+    if (flush.length) this.drawVeiled(vehicles.filter(function (v) { return v.aircraft; }));
+    this.drawSprites(lamps.filter(function (v) { return !v.flush; }).concat(lights.map(function (e) { return { e: e }; }), flying.over.filter(function (v) { return v.glow; })));
     this.drawTexts();
   }
   this.drawAircraft();

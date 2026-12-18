@@ -59,6 +59,7 @@ export function World(seed, town) {
   this.generateBusStops();
   this.generateSwissRoll();
   this.generateRails();
+  this.generateCountryHouses();
   this.generateTrees(rnd);
 }
 

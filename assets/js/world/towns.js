@@ -9,7 +9,8 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_TOWN, MAP_LOG, SLOPE_E, SLOPE_FLAT, SLOPE_N, SLOPE_S, SLOPE_W, tileHash } from "./map.js";
+import { ATLAS_TOWN, GROUND_ROCKS, MAP_LOG, SLOPE_E, SLOPE_FLAT, SLOPE_N, SLOPE_S, SLOPE_W, tileHash } from "./map.js";
+import { makeRandom } from "./random.js";
 
 export var townMethods = {};
 
@@ -298,6 +299,108 @@ townMethods.setRoadBits = function () {
     }
     this.roadBits[t] = bits || ROAD_Y;
   }
+};
+
+/* Houses standing alone in the country, out of the towns: one for every
+ * COUNTRY_TILES tiles of land, COUNTRY_SPACING tiles or more apart, most
+ * (ROADSIDE_SHARE) along the roads between the towns and the rest out in
+ * the fields; and a mansion for every MANSION_TILES tiles of land, within
+ * MANSION_COUNT, further out (MANSION_TOWN_GAP), on an estate: the
+ * tiles around it a lawn, where no trees grow (canPlantTree() in
+ * trees.js), and the two behind it, where flat, the towns' parks. They are
+ * the town atlas's houses marked country or mansion (towndata.js), which
+ * towns do not build. Picked with random numbers of their own, so the
+ * rest of the map is the same with them as without. */
+var COUNTRY_TILES = 300, COUNTRY_SPACING = 4, ROADSIDE_SHARE = 0.65, COUNTRY_TOWN_GAP = 3;
+var MANSION_TILES = 3000, MANSION_COUNT = [1, 4], MANSION_TOWN_GAP = 8, MANSION_SPACING = 16;
+var COUNTRY_SEED = 0x484f5553;
+
+townMethods.generateCountryHouses = function () {
+  var size = this.size, n = size * size, x, y, t, i;
+  this.lawn = new Uint8Array(n);
+  if (!this.town || !this.towns.length) return;
+  var rnd = makeRandom(this.seed ^ COUNTRY_SEED), houses = this.town.houses;
+  var cottages = [], mansions = [], parks = [];
+  houses.forEach(function (h, k) {
+    if (h.country) cottages.push(k);
+    if (h.mansion) mansions.push(k);
+    if (h.name === "PARK_1") parks.push(k);
+  });
+  var land = 0, roadside = [], fields = [];
+  for (y = 0; y < size - 1; y++) {
+    for (x = 0; x < size - 1; x++) {
+      if (this.isClear(x, y)) land++;
+      if (!this.countrySite(x, y, COUNTRY_TOWN_GAP)) continue;
+      (this.besideRoad(x, y) ? roadside : fields).push([x, y]);
+    }
+  }
+  [roadside, fields].forEach(function (list) {
+    for (i = list.length - 1; i > 0; i--) {
+      var j = rnd.range(i + 1), tmp = list[i];
+      list[i] = list[j];
+      list[j] = tmp;
+    }
+  });
+  var placed = [];
+  function apart(x, y, gap) {
+    return placed.every(function (p) { return Math.max(Math.abs(p[0] - x), Math.abs(p[1] - y)) >= Math.max(gap, p[2]); });
+  }
+  var want = Math.min(Math.max(Math.round(land / MANSION_TILES), MANSION_COUNT[0]), MANSION_COUNT[1]);
+  fields.concat(roadside).forEach(function (p) {
+    if (!want || !mansions.length || !this.countrySite(p[0], p[1], MANSION_TOWN_GAP) || !apart(p[0], p[1], MANSION_SPACING)) return;
+    var around = [];
+    for (var j = -1; j <= 1; j++) {
+      for (var i = -1; i <= 1; i++) {
+        if ((i || j) && this.lawnSite(p[0] + i, p[1] + j)) around.push(p[0] + i + (p[1] + j) * size);
+        else if (i || j) return;
+      }
+    }
+    this.house[p[0] + p[1] * size] = mansions[rnd.range(mansions.length)];
+    around.forEach(function (u) { this.lawn[u] = 1; }, this);
+    var first = rnd.range(parks.length);
+    [[p[0] - 1, p[1]], [p[0], p[1] - 1]].forEach(function (q, i) {
+      /* Flat, as houses have no foundations. */
+      if (parks.length && this.slope(q[0], q[1])[0] === SLOPE_FLAT) this.house[q[0] + q[1] * size] = parks[(first + i) % parks.length];
+    }, this);
+    placed.push([p[0], p[1], MANSION_SPACING]);
+    want--;
+  }, this);
+  want = Math.round(land / COUNTRY_TILES);
+  var byRoad = Math.round(want * ROADSIDE_SHARE);
+  [[roadside, byRoad], [fields, want - byRoad]].forEach(function (pick) {
+    var left = pick[1];
+    pick[0].forEach(function (p) {
+      if (left <= 0 || !this.countrySite(p[0], p[1], COUNTRY_TOWN_GAP) || !apart(p[0], p[1], COUNTRY_SPACING)) return;
+      this.house[p[0] + p[1] * size] = cottages[rnd.range(cottages.length)];
+      placed.push([p[0], p[1], COUNTRY_SPACING]);
+      left--;
+    }, this);
+  }, this);
+};
+
+/* Whether a country house may stand on tile (x, y): flat clear land with
+ * nothing on it, `gap` tiles or more out of every town. */
+townMethods.countrySite = function (x, y, gap) {
+  var t = x + y * this.size;
+  if (!this.lawnSite(x, y) || this.lawn[t] || this.slope(x, y)[0] !== SLOPE_FLAT) return false;
+  return this.towns.every(function (town) {
+    var r = Math.sqrt(town.radii[0]) + gap, dx = x - town.x, dy = y - town.y;
+    return dx * dx + dy * dy >= r * r;
+  });
+};
+
+/* Whether tile (x, y) is free land for a house or its lawn. */
+townMethods.lawnSite = function (x, y) {
+  var t = x + y * this.size;
+  return this.isClear(x, y) && this.ground[t] !== GROUND_ROCKS && !this.road[t] && this.house[t] < 0 &&
+    !(this.rail && this.rail[t]) && !(this.station && this.station[t] >= 0) && !this.lawn[t];
+};
+
+townMethods.besideRoad = function (x, y) {
+  for (var d = 0; d < 4; d++) {
+    if (this.road[x + ROAD_DIRS[d][1] + (y + ROAD_DIRS[d][2]) * this.size]) return true;
+  }
+  return false;
 };
 
 /* _town_draw_tile_data entry for a house tile: TileHash2Bit() picks one of
