@@ -103,3 +103,9 @@ export var ROLL_MARK = 0.5, ROLL_VIVIDNESS = 1.3, ROLL_GLOW = 0.45;
  * the land and sea under them by SHADOW_DIM, as black at that alpha
  * would. */
 export var GLOW = 2, OVER_ALL = 65535, TEXT_MARK = 0.75, SHADOW = 3, SHADOW_MARK = 0.25, SHADOW_DIM = 0.25;
+/* What stands tall or flies rather than runs on the ground (the cat,
+ * and what goes over everything: the helicopter, low aircraft, signs)
+ * is STANDING in its instances and alpha STANDING_MARK in the layer, so
+ * the composite shader leaves it out of the headlights' beams, which
+ * pass under it as under buildings. */
+export var STANDING = 4, STANDING_MARK = 0.93;

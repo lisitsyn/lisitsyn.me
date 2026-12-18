@@ -19,6 +19,8 @@ import { HDR_BOOST, HDR_FORMAT, hdrAvailable, hdrCanvas, hdrDevice, hdrWanted, o
 import { ATLAS_RAIL } from "../world/map.js";
 import { WATER_GLSL, WATER_SETUP } from "./water.js";
 import { effectsOn } from "../page/settings.js";
+import { GLOW } from "./shaders/common.js";
+import { cityGlow, groundTexels } from "./citylights.js";
 
 export var gpuWaterMethods = {};
 
@@ -114,10 +116,10 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
     var n = world.size - 1;
     var depth = gpuTexture(gpu, n, n, "r8unorm", "linear", "repeat");
     device.queue.writeTexture({ texture: depth.texture }, WATER_SETUP.depthField(world), { bytesPerRow: n }, [n, n]);
-    var heights = new Uint8Array(n * n);
-    for (var hy = 0; hy < n; hy++) for (var hx = 0; hx < n; hx++) heights[hx + hy * n] = world.tileHeight(hx, hy);
-    var heightTex = gpuTexture(gpu, n, n, "r8unorm", "linear", "repeat");
-    device.queue.writeTexture({ texture: heightTex.texture }, heights, { bytesPerRow: n }, [n, n]);
+    var heightTex = gpuTexture(gpu, n, n, "rg8unorm", "linear", "repeat");
+    var glow = cityGlow(world), glowTex = gpuTexture(gpu, glow.n, glow.n, "r8unorm", "linear", "repeat");
+    device.queue.writeTexture({ texture: glowTex.texture }, glow.data, { bytesPerRow: glow.n }, [glow.n, glow.n]);
+    device.queue.writeTexture({ texture: heightTex.texture }, groundTexels(world), { bytesPerRow: n * 2 }, [n, n]);
     var atlasTextures = atlases.map(function (image) {
       var t = gpuTexture(gpu, image.width, image.height, "rgba8unorm", "nearest", "clamp");
       device.queue.copyExternalImageToTexture({ source: image }, { texture: t.texture }, [image.width, image.height]);
@@ -265,6 +267,9 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
       if (trails && trails.count) prog.set("uTrails", trails.data);
       prog.set("uPushCount", pushes ? pushes.count : 0);
       if (pushes && pushes.count) prog.set("uPushes", pushes.data).set("uPushGround", pushes.ground);
+      var lights = sky && sky.headlights;
+      prog.set("uHeadlightCount", lights ? lights.count : 0);
+      if (lights) prog.set("uHeadlights", lights.data);
     }
 
     var wind = grassWind(period, LOOP_SECONDS);
@@ -290,7 +295,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
         var tex = packed(planePack, list.map(function (e) { return { e: e }; }));
         var ph = instances(planeHeld, list.length * VEHICLE_FIELDS);
         list.forEach(function (e, i) {
-          ph.data.set([e[1], e[2] + planePack.y[planePack.images.indexOf(e[0])], e[3], e[4], e[5], e[6], e[7], e[8], 0, 0], i * VEHICLE_FIELDS);
+          ph.data.set([e[1], e[2] + planePack.y[planePack.images.indexOf(e[0])], e[3], e[4], e[5], e[6], e[7], e[8], e.glow ? GLOW : 0, 0], i * VEHICLE_FIELDS);
         });
         device.queue.writeBuffer(ph.buffer, 0, ph.data, 0, list.length * VEHICLE_FIELDS);
         aircraft.set("uSize", width, height);
@@ -319,6 +324,8 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
       composite.set("uEffects", effects);
       grass.set("uEffects", effects);
       cloudDraw.set("uEffects", effects);
+      upscale.set("uEffects", effects);
+      aircraft.set("uEffects", effects);
       var key = [width, height, scale, low.anchor[0], low.anchor[1], effects].join();
       if (drawnFor !== key) {
         drawGround(encoder, low, copies, origin);
@@ -383,7 +390,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
         .set("uGroundGrid", low.grid).set("uGroundSize", low.w, low.h);
       setSky(composite, skyData);
       composite.draw(encoder, [land.target], [CLEAR],
-        { uClouds: keys.now, uCloudsNext: keys.next, uHeight: heightTex, uTrees: held.trees, uGround: held.shaded, uVehicleLayer: layer });
+        { uClouds: keys.now, uCloudsNext: keys.next, uHeight: heightTex, uTrees: held.trees, uGround: held.shaded, uVehicleLayer: layer, uOrder: held.order });
       upscale.set("uSize", width, height).set("uSeaSize", lw, lh).set("uSeaScale", scale).set("uLowGrid", phase[0], phase[1]).set("zTargetHeight", height);
       upscale.draw(encoder, [ground.ctx.getCurrentTexture().createView()], [BLACK], { uLand: land, uSea: seaTex });
       /* The clouds, at their own lower resolution. */
@@ -395,7 +402,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
       cloudDraw.set("uCloudBlend", keys.blend).set("uCloudDrift", drift[0], drift[1]).set("uOrigin", origin[0], origin[1])
         .set("uScale", scale).set("uPixel", pixel).set("uLow", cw, ch).set("zTargetHeight", ch);
       setSky(cloudDraw, skyData);
-      cloudDraw.draw(encoder, [sky.ctx.getCurrentTexture().createView()], [CLEAR], { uClouds: keys.now, uCloudsNext: keys.next });
+      cloudDraw.draw(encoder, [sky.ctx.getCurrentTexture().createView()], [CLEAR], { uClouds: keys.now, uCloudsNext: keys.next, uCityGlow: glowTex });
       drawAircraft(encoder, width, height, flying || []);
       device.queue.submit([encoder.finish()]);
     };
@@ -458,6 +465,6 @@ gpuWaterMethods.drawGpuWater = function (copies, sky, vehicles, roll) {
     this.gpuWater = null;
     return false;
   }
-  g.render(this.canvas.width, this.canvas.height, this.origin(), copies, this.scale, this.water.ms / 1000, this.reflectionLayer(), sky, vehicles, roll, this.aircraftSprites());
+  g.render(this.canvas.width, this.canvas.height, this.origin(), copies, this.scale, this.water.ms / 1000, this.reflectionLayer(), sky, vehicles, roll, this.skySprites());
   return true;
 };

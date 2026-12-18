@@ -27,7 +27,7 @@ import { CAT_MOVE_INTERVAL, FIRST_CAT_MOVE_DELAY } from "./vehicles/helicopter.j
 import { FIRST_FLIGHT_DELAY, FLIGHT_INTERVAL, randomBetween } from "./vehicles/aircraft.js";
 import { attachHdrOption } from "./render/hdr.js";
 import { attachHdrPortrait } from "./render/portrait.js";
-import { attachSettings, onEffectsChange } from "./page/settings.js";
+import { attachNightButton, attachSettings, onEffectsChange } from "./page/settings.js";
 import { PROFILING } from "./render/profile.js";
 import { MONEY_INTERVAL, TEXT_FONT } from "./extras/money.js";
 import { PauseControl } from "./page/pause.js";
@@ -188,6 +188,7 @@ function start() {
   attachNewMap(document.getElementById("new-map-button"));
   attachHdrOption(document.getElementById("settings-menu"));
   attachSettings(document.getElementById("settings-menu"));
+  attachNightButton(document.getElementById("night-button"));
   var canvas = document.getElementById("terrain");
   if (!canvas || !canvas.getContext) return;
   var pause = new PauseControl(document.getElementById("pause-button"));

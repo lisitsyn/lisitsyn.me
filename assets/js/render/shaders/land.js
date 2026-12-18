@@ -11,12 +11,13 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { EFFECTS_GLSL, EFFECT_TREES, EFFECT_WAVES } from "../../page/settings.js";
+import { EFFECTS_GLSL, EFFECT_TREES, EFFECT_WAVES, MODE_NIGHT, NIGHT_GLSL } from "../../page/settings.js";
+import { HEADLIGHT_GLSL, WINDOW_ALPHA } from "../citylights.js";
 import { BEACH_GLSL, BEACH_REACH, SWASH_GLSL } from "../beach.js";
 import { CLOUD_GLSL } from "../clouds.js";
 import { P3_GLSL, glsl, glslConsts } from "../gl.js";
 import { GRASS_GLSL, GRASS_MOTION_GLSL, HILL_GLSL } from "../grass.js";
-import { GROUND_GLSL, MARK_TEST, NOISE_GLSL, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_DIM, SHADOW_MARK, TEXT_MARK } from "./common.js";
+import { GROUND_GLSL, MARK_TEST, NOISE_GLSL, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_DIM, SHADOW_MARK, STANDING_MARK, TEXT_MARK } from "./common.js";
 
 /* The ground's alpha where it is grass, for the composite shader to
  * move it in the wind. */
@@ -30,6 +31,14 @@ var GRASS_ALPHA = 254 / 255;
  * TREE_LEAN times TREE_SWAY. */
 var TREE_SWAY = 2, TREE_SWAYS = 90, TREE_SHIMMER = 0.12, TREE_PUSH = 2.5, TREE_LEAN = 2.5;
 
+/* Lit windows at night (citylights.js): WINDOW_LIT of the rooms, each
+ * WINDOW_ROOM sprite pixels square, brightened WINDOW_GLOW of the way to
+ * as bright as HDR goes. */
+var WINDOW_LIT = 0.55, WINDOW_ROOM = 4, WINDOW_GLOW = 0.5;
+/* The lamps' and headlights' light (citylights.js) on what is under
+ * them: its colour times how much of it falls there, at most. */
+var LAMP_LIGHT = [1.1, 0.74, 0.36], HEADLIGHT = [2.4, 2.3, 2.0];
+
 /* Grass, with its surface (grass.js), and beaches (beach.js), shaded
  * into a copy of the ground each time the ground is redrawn rather than
  * every frame, as they hold still; uCoast is how far each sprite pixel
@@ -39,7 +48,7 @@ var TREE_SWAY = 2, TREE_SWAYS = 90, TREE_SHIMMER = 0.12, TREE_PUSH = 2.5, TREE_L
  * is left as it is. Rows are as in the ground canvas: row 0 at the top. */
 export var GRASS_SHADER = glsl`#version 300 es
 precision highp float;
-${glslConsts({ BEACH_REACH, GRASS_ALPHA })}
+${glslConsts({ BEACH_REACH, GRASS_ALPHA, WINDOW_ALPHA })}
 uniform sampler2D uGround;
 uniform sampler2D uCoast;
 uniform vec2 uSize;
@@ -56,7 +65,7 @@ void main() {
   vec4 ground = texture(uGround, gl_FragCoord.xy / uSize);
   bool grassy = isGrass(ground.rgb);
   if (!grassy && !isSand(ground.rgb)) {
-    fragColor = vec4(ground.rgb, 1.0);
+    fragColor = vec4(ground.rgb, abs(ground.a - WINDOW_ALPHA) < 0.02 ? WINDOW_ALPHA : 1.0);
     return;
   }
   vec2 at = floor((gl_FragCoord.xy - uOrigin) / uScale);
@@ -75,7 +84,7 @@ void main() {
  * beaches here, in time with the surf (see the sea shader). */
 export var COMPOSITE_SHADER = glsl`#version 300 es
 precision highp float;
-${glslConsts({ BEACH_REACH, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_DIM, SHADOW_MARK, TEXT_MARK, TREE_LEAN, TREE_PUSH, TREE_SHIMMER, TREE_SWAY, TREE_SWAYS }, { EFFECT_TREES, EFFECT_WAVES })}
+${glslConsts({ BEACH_REACH, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_DIM, SHADOW_MARK, TEXT_MARK, TREE_LEAN, TREE_PUSH, TREE_SHIMMER, TREE_SWAY, TREE_SWAYS, STANDING_MARK, WINDOW_ALPHA, WINDOW_GLOW, WINDOW_LIT, WINDOW_ROOM, LAMP_LIGHT, HEADLIGHT }, { EFFECT_TREES, EFFECT_WAVES, MODE_NIGHT })}
 uniform sampler2D uGround;
 uniform sampler2D uVehicleLayer;
 uniform vec2 uLowGrid;
@@ -143,6 +152,26 @@ float treeSway(vec4 m, vec2 wind) {
 }
 ${GROUND_GLSL}
 vec4 treeAt(vec2 q) { return texture(uTrees, groundUV(q)); }
+${NIGHT_GLSL}
+${HEADLIGHT_GLSL}
+/* The order the sprite pass drew sprite pixel xy's sprite in: 0 for the
+ * ground's own sprites, more for trees and buildings standing on it. */
+uniform sampler2D uOrder;
+bool standing(vec2 xy) {
+  vec4 o = texture(uOrder, groundUV(xy));
+  return o.r > 0.5 / 255.0 || o.g > 0.5 / 255.0;
+}
+/* At night, colour 'shown' (as the canvas has it) of what stands at
+ * ground point g: under the moon (night()), and lit by the lamps there
+ * (groundTexels() in citylights.js), and, when 'low' (the ground or a
+ * vehicle on it, not a building or tree, whose walls the beams pass
+ * under), by the road vehicles' headlights, as its colour by day lets
+ * it be. */
+vec3 nightLit(vec3 shown, vec3 g, bool low) {
+  float lamp = texture(uHeight, (g.xy + 8.0) / uPeriod).g;
+  float beams = low ? headlightsAt(g.xy) : 0.0;
+  return p3Encode(p3Linear(night(shown)) + p3Linear(shown) * (LAMP_LIGHT * lamp + HEADLIGHT * beams));
+}
 void main() {
   /* The middle of the canvas pixels this pixel covers, rows down. */
   vec2 xy = uLowGrid + (floor(gl_FragCoord.xy) - 0.5) * uSeaScale;
@@ -156,11 +185,14 @@ void main() {
    * under it ('dim'), on the land here or on the sea (UPSCALE_SHADER). */
   vec4 vehicle = texelFetch(uVehicleLayer, ivec2(gl_FragCoord.xy), 0);
   if (abs(vehicle.a - TEXT_MARK) < 0.1) {
-    fragColor = vec4(p3Encode(p3Linear(toDisplay(vehicle.rgb, uP3)) * (1.0 + uHdrBoost)), 1.0);
+    fragColor = vec4(p3Encode(p3Linear(toDisplay(vehicle.rgb, uP3)) * (1.0 + uHdrBoost)), TEXT_MARK);
     return;
   }
+  /* At night, it and the land are under the moon and the lamps here,
+   * marked TEXT_MARK so UPSCALE_SHADER leaves them as they are. */
   if (vehicle.a > 0.9) {
-    fragColor = vec4(toDisplay(vehicle.rgb * cloudShadow(vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5), uP3), 1.0);
+    vec3 shown = toDisplay(vehicle.rgb * cloudShadow(vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5), uP3);
+    fragColor = effect(MODE_NIGHT) ? vec4(nightLit(shown, groundPoint(at), abs(vehicle.a - STANDING_MARK) > 0.02), TEXT_MARK) : vec4(shown, 1.0);
     return;
   }
   if (abs(vehicle.a - ROLL_MARK) < 0.1) {
@@ -208,6 +240,21 @@ void main() {
     }
   }
   vec4 ground = texture(uGround, groundUV(src));
+  /* A window (markWindows() in citylights.js): at night, in WINDOW_LIT of
+   * the rooms, WINDOW_ROOM sprite pixels square, warm light, shaded as
+   * the glass was, a little brighter than white in HDR, and left as it
+   * is by the night (UPSCALE_SHADER). */
+  if (abs(ground.a - WINDOW_ALPHA) < 0.02) {
+    vec2 room = floor(at / WINDOW_ROOM);
+    float pick = fract(sin(dot(room, vec2(12.9898, 78.233))) * 43758.5453);
+    if (effect(MODE_NIGHT) && pick < WINDOW_LIT) {
+      float glass = dot(ground.rgb, vec3(0.3, 0.3, 0.4));
+      vec3 light = vec3(1.0, 0.8, 0.45) * (0.75 + 0.6 * glass) * (0.85 + 0.3 * fract(pick * 97.0));
+      fragColor = vec4(p3Encode(p3Linear(toDisplay(min(light, 1.0), uP3)) * (1.0 + uHdrBoost * WINDOW_GLOW)), TEXT_MARK);
+      return;
+    }
+    ground.a = 1.0;
+  }
   /* The sea, shaded in the clouds' shadow by its own shader, is put in
    * by UPSCALE_SHADER, darkened by this pixel's red: a shadow's dim. */
   if (isWater(ground.rgb)) {
@@ -226,13 +273,21 @@ void main() {
   if (leaf) c *= 1.0 + TREE_SHIMMER * noise(vec3(src / (uSeaScale * 2.5), uLoop * 600.0), vec3(4096.0, 4096.0, 600.0)).x;
   vec3 shown = toDisplay(c * cloudShadow(w), uP3);
   /* The swash's foam on the sand, as bright as the sea's. */
-  fragColor = vec4((ground.a < 0.995 ? hdrBoost(shown) : shown) * (1.0 - dim), 1.0);
+  shown = (ground.a < 0.995 ? hdrBoost(shown) : shown) * (1.0 - dim);
+  if (effect(MODE_NIGHT)) {
+    if (!gKnown) g = groundPoint(at);
+    fragColor = vec4(nightLit(shown, g, !standing(src)), TEXT_MARK);
+    return;
+  }
+  fragColor = vec4(shown, 1.0);
 }`;
 
 /* The canvas: each pixel the land's sprite pixel under it (see
  * COMPOSITE_SHADER), or where that is sea, the sea, drawn at one pixel
  * per sprite pixel too, blended between its pixels, so the coastline
- * stays as sharp as the sprites and the sea smooth. */
+ * stays as sharp as the sprites and the sea smooth. At night all of it
+ * under the moon (night()) but the rising text, which the land marks
+ * with alpha TEXT_MARK. */
 export var UPSCALE_SHADER = glsl`#version 300 es
 precision highp float;
 uniform sampler2D uLand;
@@ -243,13 +298,16 @@ uniform float uSeaScale;
 uniform vec2 uLowGrid;
 uniform bool uP3;
 out vec4 fragColor;
+${glslConsts({ TEXT_MARK })}
 ${P3_GLSL}
+${EFFECTS_GLSL}
+${NIGHT_GLSL}
 void main() {
   vec2 xy = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y);
   vec4 land = texelFetch(uLand, ivec2(floor((xy - uLowGrid) / uSeaScale) + 1.0), 0);
   if (land.a > 0.5) {
-    fragColor = vec4(land.rgb, 1.0);
+    fragColor = vec4(abs(land.a - TEXT_MARK) < 0.1 ? land.rgb : night(land.rgb), 1.0);
     return;
   }
-  fragColor = vec4(hdrBoost(toDisplay(texture(uSea, gl_FragCoord.xy / (uSeaSize * uSeaScale)).rgb, uP3)) * (1.0 - land.r), 1.0);
+  fragColor = vec4(night(hdrBoost(toDisplay(texture(uSea, gl_FragCoord.xy / (uSeaSize * uSeaScale)).rgb, uP3)) * (1.0 - land.r)), 1.0);
 }`;

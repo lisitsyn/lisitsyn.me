@@ -11,6 +11,7 @@
 import { EFFECTS_GLSL, SHOW_TREES } from "../../page/settings.js";
 import { ATLAS_AIRPORT, ATLAS_FACTORY, ATLAS_RAIL, ATLAS_ROLL, ATLAS_STOPS, ATLAS_TERRAIN, ATLAS_TOWN, ATLAS_TREES } from "../../world/map.js";
 import { glsl, glslConsts } from "../gl.js";
+import { WINDOW_ALPHA } from "../citylights.js";
 
 /* The ground: each ground sprite, then each tree and building, of every
  * copy of the map in view, as Viewport.prototype.drawGround() draws them
@@ -51,7 +52,7 @@ void main() {
 export var SPRITE_SHADER = glsl`#version 300 es
 precision highp float;
 precision highp int;
-${glslConsts({}, { ATLAS_AIRPORT, ATLAS_FACTORY, ATLAS_RAIL, ATLAS_ROLL, ATLAS_STOPS, ATLAS_TERRAIN, ATLAS_TOWN, ATLAS_TREES, SHOW_TREES })}
+${glslConsts({ WINDOW_ALPHA }, { ATLAS_AIRPORT, ATLAS_FACTORY, ATLAS_RAIL, ATLAS_ROLL, ATLAS_STOPS, ATLAS_TERRAIN, ATLAS_TOWN, ATLAS_TREES, SHOW_TREES })}
 uniform highp sampler2D uAtlas[8];
 ${EFFECTS_GLSL}
 flat in ivec3 vSource;
@@ -77,7 +78,8 @@ void main() {
   else c = vec4(0.0);
   /* The Swiss roll is drawn with the vehicles (BALL_SHADER) here. */
   if (c.a < 0.5 || vSource.x == ATLAS_ROLL || (vSource.x == ATLAS_TREES && !effect(SHOW_TREES))) discard;
-  fragColor = vec4(c.rgb, 1.0);
+  /* A window keeps its mark (markWindows() in citylights.js). */
+  fragColor = vec4(c.rgb, vSource.x == ATLAS_TOWN && abs(c.a - WINDOW_ALPHA) < 0.02 ? WINDOW_ALPHA : 1.0);
   order = vec4(float(vOrder >> 8), float(vOrder & 255), 0.0, 255.0) / 255.0;
   treeMask = vec4(0.0, 0.0, 0.0, 1.0);
   if (vSource.x == ATLAS_TREES) treeMask = vec4(1.0, 1.0 - vAt.y / vRect.y, fract(sin(dot(vRect.zw, vec2(12.9898, 78.233))) * 43758.5453), 1.0);

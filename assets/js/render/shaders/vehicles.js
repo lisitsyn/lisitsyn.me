@@ -10,7 +10,8 @@
  */
 import { BALL_LIGHT, BALL_RADIUS } from "../../extras/swissroll.js";
 import { P3_GLSL, glsl, glslConsts, glslFloat } from "../gl.js";
-import { GLOW, GROUND_GLSL, ROLL_MARK, SHADOW, SHADOW_MARK, TEXT_MARK } from "./common.js";
+import { EFFECTS_GLSL, NIGHT_GLSL } from "../../page/settings.js";
+import { GLOW, GROUND_GLSL, ROLL_MARK, SHADOW, SHADOW_MARK, STANDING, STANDING_MARK, TEXT_MARK } from "./common.js";
 
 /* The vehicles, signals and cat (see vehicleSprites() in viewport.js),
  * every frame, into a layer laid out like the land (see COMPOSITE_SHADER),
@@ -45,7 +46,7 @@ void main() {
 }`;
 export var VEHICLE_SHADER = glsl`#version 300 es
 precision highp float;
-${glslConsts({ GLOW, SHADOW, SHADOW_MARK, TEXT_MARK })}
+${glslConsts({ GLOW, SHADOW, SHADOW_MARK, STANDING, STANDING_MARK, TEXT_MARK })}
 uniform sampler2D uVehicles;
 uniform sampler2D uRail;
 uniform sampler2D uOrder;
@@ -63,7 +64,8 @@ void main() {
   if (c.a < 0.5) discard;
   vec4 o = texture(uOrder, groundUV(uLowGrid + (floor(gl_FragCoord.xy) - 0.5) * uSeaScale));
   if (floor(o.r * 255.0 + 0.5) * 256.0 + floor(o.g * 255.0 + 0.5) > vMeta.y) discard;
-  fragColor = vec4(c.rgb, abs(vMeta.x - GLOW) < 0.5 ? TEXT_MARK : abs(vMeta.x - SHADOW) < 0.5 ? SHADOW_MARK : 1.0);
+  fragColor = vec4(c.rgb, abs(vMeta.x - GLOW) < 0.5 ? TEXT_MARK : abs(vMeta.x - SHADOW) < 0.5 ? SHADOW_MARK
+    : abs(vMeta.x - STANDING) < 0.5 ? STANDING_MARK : 1.0);
 }`;
 
 /* The ships' reflections, into the reflection layer the sea shader looks
@@ -94,20 +96,27 @@ void main() {
 export var AIRCRAFT_GLOW = 0.4;
 export var AIRCRAFT_SHADER = glsl`#version 300 es
 precision highp float;
-${glslConsts({ AIRCRAFT_GLOW })}
+${glslConsts({ AIRCRAFT_GLOW, GLOW })}
 uniform sampler2D uPlanes;
 uniform bool uP3;
 flat in vec4 vFrom;
 flat in vec4 vTo;
+flat in vec2 vMeta;
 in vec2 vAt;
 out vec4 fragColor;
 ${P3_GLSL}
+${EFFECTS_GLSL}
+${NIGHT_GLSL}
 void main() {
   vec4 c = texelFetch(uPlanes, ivec2(vFrom.xy + floor(floor(vAt) * vFrom.zw / vTo.zw)), 0);
   if (c.a < 0.5) discard;
   vec3 shown = toDisplay(c.rgb, uP3);
+  if (abs(vMeta.x - GLOW) < 0.5) {
+    fragColor = vec4(p3Encode(p3Linear(shown) * (1.0 + uHdrBoost)), 1.0);
+    return;
+  }
   float peak = max(max(shown.r, shown.g), shown.b);
-  fragColor = vec4(p3Encode(p3Linear(shown) * (1.0 + uHdrBoost * (AIRCRAFT_GLOW + (1.0 - AIRCRAFT_GLOW) * peak * peak))), 1.0);
+  fragColor = vec4(night(p3Encode(p3Linear(shown) * (1.0 + uHdrBoost * (AIRCRAFT_GLOW + (1.0 - AIRCRAFT_GLOW) * peak * peak)))), 1.0);
 }`;
 
 /* The Swiss roll's balls (ballInstances() in swissroll.js), far ones

@@ -99,7 +99,8 @@ img { -webkit-user-drag: none; }
 @font-face { font-family: "OpenTTD Serif"; src: url(/assets/fonts/openttd/OpenTTD-Serif.woff2) format("woff2"); font-display: block; }
 
 /* OpenTTD-style main toolbar at 2x interface scale: image buttons (widget.cpp DrawImageButtons()) with
- * OpenGFX's 2x pause, companies (a manager's face) and help sprites (tools/build_opengfx_toolbar.py), lowered while pressed. The help
+ * OpenGFX's 2x pause, companies (a manager's face) and help sprites (tools/build_opengfx_toolbar.py) and a crescent moon drawn
+ * like them for night (tools/build_night_icon.py), lowered while pressed. The help
  * button opens a dropdown menu like dropdown.cpp: grey panel, black text, the hovered item on a black bar
  * in white, and divider items drawn as a dark line over a light one. Colours are OpenTTD palette entries:
  * grey panel shades 10/8/6, TextColour::Black 1 and TextColour::White 15. */

@@ -14,7 +14,7 @@ import { catMethods } from "../extras/cat.js";
 import { courierMethods } from "../extras/courier.js";
 import { townNameMethods } from "../extras/townnames.js";
 import { ATLAS_TERRAIN, ATLAS_TREES } from "../world/map.js";
-import { SHOW_ROAD_VEHICLES, SHOW_SHIPS, SHOW_TRAINS, SHOW_TREES, isOn } from "../page/settings.js";
+import { MODE_NIGHT, NIGHT_VEIL, SHOW_ROAD_VEHICLES, SHOW_SHIPS, SHOW_TRAINS, SHOW_TREES, isOn } from "../page/settings.js";
 import { cpu, frame as profileFrame, now as profileNow } from "./profile.js";
 import { helicopterMethods } from "../vehicles/helicopter.js";
 import { moneyMethods } from "../extras/money.js";
@@ -24,6 +24,7 @@ import { rollViewMethods } from "../extras/swissroll.js";
 import { trainMethods } from "../vehicles/trains.js";
 import { truckMethods } from "../vehicles/trucks.js";
 import { factoryMethods } from "../extras/factory.js";
+import { cityLightMethods } from "./citylights.js";
 import { waterMethods } from "./water.js";
 import { gpuWaterMethods } from "./watergpu.js";
 
@@ -355,7 +356,7 @@ Viewport.prototype.vehicleSprites = function () {
     if (!e) return;
     if (v[1] !== this.signalSprite && v[1] !== this.catSpriteAt) moving = true;
     var p = this.nearCamera(v[0].x, v[0].y);
-    out.push({ e: e, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: p[0] + p[1] });
+    out.push({ e: e, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: p[0] + p[1], standing: v[1] === this.catSpriteAt });
   }, this);
   /* Aircraft landing on the airport, once on the ground (aircraft.js). */
   this.landingSprites().forEach(function (v) {
@@ -503,7 +504,10 @@ Viewport.prototype.frame = function (now) {
    * the Swiss roll, the shadows, the helicopter, the signs and the money
    * text are drawn there too, and this canvas has only the factory's
    * blueprint (drawOverlay()). */
-  var onGpu = this.drawWater(flying.shadows.concat(vehicles, flying.over, this.textSprites()));
+  /* At night, the towns' lamps among the vehicles, and the ships' and
+   * low aircraft's lights over everything, as bright as HDR goes. */
+  var lamps = this.lampSprites(), lights = this.navLights().concat(this.aircraftLights(false));
+  var onGpu = this.drawWater(flying.shadows.concat(vehicles, lamps, flying.over, lights.map(function (e) { return { e: e, glow: true }; }), this.textSprites()));
   if (!onGpu) {
     if (this.groundDirty) this.drawGround();
     this.ctx.drawImage(this.ground, 0, 0);
@@ -519,6 +523,11 @@ Viewport.prototype.frame = function (now) {
     this.drawApproachChart();
     this.drawCourierTarget(now);
     this.drawSprites(flying.shadows.concat(flying.over));
+    if (isOn(MODE_NIGHT)) {
+      this.ctx.fillStyle = NIGHT_VEIL;
+      this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    }
+    this.drawSprites(lamps.concat(lights.map(function (e) { return { e: e }; })));
     this.drawTexts();
   }
   this.drawAircraft();
@@ -535,4 +544,4 @@ Viewport.prototype.frame = function (now) {
   this.updateMode();
 };
 
-Object.assign(Viewport.prototype, factoryMethods, moneyMethods, aircraftMethods, truckMethods, shipMethods, rollViewMethods, trainMethods, catMethods, courierMethods, townNameMethods, helicopterMethods, waterMethods, gpuWaterMethods);
+Object.assign(Viewport.prototype, cityLightMethods, factoryMethods, moneyMethods, aircraftMethods, truckMethods, shipMethods, rollViewMethods, trainMethods, catMethods, courierMethods, townNameMethods, helicopterMethods, waterMethods, gpuWaterMethods);

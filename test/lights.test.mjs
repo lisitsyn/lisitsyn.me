@@ -1,0 +1,80 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { blinkOn, shipLightSpots } from "../assets/js/vehicles/lights.js";
+
+test("a ship's lights stay at its bow and stern as it turns", () => {
+  const plan = { half: 12, deck: 4 };
+  for (let d = 0; d < 8; d++) {
+    const [bow, stern] = shipLightSpots(plan, d), [back, front] = shipLightSpots(plan, (d + 4) % 8);
+    assert.deepEqual([bow, stern], [front, back], `turning round swaps bow and stern, Direction ${d}`);
+    assert.ok(Math.abs((bow[1] + stern[1]) / 2 - plan.deck) <= 0.5, "both at deck height");
+  }
+  const [e] = shipLightSpots(plan, 2);
+  assert.ok(Math.abs(Math.abs(e[0]) - Math.round(12 * 2 * Math.SQRT2)) <= 1 && e[1] === 4, "sailing E, across the screen");
+});
+
+test("lights blink, on for under half the time, each in its own phase", () => {
+  let on = 0;
+  for (let k = 0; k < 1000; k++) if (blinkOn(k / 1000)) on++;
+  assert.ok(on > 400 && on < 500, `${on} of 1000 phases on`);
+});
+
+test("towns have a lamp on every other paved road tile, above the road", async () => {
+  const { World } = await import("../assets/js/world/world.js");
+  const { TOWN_DATA } = await import("../assets/js/world/towndata.js");
+  const { townLamps } = await import("../assets/js/render/citylights.js");
+  const w = new World(3, TOWN_DATA), lamps = townLamps(w);
+  assert.ok(lamps.length > 20, `${lamps.length} lamps`);
+  for (const l of lamps) {
+    const t = l.tx + l.ty * w.size;
+    assert.ok(w.road[t] && w.paved[t], "on a town road");
+    assert.equal((l.tx + l.ty) % 2, 0, "every other tile");
+    assert.ok(l.z > w.pixelZ(l.x, l.y), "above the road");
+  }
+});
+
+test("the lamps light the ground round them and nothing far from them", async () => {
+  const { World } = await import("../assets/js/world/world.js");
+  const { TOWN_DATA } = await import("../assets/js/world/towndata.js");
+  const { groundTexels, townLamps } = await import("../assets/js/render/citylights.js");
+  const w = new World(3, TOWN_DATA), n = w.size - 1, texels = groundTexels(w), lamps = townLamps(w);
+  for (let y = 0; y < n; y += 7) for (let x = 0; x < n; x += 7) assert.equal(texels[(x + y * n) * 2], w.tileHeight(x, y), "heights kept");
+  for (const l of lamps) assert.ok(texels[(Math.round(l.x / 16) + Math.round(l.y / 16) * n) * 2 + 1] > 150, "bright under a lamp");
+  for (let k = 0; k < n * n; k++) {
+    const x = k % n, y = (k - x) / n;
+    const near = lamps.some((l) => Math.hypot(x * 16 - l.x, y * 16 - l.y) < 18);
+    const a = w.airport, onAirport = x >= a.x && x <= a.x + 6 && y >= a.y && y <= a.y + 6;
+    if (onAirport) assert.ok(texels[k * 2 + 1] > 100, `the airport is floodlit at ${x},${y}`);
+    else if (!near) assert.equal(texels[k * 2 + 1], 0, `dark at ${x},${y}`);
+  }
+});
+
+test("the towns glow up at the clouds, and the open country does not", async () => {
+  const { World } = await import("../assets/js/world/world.js");
+  const { TOWN_DATA } = await import("../assets/js/world/towndata.js");
+  const { cityGlow } = await import("../assets/js/render/citylights.js");
+  const w = new World(3, TOWN_DATA), glow = cityGlow(w), n = glow.n;
+  const at = w.towns.map((t) => glow.data[t.x + t.y * n]);
+  assert.ok(at.every((g) => g > 60), `every town glows: ${at}`);
+  assert.ok(Math.max(...at) > 200, "the big ones most");
+  let dark = 0;
+  for (let k = 0; k < n * n; k++) {
+    const x = k % n, y = (k - x) / n;
+    const far = [...w.towns, { x: w.airport.x + 3, y: w.airport.y + 3 }].every((t) => Math.hypot(t.x - x, t.y - y) > 30);
+    if (far) { dark++; assert.equal(glow.data[k], 0, `dark at ${x},${y}`); }
+  }
+  assert.ok(dark > 100, "some open country checked");
+});
+
+test("the runway is edged with lights, green where aircraft land and red at its far end, with strobes flashing in towards it", async () => {
+  const { runwayLights } = await import("../assets/js/render/citylights.js");
+  const lights = runwayLights(0), colour = (l) => l[2][1].join();
+  const edges = lights.filter((l) => l[0] > 1 && l[0] < 95 && l[1] !== 87);
+  assert.ok(edges.length >= 20 && edges.every((l) => l[1] === 81.5 || l[1] === 92.5), "along both edges");
+  assert.ok(lights.filter((l) => l[0] === 95).every((l) => colour(l) === "40,200,70"), "green threshold at the landing end");
+  assert.ok(lights.filter((l) => l[0] === 1).every((l) => colour(l) === "220,40,40"), "red at the far end");
+  const strobe = (s) => runwayLights(s).filter((l) => l[0] > 96).map((l) => l[0]);
+  const seen = [0, 0.09, 0.18, 0.27].map((s) => strobe(s + 0.01)[0]);
+  assert.deepEqual(seen, [...seen].sort((a, b) => b - a), "the strobes run in towards the runway");
+  assert.ok(seen.every((x) => x >= 96 && x <= 128), "over the cleared tiles before it");
+});

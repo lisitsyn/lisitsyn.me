@@ -14,7 +14,8 @@
 import { CLOUD_MIDDLE, MAX_TRAILS, TRAIL_LIFE } from "../render/clouds.js";
 import { MAX_HEIGHT_LEVEL } from "../world/map.js";
 import { directionOf } from "./helicopter.js";
-import { SHOW_AIRCRAFT, isOn } from "../page/settings.js";
+import { blinkOn, lightSprite, sheetPixels, wingtips } from "./lights.js";
+import { MODE_NIGHT, NIGHT_VEIL, SHOW_AIRCRAFT, isOn } from "../page/settings.js";
 import { TEXT_HEIGHT, TEXT_RISE } from "../extras/money.js";
 
 export var aircraftMethods = {};
@@ -150,6 +151,11 @@ aircraftMethods.attachAircraft = function (sprites) {
   this.sky.setAttribute("aria-hidden", "true");
   var clouds = document.getElementById("clouds");
   this.canvas.parentNode.insertBefore(this.sky, (clouds || this.canvas).nextSibling);
+  /* Where each view's wingtip lights go (lights.js). */
+  var pix = sheetPixels(sprites);
+  this.planeTips = AIRCRAFT_VIEWS.map(function (views, type) {
+    return views.map(function (v, dir) { return wingtips(pix, dir * AIRCRAFT_CELL_W, type * AIRCRAFT_CELL_H, v[0], v[1], dir); });
+  });
 };
 
 /* The airport's north corner in world units, at its copy nearest the
@@ -188,6 +194,7 @@ aircraftMethods.launchAircraft = function () {
   };
   this.contrails.push(trail);
   var a = newArrival(geo, type, x, y, z, side, trail);
+  a.blink = Math.random();
   a.callsign = CALLSIGN + Math.round(randomBetween(CALLSIGN_NUMBERS));
   say(a, "DIRECT " + FIX_NAMES[side]);
   this.aircraft.push(a);
@@ -561,6 +568,28 @@ aircraftMethods.aircraftSprites = function () {
 
 function aboveClouds(a) { return a.z > CLOUD_MIDDLE; }
 
+/* The aircraft and, at night, their wingtip lights over the clouds, for
+ * their canvas (drawAircraft(), or watergpu.js): the lights marked glow. */
+aircraftMethods.skySprites = function () {
+  return this.aircraftSprites().concat(this.aircraftLights(true));
+};
+
+/* At night, the red lights on the wingtips (lights.js) of the aircraft
+ * over the clouds, or of those under them but out of the hangar, placed
+ * as their sprites are (aircraftSprites(), landingSprites()), while they
+ * blink on. */
+aircraftMethods.aircraftLights = function (over) {
+  if (!this.planes || !this.planeTips || !isOn(SHOW_AIRCRAFT) || !isOn(MODE_NIGHT)) return [];
+  var out = [], s = this.scale;
+  this.aircraft.forEach(function (a) {
+    if (aboveClouds(a) !== over || (a.z <= a.ground && a.y < a.hangar[1] + 16 && a.x >= a.hangar[0]) || !blinkOn(a.blink)) return;
+    var e = this.aircraftSprite(this.planes, a, a.x, a.y, a.z, over);
+    if (!e) return;
+    this.planeTips[a.type][a.dir].forEach(function (p) { out.push(lightSprite(p, e[5], e[6], s)); });
+  }, this);
+  return out;
+};
+
 /* Landing aircraft below the clouds, as entries like vehicleSprites()'
  * in viewport.js: in the air over everything on the ground (over: true);
  * on it among the vehicles, behind the buildings nearer the viewer, and
@@ -604,6 +633,19 @@ aircraftMethods.drawAircraft = function () {
     ctx.drawImage.apply(ctx, e);
     drawn.push(e.slice(5));
   });
+  /* At night, under the moon as the GPU shows the rest (NIGHT_GLSL),
+   * their wingtip lights over that. */
+  if (drawn.length && isOn(MODE_NIGHT)) {
+    ctx.save();
+    ctx.globalCompositeOperation = "source-atop";
+    ctx.fillStyle = NIGHT_VEIL;
+    drawn.forEach(function (r) { ctx.fillRect(r[0], r[1], r[2], r[3]); });
+    ctx.restore();
+    this.aircraftLights(true).forEach(function (e) {
+      ctx.drawImage.apply(ctx, e);
+      drawn.push(e.slice(5));
+    });
+  }
 };
 
 /* The approach chart, which a click on the airport shows or hides: the

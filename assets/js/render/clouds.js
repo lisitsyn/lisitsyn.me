@@ -14,7 +14,7 @@
 import { P3_GLSL, glsl, glslConsts, glslFloat, makeTexture, program, useDisplayP3 } from "./gl.js";
 import { mark } from "./profile.js";
 import { MAP_SIZE } from "../world/map.js";
-import { EFFECTS_GLSL, EFFECT_CLOUDS, EFFECT_SHADOWS, effectsOn } from "../page/settings.js";
+import { EFFECTS_GLSL, EFFECT_CLOUDS, EFFECT_SHADOWS, MODE_NIGHT, NIGHT_GLSL, effectsOn } from "../page/settings.js";
 
 /* The clouds' shape: noise over the map and over time, whose cells are
  * fractions of the map and of CLOUD_LOOP_SECONDS, warped so the edges
@@ -469,10 +469,15 @@ var MARCH_STEPS = 16;
 /* Extinction per world unit of fully dense cloud: a column of it the
  * full thickness through is all but opaque. */
 var CLOUD_SIGMA = 0.11;
+/* At night the towns' light (cityGlow() in citylights.js) under a cloud
+ * lights it from below: CITY_GLOW of it, as the canvas has it, where the
+ * cloud is thick, less where thin. */
+var CITY_GLOW = [0.28, 0.19, 0.1];
 var CLOUD_SHADER = glsl`#version 300 es
 precision highp float;
-${glslConsts({ CLOUD_BASE, CLOUD_SIGMA, CLOUD_THICKNESS, MARCH_STEPS })}
+${glslConsts({ CLOUD_BASE, CLOUD_SIGMA, CLOUD_THICKNESS, MARCH_STEPS, CITY_GLOW }, { MODE_NIGHT })}
 uniform sampler2D uClouds;
+uniform sampler2D uCityGlow;
 uniform sampler2D uCloudsNext;
 uniform float uCloudBlend;
 uniform vec2 uCloudDrift;
@@ -490,6 +495,7 @@ const vec3 SKY_LIGHT = vec3(0.50, 0.54, 0.58);
 const float BASE = CLOUD_BASE, THICK = CLOUD_THICKNESS;
 const float SIGMA = CLOUD_SIGMA;
 ${EFFECTS_GLSL}
+${NIGHT_GLSL}
 ${CLOUD_GLSL}
 const vec3 VIEW = vec3(0.4082483, 0.4082483, 0.8164966);
 /* Henyey and Greenstein's phase function, g from -1 (back) to 1. */
@@ -597,14 +603,15 @@ void main() {
   vec3 shown = toDisplay(toSrgb(c), uP3);
   float cloudAlpha = alpha - (trail > 0.001 ? 1.0 - exp(-trail) : 0.0);
   vec3 cloudOnly = cloudAlpha > 0.002 ? toDisplay(toSrgb(1.0 - exp(-(light - trailLight) / cloudAlpha * 1.4)), uP3) : shown;
-  fragColor = vec4(mix(shown, hdrBoostAs(shown, cloudOnly), smoothstep(0.6, 0.95, alpha)) * alpha, alpha);
+  vec3 glow = effect(MODE_NIGHT) ? CITY_GLOW * texture(uCityGlow, (under(at, BASE) + 8.0) / uPeriod).r * smoothstep(0.0, 0.8, cloudAlpha) : vec3(0.0);
+  fragColor = vec4((night(mix(shown, hdrBoostAs(shown, cloudOnly), smoothstep(0.6, 0.95, alpha))) + glow) * alpha, alpha);
 }`;
 
 /* The shaders, for the WebGPU renderer (watergpu.js) to translate. */
 export var CLOUD_SETUP = { TEXELS: CLOUD_TEXELS, KEYS: CLOUD_KEYS, LOOP_SECONDS: CLOUD_LOOP_SECONDS, PIXEL: CLOUD_PIXEL };
 export var CLOUDS_GLSL = { shape: SHAPE_SHADER, light: LIGHT_SHADER, draw: CLOUD_SHADER };
 
-var UNIT_CLOUDS = 0;
+var UNIT_CLOUDS = 0, UNIT_CITY_GLOW = 5;
 
 /* Give program p of context gl the contrails and pushes in sky (see
  * clouds.render()). */
@@ -615,6 +622,10 @@ export function setSky(gl, p, sky) {
   gl.uniform1i(p.u.uPushCount, pushes ? pushes.count : 0);
   if (pushes && pushes.count) gl.uniform4fv(p.u.uPushes, pushes.data);
   if (pushes && pushes.count && p.u.uPushGround) gl.uniform4fv(p.u.uPushGround, pushes.ground);
+  /* The road vehicles' headlights (HEADLIGHT_GLSL in citylights.js), for the land. */
+  var lights = sky && sky.headlights;
+  if (p.u.uHeadlightCount) gl.uniform1i(p.u.uHeadlightCount, lights ? lights.count : 0);
+  if (lights && p.u.uHeadlights) gl.uniform4fv(p.u.uHeadlights, lights.data);
 }
 
 /* The clouds' own WebGL 2 canvas, to go over the page's, or null where
@@ -622,7 +633,7 @@ export function setSky(gl, p, sky) {
  * draws them for a page canvas width by height with the map's origin
  * there at sprite scale `scale`. Its context can be lost, after which
  * clouds.lost is true. */
-export function makeClouds(period) {
+export function makeClouds(period, glow) {
   var canvas = document.createElement("canvas");
   var gl = canvas.getContext && canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false });
   if (!gl || !gl.getExtension("EXT_color_buffer_float")) return null;
@@ -636,6 +647,12 @@ export function makeClouds(period) {
   gl.useProgram(draw);
   gl.uniform1i(draw.u.uClouds, UNIT_CLOUDS);
   gl.uniform1i(draw.u.uCloudsNext, UNIT_CLOUDS + 1);
+  /* The towns' glow (cityGlow() in citylights.js). */
+  makeTexture(gl, UNIT_CITY_GLOW, gl.LINEAR, gl.REPEAT);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, glow.n, glow.n, 0, gl.RED, gl.UNSIGNED_BYTE, glow.data);
+  gl.useProgram(draw);
+  gl.uniform1i(draw.u.uCityGlow, UNIT_CITY_GLOW);
   gl.uniform1i(draw.u.uP3, p3 ? 1 : 0);
   gl.uniform1f(draw.u.uPeriod, period);
   var clouds = { canvas: canvas, lost: false };

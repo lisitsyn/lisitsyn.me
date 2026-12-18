@@ -11,6 +11,8 @@
  */
 import { DIR_DELTA, GROUND_SEA } from "../world/map.js";
 import { nextSpeed, speedBeforeTurn } from "./trucks.js";
+import { blinkOn, lightSprite, sheetPixels, shipLightPlan, shipLightSpots } from "./lights.js";
+import { MODE_NIGHT, SHOW_SHIPS, isOn } from "../page/settings.js";
 
 export var shipMethods = {};
 
@@ -24,6 +26,8 @@ export var shipMethods = {};
  * by tools/build_opengfx_ships.py. */
 var SHIP_VIEWS = [[[19,39,-8,-15],[56,32,-44,-1],[73,18,-35,-6],[56,33,-5,-2],[19,42,-8,-18],[56,33,-44,-4],[73,18,-37,-7],[56,31,-8,0]],[[19,51,-8,-19],[67,41,-62,-3],[86,22,-42,-9],[67,42,-5,-4],[19,53,-8,-25],[66,42,-60,-4],[86,22,-44,-10],[66,42,-3,-3]],[[16,32,-7,-15],[42,28,-44,2],[52,19,-24,-6],[42,25,2,3],[16,26,-7,-12],[42,25,-45,4],[52,19,-26,-8],[42,28,2,1]]];
 var SHIP_CELL_W = 96, SHIP_CELL_H = 56;
+/* The view whose length is across the screen, sailing E, for lights.js. */
+var SHIP_LIGHT_VIEW = 2;
 var SHIP_SPEED = 12;               // world units per second, under a tile
 var SEA_TILES_PER_SHIP = 200, MAX_SHIPS = 40;
 var KEEP_COURSE = 0.75;            // chance to sail straight on when it can
@@ -195,6 +199,11 @@ function reflectionHeight(h) {
 shipMethods.attachShips = function (sprites) {
   this.shipSprites = sprites;
   this.shipReflections = reflections(sprites);
+  /* Where each type's lights go (lights.js), from its view sailing E. */
+  var pix = sheetPixels(sprites);
+  this.shipLightPlans = SHIP_VIEWS.map(function (views, type) {
+    return shipLightPlan(pix, SHIP_LIGHT_VIEW * SHIP_CELL_W, type * SHIP_CELL_H, views[SHIP_LIGHT_VIEW][0], views[SHIP_LIGHT_VIEW][1]);
+  });
   var w = this.world, tiles = [];
   for (var t = 0; t < w.ground.length; t++) {
     var x = t % w.size, y = Math.floor(t / w.size);
@@ -208,7 +217,7 @@ shipMethods.attachShips = function (sprites) {
     var dir = nextCourse(w, tx, ty, Math.floor(Math.random() * 8));
     this.ships.push({
       type: Math.floor(Math.random() * SHIP_VIEWS.length),
-      x: tx * 16 + 8, y: ty * 16 + 8, tx: tx, ty: ty, dir: dir,
+      x: tx * 16 + 8, y: ty * 16 + 8, tx: tx, ty: ty, dir: dir, blink: Math.random(),
     });
   }
   this.updateMode();
@@ -335,6 +344,20 @@ shipMethods.shipSprite = function (k) {
   var s = this.scale, v = SHIP_VIEWS[k.type][k.dir], at = this.shipAt(k), dx = at[0], dy = at[1];
   if (dx + v[0] * s < 0 || dx > this.canvas.width || dy + v[1] * s < 0 || dy > this.canvas.height) return null;
   return [this.shipSprites, k.dir * SHIP_CELL_W, k.type * SHIP_CELL_H, v[0], v[1], dx, dy, v[0] * s, v[1] * s];
+};
+
+/* At night, the red lights on the ships' bows and sterns (lights.js),
+ * from the middle of their sprites (shipSprite()), while they blink on. */
+shipMethods.navLights = function () {
+  if (!this.ships || !this.shipLightPlans || !isOn(SHOW_SHIPS) || !isOn(MODE_NIGHT)) return [];
+  var out = [], s = this.scale;
+  this.ships.forEach(function (k) {
+    var e = this.shipSprite(k);
+    if (!e || !blinkOn(k.blink)) return;
+    var mx = e[5] + Math.round(e[3] / 2) * s, my = e[6] + Math.round(e[4] / 2) * s;
+    shipLightSpots(this.shipLightPlans[k.type], k.dir).forEach(function (p) { out.push(lightSprite(p, mx, my, s)); });
+  }, this);
+  return out;
 };
 
 /* The ships' reflections in view of a screen w by h sprite pixels, as

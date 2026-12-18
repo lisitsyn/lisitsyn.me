@@ -15,14 +15,15 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_RAIL, ATLAS_TERRAIN, CELL_H, ROW_WATER } from "../world/map.js";
+import { ATLAS_RAIL, ATLAS_TERRAIN, ATLAS_TOWN, CELL_H, ROW_WATER } from "../world/map.js";
+import { cityGlow, groundTexels, markWindows } from "./citylights.js";
 import { CLOUD_MIDDLE, MAX_PUSHES, PUSH_LIFE, cloudDrift, cloudKeys, cloudWind, makeClouds, setSky } from "./clouds.js";
 import { coastShaders, markBeach } from "./beach.js";
 import { RIPPLE_REACH, grassWind, markGrass } from "./grass.js";
 import { makeTexture, program, useDisplayP3 } from "./gl.js";
 import { mark } from "./profile.js";
 import { EFFECT_REFLECTIONS, SHOW_SHIPS, effectsOn, isOn } from "../page/settings.js";
-import { GLOW, MARK, MARK_TEST, OVER_ALL, SHADOW } from "./shaders/common.js";
+import { GLOW, MARK, MARK_TEST, OVER_ALL, SHADOW, STANDING } from "./shaders/common.js";
 import { CASCADES, FFT_SHADER, LOOP_SECONDS, SPECTRUM_SHADER, WAVE_STEPS, initialSpectra } from "./shaders/waves.js";
 import { DEPTH_TILES, REFLECT_WOBBLE, SEA_SHADER } from "./shaders/sea.js";
 import { COMPOSITE_SHADER, GRASS_SHADER, UPSCALE_SHADER } from "./shaders/land.js";
@@ -131,7 +132,8 @@ function vehicleInstances(pack, vehicles, rail, phase, scale, data) {
       return;
     }
     var e = v.e, onRail = e[0] === rail, sy = e[2] + (onRail ? 0 : pack.y[pack.images.indexOf(e[0])]);
-    var kind = v.glow ? GLOW : v.shadow ? SHADOW : onRail ? 1 : 0;
+    /* Lit entries (lamps) are as bright as the glowing ones but behind what is nearer. */
+    var kind = v.glow || v.lit ? GLOW : v.shadow ? SHADOW : onRail ? 1 : v.standing || v.over ? STANDING : 0;
     data.set([e[1], sy, e[3], e[4], (e[5] - phase[0]) / scale + 1, (e[6] - phase[1]) / scale + 1, e[7] / scale, e[8] / scale,
       kind, v.glow || v.shadow || v.over ? OVER_ALL : v.tx + v.ty + ORDER_BASE], n * VEHICLE_FIELDS);
     n++;
@@ -230,11 +232,10 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   makeTexture(gl, UNIT_DEPTH, gl.LINEAR, gl.REPEAT);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, n, n, 0, gl.RED, gl.UNSIGNED_BYTE, depthField(world));
   /* The height of each tile corner, in levels, for groundPoint(); the
-   * texture's linear filtering between them is World.pixelZ()'s. */
-  var heights = new Uint8Array(n * n);
-  for (var hy = 0; hy < n; hy++) for (var hx = 0; hx < n; hx++) heights[hx + hy * n] = world.tileHeight(hx, hy);
+   * texture's linear filtering between them is World.pixelZ()'s. And the
+   * lamps' light there (groundTexels() in citylights.js). */
   makeTexture(gl, UNIT_HEIGHT, gl.LINEAR, gl.REPEAT);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, n, n, 0, gl.RED, gl.UNSIGNED_BYTE, heights);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, n, n, 0, gl.RG, gl.UNSIGNED_BYTE, groundTexels(world));
   gl.activeTexture(gl.TEXTURE0 + UNIT_GROUND);
 
   /* Per cascade: its starting spectrum, two float targets the FFT goes
@@ -343,6 +344,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   gl.uniform1f(composite.u.uPeriod, period);
   gl.uniform4fv(composite.u.uGrassWind, grassWind(period, LOOP_SECONDS));
   gl.uniform1i(composite.u.uHeight, UNIT_HEIGHT);
+  gl.uniform1i(composite.u.uOrder, UNIT_ORDER);
   gl.uniform1i(composite.u.uTrees, UNIT_TREES);
   gl.uniform1i(composite.u.uClouds, UNIT_CLOUDS);
   gl.uniform1i(composite.u.uCloudsNext, UNIT_CLOUDS + 1);
@@ -701,6 +703,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     gl.uniform2f(upscale.u.uSeaSize, target.w, target.h);
     gl.uniform1f(upscale.u.uSeaScale, scale);
     gl.uniform2f(upscale.u.uLowGrid, phase[0], phase[1]);
+    gl.uniform1i(upscale.u.uEffects, effects);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     mark(gl, null);
   };
@@ -737,6 +740,7 @@ waterMethods.attachWater = function (atlas) {
   markBeach(marked);
   var atlases = this.atlases.slice();
   atlases[ATLAS_TERRAIN] = marked;
+  atlases[ATLAS_TOWN] = markWindows(this.atlases[ATLAS_TOWN], this.world.town);
   var shader = makeWaterShader(this.world, this.period(), this.sprites, this.groundEnd, atlases);
   if (!shader) return;
   shader.canvas.id = "terrain-gl";
@@ -744,7 +748,7 @@ waterMethods.attachWater = function (atlas) {
   if (this.shown) shader.canvas.classList.add("ready");
   this.canvas.parentNode.insertBefore(shader.canvas, this.canvas);
   /* The clouds go over what moves, on a canvas of their own. */
-  var clouds = makeClouds(this.period());
+  var clouds = makeClouds(this.period(), cityGlow(this.world));
   if (clouds) {
     clouds.canvas.id = "clouds";
     clouds.canvas.setAttribute("aria-hidden", "true");
@@ -793,7 +797,10 @@ waterMethods.drawWater = function (vehicles) {
     var o = this.copyOrigin(c[0], c[1]);
     return [o[0], o[1], c[0] + c[1]];
   }, this);
-  var sky = { trails: this.contrailUniforms ? this.contrailUniforms() : null, pushes: this.cloudPushes() };
+  var sky = {
+    trails: this.contrailUniforms ? this.contrailUniforms() : null, pushes: this.cloudPushes(),
+    headlights: this.headlightUniforms ? this.headlightUniforms() : null,
+  };
   /* WebGPU draws instead where HDR is shown (watergpu.js). */
   var roll = this.rollBalls();
   if (this.drawGpuWater && this.drawGpuWater(copies, sky, vehicles, roll)) {

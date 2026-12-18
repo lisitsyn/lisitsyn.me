@@ -11,7 +11,8 @@
  */
 import { DIR_DELTA } from "../world/map.js";
 import { signCanvas } from "../extras/money.js";
-import { SHOW_ROAD_VEHICLES, isOn } from "../page/settings.js";
+import { MODE_NIGHT, SHOW_ROAD_VEHICLES, isOn } from "../page/settings.js";
+import { MAX_HEADLIGHTS } from "../render/citylights.js";
 import { ROAD_DIRS } from "../world/towns.js";
 
 export var truckMethods = {};
@@ -314,6 +315,33 @@ truckMethods.truckSprite = function (k) {
   if (offScreen(r, this.canvas)) return null;
   if (k.type === CYCLISTS) return [this.cyclistSprites, k.dir * CYCLIST_CELL_W, 0, v[0], v[1], r[0], r[1], r[2], r[3]];
   return [this.truckSprites, k.dir * TRUCK_CELL_W, k.type * TRUCK_CELL_H, v[0], v[1], r[0], r[1], r[2], r[3]];
+};
+
+/* At night, the headlights of the road vehicles on screen or a beam's
+ * length off it, those on screen first and then the nearest, up to
+ * MAX_HEADLIGHTS, for the shaders (HEADLIGHT_GLSL in citylights.js), at
+ * the copy of the map nearest the camera: HEADLIGHT_FRONT ahead of each
+ * vehicle's middle, the cyclists' CYCLIST_LIGHT as strong. As
+ * { data, count }, or null. */
+var HEADLIGHT_FRONT = 5, CYCLIST_LIGHT = 0.45, HEADLIGHT_MARGIN = 70;
+truckMethods.headlightUniforms = function () {
+  if (!this.trucks || !isOn(MODE_NIGHT) || !isOn(SHOW_ROAD_VEHICLES)) return null;
+  var data = this.headlightData || (this.headlightData = new Float32Array(MAX_HEADLIGHTS * 4)), n = 0;
+  var c = this.canvas, m = HEADLIGHT_MARGIN * this.scale, near = [];
+  this.trucks.forEach(function (k) {
+    var r = this.truckRect(k);
+    /* How far off the screen it is, in canvas pixels: 0 on it. */
+    var off = Math.max(0, -(r[0] + r[2]), r[0] - c.width, -(r[1] + r[3]), r[1] - c.height);
+    if (off <= m) near.push({ k: k, off: off });
+  }, this);
+  near.sort(function (a, b) { return a.off - b.off; });
+  for (var i = 0; i < near.length && n < MAX_HEADLIGHTS; i++) {
+    var k = near[i].k, d = DIR_DELTA[k.dir], len = Math.hypot(d[0], d[1]), dx = d[0] / len, dy = d[1] / len;
+    var p = this.nearCamera(k.x + dx * HEADLIGHT_FRONT, k.y + dy * HEADLIGHT_FRONT), strength = k.type === CYCLISTS ? CYCLIST_LIGHT : 1;
+    data.set([p[0], p[1], dx * strength, dy * strength], n * 4);
+    n++;
+  }
+  return n ? { data: data, count: n } : null;
 };
 
 /* The mail truck's sign, centred above it. */
