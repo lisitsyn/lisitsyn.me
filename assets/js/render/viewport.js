@@ -23,7 +23,6 @@ import { shipMethods } from "../vehicles/ships.js";
 import { rollViewMethods } from "../extras/swissroll.js";
 import { trainMethods } from "../vehicles/trains.js";
 import { truckMethods } from "../vehicles/trucks.js";
-import { factoryMethods } from "../extras/factory.js";
 import { cityLightMethods } from "./citylights.js";
 import { waterMethods } from "./water.js";
 import { gpuWaterMethods } from "./watergpu.js";
@@ -87,7 +86,6 @@ export function Viewport(canvas, world, atlases, pause) {
   this.skyTime = 0;
   this.trucks = [];
   this.mailTruck = null;
-  this.factory = null;
   this.ships = [];
   this.trains = [];
   this.signals = [];
@@ -412,19 +410,15 @@ Viewport.prototype.drawSprites = function (list) {
 };
 
 /* With the GPU drawing everything else, the page's canvas holds only the
- * factory's blueprint (factory.js) and the airport's approach chart
- * (aircraft.js), which move only with the camera, and the outline of the
- * courier's landing spot (courier.js), which blinks: drawn again only
- * when one of them changes, and otherwise left as it is. */
+ * airport's approach chart (aircraft.js), which moves only with the
+ * camera, and the outline of the courier's landing spot (courier.js),
+ * which blinks: drawn again only when either changes, and otherwise left
+ * as it is. */
 Viewport.prototype.drawOverlay = function (now) {
-  var key = [this.canvas.width, this.canvas.height, this.scale, this.factory ? this.screenPoint(0, 0, 0).join() : "", this.approachChartKey(), this.courierKey(now)].join();
-  if (key === this.overlayKey) {
-    this.placeFactoryPanel();
-    return;
-  }
+  var key = [this.canvas.width, this.canvas.height, this.scale, this.approachChartKey(), this.courierKey(now)].join();
+  if (key === this.overlayKey) return;
   this.overlayKey = key;
   this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-  this.drawFactory();
   this.drawApproachChart();
   this.drawCourierTarget(now);
 };
@@ -506,7 +500,7 @@ Viewport.prototype.frame = function (now) {
    * blueprint (drawOverlay()). */
   /* At night, the towns' lamps among the vehicles, and the ships' and
    * low aircraft's lights over everything, as bright as HDR goes. */
-  var lamps = this.lampSprites(), lights = this.navLights().concat(this.aircraftLights(false));
+  var lamps = this.lampSprites().concat(this.trainLights()), lights = this.navLights().concat(this.aircraftLights(false));
   var onGpu = this.drawWater(flying.shadows.concat(vehicles, lamps, flying.over, lights.map(function (e) { return { e: e, glow: true }; }), this.textSprites()));
   if (!onGpu) {
     if (this.groundDirty) this.drawGround();
@@ -519,7 +513,6 @@ Viewport.prototype.frame = function (now) {
     this.drawOverlay(now);
   } else {
     this.overlayKey = null;
-    this.drawFactory();
     this.drawApproachChart();
     this.drawCourierTarget(now);
     this.drawSprites(flying.shadows.concat(flying.over));
@@ -527,7 +520,8 @@ Viewport.prototype.frame = function (now) {
       this.ctx.fillStyle = NIGHT_VEIL;
       this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     }
-    this.drawSprites(lamps.concat(lights.map(function (e) { return { e: e }; })));
+    /* What glows at night (town labels) again over the night. */
+    this.drawSprites(lamps.concat(lights.map(function (e) { return { e: e }; }), flying.over.filter(function (v) { return v.glow; })));
     this.drawTexts();
   }
   this.drawAircraft();
@@ -544,4 +538,4 @@ Viewport.prototype.frame = function (now) {
   this.updateMode();
 };
 
-Object.assign(Viewport.prototype, cityLightMethods, factoryMethods, moneyMethods, aircraftMethods, truckMethods, shipMethods, rollViewMethods, trainMethods, catMethods, courierMethods, townNameMethods, helicopterMethods, waterMethods, gpuWaterMethods);
+Object.assign(Viewport.prototype, cityLightMethods, moneyMethods, aircraftMethods, truckMethods, shipMethods, rollViewMethods, trainMethods, catMethods, courierMethods, townNameMethods, helicopterMethods, waterMethods, gpuWaterMethods);

@@ -2,8 +2,7 @@
  * Factories, OpenTTD's temperate Factory industry: two or three outside
  * each town, each on levelled land with a road from the town to it
  * (build_industry.h _tile_table_factory, industry_land.h,
- * industry_cmd.cpp). Not the planned factory of factory.js, which keeps
- * off these as off anything built.
+ * industry_cmd.cpp).
  *
  * Part of the OpenTTD-style map on the home page, ported from OpenTTD
  * (https://github.com/OpenTTD/OpenTTD) and drawn with OpenGFX sprites

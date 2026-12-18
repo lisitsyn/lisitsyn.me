@@ -86,8 +86,7 @@ function attachNewMap(button) {
  * pointers are ignored while dragging. A press that barely moves is a
  * click: on the cat it opens CAT_URL, on the mail truck or its sign MAIL_URL,
  * around the Swiss roll ROLL_URL; hovering there unrolls it,
- * on the planned factory it shows or hides the factory's explainer, on the
- * airport its approach chart (aircraft.js), and on
+ * on the airport it shows or hides its approach chart (aircraft.js), and on
  * the helicopter it hands the visitor its controls (pilot.js) and a town
  * asks for the cat (orders.js).
  * Pressing and dragging also push the clouds away (waterMethods.pushClouds()). */
@@ -112,10 +111,6 @@ function attachPanning(canvas, view, pilot, orders) {
     var dpr = window.devicePixelRatio || 1;
     return view.hitsAirport(e.clientX * dpr, e.clientY * dpr);
   }
-  function onFactory(e) {
-    var dpr = window.devicePixelRatio || 1;
-    return view.hitsFactory(e.clientX * dpr, e.clientY * dpr);
-  }
   canvas.addEventListener("pointerdown", function (e) {
     view.touched();
     if (drag.state !== DRAG_IDLE || e.button !== 0) return;
@@ -127,7 +122,7 @@ function attachPanning(canvas, view, pilot, orders) {
   canvas.addEventListener("pointermove", function (e) {
     view.touched();
     if (drag.state !== DRAG_DRAGGING) {
-      canvas.classList.toggle("on-link", linkAt(e) !== null || onFactory(e) || onAirport(e) || (onHelicopter(e) && !view.piloting()));
+      canvas.classList.toggle("on-link", linkAt(e) !== null || onAirport(e) || (onHelicopter(e) && !view.piloting()));
       if (e.pointerType === "mouse") view.hoverRoll(onRoll(e));
       return;
     }
@@ -152,7 +147,6 @@ function attachPanning(canvas, view, pilot, orders) {
       if (orders) orders.show();
     }
     else if (link) window.location.assign(link);
-    else if (click && onFactory(e)) view.toggleFactoryPanel();
     else if (click && onAirport(e)) view.toggleApproachChart();
   }
   canvas.addEventListener("pointerup", end);
@@ -198,7 +192,6 @@ function start() {
     /* In ATLAS_* order: the roll's goes between the airport's and the factories'. */
     loaded.splice(5, 0, rollAtlas());
     var view = new Viewport(canvas, new World(seedFromUrl(), TOWN_DATA), loaded, pause);
-    view.attachFactory(document.getElementById("factory"));
     view.resize();
     if (!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) {
       view.attachWater(loaded[0]);

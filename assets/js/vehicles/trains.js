@@ -12,15 +12,19 @@
  */
 import { ATLAS_RAIL, DIR_DELTA } from "../world/map.js";
 import { TRACK_LEFT, TRACK_LOWER, TRACK_RIGHT, TRACK_UPPER, TRACK_X, TRACK_Y } from "../world/rails.js";
+import { MODE_NIGHT, SHOW_TRAINS, isOn } from "../page/settings.js";
+import { lightSprite } from "./lights.js";
 
 export var trainMethods = {};
 
 /* Trains run between the terminus stations of the network (rails.js): a
  * train waits at its platform, then leaves for a station it can reach
  * without reversing, speeds up, slows down to stop at the buffers there,
- * and waits again. As in OpenTTD a train turning round at a terminus does
- * not run round: it reverses, so on the next trip the engine is at the
- * rear.
+ * and waits again. Turning round at a terminus, the engine runs round
+ * its train while it waits, so it always leads: the cars close up
+ * towards the buffers and the engine takes the far end. At night the
+ * engine's headlamp shines and lights the track ahead (trainHeadlights()),
+ * and the last car shows a red tail lamp.
  *
  * As with path signals in OpenTTD, a train only leaves once it has
  * reserved every track piece to the far platform, which is its next safe
@@ -139,6 +143,21 @@ function placeCars(train) {
   });
 }
 
+/* At the buffers, turn the train round with its engine leading: the
+ * cars, last first, each move up one place towards the buffers, and the
+ * engine runs round to where the last car stood; all face the other way. */
+function runRound(train) {
+  var at = train.cars.map(function (c) { return [c.x, c.y, c.dir]; }).reverse();
+  var engine = train.cars.shift();
+  train.cars.reverse();
+  train.cars.unshift(engine);
+  train.cars.forEach(function (c, i) {
+    c.x = at[i][0];
+    c.y = at[i][1];
+    c.dir = (at[i][2] + 4) % 8;
+  });
+}
+
 function pieceKey(tile, piece) { return tile * 64 + piece; }
 
 /* The trains holding pieces the train would need for the trip's first
@@ -244,11 +263,51 @@ trainMethods.updateTrains = function (dt) {
       train.speed = 0;
       train.wait = waitTime();
       placeCars(train);
-      train.cars.reverse();
+      runRound(train);
       return;
     }
     placeCars(train);
   }, this);
+};
+
+/* Lamps: on the engine's nose, HEAD_LAMP up, and on the last car's
+ * tail, TAIL_LAMP up, in world units, half a vehicle from its middle. */
+var HEAD_LAMP = 5, TAIL_LAMP = 3, HEADLAMP = [[255, 255, 236], [230, 214, 150]], TAIL_RED = [[255, 150, 140], [210, 30, 30]];
+var TRAIN_BEAM = 1.3;
+
+/* The point half a vehicle ahead (side 1) or behind (-1) car k. */
+function carEnd(k, side) {
+  var d = DIR_DELTA[k.dir], n = Math.hypot(d[0], d[1]);
+  return [k.x + side * d[0] / n * VEHICLE_LENGTH / 2, k.y + side * d[1] / n * VEHICLE_LENGTH / 2, d[0] / n, d[1] / n];
+}
+
+/* At night, the trains' head and tail lamps on screen as entries like
+ * vehicleSprites()' in viewport.js, lit (as bright as HDR goes, behind
+ * what is nearer the viewer). */
+trainMethods.trainLights = function () {
+  if (!this.trains || !isOn(MODE_NIGHT) || !isOn(SHOW_TRAINS)) return [];
+  var out = [], s = this.scale, o = this.origin(), w = this.world, W = this.canvas.width, H = this.canvas.height;
+  this.trains.forEach(function (train) {
+    var cars = train.cars;
+    [[carEnd(cars[0], 1), HEAD_LAMP, HEADLAMP], [carEnd(cars[cars.length - 1], -1), TAIL_LAMP, TAIL_RED]].forEach(function (l) {
+      var p = this.nearCamera(l[0][0], l[0][1]), z = w.pixelZ(p[0], p[1]) + l[1];
+      var px = o[0] + Math.round((p[1] - p[0]) * 2) * s, py = o[1] + Math.round(p[0] + p[1] - z) * s;
+      if (px < -4 * s || py < -4 * s || px > W + 4 * s || py > H + 4 * s) return;
+      out.push({ e: lightSprite([0, 0], px, py, s, l[2]), lit: true, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16) });
+    }, this);
+  }, this);
+  return out;
+};
+
+/* At night, where the engines' headlamps are and the way they shine, as
+ * [x, y, dx, dy, strength] in world units, for the beams (headlightUniforms()
+ * in trucks.js). */
+trainMethods.trainHeadlights = function () {
+  if (!this.trains || !isOn(MODE_NIGHT) || !isOn(SHOW_TRAINS)) return [];
+  return this.trains.map(function (train) {
+    var e = carEnd(train.cars[0], 1);
+    return [e[0], e[1], e[2], e[3], TRAIN_BEAM];
+  });
 };
 
 /* A signal's sprite, drawn like a vehicle's as it changes, as

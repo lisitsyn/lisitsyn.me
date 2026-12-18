@@ -138,24 +138,6 @@ body { padding-bottom: 28px; }
 #news .news-headline { margin: 16px 0 12px; padding: 0; font: 18px/22px "OpenTTD Serif", Georgia, serif; -webkit-font-smoothing: none; }
 @media (max-width: 480px) { #statusbar .date { width: auto; padding: 0 12px; } }
 
-/* The planned factory's explainer (assets/js/extras/factory.js): no window, just text on the map beside the
- * see-through factory, like the money texts: white and green small font with a black shadow. It sits behind
- * the manager window, and lets clicks and drags through to the map. Factors that raise the
- * prediction have green bars, those that lower it red ones, in the colours of the money texts. */
-#factory { position: fixed; z-index: 0; box-sizing: border-box; width: 280px; max-width: calc(100vw - 16px); font: 12px/14px "OpenTTD Small", "Helvetica Neue", Helvetica, sans-serif; -webkit-font-smoothing: none; color: #fcfcfc; text-shadow: 1px 1px 0 #101010, 0 0 3px #101010; pointer-events: none; }
-#factory[hidden] { display: none; }
-#factory h2 { margin: 0 0 4px; padding: 0; color: #fcfcfc; font: 20px/20px "OpenTTD Sans", "Helvetica Neue", Helvetica, sans-serif; text-shadow: 2px 2px 0 #101010; }
-#factory p { margin: 0; padding: 0; font: inherit; }
-#factory ul { margin: 6px 0 0; padding: 0; list-style: none; }
-#factory li { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; margin: 0 0 4px; padding: 0; font: inherit; }
-#factory li .name { color: #90e05c; }
-#factory li .bar { height: 4px; margin-top: 4px; background: rgba(16, 16, 16, 0.35); box-shadow: 1px 1px 0 rgba(16, 16, 16, 0.6); }
-#factory li .bar i { display: block; height: 100%; }
-#factory li.up .bar i { background: #90e05c; }
-#factory li.down .bar i { background: #fc0000; }
-#factory li.up .points { color: #90e05c; }
-#factory li.down .points { color: #fc6c6c; }
-
 #help-menu { position: relative; }
 #help-menu .dropdown { position: absolute; top: 100%; right: 0; width: max-content; max-width: calc(100vw - 16px); margin: 0; padding: 2px 0; list-style: none; border: 2px solid; border-color: #a8a8a8 #626562 #626562 #a8a8a8; background: #838583; }
 #help-menu li { margin: 0; padding: 0; font: inherit; -webkit-font-smoothing: none; }
