@@ -29,6 +29,7 @@ import { attachHdrOption } from "./render/hdr.js";
 import { attachHdrPortrait } from "./render/portrait.js";
 import { attachNightButton, attachSettings, onEffectsChange } from "./page/settings.js";
 import { attachMinimap } from "./page/minimap.js";
+import { DragTrail, startGlide, wheelPan } from "./page/glide.js";
 import { PROFILING } from "./render/profile.js";
 import { MONEY_INTERVAL, TEXT_FONT } from "./extras/money.js";
 import { PauseControl } from "./page/pause.js";
@@ -97,6 +98,9 @@ var DRAG_IDLE = "idle", DRAG_DRAGGING = "dragging";
 var CLICK_SLOP = 4;                // CSS pixels a click may wander
 function attachPanning(canvas, view, pilot, orders) {
   var drag = { state: DRAG_IDLE, id: null, x: 0, y: 0, moved: 0 };
+  /* A flick glides on after the pointer lets go (glide.js), but not with reduced motion. */
+  var trail = new DragTrail(), glide = null;
+  var still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   function linkAt(e) {
     var dpr = window.devicePixelRatio || 1, x = e.clientX * dpr, y = e.clientY * dpr;
     return view.hitsCat(x, y) ? CAT_URL : view.hitsMailTruck(x, y) ? MAIL_URL : view.hitsRoll(x, y) ? ROLL_URL : null;
@@ -117,6 +121,11 @@ function attachPanning(canvas, view, pilot, orders) {
   canvas.addEventListener("pointerdown", function (e) {
     view.touched();
     if (drag.state !== DRAG_IDLE || e.button !== 0) return;
+    /* A touch catches the map as it glides. */
+    if (glide) glide.stop();
+    glide = null;
+    trail = new DragTrail();
+    trail.add(e.timeStamp, e.clientX, e.clientY);
     drag = { state: DRAG_DRAGGING, id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0 };
     canvas.setPointerCapture(e.pointerId);
     canvas.classList.add("dragging");
@@ -132,6 +141,7 @@ function attachPanning(canvas, view, pilot, orders) {
     if (e.pointerId !== drag.id) return;
     drag.moved += Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y);
     view.pan(e.clientX - drag.x, e.clientY - drag.y);
+    trail.add(e.timeStamp, e.clientX, e.clientY);
     view.pushClouds(e.clientX, e.clientY);
     drag.x = e.clientX;
     drag.y = e.clientY;
@@ -139,6 +149,8 @@ function attachPanning(canvas, view, pilot, orders) {
   function end(e) {
     if (drag.state !== DRAG_DRAGGING || e.pointerId !== drag.id) return;
     var click = e.type === "pointerup" && drag.moved <= CLICK_SLOP;
+    var flick = !click && !still && e.type === "pointerup" ? trail.flick(e.timeStamp) : null;
+    if (flick) glide = startGlide(flick, function (dx, dy) { view.pan(dx, dy); });
     drag = { state: DRAG_IDLE, id: null, x: 0, y: 0, moved: 0 };
     canvas.classList.remove("dragging");
     view.releaseClouds();
@@ -154,6 +166,18 @@ function attachPanning(canvas, view, pilot, orders) {
   }
   canvas.addEventListener("pointerup", end);
   canvas.addEventListener("pointercancel", end);
+  /* Two fingers on a trackpad, or a mouse wheel, scroll the map as a page
+   * scrolls; a pinch (a wheel with ctrlKey) would zoom the page, so it is
+   * cancelled, as preventZoom() cancels Safari's. */
+  canvas.addEventListener("wheel", function (e) {
+    e.preventDefault();
+    if (e.ctrlKey) return;
+    if (glide) glide.stop();
+    glide = null;
+    view.touched();
+    var d = wheelPan(e.deltaX, e.deltaY, e.deltaMode, window.innerHeight);
+    view.pan(d[0], d[1]);
+  }, { passive: false });
 }
 
 /* iOS Safari ignores user-scalable=no in the viewport meta tag; cancel its

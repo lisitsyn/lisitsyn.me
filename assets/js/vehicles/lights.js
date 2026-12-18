@@ -1,8 +1,9 @@
 /*
- * Navigation lights, shown at night (MODE_NIGHT in settings.js): red
- * lights on the aircraft's wingtips and on the bow and stern of the
- * ships. Where they go is found from the sprites' pixels once, when
- * their sheet is attached. They blink, each vehicle in its own time, and
+ * Navigation lights: on the aircraft's wingtips, red on the left and
+ * green on the right, as real aircraft have them, and a red beacon on
+ * top of the helicopter, day and night; red on the bow and stern of the
+ * ships at night (MODE_NIGHT in settings.js). Where they go is found
+ * from the sprites' pixels once, when their sheet is attached. They blink, each vehicle in its own time, and
  * are drawn over the night, as bright as HDR goes, as the money text is
  * (GLOW in shaders/common.js).
  *
@@ -17,6 +18,7 @@ import { DIR_DELTA } from "../world/map.js";
 /* A light: a cross three sprite pixels wide, by default NAV_RED: its
  * middle's colour, then its arms'. */
 var NAV_RED = [[255, 150, 150], [232, 40, 40]], LIGHT_SIZE = 3;
+export var NAV_GREEN = [[170, 255, 170], [40, 200, 70]];
 /* Wingtips are as far out along the wing as a pixel of the aircraft
  * goes, less WING_BIAS for each pixel that pixel is fore or aft of the
  * aircraft's middle, so the tail's fin does not count as a wingtip. */
@@ -78,8 +80,10 @@ function opaque(pix, sx, sy, w, h) {
 }
 
 /* The two wingtips of the aircraft in the cell, flying in Direction d,
- * as [x, y] in it: as far as its pixels go either way along the wing,
- * on screen as RemapCoords() turns the world's (-dy, dx). */
+ * as [x, y] in it, its left wing's first: as far as its pixels go either
+ * way along the wing, on screen as RemapCoords() turns the world's
+ * (-dy, dx), which, seen from above as the screen shows it, points to
+ * the aircraft's left. */
 export function wingtips(pix, sx, sy, w, h, d) {
   var px = opaque(pix, sx, sy, w, h);
   if (!px.length) return [];
@@ -93,6 +97,17 @@ export function wingtips(pix, sx, sy, w, h, d) {
     });
     return best;
   });
+}
+
+/* The top of the sprite in the cell, where a beacon goes, as [x, y] in
+ * it: the middle one of its topmost opaque pixels, or null if it has
+ * none. */
+export function topmost(pix, sx, sy, w, h) {
+  var px = opaque(pix, sx, sy, w, h);
+  if (!px.length) return null;
+  var top = Math.min.apply(null, px.map(function (p) { return p[1]; }));
+  var row = px.filter(function (p) { return p[1] === top; });
+  return row[Math.floor((row.length - 1) / 2)];
 }
 
 /* A ship's lights from its side view, the w by h cell at (sx, sy) of a

@@ -520,7 +520,7 @@ Viewport.prototype.frame = function (now) {
    * blueprint (drawOverlay()). */
   /* At night, the towns' lamps among the vehicles, and the ships' and
    * low aircraft's lights over everything, as bright as HDR goes. */
-  var lamps = this.lampSprites().concat(this.trainLights()), lights = this.navLights().concat(this.aircraftLights(false));
+  var lamps = this.lampSprites().concat(this.trainLights()), lights = this.shipWindows().concat(this.navLights(), this.aircraftLights(false), this.helicopterLights());
   /* The runway's lights, flush with the ground, under every vehicle; the
    * other lamps among them by depth, so what is nearer covers them. */
   var flush = lamps.filter(function (v) { return v.flush; });

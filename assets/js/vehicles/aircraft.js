@@ -14,7 +14,7 @@
 import { CLOUD_MIDDLE, MAX_TRAILS, TRAIL_LIFE } from "../render/clouds.js";
 import { MAX_HEIGHT_LEVEL } from "../world/map.js";
 import { directionOf } from "./helicopter.js";
-import { blinkOn, lightSprite, sheetPixels, wingtips } from "./lights.js";
+import { NAV_GREEN, blinkOn, lightSprite, sheetPixels, wingtips } from "./lights.js";
 import { MODE_NIGHT, NIGHT_VEIL, SHOW_AIRCRAFT, isOn } from "../page/settings.js";
 import { TEXT_HEIGHT, TEXT_RISE } from "../extras/money.js";
 
@@ -714,18 +714,19 @@ aircraftMethods.skySprites = function () {
   return this.aircraftSprites().concat(this.aircraftLights(true));
 };
 
-/* At night, the red lights on the wingtips (lights.js) of the aircraft
+/* The red and green lights on the wingtips (lights.js) of the aircraft
  * over the clouds, or of those under them not gone into the hangar, placed
  * as their sprites are (aircraftSprites(), landingSprites()), while they
  * blink on. */
 aircraftMethods.aircraftLights = function (over) {
-  if (!this.planes || !this.planeTips || !isOn(SHOW_AIRCRAFT) || !isOn(MODE_NIGHT)) return [];
+  if (!this.planes || !this.planeTips || !isOn(SHOW_AIRCRAFT)) return [];
   var out = [], s = this.scale;
   this.aircraft.forEach(function (a) {
     if (aboveClouds(a) !== over || a.gone || !blinkOn(a.blink)) return;
     var e = this.aircraftSprite(this.planes, a, a.x, a.y, a.z, over);
     if (!e) return;
-    this.planeTips[a.type][a.dir].forEach(function (p) { out.push(lightSprite(p, e[5], e[6], s)); });
+    /* Red on the left wingtip, green on the right. */
+    this.planeTips[a.type][a.dir].forEach(function (p, i) { out.push(lightSprite(p, e[5], e[6], s, i ? NAV_GREEN : null)); });
   }, this);
   return out;
 };
@@ -852,19 +853,19 @@ aircraftMethods.drawAircraft = function () {
     ctx.drawImage.apply(ctx, e);
     drawn.push(e.slice(5));
   });
-  /* At night, under the moon as the GPU shows the rest (NIGHT_GLSL),
-   * their wingtip lights over that. */
+  /* At night, under the moon as the GPU shows the rest (NIGHT_GLSL);
+   * their wingtip lights over that, by day too. */
   if (drawn.length && isOn(MODE_NIGHT)) {
     ctx.save();
     ctx.globalCompositeOperation = "source-atop";
     ctx.fillStyle = NIGHT_VEIL;
     drawn.forEach(function (r) { ctx.fillRect(r[0], r[1], r[2], r[3]); });
     ctx.restore();
-    this.aircraftLights(true).forEach(function (e) {
-      ctx.drawImage.apply(ctx, e);
-      drawn.push(e.slice(5));
-    });
   }
+  this.aircraftLights(true).forEach(function (e) {
+    ctx.drawImage.apply(ctx, e);
+    drawn.push(e.slice(5));
+  });
 };
 
 /* The approach chart, which a click on the airport shows or hides: the

@@ -32,6 +32,50 @@ export var WINDOW_ALPHA = 0.8;
 var LAMP_HEIGHT = 7, LAMP_SPOT = [2, 2];
 export var LAMP_COLOURS = [[255, 240, 190], [255, 176, 64]];
 
+/* The windows of the cells in rows `rows` of sheet `image` (CELL_H pixels
+ * high each) lit as the buildings' are at night (COMPOSITE_SHADER in
+ * shaders/land.js): a canvas the size of the sheet holding only the
+ * window pixels of WINDOW_LIT_SHARE of the rooms, WINDOW_ROOM_PIXELS
+ * square, in warm light, shaded as the glass was; for the ships'. */
+var WINDOW_LIT_SHARE = 0.9, WINDOW_ROOM_PIXELS = 2;
+export function litWindows(image, rows, cellH) {
+  var c = document.createElement("canvas");
+  c.width = image.width;
+  c.height = image.height;
+  var ctx = c.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(image, 0, 0);
+  var key = {};
+  WINDOW_COLOURS.forEach(function (w) { key[(w[0] << 16) | (w[1] << 8) | w[2]] = true; });
+  var img = ctx.getImageData(0, 0, c.width, c.height), d = img.data;
+  for (var y = 0; y < c.height; y++) {
+    var lit = rows.indexOf(Math.floor(y / cellH)) >= 0;
+    for (var x = 0; x < c.width; x++) {
+      var p = (y * c.width + x) * 4;
+      if (!lit || d[p + 3] !== 255 || !key[(d[p] << 16) | (d[p + 1] << 8) | d[p + 2]]) {
+        d[p + 3] = 0;
+        continue;
+      }
+      var pick = roomPick(Math.floor(x / WINDOW_ROOM_PIXELS), Math.floor(y / WINDOW_ROOM_PIXELS));
+      if (pick >= WINDOW_LIT_SHARE) {
+        d[p + 3] = 0;
+        continue;
+      }
+      var glass = (0.3 * d[p] + 0.3 * d[p + 1] + 0.4 * d[p + 2]) / 255, k = (0.75 + 0.6 * glass) * (0.85 + 0.3 * ((pick * 97) % 1));
+      d[p] = Math.min(255, Math.round(255 * k));
+      d[p + 1] = Math.min(255, Math.round(204 * k));
+      d[p + 2] = Math.min(255, Math.round(115 * k));
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+
+/* As the composite shader's roomPick(): a number from 0 to 1 for room (x, y). */
+function roomPick(x, y) {
+  var v = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+  return v - Math.floor(v);
+}
+
 /* A copy of the town atlas with the window pixels of the buildings'
  * sprites (town.sprites of town.houses) at alpha WINDOW_ALPHA. */
 export function markWindows(atlas, town) {

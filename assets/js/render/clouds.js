@@ -320,7 +320,7 @@ export function cloudKeys(gl, unit) {
  * invisible; CLOUD_GLOSS more is added, as the eye expects to see them,
  * as the ships' are (SHIP_REFLECTANCE in water.js). */
 export var CLOUD_GLOSS = 0.1;
-export var CLOUD_GLSL = glsl`${glslConsts({ CLOUD_BASE, CLOUD_MIDDLE, CLOUD_SHADE, CLOUD_THICKNESS, NOISE_ACROSS, NOISE_ALONG, PUSH_LIFE, PUSH_RADIUS, PUSH_RECOVER, PUSH_SHIFT, PUSH_SPREAD, SHADOW_DENSITY, SHADOW_SPREAD, SUN, TRAIL_DEPTH, TRAIL_FIRM, TRAIL_FORM, TRAIL_LIFE, TRAIL_MERGE, TRAIL_SPREAD_OUT, WOBBLE_LENGTH, WOBBLE_SIZE }, { EFFECT_CLOUDS, EFFECT_SHADOWS, MAX_PUSHES, MAX_TRAILS })}
+export var CLOUD_GLSL = glsl`${glslConsts({ CLOUD_BASE, CLOUD_MIDDLE, CLOUD_SHADE, CLOUD_THICKNESS, NOISE_ACROSS, NOISE_ALONG, PUSH_LIFE, PUSH_RADIUS, PUSH_RECOVER, PUSH_SHIFT, PUSH_SPREAD, SHADOW_DENSITY, SHADOW_SPREAD, SUN, TRAIL_DEPTH, TRAIL_FIRM, TRAIL_FORM, TRAIL_LIFE, TRAIL_MERGE, TRAIL_SPREAD_OUT, WOBBLE_LENGTH, WOBBLE_SIZE }, { EFFECT_CLOUDS, EFFECT_SHADOWS, MAX_PUSHES, MAX_TRAILS, MODE_NIGHT })}
 uniform vec4 uTrails[${3 * MAX_TRAILS}];
 uniform int uTrailCount;
 uniform vec4 uPushes[${MAX_PUSHES}];
@@ -421,7 +421,8 @@ float trailDepth(vec3 o, vec3 d) {
   return depth;
 }
 float cloudShadow(vec2 w) {
-  if (!effect(EFFECT_SHADOWS)) return 1.0;
+  /* No sun at night, so no shadows: the moon is too weak to cast them. */
+  if (!effect(EFFECT_SHADOWS) || effect(MODE_NIGHT)) return 1.0;
   vec2 c = w + vec2(SUN.x / SUN.z, SUN.y / SUN.z) * (CLOUD_BASE + 0.35 * CLOUD_THICKNESS);
   /* Sunlight is scattered through a cloud more than blocked by it:
    * its shadow is broad and soft, the blur of several looks at the

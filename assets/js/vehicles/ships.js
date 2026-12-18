@@ -13,6 +13,7 @@ import { DIR_DELTA, GROUND_SEA } from "../world/map.js";
 import { nextSpeed, speedBeforeTurn } from "./trucks.js";
 import { blinkOn, lightSprite, sheetPixels, shipLightPlan, shipLightSpots } from "./lights.js";
 import { MODE_NIGHT, SHOW_SHIPS, isOn } from "../page/settings.js";
+import { litWindows } from "../render/citylights.js";
 
 export var shipMethods = {};
 
@@ -26,6 +27,9 @@ export var shipMethods = {};
  * by tools/build_opengfx_ships.py. */
 var SHIP_VIEWS = [[[19,39,-8,-15],[56,32,-44,-1],[73,18,-35,-6],[56,33,-5,-2],[19,42,-8,-18],[56,33,-44,-4],[73,18,-37,-7],[56,31,-8,0]],[[19,51,-8,-19],[67,41,-62,-3],[86,22,-42,-9],[67,42,-5,-4],[19,53,-8,-25],[66,42,-60,-4],[86,22,-44,-10],[66,42,-3,-3]],[[16,32,-7,-15],[42,28,-44,2],[52,19,-24,-6],[42,25,2,3],[16,26,-7,-12],[42,25,-45,4],[52,19,-26,-8],[42,28,2,1]]];
 var SHIP_CELL_W = 96, SHIP_CELL_H = 56;
+/* The passenger ships, by row of the sheet, whose windows are lit at
+ * night (shipWindows()). */
+var PASSENGER_SHIPS = [2];
 /* The view whose length is across the screen, sailing E, for lights.js. */
 var SHIP_LIGHT_VIEW = 2;
 var SHIP_SPEED = 12;               // world units per second, under a tile
@@ -199,6 +203,7 @@ function reflectionHeight(h) {
 shipMethods.attachShips = function (sprites) {
   this.shipSprites = sprites;
   this.shipReflections = reflections(sprites);
+  this.shipWindowSheet = litWindows(sprites, PASSENGER_SHIPS, SHIP_CELL_H);
   /* Where each type's lights go (lights.js), from its view sailing E. */
   var pix = sheetPixels(sprites);
   this.shipLightPlans = SHIP_VIEWS.map(function (views, type) {
@@ -344,6 +349,23 @@ shipMethods.shipSprite = function (k) {
   var s = this.scale, v = SHIP_VIEWS[k.type][k.dir], at = this.shipAt(k), dx = at[0], dy = at[1];
   if (dx + v[0] * s < 0 || dx > this.canvas.width || dy + v[1] * s < 0 || dy > this.canvas.height) return null;
   return [this.shipSprites, k.dir * SHIP_CELL_W, k.type * SHIP_CELL_H, v[0], v[1], dx, dy, v[0] * s, v[1] * s];
+};
+
+/* At night, the passenger ships' lit windows (litWindows() in
+ * citylights.js), over their sprites, as bright as the buildings', as
+ * drawImage()'s arguments marked glow. */
+shipMethods.shipWindows = function () {
+  if (!this.ships || !this.shipWindowSheet || !isOn(SHOW_SHIPS) || !isOn(MODE_NIGHT)) return [];
+  var out = [];
+  this.ships.forEach(function (k) {
+    if (PASSENGER_SHIPS.indexOf(k.type) < 0) return;
+    var e = this.shipSprite(k);
+    if (!e) return;
+    e[0] = this.shipWindowSheet;
+    e.glow = true;
+    out.push(e);
+  }, this);
+  return out;
 };
 
 /* At night, the red lights on the ships' bows and sterns (lights.js),

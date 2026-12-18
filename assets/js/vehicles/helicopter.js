@@ -10,6 +10,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { DIR_DELTA } from "../world/map.js";
+import { lightSprite, sheetPixels, topmost } from "./lights.js";
 
 export var helicopterMethods = {};
 
@@ -74,7 +75,27 @@ helicopterMethods.attachHelicopter = function (sprites) {
   c.fillStyle = "#000";
   c.fillRect(0, 0, sil.width, sil.height);
   this.helicopterShadow = sil;
+  /* Where its beacon goes in each view: on top of its body (lights.js). */
+  var pix = sheetPixels(sprites);
+  this.helicopterBeacons = HELICOPTER_VIEWS.map(function (v, dir) { return topmost(pix, dir * HELICOPTER_CELL_W, 0, v[0], v[1]); });
 };
+
+/* The red anti-collision beacon on top of the helicopter's body, day and night,
+ * flashing BEACON_ON of every BEACON_PERIOD seconds, as drawImage()'s
+ * arguments marked glow (lightSprite() in lights.js). */
+var BEACON_PERIOD = 1, BEACON_ON = 0.15;
+helicopterMethods.helicopterLights = function () {
+  var h = this.helicopter;
+  if (!h || !this.helicopterBeacons) return [];
+  var p = this.helicopterBeacons[h.dir];
+  if (!p || !beaconOn()) return [];
+  var e = this.helicopterSprite(this.helicopterSprites, 0, h.dir, h.x, h.y, h.z);
+  return [lightSprite(p, e[5], e[6], this.scale)];
+};
+function beaconOn() {
+  var t = (typeof performance !== "undefined" ? performance.now() : Date.now()) / 1000;
+  return t / BEACON_PERIOD % 1 < BEACON_ON;
+}
 
 /* Send the helicopter for the cat, if there is somewhere in view far
  * enough away to take it. It flies in from off screen, or on the first
