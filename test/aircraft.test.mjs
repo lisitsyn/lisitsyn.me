@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { directionOf } from "../assets/js/vehicles/helicopter.js";
-import { aircraftMethods, approachGeometry, dissolveAt, dissolvePoints, flyArrival, glideHeight, inboundStart, landingRoute, lowOverRunway, newArrival, sequencePath, toTouchdown } from "../assets/js/vehicles/aircraft.js";
+import { aircraftMethods, approachGeometry, dissolveAt, dissolvePoints, flyArrival, glideHeight, inboundStart, landingRoute, likelyClear, lowOverRunway, newArrival, runwayLeft, sequencePath, toTouchdown } from "../assets/js/vehicles/aircraft.js";
 
 /* A screen at scale 2 with the map's origin at the canvas's corner. */
 const view = { scale: 2, canvas: { width: 4000, height: 4000 }, originAt: () => [0, 0] };
@@ -354,6 +354,32 @@ test("an aircraft vanishes at the hangar's door into points, which go out soon a
   assert.ok(goneAt && goneAt[1] < 16 && goneAt[1] > 14, `at the door: ${goneAt}`);
   for (let i = 0; i < 70; i++) view.updateAircraft(DT);
   assert.equal(view.dissolves.length, 0, "all gone in the end");
+});
+
+test("at its leg's end an arrival turns in rather than circle when the runway will likely be clear by then", () => {
+  const a = { geo, place: 5 };
+  /* Landed, rolling off the runway onto the taxiway, nothing in its way. */
+  const off = { geo, place: 4, route: [{ x: geo.ax + 36, y: geo.ay + 71, v: 16, node: 17 }], x: geo.ax + 22, y: geo.ay + 86, v: 10, at: null, next: 17 };
+  assert.ok(likelyClear(a, 250, [a, off]), "250 out, 4.5 s to decide: the one turning off is long gone");
+  assert.ok(!likelyClear(a, 120, [a, off]), "too close to be sure");
+  /* Just touched down, braking to the runway's end, its way off taken by another aircraft. */
+  const braking = { geo, place: 4, route: [{ x: geo.ax + 20, y: geo.ay + 87, v: 0, node: 15 }, { x: geo.ax + 36, y: geo.ay + 71, v: 16, node: 17 }], x: geo.tx, y: geo.ty, v: 40 };
+  const taxiing = { route: [{ node: 7 }], at: 17, next: 7, x: 0, y: 0 };
+  assert.ok(likelyClear(a, 450, [a, braking]), "braking, the way off free: clear in about 6 s");
+  assert.equal(runwayLeft(braking, [a, braking, taxiing]), Infinity, "its way off taken: it may have to wait");
+  assert.ok(!likelyClear(a, 450, [a, braking, taxiing]), "so round again");
+  /* One ahead on final: it lands and clears the runway before this one gets there, and is far enough ahead. */
+  const final = newArrival(geo, 0, 1600, 1600, 200, 1);
+  final.phase = "merge";
+  final.place = 4;
+  final.path = [[geo.tx, geo.ty]];
+  final.x = geo.tx + 100;
+  final.y = geo.ty;
+  assert.ok(likelyClear(a, 700, [a, final]), "100 ahead of touchdown, this one 700 out");
+  assert.ok(!likelyClear(a, 230, [a, final]), "too close behind it");
+  /* Still first come, first served. */
+  const earlier = { geo, place: 3, phase: "arc" };
+  assert.ok(!likelyClear(a, 700, [a, final, earlier]), "one queued ahead has not turned in yet");
 });
 
 test("a click on the airport's ground hits it, and one beside it does not", () => {

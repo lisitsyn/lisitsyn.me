@@ -349,6 +349,54 @@ function cleared(a, length, all) {
   });
 }
 
+/* At its leg's end, rather than circle (the orbit), aircraft a turns in
+ * if it will likely find the runway clear: with `length` to touchdown,
+ * at MERGE_SPEED, it reaches DECISION out no sooner than LIKELY_MARGIN
+ * after each aircraft ahead of it has left the runway: one in the air
+ * landing at TOUCHDOWN_SPEED, the slowest it lands, then RUNWAY_CLEAR on
+ * it, as a landing takes to stop and turn off; one on it already in what
+ * it has left of that (runwayLeft()). And it is still MIN_SPACING behind
+ * the one ahead in the air. The queue is kept, and those behind it as
+ * cleared() has them. */
+var RUNWAY_CLEAR = 6, LIKELY_MARGIN = 1, MIN_SPACING = 160, EXIT_TIME = 1.5;
+export function likelyClear(a, length, all) {
+  var arrives = (length - DECISION) / MERGE_SPEED;
+  return all.every(function (b) {
+    if (b === a) return true;
+    if (!b.route && b.phase !== "merge" && b.place < a.place) return false;
+    if (b.phase === "merge") {
+      var ahead = toTouchdown(b);
+      if (ahead > length) return ahead - length >= SEPARATION;
+      return length - ahead >= MIN_SPACING && arrives >= ahead / TOUCHDOWN_SPEED + RUNWAY_CLEAR + LIKELY_MARGIN;
+    }
+    return !(b.route && b.y >= a.geo.ay + RUNWAY_ROW) || arrives >= runwayLeft(b, all) + LIKELY_MARGIN;
+  });
+}
+
+/* How long landed aircraft b, on the runway, has yet to stay on it: its
+ * braking to the runway's end (LANDING_PATH's first stop), slowing
+ * evenly, its STOP_TIME there and EXIT_TIME to turn off; or Infinity if
+ * it stands, or will, waiting for the taxiway beyond (nodeFree(), among
+ * all aircraft `all`) to clear, which may take a while. */
+export function runwayLeft(b, all) {
+  var p = b.route[0], off = b.route[1];
+  if (!p) return 0;
+  /* Waiting, or about to wait, for the taxiway to clear. */
+  if (off && p.v === 0 && !nodeFree(b, off.node, all || [])) return Infinity;
+  if (b.hold > 0) return b.hold + EXIT_TIME;
+  if (b.v === 0) return Infinity;
+  if (p.v === 0) return Math.hypot(p.x - b.x, p.y - b.y) / Math.max(b.v / 2, CREEP) + STOP_TIME + EXIT_TIME;
+  return EXIT_TIME;
+}
+
+/* Turn aircraft a in from its leg to the merge point along `way` (mergeRoute()). */
+function turnIn(a, way) {
+  a.phase = "merge";
+  a.prev = [a.x, a.y];
+  a.path = way.path;
+  say(a, "TURN " + (angleDiff(headingOf(way.path[0], way.path[1]), a.heading) > 0 ? "LEFT" : "RIGHT") + " DIRECT MERGE");
+}
+
 /* Turn aircraft a towards heading h, at most TURN_RATE * dt. */
 function turnTowards(a, h, dt) {
   var d = angleDiff(h, a.heading), max = TURN_RATE * dt;
@@ -420,14 +468,14 @@ export function flyArrival(a, dt, all) {
   if (a.phase === "goaround" && a.prev === a.fix) a.phase = "arc";
   if (a.phase === "arc") {
     var way = mergeRoute(g, a.x, a.y, a.heading, a.v);
-    if (way && !a.turning && cleared(a, way.length, all)) {
-      a.phase = "merge";
-      a.prev = [a.x, a.y];
-      a.path = way.path;
-      say(a, "TURN " + (angleDiff(headingOf(way.path[0], way.path[1]), a.heading) > 0 ? "LEFT" : "RIGHT") + " DIRECT MERGE");
-    } else if (!followLegs(a, dt)) {
-      a.phase = "orbit";
-      a.orbit = 0;
+    if (way && !a.turning && cleared(a, way.length, all)) turnIn(a, way);
+    else if (!followLegs(a, dt)) {
+      /* At the leg's end: in if the runway will likely be clear, else round again. */
+      if (way && likelyClear(a, way.length, all)) turnIn(a, way);
+      else {
+        a.phase = "orbit";
+        a.orbit = 0;
+      }
     }
   } else if (a.phase === "orbit") {
     /* Not cleared by the leg's end: a full turn away from the centreline, then try again. */
