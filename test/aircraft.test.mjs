@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { directionOf } from "../assets/js/vehicles/helicopter.js";
-import { aircraftMethods, approachGeometry, dissolveAt, dissolvePoints, flyArrival, glideHeight, inboundStart, landingRoute, laneFor, likelyClear, lowOverRunway, newArrival, runwayLeft, sequencePath, toTouchdown } from "../assets/js/vehicles/aircraft.js";
+import { aircraftMethods, approachGeometry, dissolveAt, dissolvePoints, flyArrival, glideHeight, flyLanding, holdingFix, inboundStart, landingRoute, likelyClear, lowOverRunway, newArrival, runwayLeft, sequencePath, toTouchdown } from "../assets/js/vehicles/aircraft.js";
 
 /* A screen at scale 2 with the map's origin at the canvas's corner. */
 const view = { scale: 2, canvas: { width: 4000, height: 4000 }, originAt: () => [0, 0] };
@@ -124,14 +124,14 @@ test("every leg flown in, sequencing and turning in is on one of the eight headi
 test("an arrival goes around while the runway is busy, climbs away and lands on its next approach", () => {
   const a = newArrival(geo, 0, 1600, 1600, 200, -1);
   /* A landed aircraft standing on the runway until a goes around. */
-  const parked = { route: [], x: geo.tx - 40, y: geo.ty };
+  const parked = { route: [{ x: geo.ax + 20, y: geo.ay + 87, v: 0, node: 15 }], x: geo.tx - 40, y: geo.ty, v: 0 };
   a.callsign = "OTD12";
   let wentAround = null, resequenced = false, t = 0;
   while (flyArrival(a, DT, [a, parked])) {
     t += DT;
     if (a.phase === "goaround" && !wentAround) {
       wentAround = { x: a.x, z: a.z };
-      assert.equal(a.call.text, "OTD12 GO AROUND", "control calls the go-around");
+      assert.equal(a.call.text, "OTD12 GO AROUND, CLIMB 4000", "control calls the go-around");
       parked.y = geo.ay;
     }
     if (a.phase === "goaround") assert.ok(a.z >= wentAround.z - 1e-9, "climbs away, never down");
@@ -274,17 +274,22 @@ test("aircraft land first come, first served, and one that goes around joins the
   /* Arrivals from both sides at different distances, every 8 s, up to 4 at once, for an hour. */
   let all = [], t = 0, next = 0, n = 0, wentAround = 0;
   const landed = [], places = [];
+  const stuck = { route: [{ x: geo.ax + 20, y: geo.ay + 87, v: 0, node: 15 }], x: geo.tx - 60, y: geo.ty, v: 0 };
   while (t < 3600) {
     if (t >= next && all.length < 4) {
       all.push(newArrival(geo, 0, 1400 + (n * 137) % 400, 1300 + (n * 251) % 600, 200, n % 3 ? 1 : -1));
       n++;
       next = t + 8;
     }
-    const before = all;
+    /* For a while, one stuck on the runway, so some go around. */
+    const before = t > 600 && t < 660 ? all.concat([stuck]) : all;
     all = all.filter((a) => {
       const was = a.phase, onGround = !!a.route;
       const on = flyArrival(a, DT, before);
-      if (a.phase === "goaround" && was !== "goaround") wentAround++;
+      if (a.phase === "goaround" && was !== "goaround") {
+        wentAround++;
+        assert.ok(all.every((b) => b === a || b.place < a.place), "to the back of the queue");
+      }
       if (!onGround && a.route) {
         landed.push(a);
         places.push(a.place);
@@ -359,15 +364,18 @@ test("an aircraft vanishes at the hangar's door into points, which go out soon a
 test("at its leg's end an arrival turns in rather than circle when the runway will likely be clear by then", () => {
   const a = { geo, place: 5 };
   /* Landed, rolling off the runway onto the taxiway, nothing in its way. */
-  const off = { geo, place: 4, route: [{ x: geo.ax + 36, y: geo.ay + 71, v: 16, node: 17 }], x: geo.ax + 22, y: geo.ay + 86, v: 10, at: null, next: 17 };
+  const off = { geo, place: 4, route: [{ x: geo.ax + 36, y: geo.ay + 71, v: 16, node: 17 }], x: geo.ax + 22, y: geo.ay + 85, v: 10, at: null, next: 17, dir: 6, left: { node: 15, x: geo.ax + 20, y: geo.ay + 87 } };
   assert.ok(likelyClear(a, 250, [a, off]), "250 out, 4.5 s to decide: the one turning off is long gone");
   assert.ok(!likelyClear(a, 120, [a, off]), "too close to be sure");
   /* Just touched down, braking to the runway's end, its way off taken by another aircraft. */
-  const braking = { geo, place: 4, route: [{ x: geo.ax + 20, y: geo.ay + 87, v: 0, node: 15 }, { x: geo.ax + 36, y: geo.ay + 71, v: 16, node: 17 }], x: geo.tx, y: geo.ty, v: 40 };
-  const taxiing = { route: [{ node: 7 }], at: 17, next: 7, x: 0, y: 0 };
+  const braking = { geo, place: 4, route: [{ x: geo.ax + 20, y: geo.ay + 87, v: 0, node: 15 }, { x: geo.ax + 36, y: geo.ay + 71, v: 16, node: 17 }], x: geo.tx, y: geo.ty, v: 40, dir: 1 };
+  const stuck = { route: [{ x: geo.ax + 44, y: geo.ay + 63, v: 16, node: 7 }], at: 17, next: null, v: 0, x: geo.ax + 36, y: geo.ay + 71, dir: 7 };
   assert.ok(likelyClear(a, 450, [a, braking]), "braking, the way off free: clear in about 6 s");
-  assert.equal(runwayLeft(braking, [a, braking, taxiing]), Infinity, "its way off taken: it may have to wait");
-  assert.ok(!likelyClear(a, 450, [a, braking, taxiing]), "so round again");
+  assert.equal(runwayLeft(braking, [a, braking, stuck]), Infinity, "its way off taken by one standing there: it may have to wait");
+  assert.ok(!likelyClear(a, 450, [a, braking, stuck]), "so round again");
+  const passing = { ...stuck, next: 7, v: 16, x: geo.ax + 40, y: geo.ay + 67 };
+  const waits = runwayLeft(braking, [a, braking, passing]) - runwayLeft(braking, [a, braking]);
+  assert.ok(waits > 0 && waits < 3, `one taxiing through it: only until it has passed (${waits.toFixed(2)} s)`);
   /* One ahead on final: it lands and clears the runway before this one gets there, and is far enough ahead. */
   const final = newArrival(geo, 0, 1600, 1600, 200, 1);
   final.phase = "merge";
@@ -382,35 +390,6 @@ test("at its leg's end an arrival turns in rather than circle when the runway wi
   assert.ok(!likelyClear(a, 700, [a, final, earlier]), "one queued ahead has not turned in yet");
 });
 
-test("each side has an inner and an outer lane, the outer further out all along, longer, on the same headings", () => {
-  const length = (p) => p.slice(1).reduce((s, q, i) => s + Math.hypot(q[0] - p[i][0], q[1] - p[i][1]), 0);
-  const heading = (p, q) => Math.round(Math.atan2(q[1] - p[1], q[0] - p[0]) / (Math.PI / 4));
-  for (const side of [-1, 1]) {
-    const inner = sequencePath(geo, side, 0), outer = sequencePath(geo, side, 1);
-    assert.ok(length(outer) > length(inner), "the outer lane is longer");
-    for (let i = 1; i < inner.length; i++) assert.equal(heading(outer[i - 1], outer[i]), heading(inner[i - 1], inner[i]), "parallel, piece by piece");
-    for (let i = 0; i < inner.length; i++) {
-      const out = (p) => Math.hypot(p[0] - geo.mx, p[1] - geo.my);
-      assert.ok(out(outer[i]) > out(inner[i]), `further from the merge point at ${i}`);
-    }
-  }
-});
-
-test("an arrival takes the outer lane while another is flying in to or along its side's inner lane", () => {
-  const on = (side, lane, phase) => ({ side, lane, phase });
-  assert.equal(laneFor(1, []), 0, "the inner lane when the sky is clear");
-  assert.equal(laneFor(1, [on(1, 0, "inbound")]), 1, "one flying in to the inner lane");
-  assert.equal(laneFor(1, [on(1, 0, "arc")]), 1, "one along it");
-  assert.equal(laneFor(1, [on(-1, 0, "arc")]), 0, "the other side's does not count");
-  assert.equal(laneFor(1, [on(1, 0, "merge")]), 0, "one turned in has left it");
-  assert.equal(laneFor(1, [on(1, 1, "arc")]), 0, "one on the outer lane leaves the inner free");
-  const outer = newArrival(geo, 0, 1600, 1600, 200, 1, null, 1), inner = newArrival(geo, 0, 1600, 1600, 200, 1);
-  assert.deepEqual(outer.fix, sequencePath(geo, 1, 1)[0], "to the outer lane's fix");
-  assert.ok(outer.level > inner.level, "flown higher");
-  fly([outer], () => {});
-  assert.deepEqual([outer.x, outer.y], [1085, 2003], "and lands");
-});
-
 test("a click on the airport's ground hits it, and one beside it does not", () => {
   const map = { ...aircraftMethods, scale: 2, world: { airport: { x: 10, y: 20, level: 3 } }, originAt: () => [0, 0], nearCamera: (x, y) => [x, y] };
   /* World point (x, y) on the airport's ground, in canvas pixels. */
@@ -419,4 +398,102 @@ test("a click on the airport's ground hits it, and one beside it does not", () =
   assert.ok(hits(160 + 48, 320 + 48), "the middle");
   assert.ok(hits(160.5, 320.5) && hits(160 + 95, 320 + 95), "the corners");
   assert.ok(!hits(159, 340) && !hits(200, 320 + 97), "beside it");
+});
+
+test("an arrival on final goes around only if the runway will not have cleared by the time it rolls up to the one on it", () => {
+  /* 39 world units out, inside DECISION. */
+  const goes = (...others) => {
+    const a = newArrival(geo, 0, 1600, 1600, 200, 1);
+    Object.assign(a, { phase: "merge", x: geo.tx + 39, y: geo.ty, heading: Math.PI, v: 40, path: [[geo.tx, geo.ty]], prev: [geo.tx + 100, geo.ty] });
+    flyArrival(a, 1 / 60, [a, ...others]);
+    return a.phase === "goaround";
+  };
+  const end = { x: geo.ax + 20, y: geo.ay + 87 }, off = { x: geo.ax + 36, y: geo.ay + 71, v: 16, node: 17 };
+  const turning = { geo, route: [off, { x: geo.ax + 44, y: geo.ay + 63, v: 16, node: 7 }], ...end, v: 0, at: 15, next: 17, dir: 1 };
+  assert.ok(!goes(turning), "one at the runway's end turning off: gone before this one gets there");
+  const rolling = { ...turning, x: geo.ax + 24, y: geo.ay + 83, v: 8, at: null, left: { node: 15, ...end }, dir: 6 };
+  assert.ok(!goes(rolling), "one rolling off");
+  const waiting = { ...turning, next: null };
+  const standing = { geo, route: [{ x: geo.ax + 44, y: geo.ay + 63, v: 16, node: 7 }], at: 17, next: null, v: 0, x: off.x, y: off.y, dir: 7 };
+  assert.ok(goes(waiting, standing), "one at the runway's end waiting for the way off, where another stands: round again");
+});
+
+test("a landing aircraft whose way on is taken brakes to a stop short of it rather than halt", () => {
+  const blocker = { geo, route: [{ x: geo.ax + 36, y: geo.ay + 71, v: 16, node: 17 }], x: geo.ax + 20, y: geo.ay + 87, v: 0, at: 15, next: null, dir: 1 };
+  const a = newArrival(geo, 0, 1600, 1600, 200, 1);
+  Object.assign(a, { route: landingRoute(geo, 0), x: geo.tx, y: geo.ty, v: 40, dir: 1, at: null, next: null });
+  const speeds = [];
+  for (let i = 0; i < 600; i++) {
+    flyLanding(a, 1 / 60, [a, blocker]);
+    speeds.push(a.v);
+  }
+  assert.ok(speeds[0] > 35, `still rolling just after touchdown (${speeds[0].toFixed(1)})`);
+  for (let i = 1; i < speeds.length; i++) assert.ok(speeds[i] <= speeds[i - 1] + 1e-9, "only slowing");
+  assert.ok(a.v < 1, "stopped in the end");
+  assert.ok(Math.hypot(a.x - blocker.x, a.y - blocker.y) >= 32 - 1e-6, "well short of the one in its way");
+});
+
+/* Arrival a flown among `others` for `seconds`, calling watch(a) each step; the calls it was given, in order. */
+function flyFor(a, others, seconds, watch = () => {}) {
+  const calls = [];
+  for (let t = 0; t < seconds && (a.route === undefined || a.route === null || a.route.length); t += DT) {
+    const said = a.call;
+    if (!flyArrival(a, DT, [a, ...others])) break;
+    if (a.call && a.call !== said) calls.push(a.call.text);
+    watch(a);
+  }
+  return calls;
+}
+
+test("an arrival not cleared by its leg's end holds there on a racetrack away from the runway, then turns in", () => {
+  const a = newArrival(geo, 0, 1600, 2400, 200, 1);
+  /* One queued ahead that has not turned in keeps it from turning in. */
+  const ahead = { place: 0, phase: "arc", side: -1 };
+  const { fix, inbound } = holdingFix(geo, 1);
+  let laps = 0, wasOut = false, far = 0, wide = 0;
+  const calls = flyFor(a, [ahead], 60, () => {
+    if (a.phase !== "hold") return;
+    /* Along the inbound course, back from the fix, and across it, away from the runway. */
+    const dx = a.x - fix[0], dy = a.y - fix[1];
+    const back = -(dx * Math.cos(inbound) + dy * Math.sin(inbound)), across = dx * Math.cos(inbound + Math.PI / 2) + dy * Math.sin(inbound + Math.PI / 2);
+    assert.ok(a.x >= fix[0] - 2, `on the side away from the runway (${dx.toFixed(1)})`);
+    assert.ok(back > -30 && back < 64 + 30, `along the course (${back.toFixed(1)})`);
+    far = Math.max(far, back);
+    wide = Math.max(wide, Math.abs(across));
+    if (back > 32) wasOut = true;
+    if (wasOut && back < 2) { laps++; wasOut = false; }
+  });
+  assert.equal(calls[0], "HOLD AT NAPPY AS PUBLISHED", "told to hold");
+  assert.ok(laps >= 3, `round the racetrack ${laps} times`);
+  assert.ok(far > 50 && wide > 40, `a racetrack, ${far.toFixed(0)} long and ${wide.toFixed(0)} wide`);
+  assert.equal(a.phase, "hold", "holding while the one ahead has not turned in");
+  ahead.place = Infinity;
+  flyFor(a, [ahead], 60);
+  assert.ok(a.route, "turns in and lands once cleared");
+});
+
+test("a second aircraft holding at a fix is stacked a level above, and told so", () => {
+  const ahead = { place: 0, phase: "arc", side: -1 };
+  const a = newArrival(geo, 0, 1600, 2400, 200, 1), b = newArrival(geo, 0, 1700, 2500, 200, 1);
+  let callsB = [];
+  for (let t = 0; t < 40; t += DT) {
+    const said = b.call;
+    flyArrival(a, DT, [a, b, ahead]);
+    flyArrival(b, DT, [a, b, ahead]);
+    if (b.call && b.call !== said) callsB.push(b.call.text);
+  }
+  assert.equal(a.phase, "hold");
+  assert.equal(b.phase, "hold");
+  assert.equal(b.level - a.level, 16, "a level above");
+  assert.ok(callsB.includes("HOLD AT NAPPY, MAINTAIN 5000"), callsB.join(" / "));
+});
+
+test("control clears an arrival for the approach, to land with the wind, and to vacate the runway towards its stand", () => {
+  const a = newArrival(geo, 0, 1600, 2400, 200, 1);
+  const calls = flyFor(a, [], 120);
+  const turn = calls.findIndex((c) => /^TURN (LEFT|RIGHT) DIRECT MERGE$/.test(c));
+  assert.ok(turn >= 0, calls.join(" / "));
+  assert.equal(calls[turn + 1], "CLEARED ILS 05");
+  assert.match(calls[turn + 2], /^RUNWAY 05 CLEARED TO LAND, WIND 0[2-8]0 ([3-9]|1[0-4])$/);
+  assert.match(calls[turn + 3], /^VACATE LEFT, TAXI TO (STAND [12]|HANGAR)$/);
 });
