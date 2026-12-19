@@ -168,6 +168,15 @@ describe("World generation", () => {
         assert.ok(covered >= land * 0.75, `round the towns over land ${covered} of ${land} directions`);
       });
 
+      test("few road braids: hardly any two by two squares of road, where roads run side by side", () => {
+        let squares = 0;
+        eachTile(world, (x, y, t) => {
+          if (x >= world.size - 2 || y >= world.size - 2) return;
+          if (world.road[t] && world.road[t + 1] && world.road[t + world.size] && world.road[t + world.size + 1]) squares++;
+        });
+        assert.ok(squares <= 8, `${squares} squares`);
+      });
+
       test("few roads end: a short stub only where a house has no other road", () => {
         let dead = 0;
         eachTile(world, (x, y, t) => {

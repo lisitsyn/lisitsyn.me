@@ -30,6 +30,10 @@ var TOWN_EDGE_MARGIN = 8;
 var HOUSE_GAP_CHANCE = 6;           // 1 in N roadside tiles stays empty
 var TOWN_MIN_HOUSES = 15;           // a site with room for fewer is given up
 var ROAD_NEW_COST = 3, ROAD_EXISTING_COST = 1, ROAD_SLOPE_COST = 2;
+/* New road laid right beside a road, but for the one it comes from,
+ * costs ROAD_BESIDE_COST more, so a new road takes the one there or
+ * keeps a tile off it, rather than run alongside it (unbraid()). */
+var ROAD_BESIDE_COST = 4;
 
 /* road_type.h RoadBits, and per bit the neighbour it leads to. */
 var ROAD_NW = 1, ROAD_SW = 2, ROAD_SE = 4, ROAD_NE = 8;
@@ -274,7 +278,85 @@ townMethods.pruneStubs = function () {
 townMethods.tidyRoads = function () {
   if (!this.towns || !this.towns.length) return;
   this.linkDeadEnds();
+  this.unbraid();
   this.pruneStubs();
+};
+
+/* No braids: where roads run side by side, on neighbouring tiles, every
+ * two of them that touch join (setRoadBits()), a ladder of little loops;
+ * as a ring road's steps up a diagonal beside a street. Of every two by
+ * two square of road, one tile is taken up, the one with the fewest road
+ * neighbours, if the roads it joined still join without it, within
+ * UNBRAID_REACH tiles (joined()), none of them is left a dead end, and no
+ * house beside it loses its only road; never a stop, nor a town's
+ * centre. In tile order, by no random
+ * numbers. */
+var UNBRAID_REACH = 12;
+
+townMethods.unbraid = function () {
+  var size = this.size, centres = {}, removed = false;
+  this.towns.forEach(function (town) { centres[town.x + town.y * size] = true; });
+  for (var y = 1; y < size - 2; y++) {
+    for (var x = 1; x < size - 2; x++) {
+      var square = [x + y * size, x + 1 + y * size, x + (y + 1) * size, x + 1 + (y + 1) * size];
+      if (!square.every(function (t) { return this.road[t]; }, this)) continue;
+      var order = square.map(function (t) { return { t: t, n: this.roadNeighbours(t).length }; }, this).sort(function (a, b) { return a.n - b.n || a.t - b.t; });
+      for (var i = 0; i < order.length; i++) {
+        var t = order[i].t;
+        if (centres[t] || this.isStop(t) || !this.housesKeepRoad([t]) || this.leavesDeadEnd(t) || !this.joined(t)) continue;
+        this.road[t] = this.paved[t] = this.roadBits[t] = 0;
+        removed = true;
+        break;
+      }
+    }
+  }
+  if (removed) this.setRoadBits();
+};
+
+/* The road tiles a road on tile t would join, as setRoadBits() joins
+ * them: either way along an axis both tiles' slopes let a road take, and
+ * a stop only on its open side. */
+townMethods.roadNeighbours = function (t) {
+  var size = this.size, x = t % size, y = (t - x) / size, out = [];
+  for (var d = 0; d < 4; d++) {
+    var dir = ROAD_DIRS[d], u = x + dir[1] + (y + dir[2]) * size, axis = dir[1] ? ROAD_X : ROAD_Y;
+    if (this.road[u] && (this.roadAxes[t] & axis) && (this.roadAxes[u] & axis) && this.stopOpen(t, d) && this.stopOpen(u, (d + 2) % 4)) out.push(u);
+  }
+  return out;
+};
+
+/* Whether taking up road tile t leaves a road beside it a dead end. */
+townMethods.leavesDeadEnd = function (t) {
+  return this.roadNeighbours(t).some(function (u) { return this.roadNeighbours(u).length === 2; }, this);
+};
+
+/* Whether a road tile but `from` is beside tile (x, y). */
+townMethods.besideOtherRoad = function (x, y, from) {
+  var size = this.size;
+  return ROAD_DIRS.some(function (d) {
+    var u = x + d[1] + (y + d[2]) * size;
+    return u !== from && this.road[u];
+  }, this);
+};
+
+/* Whether the road tiles road tile t joins still join one another
+ * without it, by roads within UNBRAID_REACH tiles of it. */
+townMethods.joined = function (t) {
+  var size = this.size, ends = this.roadNeighbours(t);
+  if (ends.length < 2) return false;
+  var x0 = t % size, y0 = (t - x0) / size, seen = {}, queue = [ends[0]], left = ends.length - 1;
+  seen[t] = seen[ends[0]] = true;
+  for (var q = 0; q < queue.length && left; q++) {
+    this.roadNeighbours(queue[q]).forEach(function (u) {
+      if (seen[u]) return;
+      var ux = u % size, uy = (u - ux) / size;
+      if (Math.abs(ux - x0) > UNBRAID_REACH || Math.abs(uy - y0) > UNBRAID_REACH) return;
+      seen[u] = true;
+      if (ends.indexOf(u) >= 0) left--;
+      queue.push(u);
+    });
+  }
+  return left === 0;
 };
 
 /* The tiles from dead end (x, y) up to the junction it leads to, if that
@@ -567,7 +649,7 @@ townMethods.buildRoadPath = function (a, b, allowed) {
       var axis = dir[1] ? ROAD_X : ROAD_Y;
       if (!(this.roadAxes[t] & axis) || !this.canBuildRoad(nx, ny, axis)) continue;
       if (allowed && !allowed(nx, ny)) continue;
-      var c = cost[t] + (this.road[nt] ? ROAD_EXISTING_COST : ROAD_NEW_COST) + (this.roadAxes[nt] === (ROAD_X | ROAD_Y) ? 0 : ROAD_SLOPE_COST);
+      var c = cost[t] + (this.road[nt] ? ROAD_EXISTING_COST : ROAD_NEW_COST + (this.besideOtherRoad(nx, ny, t) ? ROAD_BESIDE_COST : 0)) + (this.roadAxes[nt] === (ROAD_X | ROAD_Y) ? 0 : ROAD_SLOPE_COST);
       if (c < cost[nt]) {
         cost[nt] = c;
         from[nt] = t;
