@@ -30,6 +30,17 @@ var AIRCRAFT_VIEWS = [
   [[54, 29, -27, -13], [51, 27, -25, -12], [61, 28, -30, -13], [51, 38, -25, -28], [54, 42, -27, -20], [51, 38, -25, -28], [61, 28, -30, -13], [51, 27, -25, -12]],
   [[66, 26, -33, -12], [57, 29, -28, -13], [65, 34, -32, -16], [57, 40, -28, -19], [66, 40, -33, -19], [57, 40, -28, -19], [65, 34, -34, -16], [57, 29, -28, -13]],
 ];
+/* A few views sit off the others: the Luckett LB-11's SE and SW some 10
+ * pixels higher, so it jumped across the screen as it turned onto or
+ * along the runway. Each view is placed with its middle where the median
+ * of its aircraft's views' middles is, so a turn turns it where it is, as
+ * the ships are (SHIP_RISE in ships.js). */
+AIRCRAFT_VIEWS = AIRCRAFT_VIEWS.map(function (views) {
+  function median(list) { var l = list.slice().sort(function (a, b) { return a - b; }); return (l[3] + l[4]) / 2; }
+  var mx = median(views.map(function (v) { return v[2] + v[0] / 2; })), my = median(views.map(function (v) { return v[3] + v[1] / 2; }));
+  return views.map(function (v) { return [v[0], v[1], Math.round(mx - v[0] / 2), Math.round(my - v[1] / 2)]; });
+});
+export var AIRCRAFT_VIEW_BOXES = AIRCRAFT_VIEWS;
 var AIRCRAFT_CELL_W = 80, AIRCRAFT_CELL_H = 48;
 
 /* aircraft.h: planes fly at least AIRCRAFT_MIN_FLYING_ALTITUDE above ground. */
@@ -181,6 +192,34 @@ var GATE_TIME = [8, 14];
 var HANGAR_TILE = [5, 0];
 var TURN_TIME = 0.12;
 var STOP_TIME = 0.6, CREEP = 2;
+/* Departures: DEPART_SHARE of the aircraft that stand at terminal 1
+ * (DEPART_GATE) take off again rather than go to the hangar; not from
+ * terminal 2, whose way out to the centre is the hangar's way in, so they
+ * would meet head on. From the stand they taxi to takeoff as
+ * _airport_fta_city has them, by the airport's centre (7) to the holding
+ * point (8), where they wait until cleared (takeoffClear()), onto the
+ * runway (9) and to its start (10), where they turn to face down it: as
+ * DEPART_PATH, [x, y, its position's number]. So that none is taxied
+ * sideways, the way is one diagonal from terminal 1's stand to the
+ * runway, then one stretch along it: the centre, holding point and the
+ * way onto the runway sit on that diagonal, up to 4 world units from
+ * OpenTTD's, and a short jog between two turns, which a plane turning a
+ * Direction step every TURN_TIME would take crabwise, is gone. Then they
+ * roll as position 11 does, speeding up TAKEOFF_ACCEL world units a
+ * second a second, and lift off at LIFTOFF_SPEED. In the air they speed
+ * up to FLIGHT_SPEED and climb CLIMB_OUT world units a second to
+ * FLIGHT_ALTITUDE, straight on for DEPART_STRAIGHT, then turn onto their
+ * way out, one of DEPART_HEADINGS, and are gone DEPART_GONE world units
+ * from the airport. */
+var DEPART_SHARE = 0.7, DEPART_GATE = 0;
+var DEPART_PATH = [[44, 59, 7], [56, 71, 8], [70, 85, 9], [89, 85, 10]], TAKEOFF_END = [3, 85, 11];
+var HOLDING_POINT = 8, LINE_UP = 9;
+/* departLeft() reckons the taxi to the runway's start at DEPART_TAXI
+ * world units a second, setting off from a standstill; arrivals and
+ * departures keep DEPART_MARGIN seconds clear of each other. */
+var DEPART_TAXI = 10, DEPART_MARGIN = 2;
+var TAKEOFF_ACCEL = 12, LIFTOFF_SPEED = 40, CLIMB_OUT = 22, DEPART_STRAIGHT = 96, DEPART_GONE = 1600;
+var DEPART_HEADINGS = [Math.PI, 3 * Math.PI / 4, -3 * Math.PI / 4, -Math.PI / 2];
 
 /* --- Flights --------------------------------------------------------- */
 
@@ -229,7 +268,7 @@ aircraftMethods.airportCorner = function () {
  * screen's middle. With no airport on the map, no aircraft fly. */
 aircraftMethods.launchAircraft = function () {
   var corner = this.airportCorner();
-  if (!corner || this.aircraft.filter(function (a) { return !a.route; }).length >= MAX_ARRIVALS) return;
+  if (!corner || this.aircraft.filter(function (a) { return !a.route && a.phase !== "climb"; }).length >= MAX_ARRIVALS) return;
   var z = FLIGHT_ALTITUDE + Math.random() * 60;
   var halfW = this.canvas.width / this.scale / 2, halfH = this.canvas.height / this.scale / 2;
   var su = this.cu + (Math.random() - 0.5) * halfW, sv = this.cv + (Math.random() - 0.5) * halfH;
@@ -368,11 +407,32 @@ export function toTouchdown(a) {
 function cleared(a, length, all) {
   return all.every(function (b) {
     if (b === a) return true;
+    if (b.departing && b.ready) return departureAllows(b, a, length, all);
     /* Ahead in the queue and not on final yet. */
     if (!b.route && b.phase !== "merge" && b.place < a.place) return false;
     if (b.phase === "merge") return Math.abs(length - toTouchdown(b)) >= SEPARATION;
     return !(b.route && b.y >= a.geo.ay + RUNWAY_ROW) || length >= SEPARATION;
   });
+}
+
+/* Whether departure b lets arrival a, `length` from touchdown, turn in,
+ * among all aircraft `all`: one waiting at the holding point goes in the
+ * runway's next gap, so a touches down no sooner than the aircraft on
+ * final and on the runway have left it (the slowest they land, then
+ * RUNWAY_CLEAR; runwayLeft()) and b has lifted off after them
+ * (departLeft()), with DEPART_MARGIN to spare; once b is on the runway,
+ * no sooner than it has lifted off. */
+function departureAllows(b, a, length, all) {
+  if (!b.route || !b.ready) return true;
+  var g = b.geo, wait = 0, onRunway = b.at === LINE_UP || b.next === LINE_UP || b.at === DEPART_PATH[2][2] || b.next === DEPART_PATH[2][2] || b.route[0].takeoff;
+  if (!onRunway) {
+    all.forEach(function (c) {
+      if (c === a || c === b) return;
+      if (c.phase === "merge") wait = Math.max(wait, toTouchdown(c) / TOUCHDOWN_SPEED + RUNWAY_CLEAR);
+      else if (c.route && !c.ready && c.y >= g.ay + RUNWAY_ROW) wait = Math.max(wait, runwayLeft(c, all));
+    });
+  }
+  return length / MERGE_SPEED >= wait + departLeft(b) + DEPART_MARGIN;
 }
 
 /* At its leg's end, rather than circle (the orbit), aircraft a turns in
@@ -389,6 +449,7 @@ export function likelyClear(a, length, all) {
   var arrives = (length - DECISION) / MERGE_SPEED;
   return all.every(function (b) {
     if (b === a) return true;
+    if (b.departing && b.ready) return departureAllows(b, a, length, all);
     if (!b.route && b.phase !== "merge" && b.place < a.place) return false;
     if (b.phase === "merge") {
       var ahead = toTouchdown(b);
@@ -406,6 +467,8 @@ export function likelyClear(a, length, all) {
  * it; and its roll from a standstill until CLEAR of the runway's end
  * (exitTime()). Infinity if what it waits for may take a while. */
 export function runwayLeft(b, all) {
+  /* Taking off, rather than still landing. */
+  if (b.departing && b.ready) return departLeft(b);
   all = all || [];
   var p = b.route[0];
   if (!p) return 0;
@@ -518,7 +581,9 @@ function say(a, text) {
 function mustGoAround(a, all) {
   var g = a.geo, arrives = Math.max(a.x - g.tx, 0) / Math.max(a.v, TOUCHDOWN_SPEED) + rollTime(g);
   return all.some(function (b) {
-    return b !== a && b.route && b.y >= g.ay + RUNWAY_ROW && runwayLeft(b, all) > arrives;
+    if (b === a || !b.route || b.y < g.ay + RUNWAY_ROW) return false;
+    /* One taking off must be off before a touches down. */
+    return b.departing && b.ready ? departLeft(b) > arrives - rollTime(g) : runwayLeft(b, all) > arrives;
   });
 }
 
@@ -619,6 +684,7 @@ function goAround(a) {
  * to touchdown, then hand it to flyLanding() along landingRoute(). Returns
  * false once it is in the hangar. */
 export function flyArrival(a, dt, all) {
+  if (a.phase === "climb") return flyDeparture(a, dt);
   if (a.route) return flyLanding(a, dt, all);
   var g = a.geo, step;
   if (a.phase === "inbound") {
@@ -672,7 +738,10 @@ export function flyArrival(a, dt, all) {
     a.y = g.ty;
     a.z = g.ground;
     a.heading = Math.PI;
-    a.route = landingRoute(g, freeGate(a, all));
+    var gate = freeGate(a, all);
+    /* Whether it takes off again: as set (a.departs), else by chance. */
+    a.departing = gate === DEPART_GATE && (a.departs !== undefined ? a.departs : Math.random() < DEPART_SHARE);
+    a.route = landingRoute(g, gate, a.departing);
     /* It takes the runway's end as it rolls up, once free (flyLanding()). */
     a.at = null;
     a.next = null;
@@ -693,7 +762,7 @@ function freeGate(a, all) {
 /* The way from touchdown into the hangar at airport geometry g, by
  * terminal `gate` (GATE_PATHS) or, with none free, straight there; as
  * points { x, y, v }, a stand's also { face, hold, gate }. */
-export function landingRoute(g, gate) {
+export function landingRoute(g, gate, depart) {
   function at(p, v, node) { return { x: g.ax + p[0], y: g.ay + p[1], v: v, node: node }; }
   function taxi(p) { return at(p, TAXI_SPEED, p[2]); }
   var land = LANDING_PATH.map(function (p) { return at(p, p[2], p[3]); });
@@ -702,8 +771,23 @@ export function landingRoute(g, gate) {
   stand.face = way.stand[2];
   stand.hold = randomBetween(GATE_TIME);
   var rest = land.slice(way.rejoin);
+  var away = way.away;
+  if (depart) {
+    /* Straight from the stand, by the centre, to the runway's start. */
+    away = [];
+    rest = DEPART_PATH.map(taxi);
+    var start = rest[rest.length - 1];
+    start.v = 0;
+    start.face = directionOf(-1, 0);
+    rest[rest.length - 2].lineUp = true;
+  }
   rest[0].release = true;
-  return holdShort(land.slice(0, 3).concat(way.to.map(taxi), [stand], way.away.map(taxi), rest));
+  var route = holdShort(land.slice(0, 3).concat(way.to.map(taxi), [stand], away.map(taxi), rest));
+  if (depart) {
+    route.forEach(function (q, i) { if (i > 3 && q.node === LANDING_PATH[2][3]) q.thenFree = HOLDING_POINT; });
+    route.push({ x: g.ax + TAKEOFF_END[0], y: g.ay + TAKEOFF_END[1], v: LIFTOFF_SPEED, node: TAKEOFF_END[2], takeoff: true });
+  }
+  return route;
 }
 
 /* route with a hold-short position (HOLD_SHORT_AFTER) in each long stretch. */
@@ -729,6 +813,74 @@ function nodeFree(a, node, all) {
     var leaving = b.left && holds(b, b.left.node) && Math.hypot(b.x - b.left.x, b.y - b.left.y) < CLEAR;
     return !holds(b, b.at) && !holds(b, b.next) && !leaving;
   });
+}
+
+/* Whether aircraft a may go on to route point p, among all aircraft
+ * `all`: its position free; a departure onto the airport's centre only
+ * with the holding point beyond free too (thenFree), so it never stands
+ * there in the way off the runway; and onto the runway only when
+ * cleared for takeoff. */
+function mayEnter(a, p, all) {
+  return nodeFree(a, p.node, all) && (p.thenFree === undefined || nodeFree(a, p.thenFree, all)) && (!p.lineUp || takeoffClear(a, all));
+}
+
+/* Whether departure a, at the holding point, may take the runway: no
+ * other aircraft is on it, and every arrival turned in for the merge
+ * point touches down no sooner than a has lifted off (departLeft()),
+ * with DEPART_MARGIN to spare. */
+export function takeoffClear(a, all) {
+  var g = a.geo, need = departLeft(a) + DEPART_MARGIN;
+  return all.every(function (b) {
+    if (b === a) return true;
+    if (b.route && b.y >= g.ay + RUNWAY_ROW) return false;
+    return b.phase !== "merge" || toTouchdown(b) / Math.max(b.v, TOUCHDOWN_SPEED) >= need;
+  });
+}
+
+/* How long departure b has yet to take before it is off the runway: to
+ * the runway's start, along its route at about DEPART_TAXI, turning and
+ * standing STOP_TIME there, and its roll; or what is left of its roll. */
+export function departLeft(b) {
+  var roll = function (v) { return Math.max(0, LIFTOFF_SPEED - v) / TAKEOFF_ACCEL; };
+  if (!b.route || !b.route.length) return 0;
+  if (b.route[0].takeoff) return roll(b.v);
+  var t = b.hold > 0 ? b.hold : 0, x = b.x, y = b.y;
+  for (var i = 0; i < b.route.length && !b.route[i].takeoff; i++) {
+    var q = b.route[i];
+    t += Math.hypot(q.x - x, q.y - y) / DEPART_TAXI;
+    x = q.x;
+    y = q.y;
+  }
+  return t + STOP_TIME + 4 * TURN_TIME + roll(0);
+}
+
+/* Departure a rolling down the runway for dt seconds, speeding up; off
+ * the ground at LIFTOFF_SPEED, onto its climb out. */
+function takeoffRoll(a, dt) {
+  a.v = Math.min(LIFTOFF_SPEED, a.v + TAKEOFF_ACCEL * dt);
+  a.x -= a.v * dt;
+  a.dir = directionOf(-1, 0);
+  if (a.v < LIFTOFF_SPEED) return;
+  a.route = null;
+  a.phase = "climb";
+  a.heading = Math.PI;
+  a.at = a.next = null;
+  a.left = undefined;
+  a.climbed = 0;
+  a.outbound = DEPART_HEADINGS[Math.floor(Math.random() * DEPART_HEADINGS.length)];
+  say(a, "CONTACT DEPARTURE, GOOD DAY");
+}
+
+/* Departure a climbing out for dt seconds (DEPART_PATH); false once gone. */
+function flyDeparture(a, dt) {
+  a.v = Math.min(FLIGHT_SPEED, a.v + ACCELERATION * dt);
+  a.climbed += a.v * dt;
+  if (a.climbed > DEPART_STRAIGHT) turnTowards(a, a.outbound, dt);
+  a.x += Math.cos(a.heading) * a.v * dt;
+  a.y += Math.sin(a.heading) * a.v * dt;
+  a.z = Math.min(FLIGHT_ALTITUDE, a.z + CLIMB_OUT * dt);
+  a.dir = directionOf(Math.cos(a.heading), Math.sin(a.heading));
+  return Math.hypot(a.x - a.geo.ax, a.y - a.geo.ay) < DEPART_GONE;
 }
 
 /* Ground's call to landed aircraft a setting off from the runway's end
@@ -760,7 +912,11 @@ export function flyLanding(a, dt, all) {
     var p = a.route[0], dx = p.x - a.x, dy = p.y - a.y, dist = Math.hypot(dx, dy);
     if (a.next !== p.node) {
       /* Wait for the way on to clear. */
-      if (!nodeFree(a, p.node, all)) {
+      if (!mayEnter(a, p, all)) {
+        if (p.lineUp && !a.toldToHold) {
+          a.toldToHold = true;
+          say(a, "HOLD SHORT RUNWAY " + RUNWAY);
+        }
         /* Rolling, as after touchdown: brake to a stop BRAKE_SHORT of it. */
         var room = dist - BRAKE_SHORT;
         if (a.v > 0 && room > 0) {
@@ -774,11 +930,21 @@ export function flyLanding(a, dt, all) {
       }
       a.next = p.node;
       if (p.node === LANDING_PATH[1][3]) callVacate(a, p);
+      /* At the holding point, it queues for the runway with the arrivals (cleared()). */
+      if (p.node === HOLDING_POINT && a.departing) {
+        a.ready = true;
+        a.place = ++queued;
+      }
+      if (p.lineUp) say(a, "RUNWAY " + RUNWAY + " CLEARED FOR TAKEOFF");
       if (a.at !== null && a.at !== undefined) a.left = { node: a.at, x: a.x, y: a.y };
       a.at = null;
     }
+    if (p.takeoff) {
+      takeoffRoll(a, left);
+      break;
+    }
     /* Brake to a stop there if it cannot go on from there. */
-    var after = a.route[1], end = after && !nodeFree(a, after.node, all) ? 0 : p.v;
+    var after = a.route[1], end = after && !mayEnter(a, after, all) ? 0 : p.v;
     if (end !== a.end) {
       a.end = end;
       if (a.from !== undefined) {
@@ -823,6 +989,8 @@ export function flyLanding(a, dt, all) {
     if (p.v === 0) a.hold = p.hold || STOP_TIME;
     if (p.face !== undefined) a.face = p.face;
   }
+  /* Off the ground: climbing out. */
+  if (!a.route) return true;
   a.z = a.ground;
   return a.route.length > 0;
 }

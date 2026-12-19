@@ -1,7 +1,19 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 import { directionOf } from "../assets/js/vehicles/helicopter.js";
-import { aircraftMethods, approachGeometry, dissolveAt, dissolvePoints, flyArrival, glideHeight, flyLanding, holdingFix, inboundStart, landingRoute, likelyClear, lowOverRunway, newArrival, runwayLeft, sequencePath, toTouchdown } from "../assets/js/vehicles/aircraft.js";
+import { makeRandom } from "../assets/js/world/random.js";
+import { AIRCRAFT_VIEW_BOXES, aircraftMethods, approachGeometry, dissolveAt, dissolvePoints, flyArrival, glideHeight, flyLanding, holdingFix, takeoffClear, inboundStart, landingRoute, likelyClear, lowOverRunway, newArrival, runwayLeft, sequencePath, toTouchdown } from "../assets/js/vehicles/aircraft.js";
+
+/* The same random numbers every run, so every test flies the same. */
+let realRandom;
+beforeEach(() => {
+  const rnd = makeRandom(4242);
+  realRandom = Math.random;
+  Math.random = () => rnd.next() / 4294967296;
+});
+afterEach(() => {
+  Math.random = realRandom;
+});
 
 /* A screen at scale 2 with the map's origin at the canvas's corner. */
 const view = { scale: 2, canvas: { width: 4000, height: 4000 }, originAt: () => [0, 0] };
@@ -31,6 +43,8 @@ const DT = 1 / 60;
  * frame, until all are in the hangar; fails past `limit` seconds. */
 function fly(planes, watch, limit = 180) {
   let all = planes.slice(), t = 0;
+  /* These go to the hangar, unless a test says otherwise. */
+  for (const a of planes) if (a.departs === undefined) a.departs = false;
   while (all.length) {
     const before = all;
     all = all.filter((a) => {
@@ -123,6 +137,7 @@ test("every leg flown in, sequencing and turning in is on one of the eight headi
 
 test("an arrival goes around while the runway is busy, climbs away and lands on its next approach", () => {
   const a = newArrival(geo, 0, 1600, 1600, 200, -1);
+  a.departs = false;
   /* A landed aircraft standing on the runway until a goes around. */
   const parked = { route: [{ x: geo.ax + 20, y: geo.ay + 87, v: 0, node: 15 }], x: geo.tx - 40, y: geo.ty, v: 0 };
   a.callsign = "OTD12";
@@ -343,6 +358,7 @@ test("an aircraft vanishes at the hangar's door into points, which go out soon a
   };
   view.aircraft = [newArrival(geo, 0, 1600, 1600, 200, -1)];
   const a = view.aircraft[0];
+  a.departs = false;
   let t = 0, goneAt = null;
   while (view.aircraft.length) {
     view.updateAircraft(DT);
@@ -448,6 +464,7 @@ function flyFor(a, others, seconds, watch = () => {}) {
 test("an arrival not cleared by its leg's end holds there on a racetrack away from the runway, then turns in", () => {
   const a = newArrival(geo, 0, 1600, 2400, 200, 1);
   /* One queued ahead that has not turned in keeps it from turning in. */
+  a.departs = false;
   const ahead = { place: 0, phase: "arc", side: -1 };
   const { fix, inbound } = holdingFix(geo, 1);
   let laps = 0, wasOut = false, far = 0, wide = 0;
@@ -496,4 +513,105 @@ test("control clears an arrival for the approach, to land with the wind, and to 
   assert.equal(calls[turn + 1], "CLEARED ILS 05");
   assert.match(calls[turn + 2], /^RUNWAY 05 CLEARED TO LAND, WIND 0[2-8]0 ([3-9]|1[0-4])$/);
   assert.match(calls[turn + 3], /^VACATE LEFT, TAXI TO (STAND [12]|HANGAR)$/);
+});
+
+test("an aircraft taking off again taxis from terminal 1 to the runway's start, is cleared, rolls, lifts off and climbs away", () => {
+  const a = newArrival(geo, 0, 1600, 2400, 200, 1);
+  a.departs = true;
+  /* Terminal 2 taken, so it parks at terminal 1. */
+  const t2 = { gate: 1 };
+  const calls = [];
+  let liftoff = null, z = null, seen = new Set(), t = 0;
+  for (; t < 300; t += DT) {
+    const said = a.call;
+    if (!flyArrival(a, DT, [a, t2])) break;
+    if (a.call && a.call !== said) calls.push(a.call.text);
+    if (a.route) {
+      if (a.route[0]) seen.add(a.route[0].node);
+      if (a.phase !== "climb" && a.route[0] && a.route[0].takeoff) assert.equal(a.z, 24, "on the ground while it rolls");
+    }
+    if (a.phase === "climb") {
+      if (!liftoff) {
+        liftoff = [a.x - geo.ax, a.y - geo.ay];
+        assert.ok(a.departing && a.gate === null, "terminal 1 free again");
+      }
+      assert.ok(z === null || a.z >= z, "climbs, never down");
+      z = a.z;
+    }
+  }
+  assert.ok(t < 300, "gone in the end");
+  for (const node of [2, 7, 8, 9, 10, 11]) assert.ok(seen.has(node), `by position ${node}: ${[...seen].join(",")}`);
+  assert.ok(!seen.has(0) && !seen.has(1), "not by the hangar");
+  assert.ok(liftoff && liftoff[0] > 3 && liftoff[0] < 89 && liftoff[1] === 85, `lifts off on the runway: ${liftoff}`);
+  assert.ok(z > 100, "high up when gone");
+  assert.ok(calls.includes("RUNWAY 05 CLEARED FOR TAKEOFF"), calls.join(" / "));
+  assert.equal(calls[calls.length - 1], "CONTACT DEPARTURE, GOOD DAY");
+});
+
+test("a departure takes the runway only when nothing is on it and no arrival will touch down before it is off", () => {
+  const d = { geo, route: [{ x: geo.ax + 72, y: geo.ay + 85, v: 16, node: 9, lineUp: true }, { x: geo.ax + 89, y: geo.ay + 85, v: 0, node: 10 }, { x: geo.ax + 3, y: geo.ay + 85, v: 40, node: 11, takeoff: true }], x: geo.ax + 58, y: geo.ay + 71, v: 0, at: 8, dir: 3, departing: true, ready: true };
+  assert.ok(takeoffClear(d, [d]), "a clear runway");
+  const landed = { geo, route: [{ x: geo.ax + 20, y: geo.ay + 87, v: 0, node: 15 }], x: geo.ax + 50, y: geo.ay + 87, v: 20 };
+  assert.ok(!takeoffClear(d, [d, landed]), "not with one landed on it");
+  const final = (out) => ({ geo, phase: "merge", x: geo.tx + out, y: geo.ty, v: 46, path: [[geo.tx, geo.ty]] });
+  assert.ok(!takeoffClear(d, [d, final(150)]), "not with an arrival 150 out");
+  assert.ok(takeoffClear(d, [d, final(600)]), "but with one 600 out");
+});
+
+test("in busy traffic departures go now and then, and never roll while an arrival touches down", () => {
+  let all = [], t = 0, next = 0, departed = 0, landed = 0;
+  while (t < 1200) {
+    if (t >= next && all.length < 4) {
+      all.push(newArrival(geo, 0, 1600, 2400, 200, 1));
+      next = t + 8;
+    }
+    const before = all;
+    all = all.filter((a) => {
+      const was = a.phase, ground = !!a.route;
+      const on = flyArrival(a, DT, before);
+      if (was !== "climb" && a.phase === "climb") departed++;
+      if (!ground && a.route) {
+        landed++;
+        /* Taking off, past the holding point, not still landing. */
+        const rolling = before.filter((b) => b !== a && b.departing && b.ready && b.route && b.y >= geo.ay + 80);
+        assert.equal(rolling.length, 0, "no departure on the runway at touchdown");
+      }
+      return on;
+    });
+    t += DT;
+  }
+  assert.ok(landed > 60, `${landed} landed`);
+  assert.ok(departed >= 5, `${departed} took off`);
+});
+
+test("a departure taxis to the runway on the eight Directions, never sideways", () => {
+  const route = landingRoute(geo, 0, true);
+  const from = route.findIndex((q) => q.node === 2);
+  for (let i = from + 1; i < route.length; i++) {
+    const p = route[i - 1], q = route[i], h = Math.atan2(q.y - p.y, q.x - p.x) / (Math.PI / 4);
+    assert.ok(Math.abs(h - Math.round(h)) * 45 <= 6, `${p.node} to ${q.node} is ${(Math.abs(h - Math.round(h)) * 45).toFixed(1)} degrees off`);
+  }
+  const near = (q, p) => Math.hypot(q.x - geo.ax - p[0], q.y - geo.ay - p[1]) <= 4;
+  for (const [node, p] of [[7, [44, 63]], [8, [58, 71]], [9, [72, 85]], [10, [89, 85]]]) {
+    assert.ok(route.slice(from).some((q) => q.node === node && near(q, p)), `by OpenTTD's position ${node}`);
+  }
+  /* No short jog between two turns, which a plane would take crabwise;
+   * the last stretch, to the runway's start, ends standing, turning round. */
+  const legs = [];
+  for (let i = from + 1; i < route.length && !route[i].takeoff; i++) {
+    const p = route[i - 1], q = route[i], h = Math.round(Math.atan2(q.y - p.y, q.x - p.x) / (Math.PI / 4));
+    if (legs.length && legs[legs.length - 1].h === h) legs[legs.length - 1].len += Math.hypot(q.x - p.x, q.y - p.y);
+    else legs.push({ h, len: Math.hypot(q.x - p.x, q.y - p.y) });
+  }
+  assert.equal(legs.length, 2, "down one diagonal, then along the runway");
+  for (let i = 1; i < legs.length - 1; i++) assert.ok(legs[i].len >= 32, `a stretch of ${legs[i].len.toFixed(0)} between turns`);
+});
+
+test("each aircraft's views sit with their middles together, so a turn turns it where it is", () => {
+  for (const views of AIRCRAFT_VIEW_BOXES) {
+    const mids = views.map(([w, h, x, y]) => [x + w / 2, y + h / 2]);
+    for (const [x, y] of mids) {
+      assert.ok(Math.abs(x - mids[0][0]) <= 1 && Math.abs(y - mids[0][1]) <= 1, `middles ${JSON.stringify(mids)}`);
+    }
+  }
 });
