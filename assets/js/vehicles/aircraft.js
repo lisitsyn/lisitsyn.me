@@ -73,6 +73,22 @@ var TOUCHDOWN = [89, 87];
 var MERGE = 112;
 var SEQUENCE = [[-60, 176], [60, 176], [150, 86], [150, 64]];
 var SEQUENCE_LEVEL = 72;             // world units above the runway
+/* As point merge systems have them, each side has two sequencing legs,
+ * its lanes: the inner, SEQUENCE, and the outer, LANE_GAP further out
+ * all along it and so longer, flown LANE_RISE higher. An arrival takes
+ * the inner lane, or the outer if another is flying in to or along its
+ * side's inner lane (laneFor()). */
+var LANE_GAP = 40, LANE_RISE = 16;
+var LANES = [SEQUENCE, outerLane(SEQUENCE, LANE_GAP)];
+
+/* Sequencing leg `leg` (as SEQUENCE: along the runway, at 45 degrees,
+ * square to the centreline) moved d further out from the merge point:
+ * each piece d out, the corners where they meet; its ends as far along
+ * the centreline as the leg's. */
+function outerLane(leg, d) {
+  var k = d * (Math.SQRT2 - 1);
+  return [[leg[0][0], leg[0][1] + d], [leg[1][0] + k, leg[1][1] + d], [leg[2][0] + d, leg[2][1] + k], [leg[3][0] + d, leg[3][1]]];
+}
 var SEPARATION = 320;                // world units of flight
 var GLIDE_SLOPE = 0.75;
 var FLARE = 48;
@@ -213,7 +229,8 @@ aircraftMethods.launchAircraft = function () {
   /* Back from that point until off screen: a world unit moves the
    * aircraft at least 2 screen pixels, past the screen's half diagonal
    * and the sprite's size. */
-  var start = inboundStart(geo, side, cx, cy, (Math.sqrt(halfW * halfW + halfH * halfH) + 80) / 2);
+  var lane = laneFor(side, this.aircraft);
+  var start = inboundStart(geo, side, cx, cy, (Math.sqrt(halfW * halfW + halfH * halfH) + 80) / 2, lane);
   var x = start[0], y = start[1], ux = Math.cos(start[2]), uy = Math.sin(start[2]);
   var type = Math.floor(Math.random() * AIRCRAFT_VIEWS.length), back = TRAIL_BACK[type];
   /* Where the engines are as the flight starts, when, and how they move. */
@@ -222,10 +239,10 @@ aircraftMethods.launchAircraft = function () {
     x: x - ux * back, y: y - uy * back, z: z, vx: ux * FLIGHT_SPEED, vy: uy * FLIGHT_SPEED,
   };
   this.contrails.push(trail);
-  var a = newArrival(geo, type, x, y, z, side, trail);
+  var a = newArrival(geo, type, x, y, z, side, trail, lane);
   a.blink = Math.random();
   a.callsign = CALLSIGN + Math.round(randomBetween(CALLSIGN_NUMBERS));
-  say(a, "DIRECT " + FIX_NAMES[side]);
+  say(a, "DIRECT " + FIX_NAMES[side][lane]);
   this.aircraft.push(a);
   this.updateMode();
 };
@@ -241,8 +258,8 @@ export function approachGeometry(corner) {
 }
 
 /* The sequencing leg of `side` (+1 towards +y), its fix first. */
-export function sequencePath(geo, side) {
-  return SEQUENCE.map(function (p) { return [geo.mx + p[0], geo.my + side * p[1]]; });
+export function sequencePath(geo, side, lane) {
+  return LANES[lane || 0].map(function (p) { return [geo.mx + p[0], geo.my + side * p[1]]; });
 }
 
 /* The headings an arrival may fly in on to the fix of `side`: the eight,
@@ -259,8 +276,8 @@ export function inboundHeadings(side) {
  * of inboundHeadings() has that line pass nearest (cx, cy) before the
  * fix; when none passes it before the fix, `reach` back from the fix on
  * the heading that comes nearest to. */
-export function inboundStart(geo, side, cx, cy, reach) {
-  var fix = sequencePath(geo, side)[0], best = null;
+export function inboundStart(geo, side, cx, cy, reach, lane) {
+  var fix = sequencePath(geo, side, lane)[0], best = null;
   inboundHeadings(side).forEach(function (h) {
     var ux = Math.cos(h), uy = Math.sin(h), dx = fix[0] - cx, dy = fix[1] - cy;
     var before = dx * ux + dy * uy, off = before >= 0 ? Math.abs(dx * uy - dy * ux) : Infinity;
@@ -278,15 +295,24 @@ export function inboundStart(geo, side, cx, cy, reach) {
  * of it is (cleared()); one that goes around joins the back of it. */
 var queued = 0;
 
-export function newArrival(geo, type, x, y, z, side, trail) {
-  var path = sequencePath(geo, side), fix = path[0], heading = Math.atan2(fix[1] - y, fix[0] - x);
+export function newArrival(geo, type, x, y, z, side, trail, lane) {
+  lane = lane || 0;
+  var path = sequencePath(geo, side, lane), fix = path[0], heading = Math.atan2(fix[1] - y, fix[0] - x);
   var lead = Math.min(turnLead(FLIGHT_SPEED, angleDiff(headingOf(fix, path[1]), heading)), Math.hypot(fix[0] - x, fix[1] - y));
   return {
     type: type, x: x, y: y, z: z, v: FLIGHT_SPEED, heading: heading,
     dir: directionOf(Math.cos(heading), Math.sin(heading)), turn: 0, geo: geo, ground: geo.ground,
     hangar: geo.hangar, side: side, fix: fix, join: [fix[0] - Math.cos(heading) * lead, fix[1] - Math.sin(heading) * lead],
     prev: fix, path: path.slice(1), phase: "inbound", trail: trail || null, place: ++queued,
+    lane: lane, level: SEQUENCE_LEVEL + lane * LANE_RISE,
   };
+}
+
+/* The lane for a new arrival on `side` among aircraft `all`: the outer
+ * if another is flying in to or along that side's inner lane, else the
+ * inner. */
+export function laneFor(side, all) {
+  return all.some(function (b) { return b.side === side && b.lane === 0 && (b.phase === "inbound" || b.phase === "arc"); }) ? 1 : 0;
 }
 
 /* World units an aircraft d from touchdown glides above the runway. */
@@ -437,12 +463,12 @@ function runwayBusy(a, all) {
  * centreline to MISSED past the airport, square out to the line of the
  * sequencing leg of its side, and back along it to the fix. */
 function goAround(a) {
-  var g = a.geo, x = g.ax - MISSED, y = g.ty + a.side * SEQUENCE[0][1];
+  var g = a.geo, x = g.ax - MISSED, y = g.ty + a.side * LANES[a.lane || 0][0][1];
   a.phase = "goaround";
   a.place = ++queued;
   say(a, "GO AROUND");
   a.prev = [a.x, a.y];
-  a.path = [[x, g.ty], [x, y], a.fix].concat(sequencePath(g, a.side).slice(1));
+  a.path = [[x, g.ty], [x, y], a.fix].concat(sequencePath(g, a.side, a.lane).slice(1));
   a.turning = false;
 }
 
@@ -501,7 +527,8 @@ export function flyArrival(a, dt, all) {
   }
   a.dir = directionOf(Math.cos(a.heading), Math.sin(a.heading));
   along = a.x - g.tx;
-  var level = g.ground + (a.phase === "merge" ? Math.min(SEQUENCE_LEVEL, glideHeight(Math.max(along, 0))) : SEQUENCE_LEVEL);
+  var sequence = a.level || SEQUENCE_LEVEL;
+  var level = g.ground + (a.phase === "merge" ? Math.min(sequence, glideHeight(Math.max(along, 0))) : sequence);
   a.z = a.z > level ? Math.max(level, a.z - DESCENT_RATE * dt) : Math.min(level, a.z + CLIMB_RATE * dt);
   if (a.phase === "merge" && along <= 0) {
     /* Touchdown. */
@@ -919,7 +946,7 @@ aircraftMethods.drawAircraft = function () {
 /* The approach chart, which a click on the airport shows or hides: the
  * paths arrivals fly at the copy of the airport nearest the camera, drawn
  * at the heights they fly them, as a point merge chart shows them. Each
- * fix (named in FIX_NAMES by side) starts a sequencing leg, flown
+ * fix (named in FIX_NAMES by side and lane) starts a sequencing leg, flown
  * towards the centreline; CHART_FAN dashed ways in (mergeRoute()), from
  * points spread along each sequencing leg where aircraft may turn in,
  * lead to the merge point, and the final approach glides from there down
@@ -927,7 +954,7 @@ aircraftMethods.drawAircraft = function () {
 var AIRPORT_EXTENT = 6 * 16;
 var CHART_LINE = "rgba(252, 252, 252, 0.95)", CHART_FAINT = "rgba(252, 252, 252, 0.6)", CHART_SHADOW = "rgba(0, 0, 0, 0.6)";
 var CHART_FAN = 4, CHART_STEP = 2, CHEVRON = 4;
-var FIX_NAMES = { "-1": "ZOOMY", "1": "NAPPY" };
+var FIX_NAMES = { "-1": ["ZOOMY", "PURRS"], "1": ["NAPPY", "FLUFF"] };
 var CHART_FONT = '"OpenTTD Small"', CHART_TEXT = 12;
 
 aircraftMethods.toggleApproachChart = function () {
@@ -1003,8 +1030,9 @@ aircraftMethods.drawApproachChart = function () {
   ctx.fillStyle = CHART_LINE;
   var merge = [geo.mx, geo.my, mz];
   function up(p) { return [p[0], p[1], top]; }
-  [-1, 1].forEach(function (side) {
-    var legs = sequencePath(geo, side), ways = [];
+  [[-1, 0], [-1, 1], [1, 0], [1, 1]].forEach(function (sl) {
+    var side = sl[0], lane = sl[1], legs = sequencePath(geo, side, lane), ways = [], top = geo.ground + SEQUENCE_LEVEL + lane * LANE_RISE;
+    function up(p) { return [p[0], p[1], top]; }
     /* Every point CHART_STEP apart along the legs a way in starts from. */
     for (var i = 1; i < legs.length; i++) {
       var p = legs[i - 1], q = legs[i], h = headingOf(p, q), n = Math.hypot(q[0] - p[0], q[1] - p[1]);
@@ -1013,7 +1041,8 @@ aircraftMethods.drawApproachChart = function () {
         if (way) ways.push([[x, y]].concat(way.path.slice(0, 2)));
       }
     }
-    for (var k = 0; k < CHART_FAN && ways.length; k++) {
+    /* The ways in from the inner lanes only, so the chart stays clear. */
+    for (var k = 0; k < CHART_FAN && ways.length && !lane; k++) {
       line(ways[Math.round(k * (ways.length - 1) / (CHART_FAN - 1))].map(up).concat([merge]), CHART_FAINT, [2 * s, 2 * s]);
     }
     line(legs.map(up), CHART_LINE, []);
@@ -1022,7 +1051,7 @@ aircraftMethods.drawApproachChart = function () {
       chevron(up(from), up([(from[0] + to[0]) / 2, (from[1] + to[1]) / 2]));
     }
     marker(up(legs[0]));
-    label(up(legs[0]), FIX_NAMES[side], false);
+    label(up(legs[0]), FIX_NAMES[side][lane], false);
   });
   var glide = [], ground = [];
   for (var d = MERGE; d >= 0; d -= 4) {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { directionOf } from "../assets/js/vehicles/helicopter.js";
-import { aircraftMethods, approachGeometry, dissolveAt, dissolvePoints, flyArrival, glideHeight, inboundStart, landingRoute, likelyClear, lowOverRunway, newArrival, runwayLeft, sequencePath, toTouchdown } from "../assets/js/vehicles/aircraft.js";
+import { aircraftMethods, approachGeometry, dissolveAt, dissolvePoints, flyArrival, glideHeight, inboundStart, landingRoute, laneFor, likelyClear, lowOverRunway, newArrival, runwayLeft, sequencePath, toTouchdown } from "../assets/js/vehicles/aircraft.js";
 
 /* A screen at scale 2 with the map's origin at the canvas's corner. */
 const view = { scale: 2, canvas: { width: 4000, height: 4000 }, originAt: () => [0, 0] };
@@ -380,6 +380,35 @@ test("at its leg's end an arrival turns in rather than circle when the runway wi
   /* Still first come, first served. */
   const earlier = { geo, place: 3, phase: "arc" };
   assert.ok(!likelyClear(a, 700, [a, final, earlier]), "one queued ahead has not turned in yet");
+});
+
+test("each side has an inner and an outer lane, the outer further out all along, longer, on the same headings", () => {
+  const length = (p) => p.slice(1).reduce((s, q, i) => s + Math.hypot(q[0] - p[i][0], q[1] - p[i][1]), 0);
+  const heading = (p, q) => Math.round(Math.atan2(q[1] - p[1], q[0] - p[0]) / (Math.PI / 4));
+  for (const side of [-1, 1]) {
+    const inner = sequencePath(geo, side, 0), outer = sequencePath(geo, side, 1);
+    assert.ok(length(outer) > length(inner), "the outer lane is longer");
+    for (let i = 1; i < inner.length; i++) assert.equal(heading(outer[i - 1], outer[i]), heading(inner[i - 1], inner[i]), "parallel, piece by piece");
+    for (let i = 0; i < inner.length; i++) {
+      const out = (p) => Math.hypot(p[0] - geo.mx, p[1] - geo.my);
+      assert.ok(out(outer[i]) > out(inner[i]), `further from the merge point at ${i}`);
+    }
+  }
+});
+
+test("an arrival takes the outer lane while another is flying in to or along its side's inner lane", () => {
+  const on = (side, lane, phase) => ({ side, lane, phase });
+  assert.equal(laneFor(1, []), 0, "the inner lane when the sky is clear");
+  assert.equal(laneFor(1, [on(1, 0, "inbound")]), 1, "one flying in to the inner lane");
+  assert.equal(laneFor(1, [on(1, 0, "arc")]), 1, "one along it");
+  assert.equal(laneFor(1, [on(-1, 0, "arc")]), 0, "the other side's does not count");
+  assert.equal(laneFor(1, [on(1, 0, "merge")]), 0, "one turned in has left it");
+  assert.equal(laneFor(1, [on(1, 1, "arc")]), 0, "one on the outer lane leaves the inner free");
+  const outer = newArrival(geo, 0, 1600, 1600, 200, 1, null, 1), inner = newArrival(geo, 0, 1600, 1600, 200, 1);
+  assert.deepEqual(outer.fix, sequencePath(geo, 1, 1)[0], "to the outer lane's fix");
+  assert.ok(outer.level > inner.level, "flown higher");
+  fly([outer], () => {});
+  assert.deepEqual([outer.x, outer.y], [1085, 2003], "and lands");
 });
 
 test("a click on the airport's ground hits it, and one beside it does not", () => {
