@@ -41,6 +41,39 @@ var KEEP_COURSE = 0.75;            // chance to sail straight on when it can
  * Two ships meeting head on both do. */
 var SHIP_GAP = 24, AHEAD = 0.5, SHIP_STOP_SECONDS = 1.5;
 
+/* Anchorages, where cargo ships wait off a port as real ones do: off
+ * each town by the sea, the open sea tile nearest its centre within
+ * ANCHORAGE_REACH tiles of its edge with open sea ANCHORAGE_OFFSHORE
+ * tiles all round it (isSea()) and room for berths round it, and its
+ * berths, the open sea tiles within ANCHORAGE_RADIUS of it on a grid
+ * BERTH_SPACING apart, ANCHORAGE_MIN_BERTHS of them at least; found once
+ * per map, by no random numbers. The tankers and cargo ships (not the
+ * ferries, ANCHORING_SHIPS) anchor there: at each tile's middle, a ship
+ * within ANCHOR_REACH tiles of an anchorage with a free berth heads for
+ * it, one time in ANCHOR_CHANCE, unless it weighed anchor less than
+ * ANCHOR_REST seconds ago; it steers there by the shortest turns,
+ * slowing to a stop on the berth, and gives up if it gets no nearer or
+ * turns back for another ship ANCHOR_TRIES times. It lies at anchor for
+ * ANCHOR_TIME seconds, swinging a Direction step every SWING_SECONDS to
+ * lie as wind and current hold it: its own YAW Direction steps off the
+ * wind, picked afresh every YAW_SHIFT seconds, so ships at anchor
+ * together lie roughly, not all exactly, the same way; then it sails on.
+ * The wind's Direction shifts a step every WIND_SHIFT seconds, one time
+ * in two.
+ * ANCHORED_AT_START ships lie at each anchorage from the start. At night
+ * a ship at anchor shows white anchor lights, steady, instead of its red
+ * ones. */
+var ANCHORAGE_REACH = 14, ANCHORAGE_OFFSHORE = 5, ANCHORAGE_RADIUS = 3, BERTH_SPACING = 2, ANCHORAGE_MIN_BERTHS = 4;
+var ANCHORING_SHIPS = [0, 1];
+var ANCHOR_REACH = 12, ANCHOR_CHANCE = 10, ANCHOR_REST = 60, ANCHOR_TRIES = 2;
+var ANCHOR_TIME = [90, 300], SWING_SECONDS = 2.5, WIND_SHIFT = 40, ANCHORED_AT_START = 3;
+var YAW = [-2, -1, -1, 0, 1, 1, 2], YAW_SHIFT = [30, 90];
+var ANCHOR_LIGHT = [[255, 255, 255], [225, 220, 190]];
+/* A ship bound for a berth slows as it nears it: at full speed
+ * BERTH_SLOWING world units off, never under BERTH_CREEP a second; it
+ * passes those at anchor as close as BERTH_GAP (see SHIP_GAP). */
+var BERTH_SLOWING = 40, BERTH_CREEP = 1, BERTH_GAP = 14;
+
 /* Can ships sail on tile (x, y): open sea, and so are the eight tiles
  * round it, so ships keep at least a tile off any land, and off the
  * Swiss roll (swissroll.js)? The map wraps around (see
@@ -76,6 +109,76 @@ function canSail(w, x, y, d) {
   var dd = DIR_DELTA[d];
   if (!isSea(w, x + dd[0], y + dd[1])) return false;
   return dd[0] === 0 || dd[1] === 0 || (isSea(w, x + dd[0], y) && isSea(w, x, y + dd[1]));
+}
+
+/* The anchorages of world w (see ANCHORAGE_REACH): [{ x, y, berths:
+ * [{ x, y, ship }] }], tile coordinates on the map. */
+export function findAnchorages(w) {
+  var n = w.size - 1, out = [];
+  (w.towns || []).forEach(function (town) {
+    var reach = Math.ceil(Math.sqrt(town.radii[0])) + ANCHORAGE_REACH, best = null;
+    for (var y = town.y - reach; y <= town.y + reach; y++) {
+      for (var x = town.x - reach; x <= town.x + reach; x++) {
+        var d = Math.hypot(x - town.x, y - town.y);
+        if (d > reach || (best && d >= best.d) || !offshore(w, x, y)) continue;
+        var berths = berthsAround(w, x, y);
+        if (berths.length >= ANCHORAGE_MIN_BERTHS) best = { x: x, y: y, d: d, berths: berths };
+      }
+    }
+    if (!best) return;
+    var wrap = function (v) { return ((v % n) + n) % n; };
+    if (out.some(function (a) { return Math.hypot(a.x - wrap(best.x), a.y - wrap(best.y)) < 2 * ANCHORAGE_RADIUS + BERTH_SPACING; })) return;
+    out.push({ x: wrap(best.x), y: wrap(best.y), berths: best.berths.map(function (b) { return { x: wrap(b[0]), y: wrap(b[1]), ship: null }; }) });
+  });
+  return out;
+}
+
+/* Whether the open sea reaches ANCHORAGE_OFFSHORE tiles all round
+ * (x, y), so an anchorage there lies out in it. */
+function offshore(w, x, y) {
+  for (var dy = -ANCHORAGE_OFFSHORE; dy <= ANCHORAGE_OFFSHORE; dy++) {
+    for (var dx = -ANCHORAGE_OFFSHORE; dx <= ANCHORAGE_OFFSHORE; dx++) if (!isSea(w, x + dx, y + dy)) return false;
+  }
+  return true;
+}
+
+/* The open sea tiles round (cx, cy) a ship may anchor on (see ANCHORAGE_RADIUS), as [x, y]. */
+function berthsAround(w, cx, cy) {
+  var out = [];
+  for (var y = cy - ANCHORAGE_RADIUS; y <= cy + ANCHORAGE_RADIUS; y++) {
+    for (var x = cx - ANCHORAGE_RADIUS; x <= cx + ANCHORAGE_RADIUS; x++) {
+      if ((x - cx) % BERTH_SPACING || (y - cy) % BERTH_SPACING || Math.hypot(x - cx, y - cy) > ANCHORAGE_RADIUS) continue;
+      if (isSea(w, x, y)) out.push([x, y]);
+    }
+  }
+  return out;
+}
+
+/* From tile a to tile b, across the map's wrap, n tiles a side: [dx, dy]. */
+function across(ax, ay, bx, by, n) {
+  var dx = bx - ax, dy = by - ay;
+  return [dx - Math.round(dx / n) * n, dy - Math.round(dy / n) * n];
+}
+
+/* The direction to leave tile (x, y) by, coming in direction d, for a
+ * ship bound for berth b: the one that brings it nearest, turning the
+ * least, of those turning 90 degrees at most if any can; -1 on the
+ * berth; null if none brings it nearer. */
+function courseToBerth(w, x, y, d, b) {
+  var n = w.size - 1, to = across(x, y, b.x, b.y, n), now = Math.hypot(to[0], to[1]);
+  if (!to[0] && !to[1]) return -1;
+  var best = null;
+  for (var wide = 0; wide < 2 && best === null; wide++) {
+    for (var turn = 0; turn <= 4; turn++) {
+      if (!wide && turn > 2) break;
+      [(d + turn) % 8, (d + 8 - turn) % 8].forEach(function (c) {
+        if (!canSail(w, x, y, c)) return;
+        var dd = DIR_DELTA[c], left = Math.hypot(to[0] - dd[0], to[1] - dd[1]);
+        if (left < now - 0.5 && (best === null || left < best.left - 1e-9)) best = { d: c, left: left };
+      });
+    }
+  }
+  return best && best.d;
 }
 
 /* Move ship k off the map's edge to the same place on the map. */
@@ -225,6 +328,23 @@ shipMethods.attachShips = function (sprites) {
       x: tx * 16 + 8, y: ty * 16 + 8, tx: tx, ty: ty, dir: dir, blink: Math.random(),
     });
   }
+  /* Ships already lying at each anchorage. */
+  this.anchorages = findAnchorages(w);
+  this.shipWind = Math.floor(Math.random() * 8);
+  var free = this.ships.filter(function (k) { return ANCHORING_SHIPS.indexOf(k.type) >= 0; });
+  this.anchorages.forEach(function (a) {
+    for (var i = 0; i < ANCHORED_AT_START && free.length; i++) {
+      var open = a.berths.filter(function (b) { return !b.ship; });
+      if (!open.length) break;
+      var k = free.shift(), b = open[Math.floor(Math.random() * open.length)];
+      Object.assign(k, { tx: b.x, ty: b.y, x: b.x * 16 + 8, y: b.y * 16 + 8, dir: this.shipWind, berth: b });
+      b.ship = k;
+      dropAnchor(k);
+      k.anchored *= Math.random();
+      lieAtAnchor(w, k, 0, this.shipWind, 0);
+      k.dir = (this.shipWind + k.yaw + 8) % 8;
+    }
+  }, this);
   this.updateMode();
 };
 
@@ -239,8 +359,8 @@ function blocked(ships, k, period) {
     var dx = j.x - k.x, dy = j.y - k.y;
     dx -= Math.round(dx / period) * period;
     dy -= Math.round(dy / period) * period;
-    var d = Math.hypot(dx, dy);
-    return d < SHIP_GAP && (dx * dd[0] + dy * dd[1]) / dl > AHEAD * d;
+    var d = Math.hypot(dx, dy), gap = k.berth && j.anchored > 0 ? BERTH_GAP : SHIP_GAP;
+    return d < gap && (dx * dd[0] + dy * dd[1]) / dl > AHEAD * d;
   });
 }
 
@@ -270,9 +390,89 @@ function planCourse(w, k) {
   while (plan.length < SHIP_PLAN && d >= 0) {
     x += DIR_DELTA[d][0];
     y += DIR_DELTA[d][1];
-    d = nextCourse(w, x, y, d);
+    if (k.berth) {
+      var c = courseToBerth(w, x, y, d, k.berth);
+      /* No nearer from there: give the berth up. */
+      if (c === null) {
+        leaveBerth(k);
+        d = nextCourse(w, x, y, d);
+      } else d = c;
+    } else d = nextCourse(w, x, y, d);
     plan.push(d);
   }
+}
+
+/* Ship k gives up the berth it is bound for, or lies at. */
+function leaveBerth(k) {
+  if (k.berth) k.berth.ship = null;
+  k.berth = null;
+}
+
+/* At a tile's middle: a free berth for ship k within ANCHOR_REACH among
+ * `anchorages`, now and then (see ANCHOR_CHANCE), taken; or nothing. */
+function maybeAnchor(w, k, anchorages, now) {
+  if (!anchorages || !anchorages.length || k.berth || ANCHORING_SHIPS.indexOf(k.type) < 0) return;
+  if (now - (k.weighed === undefined ? -Infinity : k.weighed) < ANCHOR_REST || Math.random() * ANCHOR_CHANCE >= 1) return;
+  var n = w.size - 1, best = null;
+  anchorages.forEach(function (a) {
+    a.berths.forEach(function (b) {
+      if (b.ship) return;
+      var to = across(k.tx, k.ty, b.x, b.y, n), d = Math.hypot(to[0], to[1]);
+      if (d <= ANCHOR_REACH && (!best || d < best.d) && reaches(w, k, b)) best = { b: b, d: d };
+    });
+  });
+  if (!best) return;
+  k.berth = best.b;
+  best.b.ship = k;
+  k.tries = 0;
+  k.plan = [];
+}
+
+/* Whether ship k, at a tile's middle, can steer to berth b
+ * (courseToBerth()), its way clear of land. */
+function reaches(w, k, b) {
+  var x = k.tx, y = k.ty, d = k.dir;
+  for (var i = 0; i <= 2 * ANCHOR_REACH; i++) {
+    var c = courseToBerth(w, x, y, d, b);
+    if (c === -1) return true;
+    if (c === null) return false;
+    x += DIR_DELTA[c][0];
+    y += DIR_DELTA[c][1];
+    d = c;
+  }
+  return false;
+}
+
+/* Ship k drops anchor on its berth, for ANCHOR_TIME seconds. */
+function dropAnchor(k) {
+  k.anchored = ANCHOR_TIME[0] + Math.random() * (ANCHOR_TIME[1] - ANCHOR_TIME[0]);
+  k.speed = 0;
+  k.plan = [];
+  k.swing = 0;
+  k.yawFor = 0;
+}
+
+/* Ship k, at anchor, for dt seconds: swinging to lie as the wind holds it (YAW), then
+ * weighing anchor and sailing on from its berth. */
+function lieAtAnchor(w, k, dt, wind, now) {
+  k.yawFor -= dt;
+  if (k.yawFor <= 0) {
+    k.yaw = YAW[Math.floor(Math.random() * YAW.length)];
+    k.yawFor = YAW_SHIFT[0] + Math.random() * (YAW_SHIFT[1] - YAW_SHIFT[0]);
+  }
+  var to = (wind + k.yaw + 8) % 8;
+  k.swing += dt;
+  if (k.dir !== to && k.swing >= SWING_SECONDS) {
+    k.swing = 0;
+    k.dir = (k.dir + ((to - k.dir + 8) % 8 <= 4 ? 1 : 7)) % 8;
+  }
+  k.anchored -= dt;
+  if (k.anchored > 0) return;
+  k.anchored = 0;
+  leaveBerth(k);
+  k.weighed = now;
+  var d = canSail(w, k.tx, k.ty, k.dir) ? k.dir : nextCourse(w, k.tx, k.ty, k.dir);
+  if (d >= 0) k.dir = d;
 }
 
 /* How far ship k sails straight on before its next turn, in world units,
@@ -286,13 +486,26 @@ function straightAhead(w, k) {
 }
 
 shipMethods.updateShips = function (dt) {
-  var w = this.world, ships = this.ships, period = (w.size - 1) * 16;
+  var w = this.world, ships = this.ships, period = (w.size - 1) * 16, anchorages = this.anchorages;
+  var now = this.shipTime = (this.shipTime || 0) + dt;
+  /* The wind the ships at anchor face. */
+  if (this.shipWind === undefined) this.shipWind = Math.floor(Math.random() * 8);
+  this.windAge = (this.windAge || 0) + dt;
+  if (this.windAge >= WIND_SHIFT) {
+    this.windAge = 0;
+    if (Math.random() < 0.5) this.shipWind = (this.shipWind + (Math.random() < 0.5 ? 1 : 7)) % 8;
+  }
+  var wind = this.shipWind;
   this.ships.forEach(function (k) {
     if (k.dir < 0) return;
+    if (k.anchored > 0) return lieAtAnchor(w, k, dt, wind, now);
     /* Stopped for a ship ahead: wait, then turn round. */
     if (k.stopped > 0) {
       k.stopped -= dt;
-      if (k.stopped <= 0) turnBack(w, k);
+      if (k.stopped <= 0) {
+        turnBack(w, k);
+        if (k.berth && ++k.tries >= ANCHOR_TRIES) leaveBerth(k);
+      }
       return;
     }
     if (blocked(ships, k, period)) {
@@ -300,6 +513,11 @@ shipMethods.updateShips = function (dt) {
       return;
     }
     var want = speedBeforeTurn(straightAhead(w, k), SHIP_SPEED);
+    /* Bound for a berth: slowing to a stop on it over BERTH_SLOWING. */
+    if (k.berth) {
+      var to = across(k.x / 16 - 0.5, k.y / 16 - 0.5, k.berth.x, k.berth.y, w.size - 1);
+      want = Math.min(want, Math.max(BERTH_CREEP, SHIP_SPEED * Math.hypot(to[0], to[1]) * 16 / BERTH_SLOWING));
+    }
     if (k.speed === undefined) k.speed = Math.min(SHIP_SPEED, want);
     k.speed = nextSpeed(k.speed, want, SHIP_SPEED, dt);
     var left = k.speed * dt;
@@ -314,6 +532,11 @@ shipMethods.updateShips = function (dt) {
         k.ty += dd[1];
         wrapShip(w, k);
         left -= dist;
+        if (k.berth && k.tx === k.berth.x && k.ty === k.berth.y) {
+          dropAnchor(k);
+          break;
+        }
+        maybeAnchor(w, k, anchorages, now);
         planCourse(w, k);
         k.dir = k.plan.shift();
       } else {
@@ -369,15 +592,16 @@ shipMethods.shipWindows = function () {
 };
 
 /* At night, the red lights on the ships' bows and sterns (lights.js),
- * from the middle of their sprites (shipSprite()), while they blink on. */
+ * from the middle of their sprites (shipSprite()), while they blink on;
+ * a ship at anchor's white, steady (ANCHOR_LIGHT). */
 shipMethods.navLights = function () {
   if (!this.ships || !this.shipLightPlans || !isOn(SHOW_SHIPS) || !isOn(MODE_NIGHT)) return [];
   var out = [], s = this.scale;
   this.ships.forEach(function (k) {
-    var e = this.shipSprite(k);
-    if (!e || !blinkOn(k.blink)) return;
+    var e = this.shipSprite(k), anchored = k.anchored > 0;
+    if (!e || !(anchored || blinkOn(k.blink))) return;
     var mx = e[5] + Math.round(e[3] / 2) * s, my = e[6] + Math.round(e[4] / 2) * s;
-    shipLightSpots(this.shipLightPlans[k.type], k.dir).forEach(function (p) { out.push(lightSprite(p, mx, my, s)); });
+    shipLightSpots(this.shipLightPlans[k.type], k.dir).forEach(function (p) { out.push(lightSprite(p, mx, my, s, anchored ? ANCHOR_LIGHT : null)); });
   }, this);
   return out;
 };
