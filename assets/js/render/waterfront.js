@@ -10,7 +10,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_TOWN } from "../world/map.js";
+import { ATLAS_TOWN, GROUND_SEA } from "../world/map.js";
 import { MODE_NIGHT, isOn } from "../page/settings.js";
 import { WINDOW_COLOURS } from "./citylights.js";
 import { REFLECT_GLOW_ALPHA } from "./shaders/common.js";
@@ -107,16 +107,26 @@ function reflectedHeight(h) {
 
 export var waterfrontMethods = {};
 
-/* The houses beside the water, as { x, y, base }: their tiles and how
- * high above the water they stand, in world units; found once. */
+/* Whether open sea is right in front of tile (x, y) of world w, where its
+ * reflection falls, down the screen: on the tile at +x, +y or both. */
+export function facesWater(w, x, y) {
+  return [[1, 0], [0, 1], [1, 1]].some(function (d) {
+    var tx = x + d[0], ty = y + d[1];
+    return w.isInner(tx, ty) && w.ground[tx + ty * w.size] === GROUND_SEA;
+  });
+}
+
+/* The houses right by the water, as { x, y, base }: their tiles and how
+ * high above the water they stand, in world units; found once. Only a
+ * house with open sea in front of it (facesWater()) is mirrored, not one
+ * behind another or with the water behind it. */
 waterfrontMethods.waterfrontHouses = function () {
   if (this.waterfronts) return this.waterfronts;
   var w = this.world, out = [];
   for (var y = 0; y < w.size - 1; y++) {
     for (var x = 0; x < w.size - 1; x++) {
-      if (w.house[x + y * w.size] < 0) continue;
+      if (w.house[x + y * w.size] < 0 || !facesWater(w, x, y)) continue;
       var quay = w.isQuay(x, y);
-      if (!quay && !w.besideWater(x, y)) continue;
       out.push({ x: x, y: y, base: (w.slope(x, y)[1] + (quay ? 1 : 0)) * 8 });
     }
   }
