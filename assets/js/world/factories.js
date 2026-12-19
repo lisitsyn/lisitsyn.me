@@ -12,7 +12,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_FACTORY, GROUND_GRASS, GROUND_SEA, GROUND_SHORE, tileHash } from "./map.js";
+import { ATLAS_FACTORY, GROUND_GRASS, GROUND_SEA, GROUND_SHORE, tileHashPick } from "./map.js";
 import { POWER_TILE, powerBuildingSprite, powerGroundSprite } from "./power.js";
 
 export var factoryMethods = {};
@@ -132,7 +132,7 @@ factoryMethods.factorySite = function (x0, y0, layout, town) {
   var entrance = this.factoryEntrance(x0, y0, layout, level, town);
   if (!entrance) return null;
   var cost = dig + NEAR_COST * Math.max(0, near + SIZE / 2 - d) + FAR_COST * Math.max(0, d - far) + spread;
-  return { x: x0, y: y0, layout: layout, level: level, cost: cost, entrance: entrance, colour: tileHash(x0 * 16, y0 * 16) % COLOURS };
+  return { x: x0, y: y0, layout: layout, level: level, cost: cost, entrance: entrance, colour: tileHashPick(x0 * 16, y0 * 16, COLOURS) };
 };
 
 /* The ring tile beside a tile of the factory, on any side, whose outer

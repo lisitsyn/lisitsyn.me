@@ -65,3 +65,9 @@ export function tileHash(x, y) {
   hash -= y >> 6;
   return hash;
 }
+
+/* One of n, 0 to n - 1, picked by tileHash(x, y), which can be negative. */
+export function tileHashPick(x, y, n) {
+  var k = tileHash(x, y) % n;
+  return k < 0 ? k + n : k;
+}

@@ -9,7 +9,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_TOWN, GROUND_ROCKS, GROUND_SEA, GROUND_SHORE, MAP_LOG, SLOPE_E, SLOPE_FLAT, SLOPE_N, SLOPE_S, SLOPE_STEEP, SLOPE_W, tileHash } from "./map.js";
+import { ATLAS_TOWN, GROUND_ROCKS, GROUND_SEA, GROUND_SHORE, MAP_LOG, SLOPE_E, SLOPE_FLAT, SLOPE_N, SLOPE_S, SLOPE_STEEP, SLOPE_W, tileHash, tileHashPick } from "./map.js";
 import { makeRandom } from "./random.js";
 
 export var townMethods = {};
@@ -144,7 +144,7 @@ townMethods.buildWaterfronts = function () {
         var zone = townZone(town, x, y), allowed = [];
         houses.forEach(function (h, k) { if ((h.zones >> zone & 1) && !h.church) allowed.push(k); });
         if (!allowed.length) continue;
-        this.house[t] = allowed[tileHash(x * 16, y * 16) % allowed.length];
+        this.house[t] = allowed[tileHashPick(x * 16, y * 16, allowed.length)];
         if (quay) this.quay[t] = 1;
       }
     }

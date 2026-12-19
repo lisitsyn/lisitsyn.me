@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { GROUND_SEA, GROUND_SHORE, MAX_HEIGHT_LEVEL } from "../assets/js/world/map.js";
+import { GROUND_SEA, GROUND_SHORE, MAX_HEIGHT_LEVEL, tileHash, tileHashPick } from "../assets/js/world/map.js";
 import { TOWN_DATA } from "../assets/js/world/towndata.js";
 import { NO_TREE } from "../assets/js/world/trees.js";
 import { World } from "../assets/js/world/world.js";
@@ -168,6 +168,17 @@ describe("World generation", () => {
         assert.ok(covered >= land * 0.75, `round the towns over land ${covered} of ${land} directions`);
       });
 
+      test("every truck station stands beside the factory or power station it serves, and every factory is on the map", () => {
+        const S = world.size;
+        eachTile(world, (x, y, t) => {
+          const k = world.stopTile ? world.stopTile[t] : -1;
+          if (k < 4 || k >= 8) return;
+          const beside = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => world.factoryTile[x + dx + (y + dy) * S] >= 0);
+          assert.ok(beside, `truck station at ${x},${y} beside an industry`);
+        });
+        for (const f of world.factories) assert.ok(world.isFactory(f.x + 1 + (f.y + 1) * S), `factory at ${f.x},${f.y} has its tiles`);
+      });
+
       test("towns by the sea build up their shore: a house on every quay, quays on the shore by them, not steep", () => {
         let quays = 0;
         eachTile(world, (x, y, t) => {
@@ -217,4 +228,16 @@ describe("World generation", () => {
       });
     });
   }
+});
+
+test("a tile hash picks one of n, never a negative index, though the hash can be negative", () => {
+  let negative = 0;
+  for (let x = 0; x < 128; x++) {
+    for (let y = 0; y < 128; y++) {
+      if (tileHash(x * 16, y * 16) < 0) negative++;
+      const k = tileHashPick(x * 16, y * 16, 4);
+      assert.ok(Number.isInteger(k) && k >= 0 && k < 4, `pick at ${x},${y}`);
+    }
+  }
+  assert.ok(negative > 0, "some hashes are negative");
 });
