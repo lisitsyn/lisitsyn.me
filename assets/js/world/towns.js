@@ -113,6 +113,8 @@ townMethods.generateTowns = function (rnd) {
   this.connectTowns();
   this.buildRingRoads();
   this.setRoadBits();
+  this.linkDeadEnds();
+  this.pruneStubs();
   this.removeUnreachableRoads();
   this.buildWaterfronts();
 };
@@ -186,6 +188,133 @@ townMethods.quaySprites = function (x, y, z) {
   return [[ATLAS_TOWN, s[0], s[1], s[2], s[3], u + s[4], v + s[5]]];
 };
 
+/* Fewer dead ends: each road that ends, nearest first, is carried on to
+ * a road within LINK_REACH tiles either way that is more than
+ * LINK_DETOUR tiles further away along the roads than straight, over new
+ * road only, inside the box the two span, so it goes no further than it
+ * has to and makes a loop; never from a road stop. In tile order, with
+ * no random numbers. */
+var LINK_REACH = 4, LINK_DETOUR = 2;
+
+townMethods.linkDeadEnds = function () {
+  var size = this.size, x, y;
+  for (y = 1; y < size - 1; y++) {
+    for (x = 1; x < size - 1; x++) {
+      var t = x + y * size;
+      if (!this.road[t] || this.roadExits(x, y).length > 1 || this.isStop(t)) continue;
+      if (this.linkDeadEnd(x, y)) this.setRoadBits();
+    }
+  }
+};
+
+/* Carry the road ending at (x, y) on to another (linkDeadEnds()); returns
+ * whether it was. */
+townMethods.linkDeadEnd = function (x, y) {
+  var size = this.size, R = LINK_REACH, far = 2 * R + LINK_DETOUR;
+  /* How far each road tile near is along the roads, up to `far`. */
+  var along = {}, queue = [[x, y, 0]];
+  along[x + y * size] = 0;
+  for (var q = 0; q < queue.length; q++) {
+    var p = queue[q];
+    if (p[2] >= far) continue;
+    this.roadExits(p[0], p[1]).forEach(function (d) {
+      var nx = p[0] + ROAD_DIRS[d][1], ny = p[1] + ROAD_DIRS[d][2], u = nx + ny * size;
+      if (along[u] !== undefined) return;
+      along[u] = p[2] + 1;
+      queue.push([nx, ny, p[2] + 1]);
+    });
+  }
+  var targets = [];
+  for (var j = -R; j <= R; j++) {
+    for (var i = -R; i <= R; i++) {
+      var tx = x + i, ty = y + j, u = tx + ty * size, straight = Math.abs(i) + Math.abs(j);
+      if (straight < 2 || !this.isInner(tx, ty) || !this.road[u]) continue;
+      var way = along[u] === undefined ? Infinity : along[u];
+      if (way - straight > LINK_DETOUR) targets.push({ x: tx, y: ty, straight: straight, way: way, t: u });
+    }
+  }
+  targets.sort(function (a, b) { return a.straight - b.straight || b.way - a.way || a.t - b.t; });
+  for (var k = 0; k < targets.length; k++) {
+    var b = targets[k], x0 = Math.min(x, b.x), x1 = Math.max(x, b.x), y0 = Math.min(y, b.y), y1 = Math.max(y, b.y), road = this.road;
+    var inside = function (ax, ay) {
+      return ax >= x0 && ax <= x1 && ay >= y0 && ay <= y1 && (!road[ax + ay * size] || (ax === b.x && ay === b.y));
+    };
+    if (this.buildRoadPath({ x: x, y: y }, b, inside)) return true;
+  }
+  return false;
+};
+
+/* A dead end that could not be carried on, STUB_MAX tiles or less from
+ * a junction, is taken up, unless a house beside it has no other road
+ * beside it. */
+var STUB_MAX = 2;
+
+townMethods.pruneStubs = function () {
+  var size = this.size, centres = {};
+  this.towns.forEach(function (town) { centres[town.x + town.y * size] = true; });
+  for (var y = 1; y < size - 1; y++) {
+    for (var x = 1; x < size - 1; x++) {
+      var t = x + y * size;
+      if (!this.road[t] || this.roadExits(x, y).length !== 1 || this.isStop(t)) continue;
+      var spur = this.stubFrom(x, y);
+      if (!spur || spur.some(function (u) { return centres[u]; }) || !this.housesKeepRoad(spur)) continue;
+      spur.forEach(function (u) { this.road[u] = this.paved[u] = this.roadBits[u] = 0; }, this);
+      this.setRoadBits();
+    }
+  }
+  this.towns.forEach(function (town) {
+    if (town.ring) town.ring.points = town.ring.points.filter(function (p) { return this.road[p.x + p.y * size]; }, this);
+  }, this);
+};
+
+/* Once every road is laid, the town's, the ring roads, the roads between
+ * the towns and those to the airport, the factories and the power
+ * stations: a road ending where another one now passes close by may
+ * only now be a short stub, or be able to link up. */
+townMethods.tidyRoads = function () {
+  if (!this.towns || !this.towns.length) return;
+  this.linkDeadEnds();
+  this.pruneStubs();
+};
+
+/* The tiles from dead end (x, y) up to the junction it leads to, if that
+ * is STUB_MAX tiles or less, or null. */
+townMethods.stubFrom = function (x, y) {
+  var size = this.size, spur = [], prev = -1;
+  for (;;) {
+    var t = x + y * size, exits = this.roadExits(x, y);
+    if (exits.length >= 3) return spur;
+    if (spur.length >= STUB_MAX || (spur.length && exits.length !== 2)) return null;
+    spur.push(t);
+    var next = null;
+    exits.forEach(function (d) {
+      var u = x + ROAD_DIRS[d][1] + (y + ROAD_DIRS[d][2]) * size;
+      if (u !== prev) next = u;
+    });
+    if (next === null) return null;
+    prev = t;
+    x = next % size;
+    y = (next - x) / size;
+  }
+};
+
+/* Whether every house beside the road tiles `tiles` has a road beside it
+ * that is not one of them. */
+townMethods.housesKeepRoad = function (tiles) {
+  var size = this.size, gone = {};
+  tiles.forEach(function (t) { gone[t] = true; });
+  return tiles.every(function (t) {
+    return ROAD_DIRS.every(function (d) {
+      var h = t + d[1] + d[2] * size;
+      if (this.house[h] < 0) return true;
+      return ROAD_DIRS.some(function (e) {
+        var r = h + e[1] + e[2] * size;
+        return this.road[r] && !gone[r];
+      }, this);
+    }, this);
+  }, this);
+};
+
 /* Take up every road no vehicle could drive to from a town's centre (a
  * ring road's arc no street reached, say), following roadExits(), and
  * the ring roads' points on them. */
@@ -208,13 +337,12 @@ townMethods.removeUnreachableRoads = function () {
     this.road[i] = this.paved[i] = this.roadBits[i] = 0;
     removed++;
   }
-  if (!removed) return;
   this.towns.forEach(function (town) {
     if (!town.ring) return;
     town.ring.points = town.ring.points.filter(function (p) { return this.road[p.x + p.y * size]; }, this);
     if (!town.ring.points.length) delete town.ring;
   }, this);
-  this.setRoadBits();
+  if (removed) this.setRoadBits();
 };
 
 /* Ring roads, as the M25 goes round London: round each town, RING_GAP

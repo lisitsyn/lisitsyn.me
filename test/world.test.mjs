@@ -168,6 +168,17 @@ describe("World generation", () => {
         assert.ok(covered >= land * 0.75, `round the towns over land ${covered} of ${land} directions`);
       });
 
+      test("few roads end: a short stub only where a house has no other road", () => {
+        let dead = 0;
+        eachTile(world, (x, y, t) => {
+          if (!world.road[t] || world.roadExits(x, y).length !== 1 || (world.isStop(t) && world.stopTile[t] < 8) || world.isAirport(t)) return;
+          dead++;
+          const stub = world.stubFrom(x, y);
+          if (stub) assert.ok(!world.housesKeepRoad(stub), `stub at ${x},${y} kept for a house beside it`);
+        });
+        assert.ok(dead <= 40, `${dead} dead ends`);
+      });
+
       test("every truck station stands beside the factory or power station it serves, and every factory is on the map", () => {
         const S = world.size;
         eachTile(world, (x, y, t) => {

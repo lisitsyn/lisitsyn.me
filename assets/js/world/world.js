@@ -56,6 +56,7 @@ export function World(seed, town) {
   this.generateAirport();
   this.generateFactories();
   this.generatePowerStations();
+  this.tidyRoads();
   this.generateBusStops();
   this.generateSwissRoll();
   this.generateRails();
