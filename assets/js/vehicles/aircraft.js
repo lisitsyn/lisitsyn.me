@@ -1241,7 +1241,8 @@ aircraftMethods.drawAircraft = function () {
   var ctx = sky.getContext("2d");
   (this.skyDrawn || []).forEach(function (r) { ctx.clearRect(r[0] - 1, r[1] - 1, r[2] + 2, r[3] + 2); });
   var drawn = this.skyDrawn = [];
-  if (this.gpuWater && this.gpuWater.active) return;
+  /* The GPU draws them where it draws the ground (makePlanes() in water.js, watergpu.js). */
+  if ((this.gpuWater && this.gpuWater.active) || (this.water && this.water.planesDrawn)) return;
   ctx.imageSmoothingEnabled = false;
   this.aircraftSprites().forEach(function (e) {
     ctx.drawImage.apply(ctx, e);

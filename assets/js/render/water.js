@@ -28,7 +28,7 @@ import { CASCADES, FFT_SHADER, LOOP_SECONDS, SPECTRUM_SHADER, WAVE_STEPS, initia
 import { DEPTH_TILES, REFLECT_WOBBLE, SEA_SHADER } from "./shaders/sea.js";
 import { COMPOSITE_SHADER, GRASS_SHADER, UPSCALE_SHADER } from "./shaders/land.js";
 import { ORDER_BASE, SPRITE_FIELDS, SPRITE_SHADER, SPRITE_VERTEX_SHADER } from "./shaders/sprites.js";
-import { AIRCRAFT_SHADER, BALL_FIELDS, BALL_SHADER, BALL_VERTEX_SHADER, REFLECTION_SHADER, VEHICLE_FIELDS, VEHICLE_SHADER, VEHICLE_VERTEX_SHADER } from "./shaders/vehicles.js";
+import { AIRCRAFT_SHADER, BALL_FIELDS, PLANE_VERTEX_SHADER, BALL_SHADER, BALL_VERTEX_SHADER, REFLECTION_SHADER, VEHICLE_FIELDS, VEHICLE_SHADER, VEHICLE_VERTEX_SHADER } from "./shaders/vehicles.js";
 
 export var waterMethods = {};
 
@@ -139,6 +139,71 @@ function vehicleInstances(pack, vehicles, rail, phase, scale, data) {
     n++;
   });
   return { count: n, split: split < 0 ? n : split, roll: split >= 0 };
+}
+
+/* The aircraft over the clouds and their lights, drawn with WebGL on a
+ * canvas of their own over the clouds' (the clouds' is drawn at a lower
+ * resolution, CLOUD_PIXEL in clouds.js), as WebGPU draws them
+ * (drawAircraft() in watergpu.js): { canvas, lost, render(width, height,
+ * list) }, list as drawImage()'s arguments, a light's marked glow; or
+ * null where WebGL 2 cannot be had. Cleared only while there are some,
+ * or were last time. */
+export function makePlanes() {
+  var canvas = document.createElement("canvas");
+  var gl = canvas.getContext && canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false });
+  if (!gl) return null;
+  var p3 = useDisplayP3(gl), draw = program(gl, AIRCRAFT_SHADER, PLANE_VERTEX_SHADER, ["aPos", "aFrom", "aTo", "aMeta"]);
+  if (!draw) return null;
+  gl.useProgram(draw);
+  gl.uniform1i(draw.u.uPlanes, 0);
+  gl.uniform1i(draw.u.uP3, p3 ? 1 : 0);
+  gl.uniform1f(draw.u.uHdrBoost, 0);
+  makeTexture(gl, 0, gl.NEAREST, gl.CLAMP_TO_EDGE);
+  var array = gl.createVertexArray(), buffer = gl.createBuffer(), data = new Float32Array(0), pack = {}, shown = true;
+  gl.bindVertexArray(array);
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  [[1, 4, 0], [2, 4, 16], [3, 2, 32]].forEach(function (a) {
+    gl.enableVertexAttribArray(a[0]);
+    gl.vertexAttribDivisor(a[0], 1);
+    gl.vertexAttribPointer(a[0], a[1], gl.FLOAT, false, VEHICLE_FIELDS * 4, a[2]);
+  });
+  var planes = { canvas: canvas, lost: false };
+  canvas.addEventListener("webglcontextlost", function (e) {
+    e.preventDefault();
+    planes.lost = true;
+  });
+  planes.render = function (width, height, list) {
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+      shown = true;
+    }
+    if (!list.length && !shown) return;
+    shown = list.length > 0;
+    mark(gl, "aircraft");
+    gl.viewport(0, 0, width, height);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    if (list.length) {
+      if (packVehicles(pack, list.map(function (e) { return { e: e }; }), null)) {
+        gl.activeTexture(gl.TEXTURE0);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pack.canvas);
+      }
+      if (data.length < list.length * VEHICLE_FIELDS) data = new Float32Array(list.length * VEHICLE_FIELDS * 2);
+      list.forEach(function (e, i) {
+        data.set([e[1], e[2] + pack.y[pack.images.indexOf(e[0])], e[3], e[4], e[5], e[6], e[7], e[8], e.glow ? GLOW : 0, 0], i * VEHICLE_FIELDS);
+      });
+      gl.useProgram(draw);
+      gl.uniform2f(draw.u.uSize, width, height);
+      gl.uniform1i(draw.u.uEffects, effectsOn());
+      gl.bindVertexArray(array);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, list.length * VEHICLE_FIELDS), gl.DYNAMIC_DRAW);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, list.length);
+    }
+    mark(gl, null);
+  };
+  return planes;
 }
 
 /* The ships' reflections (shipReflectionSprites() in ships.js), each
@@ -755,7 +820,15 @@ waterMethods.attachWater = function (atlas) {
     if (this.shown) clouds.canvas.classList.add("ready");
     this.canvas.parentNode.insertBefore(clouds.canvas, this.canvas.nextSibling);
   }
-  this.water = { shader: shader, clouds: clouds, marked: marked, atlases: atlases, ms: 0 };
+  /* The aircraft over those, on the GPU too (makePlanes()). */
+  var planes = makePlanes();
+  if (planes) {
+    planes.canvas.id = "sky-gl";
+    planes.canvas.setAttribute("aria-hidden", "true");
+    var below = clouds ? clouds.canvas : this.canvas;
+    below.parentNode.insertBefore(planes.canvas, below.nextSibling);
+  }
+  this.water = { shader: shader, clouds: clouds, planes: planes, marked: marked, atlases: atlases, ms: 0 };
   /* Frees the ground canvas, which WebGL does without. */
   this.resize();
   this.updateMode();
@@ -783,6 +856,7 @@ waterMethods.drawWater = function (vehicles) {
   if (water.shader.lost) {
     water.shader.canvas.remove();
     if (water.clouds) water.clouds.canvas.remove();
+    if (water.planes) water.planes.canvas.remove();
     this.water = null;
     /* The roll's picture, which the GPU drew itself, for drawGround(). */
     this.setRollAmount(this.rollAmount || 0);
@@ -803,7 +877,15 @@ waterMethods.drawWater = function (vehicles) {
   };
   /* WebGPU draws instead where HDR is shown (watergpu.js). */
   var roll = this.rollBalls();
+  var planes = water.planes;
+  if (planes && planes.lost) {
+    planes.canvas.remove();
+    planes = water.planes = null;
+  }
   if (this.drawGpuWater && this.drawGpuWater(copies, sky, vehicles, roll)) {
+    /* WebGPU draws them on a canvas of its own. */
+    if (planes) planes.render(this.canvas.width, this.canvas.height, []);
+    water.planesDrawn = false;
     this.groundDirty = false;
     return true;
   }
@@ -813,6 +895,8 @@ waterMethods.drawWater = function (vehicles) {
     water.clouds = null;
   }
   if (water.clouds) water.clouds.render(this.canvas.width, this.canvas.height, this.origin(), this.scale, water.ms / 1000, sky);
+  if (planes) planes.render(this.canvas.width, this.canvas.height, this.skySprites ? this.skySprites() : []);
+  water.planesDrawn = !!planes;
   this.groundDirty = false;
   return true;
 };

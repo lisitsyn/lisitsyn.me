@@ -44,6 +44,28 @@ void main() {
   vTo = aTo;
   vMeta = aMeta;
 }`;
+/* As VEHICLE_VERTEX_SHADER, straight onto a WebGL canvas (makePlanes()
+ * in water.js), whose rows go up the screen, rather than into a layer. */
+export var PLANE_VERTEX_SHADER = glsl`#version 300 es
+in vec4 aFrom;
+in vec4 aTo;
+in vec2 aMeta;
+uniform vec2 uSize;
+flat out vec4 vFrom;
+flat out vec4 vTo;
+flat out vec2 vMeta;
+out vec2 vAt;
+void main() {
+  int v = gl_VertexID;
+  vec2 corner = vec2(v == 1 || v == 2 || v == 4 ? 1.0 : 0.0, v == 2 || v == 4 || v == 5 ? 1.0 : 0.0);
+  vec2 at = aTo.xy + corner * aTo.zw;
+  vec2 clip = at / uSize * 2.0 - 1.0;
+  gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
+  vAt = corner * aTo.zw;
+  vFrom = aFrom;
+  vTo = aTo;
+  vMeta = aMeta;
+}`;
 export var VEHICLE_SHADER = glsl`#version 300 es
 precision highp float;
 ${glslConsts({ GLOW, SHADOW, SHADOW_MARK, STANDING, STANDING_MARK, TEXT_MARK })}
@@ -91,11 +113,14 @@ void main() {
   fragColor = vec4(c.rgb * c.a, c.a);
 }`;
 
-/* The aircraft (aircraftSprites() in aircraft.js), where WebGPU shows
- * brighter than white (watergpu.js): onto a canvas of their own over the
- * clouds', as VEHICLE_SHADER draws, with VEHICLE_VERTEX_SHADER, in
- * canvas pixels. Sunlit metal high in the sky, they shine brighter than
- * anything on the ground: their light up to 1 + uHdrBoost times, as
+/* The aircraft over the clouds and their lights (skySprites() in
+ * aircraft.js): onto a canvas of their own over the clouds', as
+ * VEHICLE_SHADER draws, in canvas pixels, under the moon at night
+ * (night()); with VEHICLE_VERTEX_SHADER by WebGPU (watergpu.js), with
+ * PLANE_VERTEX_SHADER by WebGL (makePlanes() in water.js). Where the
+ * screen shows brighter than white (WebGPU), sunlit metal high in the sky
+ * shines brighter than anything on the ground: their light up to 1 +
+ * uHdrBoost times, as
  * the brightest cloud's, AIRCRAFT_GLOW of that everywhere and the rest
  * growing with the square of their brightness, so the white fuselages
  * shine most. */

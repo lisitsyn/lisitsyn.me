@@ -615,3 +615,16 @@ test("each aircraft's views sit with their middles together, so a turn turns it 
     }
   }
 });
+
+test("with the GPU drawing the aircraft over the clouds, the 2D sky canvas only clears what it drew before", () => {
+  const calls = [];
+  const ctx = { clearRect: () => calls.push("clear"), drawImage: () => calls.push("draw"), save() {}, restore() {}, fillRect() {} };
+  const sky = { width: 100, height: 100, getContext: () => ctx };
+  const view = { ...aircraftMethods, sky, canvas: { width: 100, height: 100 }, skyDrawn: [[1, 2, 3, 4]], aircraftSprites: () => [[{}, 0, 0, 4, 4, 10, 10, 4, 4]], aircraftLights: () => [] };
+  view.water = { planesDrawn: true };
+  view.drawAircraft();
+  assert.deepEqual(calls, ["clear"], "the last frame's plane cleared, none drawn");
+  view.water.planesDrawn = false;
+  view.drawAircraft();
+  assert.ok(calls.includes("draw"), "drawn on the 2D canvas without the GPU");
+});

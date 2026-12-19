@@ -88,7 +88,7 @@ img { -webkit-user-drag: none; }
 #terrain-gpu.ready, #clouds-gpu.ready, #sky-gpu.ready { opacity: 1; }
 #terrain-gl.gpu-shown, #clouds.gpu-shown { opacity: 0; transition: none; }
 /* Aircraft and their contrails, over the clouds (see aircraft.js). */
-#sky { position: fixed; top: 0; left: 0; width: 100%; height: 100%; display: block; z-index: 0; pointer-events: none; image-rendering: pixelated; }
+#sky, #sky-gl { position: fixed; top: 0; left: 0; width: 100%; height: 100%; display: block; z-index: 0; pointer-events: none; image-rendering: pixelated; }
 #holster { position: relative; z-index: 1; }
 
 /* Fonts: OpenTTD Sans, Serif and Small (https://github.com/zephyris/openttd-ttf), pixel-perfect at multiples
