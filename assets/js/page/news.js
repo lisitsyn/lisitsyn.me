@@ -105,7 +105,9 @@ function headline(v) {
 }
 
 /* Fill in the news window and slide it up once the page is in view. */
-export function attachNews() {
+/* kept: what the last page kept (keep.js); after a new map, the
+ * visitor's news, seen already, is not shown again. */
+export function attachNews(kept) {
   var win = document.getElementById("news");
   if (!win) return;
   var visit = describeVisit(), later = false;
@@ -160,7 +162,7 @@ export function attachNews() {
       else set(NEWS_SHOWN);
     }, NEWS_DELAY);
   }
-  showWhenVisible();
+  if (!kept) showWhenVisible();
   return {
     show: function (head, line) {
       later = true;

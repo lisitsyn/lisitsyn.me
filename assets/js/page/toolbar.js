@@ -35,7 +35,7 @@ function attachStatusBar() {
  * company button opens the company window in OpenTTD. Focus moves to the
  * control that brings it back, and a "managerchange" event on document
  * tells the map (main.js), so the cat can sit where the window was. */
-function attachManagerWindow() {
+function attachManagerWindow(closed) {
   var WINDOW_OPEN = "open", WINDOW_CLOSED = "closed";
   var win = document.getElementById("holster");
   var closeBox = win && win.querySelector(".closebox"), opener = document.getElementById("manager-button");
@@ -45,6 +45,8 @@ function attachManagerWindow() {
     if (next === state) return;
     state = next;
     win.hidden = state === WINDOW_CLOSED;
+    /* As the page started with it (index.html), no longer. */
+    document.documentElement.classList.remove("manager-closed");
     if (opener) opener.setAttribute("aria-expanded", String(state === WINDOW_OPEN));
     var focus = state === WINDOW_OPEN ? closeBox : opener;
     if (focus) focus.focus();
@@ -52,6 +54,13 @@ function attachManagerWindow() {
   }
   if (closeBox) closeBox.addEventListener("click", function () { set(WINDOW_CLOSED); });
   if (opener) opener.addEventListener("click", function () { set(WINDOW_OPEN); });
+  /* Closed on the last map (keep.js): closed from the start, focus left alone. */
+  if (closed) {
+    state = WINDOW_CLOSED;
+    win.hidden = true;
+    if (opener) opener.setAttribute("aria-expanded", "false");
+    document.dispatchEvent(new CustomEvent("managerchange", { detail: { open: false } }));
+  }
 }
 
 /* Moving the manager window by its caption, as in OpenTTD: DRAG_IDLE until
@@ -125,9 +134,10 @@ function attachHelpMenu() {
 }
 
 /* Start the status bar, the manager window and the help menu. */
-export function attachToolbar() {
+/* kept: the windows as the last page had them (keep.js), or null. */
+export function attachToolbar(kept) {
   attachStatusBar();
-  attachManagerWindow();
+  attachManagerWindow(!!kept && !kept.manager);
   attachWindowDrag();
   attachHelpMenu();
 }

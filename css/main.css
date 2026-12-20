@@ -1,4 +1,6 @@
-html, body { margin: 0; }
+html, body { margin: 0; overscroll-behavior: none; }
+/* The manager window closed before the page paints (the script in index.html). */
+html.manager-closed #holster { display: none; }
 
 /* Black like OpenTTD's void until the terrain canvas fades in. */
 body { background: #000; }

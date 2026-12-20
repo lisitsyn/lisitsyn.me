@@ -49,6 +49,15 @@
 
     <script async src="https://www.googletagmanager.com/gtm.js?id=G-4FCENJ2Q6L"></script>
 
+    <script>
+      /* After the new map button, the manager window as it was, from the
+         first paint (keep.js, main.js). */
+      try {
+        var kept = JSON.parse(sessionStorage.getItem("newMapWindows") || "null");
+        if (kept && !kept.manager) document.documentElement.classList.add("manager-closed");
+      } catch (e) {}
+    </script>
+
     <title>Sergey Lisitsyn</title>
   </head>
   <body>

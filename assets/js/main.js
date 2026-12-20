@@ -22,6 +22,7 @@ import { attachNews } from "./page/news.js";
 import { attachOrders } from "./page/orders.js";
 import { attachPilot } from "./page/pilot.js";
 import { attachToolbar } from "./page/toolbar.js";
+import { keepWindows, keptWindows } from "./page/keep.js";
 import { CAT_URL } from "./extras/cat.js";
 import { CAT_MOVE_INTERVAL, FIRST_CAT_MOVE_DELAY } from "./vehicles/helicopter.js";
 import { FIRST_FLIGHT_DELAY, FLIGHT_INTERVAL, randomBetween } from "./vehicles/aircraft.js";
@@ -79,6 +80,9 @@ function seedFromUrl() {
 function attachNewMap(button) {
   if (!button) return;
   button.addEventListener("click", function () {
+    /* The windows as they are, not as on a first visit (keep.js). */
+    var manager = document.getElementById("holster"), minimap = document.getElementById("minimap");
+    keepWindows({ manager: !!manager && !manager.hidden, minimap: !!minimap && !minimap.hidden });
     var params = new URLSearchParams(window.location.search);
     params.set("seed", String(randomSeed()));
     window.location.assign("?" + params.toString());
@@ -167,9 +171,12 @@ function attachPanning(canvas, view, pilot, orders) {
   canvas.addEventListener("pointerup", end);
   canvas.addEventListener("pointercancel", end);
   /* Two fingers on a trackpad, or a mouse wheel, scroll the map as a page
-   * scrolls; a pinch (a wheel with ctrlKey) would zoom the page, so it is
+   * scrolls, anywhere on the page, over a window too, so the page itself
+   * never scrolls off the map (but what scrolls on its own, a long menu,
+   * does); a pinch (a wheel with ctrlKey) would zoom the page, so it is
    * cancelled, as preventZoom() cancels Safari's. */
-  canvas.addEventListener("wheel", function (e) {
+  window.addEventListener("wheel", function (e) {
+    if (scrollsItself(e.target, e.deltaX, e.deltaY)) return;
     e.preventDefault();
     if (e.ctrlKey) return;
     if (glide) glide.stop();
@@ -178,6 +185,20 @@ function attachPanning(canvas, view, pilot, orders) {
     var d = wheelPan(e.deltaX, e.deltaY, e.deltaMode, window.innerHeight);
     view.pan(d[0], d[1]);
   }, { passive: false });
+}
+
+/* Whether element el, or one it is in, short of the page, would scroll
+ * itself by (dx, dy): it can scroll that way and is not at its end. */
+function scrollsItself(el, dx, dy) {
+  for (; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+    if (el.nodeType !== 1) continue;
+    var style = window.getComputedStyle(el);
+    var y = /(auto|scroll)/.test(style.overflowY) && el.scrollHeight > el.clientHeight;
+    var x = /(auto|scroll)/.test(style.overflowX) && el.scrollWidth > el.clientWidth;
+    if (y && ((dy < 0 && el.scrollTop > 0) || (dy > 0 && el.scrollTop + el.clientHeight < el.scrollHeight))) return true;
+    if (x && ((dx < 0 && el.scrollLeft > 0) || (dx > 0 && el.scrollLeft + el.clientWidth < el.scrollWidth))) return true;
+  }
+  return false;
 }
 
 /* iOS Safari ignores user-scalable=no in the viewport meta tag; cancel its
@@ -202,8 +223,10 @@ function loadImage(url) {
  * the page stays on its black background. */
 function start() {
   startAnalytics();
-  attachToolbar();
-  var news = attachNews();
+  /* After the new map button, the windows as they were (keep.js). */
+  var kept = keptWindows();
+  attachToolbar(kept);
+  var news = attachNews(kept);
   attachHdrPortrait(document.querySelector("#bio .manager img"));
   preventZoom();
   attachNewMap(document.getElementById("new-map-button"));
@@ -250,7 +273,7 @@ function start() {
     startShips(view);
     startTrains(view);
     startCat(view, top, bottom);
-    attachMinimap(document.getElementById("minimap"), document.getElementById("map-button"), view);
+    attachMinimap(document.getElementById("minimap"), document.getElementById("map-button"), view, !!kept && kept.minimap);
   });
 }
 
