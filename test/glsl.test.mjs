@@ -61,3 +61,13 @@ uniform vec4 uLights[UNKNOWN];
 out vec4 fragColor;
 void main() { fragColor = uLights[0]; }`, null, {}), /array size "UNKNOWN"/);
 });
+
+test("a mipmapped texture has a whole number of levels down to 1 by 1, a power of two across or not, as the clouds' 768 is", async () => {
+  const { mipLevels } = await import("../assets/js/render/gpu.js");
+  assert.equal(mipLevels(512), 10);
+  assert.equal(mipLevels(768), 10);
+  assert.equal(mipLevels(1), 1);
+  const { CLOUD_SETUP } = await import("../assets/js/render/clouds.js");
+  assert.ok(Number.isInteger(mipLevels(CLOUD_SETUP.TEXELS)));
+  assert.equal(CLOUD_SETUP.TEXELS >> (mipLevels(CLOUD_SETUP.TEXELS) - 1), 1, "the last level 1 texel across");
+});

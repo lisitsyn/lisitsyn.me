@@ -17,10 +17,11 @@
  */
 import { ATLAS_RAIL, ATLAS_TERRAIN, ATLAS_TOWN, CELL_H, ROW_WATER } from "../world/map.js";
 import { cityGlow, groundTexels, markWindows } from "./citylights.js";
-import { CLOUD_MIDDLE, MAX_PUSHES, PUSH_LIFE, cloudDrift, cloudKeys, cloudWindAt, makeClouds, setSky } from "./clouds.js";
+import { CLOUD_MIDDLE, MAX_PUSHES, PUSH_LIFE, cloudDrift, cloudKeys, cloudWindAt, makeClouds, setSky, skySeconds } from "./clouds.js";
 import { coastShaders, markBeach } from "./beach.js";
 import { RIPPLE_REACH, grassWind, markGrass } from "./grass.js";
 import { makeTexture, program, useDisplayP3 } from "./gl.js";
+import { mipLevels } from "./gpu.js";
 import { cpu, mark, now as profileNow } from "./profile.js";
 import { EFFECT_REFLECTIONS, SHOW_SHIPS, effectsOn, isOn } from "../page/settings.js";
 import { GLOW, MARK, MARK_TEST, OVER_ALL, SHADOW, STANDING } from "./shaders/common.js";
@@ -265,7 +266,7 @@ function lowGround(w, h, origin, scale) {
 function target(gl, unit, n, format, filter) {
   makeTexture(gl, unit, filter, gl.REPEAT);
   var texture = gl.getParameter(gl.TEXTURE_BINDING_2D);
-  gl.texStorage2D(gl.TEXTURE_2D, filter === gl.NEAREST ? 1 : Math.log2(n) + 1, format, n, n);
+  gl.texStorage2D(gl.TEXTURE_2D, filter === gl.NEAREST ? 1 : mipLevels(n), format, n, n);
   var fb = gl.createFramebuffer();
   gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
@@ -704,7 +705,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     gl.uniform1f(sea.u.uWaveBlend, t - step);
     gl.uniform1f(sea.u.uSurf, SURF_WAVES * 2 * Math.PI * loop);
     mark(gl, "cloud keys");
-    var drift = cloudDrift(seconds, period), cloudBlend = skies.update(seconds);
+    var cloudTime = skySeconds(seconds), drift = cloudDrift(cloudTime, period), cloudBlend = skies.update(cloudTime);
     mark(gl, "sea");
     gl.uniform2f(sea.u.uCloudDrift, drift[0], drift[1]);
     gl.uniform1f(sea.u.uCloudBlend, cloudBlend);
@@ -1036,8 +1037,8 @@ waterMethods.cloudPushes = function () {
   if (water.holding) this.pushClouds(water.holding[0], water.holding[1]);
   var period = this.period(), w = this.world, self = this;
   var placed = (water.pushes || []).filter(function (p) { return now - p.last < PUSH_LIFE; }).map(function (p) {
-    /* Carried on by the wind where it is (cloudWindAt()). */
-    var wind = cloudWindAt(p.x, p.y, now, period), gone = now - p.last, at = self.nearCamera(p.x + wind[0] * gone, p.y + wind[1] * gone);
+    /* Carried on by the wind where it is (cloudWindAt()), on the sky's clock. */
+    var wind = cloudWindAt(p.x, p.y, skySeconds(now), period), gone = skySeconds(now - p.last), at = self.nearCamera(p.x + wind[0] * gone, p.y + wind[1] * gone);
     var cx = at[0] - CLOUD_MIDDLE / 2, cy = at[1] - CLOUD_MIDDLE / 2, cz = 0;
     for (var k = 0; k < 5; k++) {
       cz = w.pixelZ(cx, cy);

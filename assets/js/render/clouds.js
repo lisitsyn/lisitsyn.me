@@ -12,6 +12,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { P3_GLSL, glsl, glslConsts, glslFloat, makeTexture, program, useDisplayP3 } from "./gl.js";
+import { mipLevels } from "./gpu.js";
 import { mark } from "./profile.js";
 import { WORLD_SIZE, mapCells } from "../world/map.js";
 import { EFFECTS_GLSL, EFFECT_CLOUDS, EFFECT_SHADOWS, MODE_NIGHT, NIGHT_GLSL, effectsOn } from "../page/settings.js";
@@ -137,6 +138,13 @@ var WIND_GLSL = "vec2 cloudWind(vec2 w) {\n  float t = uCloudDrift.x / " + CLOUD
     return "  v += " + m[2].toFixed(4) + " * cos(6.2831853 * (" + m[0].toFixed(1) + " * w.x + " + m[1].toFixed(1) + " * w.y) / uPeriod + " + m[3].toFixed(4) + " + " + m[4].toFixed(1) + " * t) * vec2(" + (m[1] / k).toFixed(6) + ", " + (-m[0] / k).toFixed(6) + ");\n";
   }).join("") + "  return v;\n}";
 
+/* The sky runs at CLOUD_PACE of the rest's speed (the water's clock,
+ * waterMethods.updateWater() in water.js): the seconds of its own clock,
+ * which cloudDrift(), cloudWindAt() and the key frames go by, at the
+ * water's `seconds`. */
+var CLOUD_PACE = 2 / 3;
+export function skySeconds(seconds) { return seconds * CLOUD_PACE; }
+
 /* The sky's clock for the shaders, as uCloudDrift: seconds into the
  * loop, and 0. */
 export function cloudDrift(seconds) {
@@ -151,8 +159,12 @@ export function cloudDrift(seconds) {
  * one fading in are elsewhere and look newly formed, and where it is
  * still both layers are alike and nothing changes. The windows start a
  * little later along the map's diagonal, so the sky does not change all
- * at once. FLOW_WINDOW divides CLOUD_LOOP_SECONDS. */
-var FLOW_WINDOW = 80, FLOW_FADE = [0.1, 0.4];
+ * at once. FLOW_WINDOW divides CLOUD_LOOP_SECONDS. As the wind differs
+ * from place to place, a slide also stretches the clouds, the more the
+ * longer it goes on: FLOW_WINDOW is short enough that they keep their
+ * shape, not drawn out into long thin bands. */
+export var FLOW_WINDOW = 20;
+var FLOW_FADE = [0.1, 0.4];
 
 var NOISE = glsl`${glslConsts({ CLOUD_CELLS })}
 uint cloudHash(uvec3 v) {
@@ -277,7 +289,7 @@ void main() {
 export function cloudKeys(gl, unit) {
   var shape = program(gl, SHAPE_SHADER), light = program(gl, LIGHT_SHADER);
   if (!shape || !light) return null;
-  var n = CLOUD_TEXELS, levels = Math.log2(n) + 1;
+  var n = CLOUD_TEXELS, levels = mipLevels(n);
   function target(u) {
     makeTexture(gl, u, gl.LINEAR_MIPMAP_LINEAR, gl.REPEAT);
     var t = gl.getParameter(gl.TEXTURE_BINDING_2D);
@@ -706,7 +718,7 @@ export function makeClouds(period, glow) {
       canvas.height = h;
     }
     mark(gl, "cloud keys");
-    var drift = cloudDrift(seconds, period), blend = keys.update(seconds);
+    var cloudTime = skySeconds(seconds), drift = cloudDrift(cloudTime, period), blend = keys.update(cloudTime);
     mark(gl, "clouds");
     gl.viewport(0, 0, w, h);
     gl.uniform1f(draw.u.uCloudBlend, blend);

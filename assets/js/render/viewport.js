@@ -44,6 +44,8 @@ var IDLE_AFTER_MS = 3000, IDLE_FRAME_MS = 1000 / 30;
  * this close to its time, or a frame due every second refresh would now
  * and then wait for a third, and the steps would come unevenly. */
 var FRAME_SLACK_MS = 4;
+/* How fast everything moves, against real time. */
+var PACE = 0.75;
 var SPRITE_FIELDS = 8;
 /* Trees and buildings up to this many tiles away from a vehicle, in x and
  * in y, can hide it; the tallest OpenGFX houses reach about 3 tiles up. */
@@ -497,7 +499,8 @@ Viewport.prototype.frame = function (now) {
       this.requestFrame();
       return;
     }
-    var dt = this.lastTick === null ? 0 : Math.min((now - this.lastTick) / 1000, 0.1);
+    /* Everything moves at PACE of real time (the sky slower still, CLOUD_PACE in clouds.js). */
+    var dt = this.lastTick === null ? 0 : Math.min((now - this.lastTick) / 1000, 0.1) * PACE;
     this.lastTick = now;
     var t = profileNow();
     this.updateTrucks(dt);
@@ -520,8 +523,9 @@ Viewport.prototype.frame = function (now) {
    * the Swiss roll, the shadows, the helicopter, the signs and the money
    * text are drawn there too, and this canvas has only the factory's
    * blueprint (drawOverlay()). */
-  /* At night, the towns' lamps among the vehicles, and the ships' and
-   * low aircraft's lights over everything, as bright as HDR goes. */
+  /* The runway's lights, and at night the towns' lamps among the
+   * vehicles, and the ships' and low aircraft's lights over everything,
+   * as bright as HDR goes. */
   var lamps = this.lampSprites().concat(this.trainLights()), lights = this.shipWindows().concat(this.navLights(), this.aircraftLights(false), this.helicopterLights());
   /* The runway's lights, flush with the ground, under every vehicle; the
    * other lamps among them by depth, so what is nearer covers them. */

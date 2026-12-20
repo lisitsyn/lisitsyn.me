@@ -31,3 +31,29 @@ test("the wind turns slowly and comes round again each loop of the sky", () => {
   assert.ok(Math.hypot(c[0] - a[0], c[1] - a[1]) < 0.2, "little change in a second");
   assert.deepEqual(cloudDrift(LOOP + 5), [5, 0], "the shaders' clock wraps with the loop");
 });
+
+test("the clouds slide with the wind only so long that they keep their shape, not drawn out into thin bands", async () => {
+  const { FLOW_WINDOW } = await import("../assets/js/render/clouds.js");
+  const { WORLD_SIZE } = await import("../assets/js/world/map.js");
+  const period = (WORLD_SIZE - 1) * 16;
+  /* How much a round cloud is drawn out, as the ratio of its axes, at
+   * three quarters of the way through a slide, where the layer still
+   * shows by half. */
+  let worst = 1, sum = 0, n = 0;
+  for (let s = 0; s < 720; s += 90) {
+    for (let x = 0; x < period; x += 48) {
+      for (let y = 0; y < period; y += 48) {
+        const v = cloudWindAt(x, y, s, period), vx = cloudWindAt(x + 1, y, s, period), vy = cloudWindAt(x, y + 1, s, period);
+        const k = 0.75 * FLOW_WINDOW, a = 1 - k * (vx[0] - v[0]), b = -k * (vy[0] - v[0]), c = -k * (vx[1] - v[1]), d = 1 - k * (vy[1] - v[1]);
+        const A = a * a + c * c, B = a * b + c * d, C = b * b + d * d, root = Math.sqrt((A - C) ** 2 + 4 * B * B);
+        const ratio = Math.sqrt((A + C + root) / (A + C - root));
+        worst = Math.max(worst, ratio);
+        sum += ratio;
+        n++;
+      }
+    }
+  }
+  assert.ok(sum / n < 1.3, `drawn out ${(sum / n).toFixed(2)} times on average`);
+  assert.ok(worst < 1.8, `and ${worst.toFixed(2)} times at most`);
+  assert.equal(720 % FLOW_WINDOW, 0, "the window divides the sky's loop");
+});

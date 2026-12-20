@@ -12,8 +12,8 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { CLOUDS_GLSL, CLOUD_SETUP, cloudDrift } from "./clouds.js";
-import { gpuContext, gpuMipmaps, gpuProgram, gpuTexture } from "./gpu.js";
+import { CLOUDS_GLSL, CLOUD_SETUP, cloudDrift, skySeconds } from "./clouds.js";
+import { gpuContext, gpuMipmaps, gpuProgram, gpuTexture, mipLevels } from "./gpu.js";
 import { grassWind } from "./grass.js";
 import { HDR_BOOST, HDR_FORMAT, hdrAvailable, hdrCanvas, hdrDevice, hdrWanted, onHdrChange } from "./hdr.js";
 import { ATLAS_RAIL } from "../world/map.js";
@@ -36,7 +36,7 @@ var CANVAS_FORMAT = HDR_FORMAT;
 
 /* The clouds' key frames, as cloudKeys() in clouds.js makes them. */
 function gpuCloudKeys(gpu, mipmaps, shape, light) {
-  var n = CLOUD_SETUP.TEXELS, levels = Math.log2(n) + 1;
+  var n = CLOUD_SETUP.TEXELS, levels = mipLevels(n);
   var scratch = gpuTexture(gpu, n, n, "rgba16float", "linear", "repeat", 1);
   var slots = [gpuTexture(gpu, n, n, "rgba16float", "mipmap", "repeat", levels), gpuTexture(gpu, n, n, "rgba16float", "mipmap", "repeat", levels)];
   var keys = [-1, -1];
@@ -135,7 +135,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
     var spectra = WATER_SETUP.initialSpectra(period), cascades = CASCADES.map(function (c, i) {
       var h0 = gpuTexture(gpu, c.n, c.n, "rgba32float", "nearest", "repeat");
       device.queue.writeTexture({ texture: h0.texture }, spectra[i], { bytesPerRow: c.n * 16 }, [c.n, c.n]);
-      var levels = Math.log2(c.n) + 1;
+      var levels = mipLevels(c.n);
       return {
         n: c.n, size: period / c.repeats, h0: h0,
         ping: gpuTexture(gpu, c.n, c.n, "rgba32float", "nearest", "repeat"), pong: gpuTexture(gpu, c.n, c.n, "rgba32float", "nearest", "repeat"),
@@ -318,7 +318,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
         ground.canvas.height = height;
       }
       var encoder = device.createCommandEncoder();
-      var keys = skies.update(encoder, seconds), drift = cloudDrift(seconds, period);
+      var cloudTime = skySeconds(seconds), keys = skies.update(encoder, cloudTime), drift = cloudDrift(cloudTime, period);
       var low = WATER_SETUP.lowGround(width, height, origin, scale);
       sized("ground", low.w, low.h, "rgba8unorm", "nearest");
       var effects = effectsOn();

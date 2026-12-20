@@ -49,6 +49,10 @@ export function gpuContext(device) {
   };
 }
 
+/* How many mipmap levels a texture n texels across has, down to 1 by 1,
+ * a power of two or not (each level half the last, rounded down). */
+export function mipLevels(n) { return Math.floor(Math.log2(n)) + 1; }
+
 /* A texture w by h of `format`, with `levels` mipmap levels, sampled as
  * `filter` and `wrap` (see sampler()), that can be drawn into; its view
  * of level 0 and of every level. */
