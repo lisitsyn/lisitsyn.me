@@ -246,6 +246,9 @@ function start() {
     loaded.splice(5, 0, rollAtlas());
     var view = new Viewport(canvas, new World(seedFromUrl(), TOWN_DATA), loaded, pause);
     view.resize();
+    /* ?at=X,Y centres the view on tile X, Y (as tools/check_hdr.py --at). */
+    var at = /[?&]at=(\d+),(\d+)/.exec(window.location.search);
+    if (at) view.centreOn([+at[1], +at[2]]);
     if (!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) {
       view.attachWater(loaded[0]);
       /* ?profile=1 or sync times the WebGL renderer only, ?profile=frames
