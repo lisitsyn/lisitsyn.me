@@ -1114,16 +1114,30 @@ aircraftMethods.skySprites = function () {
  * blink on. */
 aircraftMethods.aircraftLights = function (over) {
   if (!this.planes || !this.planeTips || !isOn(SHOW_AIRCRAFT)) return [];
-  var out = [], s = this.scale;
+  var out = [];
   this.aircraft.forEach(function (a) {
-    if (aboveClouds(a) !== over || a.gone || !blinkOn(a.blink)) return;
-    var e = this.aircraftSprite(this.planes, a, a.x, a.y, a.z, over);
-    if (!e) return;
-    /* Red on the left wingtip, green on the right. */
-    this.planeTips[a.type][a.dir].forEach(function (p, i) { out.push(lightSprite(p, e[5], e[6], s, i ? NAV_GREEN : null)); });
+    /* Those among the trees and buildings come with their aircraft (landingSprites()). */
+    if (aboveClouds(a) !== over || a.gone || (!over && amongBuildings(a))) return;
+    var e = this.aircraftSprite(this.planes, a, a.x, a.y, a.z, true);
+    if (e) out = out.concat(this.wingtipLights(a, e));
   }, this);
   return out;
 };
+
+/* Aircraft a's wingtip lights, red on the left, green on the right, by
+ * its sprite e, while they blink on. */
+aircraftMethods.wingtipLights = function (a, e) {
+  var s = this.scale;
+  if (!blinkOn(a.blink)) return [];
+  return this.planeTips[a.type][a.dir].map(function (p, i) { return lightSprite(p, e[5], e[6], s, i ? NAV_GREEN : null); });
+};
+
+/* Whether aircraft a, under the clouds, is drawn among the trees and
+ * buildings, behind those nearer the viewer: on the ground, or low over
+ * the runway or the LOW_REACH before it (landingSprites()). */
+function amongBuildings(a) {
+  return a.z <= a.ground || lowOverRunway(a);
+}
 
 /* Landing aircraft below the clouds, as entries like vehicleSprites()'
  * in viewport.js: in the air over everything on the ground (over: true);
@@ -1134,18 +1148,20 @@ aircraftMethods.landingSprites = function () {
   var out = [];
   this.aircraft.forEach(function (a) {
     if (aboveClouds(a) || a.gone) return;
-    var e = this.aircraftSprite(this.planes, a, a.x, a.y, a.z, false);
+    /* To the screen pixel, so it glides (SMOOTH_VEHICLE_SHADER in land.js). */
+    var e = this.aircraftSprite(this.planes, a, a.x, a.y, a.z, true);
     if (!e) return;
     var p = this.nearCamera(a.x, a.y), tx = Math.floor(p[0] / 16), ty = Math.floor(p[1] / 16);
-    if (a.z > a.ground) {
-      /* Low over the runway or the LOW_REACH before it, among the trees
-       * and buildings, so those nearer the viewer cover it; elsewhere over
-       * everything on the ground. */
-      if (lowOverRunway(a)) out.push({ e: e, tx: tx, ty: ty, depth: p[0] + p[1] });
-      else out.push({ e: e, over: true });
+    /* Low over the runway or the LOW_REACH before it, or on the ground,
+     * among the trees and buildings, so those nearer the viewer cover it,
+     * and its wingtip lights, which come right after it, as bright as
+     * lamps (lit); elsewhere over everything on the ground. */
+    if (!amongBuildings(a)) {
+      out.push({ e: e, over: true });
       return;
     }
-    out.push({ e: e, tx: tx, ty: ty, depth: p[0] + p[1], aircraft: true });
+    out.push({ e: e, tx: tx, ty: ty, depth: p[0] + p[1], aircraft: a.z <= a.ground });
+    this.wingtipLights(a, e).forEach(function (l) { out.push({ e: l, lit: true, tx: tx, ty: ty, depth: p[0] + p[1] }); });
   }, this);
   return out.concat(this.dissolveSprites());
 };
@@ -1270,9 +1286,10 @@ aircraftMethods.drawAircraft = function () {
  * towards the centreline, with a hold at its end (HOLD_LEG), drawn in
  * CHART_HOLD_STEPS pieces a turn or a leg; CHART_FAN dashed ways in
  * (mergeRoute()), from points spread along each sequencing leg where
- * aircraft may turn in,
- * lead to the merge point, and the final approach glides from there down
- * onto the runway, over its track on the ground. */
+ * aircraft may turn in, lead to the merge point, those that join the
+ * centreline before it along it, at the heights flown (flown()); and the
+ * final approach glides from there down onto the runway, over its track
+ * on the ground. */
 var AIRPORT_EXTENT = 6 * 16;
 var CHART_LINE = "rgba(252, 252, 252, 0.95)", CHART_FAINT = "rgba(252, 252, 252, 0.6)", CHART_SHADOW = "rgba(0, 0, 0, 0.6)";
 var CHART_FAN = 4, CHART_STEP = 2, CHEVRON = 4, CHART_HOLD_STEPS = 16;
@@ -1352,6 +1369,21 @@ aircraftMethods.drawApproachChart = function () {
   ctx.fillStyle = CHART_LINE;
   var merge = [geo.mx, geo.my, mz];
   function up(p) { return [p[0], p[1], top]; }
+  /* A way in, as world points, at the height an aircraft flies it, every
+   * CHART_STEP along it: level until the glide down takes over
+   * (flyArrival()), so every way in ends on the same line into the merge
+   * point. */
+  function flown(points) {
+    var out = [];
+    points.forEach(function (q, i) {
+      var from = i ? points[i - 1] : q, n = Math.max(1, Math.ceil(Math.hypot(q[0] - from[0], q[1] - from[1]) / CHART_STEP));
+      for (var j = i ? 1 : 0; j <= n; j++) {
+        var x = from[0] + (q[0] - from[0]) * j / n, y = from[1] + (q[1] - from[1]) * j / n;
+        out.push([x, y, geo.ground + Math.min(SEQUENCE_LEVEL, glideHeight(Math.max(x - geo.tx, 0)))]);
+      }
+    });
+    return out;
+  }
   [SIDE].forEach(function (side) {
     var legs = sequencePath(geo, side), ways = [];
     /* Every point CHART_STEP apart along the legs a way in starts from. */
@@ -1363,7 +1395,7 @@ aircraftMethods.drawApproachChart = function () {
       }
     }
     for (var k = 0; k < CHART_FAN && ways.length; k++) {
-      line(ways[Math.round(k * (ways.length - 1) / (CHART_FAN - 1))].map(up).concat([merge]), CHART_FAINT, [2 * s, 2 * s]);
+      line(flown(ways[Math.round(k * (ways.length - 1) / (CHART_FAN - 1))].concat([[geo.mx, geo.my]])), CHART_FAINT, [2 * s, 2 * s]);
     }
     line(legs.map(up), CHART_LINE, []);
     for (i = 1; i < legs.length; i++) {

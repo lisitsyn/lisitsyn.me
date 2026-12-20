@@ -628,3 +628,35 @@ test("with the GPU drawing the aircraft over the clouds, the 2D sky canvas only 
   view.drawAircraft();
   assert.ok(calls.includes("draw"), "drawn on the 2D canvas without the GPU");
 });
+
+test("an aircraft among the buildings has its wingtip lights right after it, behind what covers it; one in the air keeps them over everything", () => {
+  /* Lights on now: the blink's phase put at the start of its on time. */
+  const onNow = () => 1 - ((performance.now() / 1000 / 1.2) % 1);
+  /* A light's image is a canvas (lightSprite() in lights.js). */
+  const hadDocument = "document" in globalThis, realDocument = globalThis.document;
+  globalThis.document = { createElement: () => ({ getContext: () => ({ createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData() {} }) }) };
+  try {
+    const sprite = [{}, 0, 0, 4, 4, 100, 100, 8, 8];
+    const view = {
+      ...aircraftMethods, scale: 2, planes: {}, planeTips: [[[[1, 1], [3, 1]], [[1, 1], [3, 1]], [[1, 1], [3, 1]], [[1, 1], [3, 1]], [[1, 1], [3, 1]], [[1, 1], [3, 1]], [[1, 1], [3, 1]], [[1, 1], [3, 1]]]],
+      aircraftSprite: () => sprite.slice(), nearCamera: (x, y) => [x, y], dissolveSprites: () => [],
+    };
+    const taxiing = { geo, type: 0, dir: 2, x: geo.ax + 40, y: geo.ay + 60, z: geo.ground, ground: geo.ground, blink: onNow() };
+    const flying = { geo, type: 0, dir: 2, x: geo.ax + 400, y: geo.ay + 60, z: geo.ground + 60, ground: geo.ground, blink: onNow() };
+    view.aircraft = [taxiing, flying];
+    const list = view.landingSprites();
+    const at = list.findIndex((v) => v.aircraft);
+    assert.ok(at >= 0, "the taxiing aircraft is among the vehicles");
+    const lights = list.slice(at + 1, at + 3);
+    assert.equal(lights.length, 2);
+    for (const l of lights) {
+      assert.ok(l.lit && !l.over && !l.glow, "lit, as a lamp, not over everything");
+      assert.deepEqual([l.tx, l.ty, l.depth], [list[at].tx, list[at].ty, list[at].depth], "where its aircraft is in the order");
+    }
+    assert.ok(list.some((v) => v.over && !v.lit), "the one in the air over everything");
+    assert.equal(view.aircraftLights(false).length, 2, "only the one in the air's lights go over everything");
+  } finally {
+    if (hadDocument) globalThis.document = realDocument;
+    else delete globalThis.document;
+  }
+});
