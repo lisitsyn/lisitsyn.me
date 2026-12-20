@@ -32,3 +32,32 @@ test("the smooth vehicles' shader reads the textures and uniforms the renderers 
   }
   assert.ok(PLANE_VERTEX_SHADER.includes("-clip.y"), "WebGL's vertex shader turns it the right way up");
 });
+
+test("a uniform array sized by an int constant stays an array, as the shaders that use the headlights need", () => {
+  const fragment = `#version 300 es
+precision highp float;
+const int COUNT = 64;
+uniform vec4 uLights[COUNT];
+uniform int uCount;
+out vec4 fragColor;
+void main() {
+  vec4 sum = vec4(0.0);
+  for (int k = 0; k < uCount; k++) { vec4 h = uLights[k]; sum += h; }
+  fragColor = sum;
+}`;
+  const info = translate(fragment, null, {});
+  assert.match(info.code, /z_uLights: array<vec4f, 64>/);
+  assert.equal(info.uniforms.uLights.type.a, 64);
+  assert.ok(info.uniforms.uCount.offset >= 64 * 16, "the array's room kept, after it");
+  for (const name of ["composite", "smoothVehicle"]) {
+    assert.match(translate(WATER_GLSL[name], name === "smoothVehicle" ? WATER_GLSL.vehicleVertex : null, name === "smoothVehicle" ? { ...vehicleAttributes, flipY: true } : {}).code, /z_uHeadlights: array<vec4f, \d+>/, name);
+  }
+});
+
+test("an array size that is neither a number nor an int constant is an error, not a lone value", () => {
+  assert.throws(() => translate(`#version 300 es
+precision highp float;
+uniform vec4 uLights[UNKNOWN];
+out vec4 fragColor;
+void main() { fragColor = uLights[0]; }`, null, {}), /array size "UNKNOWN"/);
+});

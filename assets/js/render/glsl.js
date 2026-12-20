@@ -110,6 +110,8 @@ function tokenize(source) {
 function Parser(tokens) {
   this.t = tokens;
   this.i = 0;
+  /* Global int constants given by a number, which array sizes may name. */
+  this.ints = {};
 }
 Parser.prototype.peek = function (o) { return this.t[this.i + (o || 0)]; };
 Parser.prototype.next = function () { return this.t[this.i++]; };
@@ -140,9 +142,10 @@ Parser.prototype.type = function () {
 };
 Parser.prototype.arraySize = function () {
   if (!this.accept("[")) return 0;
-  var n = this.next();
+  var n = this.next(), size = n.k === "num" ? parseInt(n.v, 10) : this.ints[n.v];
+  if (!(size > 0)) throw new Error("glsl: array size " + JSON.stringify(n.v) + " is not a number or an int constant near " + this.context());
   this.eat("]");
-  return parseInt(n.v, 10);
+  return size;
 };
 Parser.prototype.withArray = function (t, a) {
   if (!a) return t;
@@ -184,6 +187,7 @@ Parser.prototype.program = function () {
     for (;;) {
       var t = this.withArray(type, this.arraySize()), init = null;
       if (this.accept("=")) init = this.expression(1);
+      if (qualifiers["const"] && t.s === "i" && t.n === 1 && !t.a && init && init.kind === "num") this.ints[name] = parseInt(init.v, 10);
       items.push({ name: name, type: t, init: init });
       if (!this.accept(",")) break;
       name = this.ident();
