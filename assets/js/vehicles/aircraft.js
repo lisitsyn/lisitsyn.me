@@ -126,13 +126,14 @@ var OCTANT = Math.PI / 4;
  * (chooseHold()) so that it is never over a town: at the leg's end, its
  * inbound course the leg's last piece's, towards the centreline, and
  * turning away from the runway, if that keeps HOLD_TOWN_GAP tiles off
- * every town's edge, else the nearest that does, turned, the other way
+ * every town's edge and HOLD_FACTORY_GAP off every factory and power
+ * station, else the nearest that does, turned, the other way
  * round or its fix further back along the leg, and off the airport and
  * the final approach (HOLD_FINAL_GAP world units), and with a way in for
  * the merge point from its fix (mergeRoute()); where none does, the one
  * that keeps farthest off them. The leg, as flown, ends at the hold's
  * fix. */
-var HOLD_LEG = 64, HOLD_STACK = 16, HOLD_NAME = "PURRS", HOLD_TOWN_GAP = 2, HOLD_FINAL_GAP = 40;
+var HOLD_LEG = 64, HOLD_STACK = 16, HOLD_NAME = "PURRS", HOLD_TOWN_GAP = 2, HOLD_FACTORY_GAP = 2, HOLD_FINAL_GAP = 40;
 /* What air traffic control tells an arrival, under its CALLSIGN and a
  * number from CALLSIGN_NUMBERS, rises above it in grey like the money
  * text (money.js), as controllers say it: its fix and level as it sets
@@ -228,6 +229,14 @@ var HOLDING_POINT = 8, LINE_UP = 9;
 var DEPART_TAXI = 10, DEPART_MARGIN = 2;
 var TAKEOFF_ACCEL = 12, LIFTOFF_SPEED = 40, CLIMB_OUT = 22, DEPART_STRAIGHT = 96, DEPART_GONE = 1600;
 var DEPART_HEADINGS = [Math.PI, 3 * Math.PI / 4, -3 * Math.PI / 4, -Math.PI / 2];
+/* So no two fly out alike: each departure goes straight on for
+ * DEPART_STRAIGHT to DEPART_STRAIGHT_MAX, and turns to within
+ * DEPART_SPREAD radians either side of its heading. */
+var DEPART_STRAIGHT_MAX = 220, DEPART_SPREAD = 0.3;
+/* And no two fly in alike: each arrival is turned in no sooner than a
+ * random distance, up to VECTOR_LATE, along its sequencing leg, as ATC
+ * vectors some in sooner than others. */
+var VECTOR_LATE = 200;
 
 /* --- Flights --------------------------------------------------------- */
 
@@ -347,7 +356,8 @@ export function holdTrack(hold, steps) {
 
 /* The hold of `side` for approach g over `world` (see HOLD_NAME): the
  * first, in order of how far it is from the usual one, whose track and
- * middle keep off the towns, the airport and the final: its fix at the
+ * middle keep off the towns, the factories and power stations, the
+ * airport and the final: its fix at the
  * leg's end or up to HOLD_BACK of the leg back from it, every tile,
  * the leg then ending there; its course turned by octants from the leg's
  * there, and round either way. */
@@ -376,7 +386,23 @@ export function chooseHold(g, side, world) {
   }
   options.sort(function (a, b) { return a.off - b.off; });
   /* How far point p is, in tiles, from the edge of the nearest town less
-   * HOLD_TOWN_GAP; -Infinity over the airport or the final. */
+   * HOLD_TOWN_GAP, or from the nearest factory or power station's tile
+   * less HOLD_FACTORY_GAP; -Infinity over the airport or the final. */
+  var n = world.size - 1;
+  function factoryRoom(p) {
+    if (!world.factoryTile) return Infinity;
+    var tx = Math.floor(p[0] / 16), ty = Math.floor(p[1] / 16), reach = HOLD_FACTORY_GAP + 1, least = Infinity;
+    for (var dy = -reach; dy <= reach; dy++) {
+      for (var dx = -reach; dx <= reach; dx++) {
+        var x = ((tx + dx) % n + n) % n, y = ((ty + dy) % n + n) % n;
+        if (world.factoryTile[x + y * world.size] < 0) continue;
+        /* From p to the nearest point of that tile, in tiles. */
+        var ex = Math.max((tx + dx) * 16 - p[0], 0, p[0] - (tx + dx + 1) * 16), ey = Math.max((ty + dy) * 16 - p[1], 0, p[1] - (ty + dy + 1) * 16);
+        least = Math.min(least, Math.hypot(ex, ey) / 16 - HOLD_FACTORY_GAP);
+      }
+    }
+    return least;
+  }
   function room(p) {
     if (p[0] > g.ax - HOLD_FINAL_GAP && p[0] < g.mx + HOLD_FINAL_GAP && Math.abs(p[1] - g.ty) < HOLD_FINAL_GAP) return -Infinity;
     if (p[0] > g.ax - HOLD_FINAL_GAP && p[0] < g.ax + AIRPORT_EXTENT + HOLD_FINAL_GAP && p[1] > g.ay - HOLD_FINAL_GAP && p[1] < g.ay + AIRPORT_EXTENT + HOLD_FINAL_GAP) return -Infinity;
@@ -385,7 +411,7 @@ export function chooseHold(g, side, world) {
       dx -= Math.round(dx / P) * P;
       dy -= Math.round(dy / P) * P;
       return Math.min(least, Math.hypot(dx, dy) / 16 - Math.sqrt(town.radii[0]) - HOLD_TOWN_GAP);
-    }, Infinity);
+    }, factoryRoom(p));
   }
   /* The first clear of them all; or, if none is, the one that keeps farthest off. */
   var best = null;
@@ -456,6 +482,7 @@ export function newArrival(geo, type, x, y, z, side, trail) {
     dir: directionOf(Math.cos(heading), Math.sin(heading)), turn: 0, geo: geo, ground: geo.ground,
     hangar: geo.hangar, side: side, fix: fix, join: [fix[0] - Math.cos(heading) * lead, fix[1] - Math.sin(heading) * lead],
     prev: fix, path: path.slice(1), phase: "inbound", trail: trail || null, place: ++queued,
+    onLeg: 0, vectorAfter: Math.random() * VECTOR_LATE,
   };
 }
 
@@ -781,6 +808,7 @@ function goAround(a) {
   say(a, "GO AROUND, CLIMB " + feet(SEQUENCE_LEVEL));
   a.level = SEQUENCE_LEVEL;
   a.towerCalls = null;
+  a.onLeg = 0;
   a.prev = [a.x, a.y];
   a.path = [[x, g.ty], [x, y], a.fix].concat(holdingFix(g, a.side).leg.slice(1));
   a.turning = false;
@@ -809,7 +837,8 @@ export function flyArrival(a, dt, all) {
   if (a.phase === "goaround" && a.prev === a.fix) a.phase = "arc";
   if (a.phase === "arc") {
     var way = mergeRoute(g, a.x, a.y, a.heading, a.v);
-    if (way && !a.turning && cleared(a, way.length, all)) turnIn(a, way);
+    a.onLeg = (a.onLeg || 0) + a.v * dt;
+    if (way && !a.turning && a.onLeg >= (a.vectorAfter || 0) && cleared(a, way.length, all)) turnIn(a, way);
     else if (!followLegs(a, dt)) {
       /* At the leg's end: in if the runway will likely be clear, else hold. */
       if (way && likelyClear(a, way.length, all)) turnIn(a, way);
@@ -973,7 +1002,8 @@ function takeoffRoll(a, dt) {
   a.at = a.next = null;
   a.left = undefined;
   a.climbed = 0;
-  a.outbound = DEPART_HEADINGS[Math.floor(Math.random() * DEPART_HEADINGS.length)];
+  a.straight = DEPART_STRAIGHT + Math.random() * (DEPART_STRAIGHT_MAX - DEPART_STRAIGHT);
+  a.outbound = DEPART_HEADINGS[Math.floor(Math.random() * DEPART_HEADINGS.length)] + (Math.random() * 2 - 1) * DEPART_SPREAD;
   say(a, "CONTACT DEPARTURE, GOOD DAY");
 }
 
@@ -981,7 +1011,7 @@ function takeoffRoll(a, dt) {
 function flyDeparture(a, dt) {
   a.v = Math.min(FLIGHT_SPEED, a.v + ACCELERATION * dt);
   a.climbed += a.v * dt;
-  if (a.climbed > DEPART_STRAIGHT) turnTowards(a, a.outbound, dt);
+  if (a.climbed > (a.straight || DEPART_STRAIGHT)) turnTowards(a, a.outbound, dt);
   a.x += Math.cos(a.heading) * a.v * dt;
   a.y += Math.sin(a.heading) * a.v * dt;
   a.z = Math.min(FLIGHT_ALTITUDE, a.z + CLIMB_OUT * dt);

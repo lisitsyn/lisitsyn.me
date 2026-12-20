@@ -679,6 +679,42 @@ test("the hold is laid out off every town: turned another way, or round the othe
   assert.deepEqual(holdingFix(clear, 1), usual, "the usual one where nothing is under it");
 });
 
+test("the hold is laid out off every factory and power station too", () => {
+  const usual = holdingFix(geo, 1);
+  /* A world of open land, with a factory's tiles under the far end of the usual hold. */
+  const far = holdTrack(usual, 8)[16], size = 513;
+  const factoryTile = new Int16Array(size * size).fill(-1);
+  const fx = Math.floor(far[0] / 16), fy = Math.floor(far[1] / 16);
+  for (let y = fy - 1; y <= fy + 1; y++) for (let x = fx - 1; x <= fx + 1; x++) factoryTile[x + y * size] = 0;
+  const hold = holdingFix(approachGeometry([1000, 2000, 24], { size, towns: [], factoryTile }), 1);
+  assert.notDeepEqual([hold.inbound, hold.turn], [usual.inbound, usual.turn], "not the usual one");
+  for (const p of holdTrack(hold, 16)) {
+    const tx = Math.floor(p[0] / 16), ty = Math.floor(p[1] / 16);
+    assert.ok(Math.max(Math.abs(tx - fx), Math.abs(ty - fy)) > 1 + 1, `off the factory at ${p.map(Math.round)}`);
+  }
+});
+
+test("on real maps the hold keeps off the factories and power stations", async () => {
+  const { World } = await import("../assets/js/world/world.js");
+  const { TOWN_DATA } = await import("../assets/js/world/towndata.js");
+  const { aircraftMethods } = await import("../assets/js/vehicles/aircraft.js");
+  let clear = 0, seen = 0;
+  for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+    const w = new World(seed, TOWN_DATA);
+    if (!w.airport) continue;
+    seen++;
+    const view = { world: w };
+    const corner = [w.airport.x * 16, w.airport.y * 16, w.airport.level * 8];
+    const hold = holdingFix(aircraftMethods.approachFor.call(view, corner), 1), n = w.size - 1;
+    const over = holdTrack(hold, 16).some((p) => {
+      const tx = ((Math.floor(p[0] / 16) % n) + n) % n, ty = ((Math.floor(p[1] / 16) % n) + n) % n;
+      return w.factoryTile[tx + ty * w.size] >= 0;
+    });
+    if (!over) clear++;
+  }
+  assert.ok(seen >= 6 && clear === seen, `${clear} of ${seen} holds off every factory`);
+});
+
 test("an aircraft holding where the hold is laid out another way flies it and comes back to the fix", () => {
   const laid = { ...geo, holds: { 1: { ...holdingFix(geo, 1), inbound: holdingFix(geo, 1).inbound + Math.PI / 2, turn: -1 } } };
   const a = newArrival(laid, 0, 1600, 2400, 200, 1);
@@ -698,4 +734,16 @@ test("an aircraft holding where the hold is laid out another way flies it and co
   }
   assert.ok(laps >= 3, `${laps} laps`);
   assert.ok(worst < 12, `on the track as published, ${worst.toFixed(1)} off at most`);
+});
+
+test("lone arrivals from the same place are turned in at different points along the leg, not all on one track", () => {
+  const turnIns = [];
+  for (let n = 0; n < 12; n++) {
+    const a = newArrival(geo, 0, 1600, 1600, 200, -1);
+    while (a.phase !== "merge" && flyArrival(a, DT, [a]));
+    turnIns.push([a.x, a.y]);
+  }
+  const xs = turnIns.map((p) => p[0]), ys = turnIns.map((p) => p[1]);
+  const spread = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+  assert.ok(spread > 5 * 16, `turn-ins spread over ${(spread / 16).toFixed(1)} tiles`);
 });
