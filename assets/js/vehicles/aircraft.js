@@ -116,15 +116,23 @@ var MISSED = 48;
 var CLIMB_RATE = 20;
 var OCTANT = Math.PI / 4;
 /* Holding, as published on the approach chart: an aircraft not cleared
- * to turn in by its sequencing leg's end holds there, the leg's end its
- * holding fix and the leg's last piece, towards the centreline, its
- * inbound course. At the fix it turns away from the runway through a
- * half circle, flies HOLD_LEG world units outbound, turns back through
- * another and flies inbound to the fix, where it turns in if the runway
- * will likely be clear, else holds again; cleared() may let it turn in
- * on the inbound leg. Aircraft holding at a fix at once are stacked
- * HOLD_STACK apart, the first in lowest. */
-var HOLD_LEG = 64, HOLD_STACK = 16;
+ * to turn in by its sequencing leg's end holds there, at the holding fix
+ * HOLD_NAME. At the fix it turns, the hold's way, onto the outbound leg,
+ * flies HOLD_LEG world units along it, turns back through a half circle
+ * and flies the inbound course to the fix, where it turns in if the
+ * runway will likely be clear, else holds again; cleared() may let it
+ * turn in on the inbound leg. Aircraft holding at a fix at once are
+ * stacked HOLD_STACK apart, the first in lowest. The hold is laid out
+ * (chooseHold()) so that it is never over a town: at the leg's end, its
+ * inbound course the leg's last piece's, towards the centreline, and
+ * turning away from the runway, if that keeps HOLD_TOWN_GAP tiles off
+ * every town's edge, else the nearest that does, turned, the other way
+ * round or its fix further back along the leg, and off the airport and
+ * the final approach (HOLD_FINAL_GAP world units), and with a way in for
+ * the merge point from its fix (mergeRoute()); where none does, the one
+ * that keeps farthest off them. The leg, as flown, ends at the hold's
+ * fix. */
+var HOLD_LEG = 64, HOLD_STACK = 16, HOLD_NAME = "PURRS", HOLD_TOWN_GAP = 2, HOLD_FINAL_GAP = 40;
 /* What air traffic control tells an arrival, under its CALLSIGN and a
  * number from CALLSIGN_NUMBERS, rises above it in grey like the money
  * text (money.js), as controllers say it: its fix and level as it sets
@@ -274,7 +282,7 @@ aircraftMethods.launchAircraft = function () {
   var su = this.cu + (Math.random() - 0.5) * halfW, sv = this.cv + (Math.random() - 0.5) * halfH;
   /* Inverse of RemapCoords() at height z, at the airport's copy. */
   var cx = (sv + z - su / 2) / 2, cy = (sv + z + su / 2) / 2;
-  var geo = approachGeometry(corner), side = SIDE;
+  var geo = this.approachFor(corner), side = SIDE;
   /* Back from that point until off screen: a world unit moves the
    * aircraft at least 2 screen pixels, past the screen's half diagonal
    * and the sprite's size. */
@@ -296,14 +304,111 @@ aircraftMethods.launchAircraft = function () {
 };
 
 /* Where the approach lies for an airport with its north corner at
- * corner[0], corner[1] and its ground at corner[2]. */
-export function approachGeometry(corner) {
+ * corner[0], corner[1] and its ground at corner[2]; with `world`, its
+ * hold laid out off the towns (chooseHold()). */
+export function approachGeometry(corner, world) {
   var tx = corner[0] + TOUCHDOWN[0], ty = corner[1] + TOUCHDOWN[1];
-  return {
+  var g = {
     ax: corner[0], ay: corner[1], ground: corner[2], tx: tx, ty: ty, mx: tx + MERGE, my: ty,
     hangar: [corner[0] + HANGAR_TILE[0] * 16, corner[1] + HANGAR_TILE[1] * 16],
   };
+  if (world) {
+    g.holds = {};
+    g.holds[SIDE] = chooseHold(g, SIDE, world);
+  }
+  return g;
 }
+
+/* The hold of `side` (HOLD_NAME), as { fix, inbound, turn, leg }:
+ * where, the inbound course, which way it turns, +1 or -1 radians a
+ * radian, and the sequencing leg as flown, which ends at the fix. */
+export function holdingFix(g, side) {
+  if (g.holds && g.holds[side]) return g.holds[side];
+  var legs = sequencePath(g, side), fix = legs[legs.length - 1];
+  return { fix: fix, inbound: headingOf(legs[legs.length - 2], fix), turn: side, leg: legs };
+}
+
+/* Hold `hold` as flown, the world points round it every `steps`th of a
+ * turn or a leg, from the fix. */
+export function holdTrack(hold, steps) {
+  var p = hold.fix.slice(), h = hold.inbound, track = [p.slice()], r = ARC_SPEED / TURN_RATE;
+  [Math.PI, HOLD_LEG, Math.PI, HOLD_LEG].forEach(function (piece, k) {
+    for (var n = 0; n < steps; n++) {
+      if (k % 2 === 0) {
+        var dh = hold.turn * piece / steps, chord = 2 * r * Math.sin(Math.abs(dh) / 2);
+        p = [p[0] + Math.cos(h + dh / 2) * chord, p[1] + Math.sin(h + dh / 2) * chord];
+        h += dh;
+      } else p = [p[0] + Math.cos(h) * piece / steps, p[1] + Math.sin(h) * piece / steps];
+      track.push(p.slice());
+    }
+  });
+  return track;
+}
+
+/* The hold of `side` for approach g over `world` (see HOLD_NAME): the
+ * first, in order of how far it is from the usual one, whose track and
+ * middle keep off the towns, the airport and the final: its fix at the
+ * leg's end or up to HOLD_BACK of the leg back from it, every tile,
+ * the leg then ending there; its course turned by octants from the leg's
+ * there, and round either way. */
+var HOLD_BACK = 0.8;
+export function chooseHold(g, side, world) {
+  var usual = holdingFix(g, side), legs = usual.leg, P = (world.size - 1) * 16, options = [];
+  var pieces = [], total = 0;
+  for (var j = 1; j < legs.length; j++) {
+    var length = Math.hypot(legs[j][0] - legs[j - 1][0], legs[j][1] - legs[j - 1][1]);
+    pieces.push({ from: legs[j - 1], to: legs[j], length: length, index: j });
+    total += length;
+  }
+  for (var back = 0; back <= total * HOLD_BACK; back += 16) {
+    /* The point `back` along the leg from its end, and the leg up to it. */
+    var left = back, at = pieces.length - 1;
+    while (at > 0 && left > pieces[at].length) left -= pieces[at--].length;
+    var piece = pieces[at], f = 1 - left / piece.length, course = headingOf(piece.from, piece.to);
+    var fix = [piece.from[0] + (piece.to[0] - piece.from[0]) * f, piece.from[1] + (piece.to[1] - piece.from[1]) * f];
+    var leg = legs.slice(0, piece.index).concat([fix]);
+    for (var k = 0; k < 8; k++) {
+      [side, -side].forEach(function (turn, i) {
+        var inbound = course + k * OCTANT;
+        options.push({ fix: fix, inbound: inbound, turn: turn, leg: leg, off: back / 16 + Math.abs(angleDiff(inbound, course)) * 2 + i });
+      });
+    }
+  }
+  options.sort(function (a, b) { return a.off - b.off; });
+  /* How far point p is, in tiles, from the edge of the nearest town less
+   * HOLD_TOWN_GAP; -Infinity over the airport or the final. */
+  function room(p) {
+    if (p[0] > g.ax - HOLD_FINAL_GAP && p[0] < g.mx + HOLD_FINAL_GAP && Math.abs(p[1] - g.ty) < HOLD_FINAL_GAP) return -Infinity;
+    if (p[0] > g.ax - HOLD_FINAL_GAP && p[0] < g.ax + AIRPORT_EXTENT + HOLD_FINAL_GAP && p[1] > g.ay - HOLD_FINAL_GAP && p[1] < g.ay + AIRPORT_EXTENT + HOLD_FINAL_GAP) return -Infinity;
+    return (world.towns || []).reduce(function (least, town) {
+      var dx = p[0] - (town.x * 16 + 8), dy = p[1] - (town.y * 16 + 8);
+      dx -= Math.round(dx / P) * P;
+      dy -= Math.round(dy / P) * P;
+      return Math.min(least, Math.hypot(dx, dy) / 16 - Math.sqrt(town.radii[0]) - HOLD_TOWN_GAP);
+    }, Infinity);
+  }
+  /* The first clear of them all; or, if none is, the one that keeps farthest off. */
+  var best = null;
+  for (var i = 0; i < options.length; i++) {
+    /* From its fix, on its inbound course, a way in for the merge point. */
+    if (!mergeRoute(g, options[i].fix[0], options[i].fix[1], options[i].inbound, ARC_SPEED)) continue;
+    var track = holdTrack(options[i], 8), mid = track[Math.floor(track.length / 2)];
+    /* The middle of the oval too, so no town sits inside it. */
+    var inside = [(options[i].fix[0] + mid[0]) / 2, (options[i].fix[1] + mid[1]) / 2];
+    var least = track.concat([inside]).reduce(function (m, p) { return Math.min(m, room(p)); }, Infinity);
+    var hold = { fix: options[i].fix, inbound: options[i].inbound, turn: options[i].turn, leg: options[i].leg };
+    if (least >= 0) return hold;
+    if (!best || least > best.least) best = { hold: hold, least: least };
+  }
+  return best ? best.hold : usual;
+}
+
+/* The approach to the airport at `corner` (approachGeometry()), with its
+ * hold laid out for this map, worked out once for each place it is. */
+aircraftMethods.approachFor = function (corner) {
+  var key = corner.join(), held = this.approaches || (this.approaches = {});
+  return held[key] || (held[key] = approachGeometry(corner, this.world));
+};
 
 /* The sequencing leg of `side` (+1 towards +y), its fix first. */
 export function sequencePath(geo, side) {
@@ -344,7 +449,7 @@ export function inboundStart(geo, side, cx, cy, reach) {
 var queued = 0;
 
 export function newArrival(geo, type, x, y, z, side, trail) {
-  var path = sequencePath(geo, side), fix = path[0], heading = Math.atan2(fix[1] - y, fix[0] - x);
+  var path = holdingFix(geo, side).leg, fix = path[0], heading = Math.atan2(fix[1] - y, fix[0] - x);
   var lead = Math.min(turnLead(FLIGHT_SPEED, angleDiff(headingOf(fix, path[1]), heading)), Math.hypot(fix[0] - x, fix[1] - y));
   return {
     type: type, x: x, y: y, z: z, v: FLIGHT_SPEED, heading: heading,
@@ -599,11 +704,6 @@ function feet(level) {
   return FEET_SEQUENCE + Math.round((level - SEQUENCE_LEVEL) / FEET_STEP) * FEET_STEP_FEET;
 }
 
-/* The holding fix of `side` (HOLD_LEG): where, and the inbound course. */
-export function holdingFix(g, side) {
-  var legs = sequencePath(g, side), fix = legs[legs.length - 1];
-  return { fix: fix, inbound: headingOf(legs[legs.length - 2], fix) };
-}
 
 /* Aircraft a, at its leg's end and not cleared, holds there: the lowest
  * level free in the stack at its fix among all aircraft `all`. */
@@ -613,21 +713,27 @@ function enterHold(a, all) {
   var taken = all.filter(function (b) { return b !== a && b.phase === "hold" && b.side === a.side; }).map(function (b) { return b.level; });
   for (var level = SEQUENCE_LEVEL; taken.indexOf(level) >= 0; level += HOLD_STACK);
   a.level = level;
-  say(a, "HOLD AT " + FIX_NAMES[a.side] + (level > SEQUENCE_LEVEL ? ", MAINTAIN " + feet(level) : " AS PUBLISHED"));
+  say(a, "HOLD AT " + HOLD_NAME + (level > SEQUENCE_LEVEL ? ", MAINTAIN " + feet(level) : " AS PUBLISHED"));
 }
 
 /* Fly aircraft a round its hold (HOLD_LEG) for dt seconds, among all
- * aircraft `all`: stage 0 the turn outbound, 1 the outbound leg, 2 the
- * turn inbound, 3 the inbound leg to the fix. */
+ * aircraft `all`: stage 0 the turn onto the outbound leg, from whatever
+ * way it comes, 1 the outbound leg, 2 the turn inbound, 3 the inbound
+ * leg to the fix. */
 function flyHold(a, dt, all) {
   var h = a.holding, hold = holdingFix(a.geo, a.side), way;
   if (h.stage === 0 || h.stage === 2) {
-    /* Away from the runway: the way that turns +x first. */
-    var turn = TURN_RATE * dt;
-    a.heading += a.side * turn;
+    /* The hold's way round, as far as onto the leg's course. */
+    if (h.need === undefined) {
+      var want = hold.inbound + (h.stage === 0 ? Math.PI : 0);
+      h.need = ((hold.turn * (want - a.heading)) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+    }
+    var turn = Math.min(TURN_RATE * dt, h.need - h.done);
+    a.heading += hold.turn * turn;
     h.done += turn;
-    if (h.done < Math.PI) return;
+    if (h.done < h.need) return;
     h.done = 0;
+    h.need = undefined;
     h.stage++;
     a.heading = hold.inbound + (h.stage === 1 ? Math.PI : 0);
     if (h.stage === 3) {
@@ -676,7 +782,7 @@ function goAround(a) {
   a.level = SEQUENCE_LEVEL;
   a.towerCalls = null;
   a.prev = [a.x, a.y];
-  a.path = [[x, g.ty], [x, y], a.fix].concat(sequencePath(g, a.side).slice(1));
+  a.path = [[x, g.ty], [x, y], a.fix].concat(holdingFix(g, a.side).leg.slice(1));
   a.turning = false;
 }
 
@@ -1319,7 +1425,7 @@ aircraftMethods.approachChartKey = function () {
 aircraftMethods.drawApproachChart = function () {
   var c = this.approachChart && this.airportCorner();
   if (!c) return;
-  var geo = approachGeometry(c), ctx = this.ctx, s = this.scale, o = this.originAt(c[0], c[1]);
+  var geo = this.approachFor(c), ctx = this.ctx, s = this.scale, o = this.originAt(c[0], c[1]);
   var top = geo.ground + SEQUENCE_LEVEL, mz = geo.ground + Math.min(SEQUENCE_LEVEL, glideHeight(MERGE));
   function at(p) { return [o[0] + (p[1] - p[0]) * 2 * s, o[1] + (p[0] + p[1] - p[2]) * s]; }
   function line(points, colour, dash) {
@@ -1385,7 +1491,7 @@ aircraftMethods.drawApproachChart = function () {
     return out;
   }
   [SIDE].forEach(function (side) {
-    var legs = sequencePath(geo, side), ways = [];
+    var legs = holdingFix(geo, side).leg, ways = [];
     /* Every point CHART_STEP apart along the legs a way in starts from. */
     for (var i = 1; i < legs.length; i++) {
       var p = legs[i - 1], q = legs[i], h = headingOf(p, q), n = Math.hypot(q[0] - p[0], q[1] - p[1]);
@@ -1404,21 +1510,13 @@ aircraftMethods.drawApproachChart = function () {
     }
     marker(up(legs[0]));
     label(up(legs[0]), FIX_NAMES[side], false);
-    /* The hold at the leg's end, as flown (flyHold()). */
-    var hold = holdingFix(geo, side), p = hold.fix.slice(), h = hold.inbound, track = [up(p)], r = ARC_SPEED / TURN_RATE;
-    [Math.PI, HOLD_LEG, Math.PI, HOLD_LEG].forEach(function (piece, k) {
-      for (var n = 0; n < CHART_HOLD_STEPS; n++) {
-        if (k % 2 === 0) {
-          var dh = side * piece / CHART_HOLD_STEPS, chord = 2 * r * Math.sin(Math.abs(dh) / 2);
-          p = [p[0] + Math.cos(h + dh / 2) * chord, p[1] + Math.sin(h + dh / 2) * chord];
-          h += dh;
-        } else p = [p[0] + Math.cos(h) * piece / CHART_HOLD_STEPS, p[1] + Math.sin(h) * piece / CHART_HOLD_STEPS];
-        track.push(up(p));
-      }
-    });
+    /* The hold at the leg's end, as flown (flyHold()), and its fix. */
+    var hold = holdingFix(geo, side), track = holdTrack(hold, CHART_HOLD_STEPS).map(up);
     line(track, CHART_LINE, []);
     var mid = CHART_HOLD_STEPS + CHART_HOLD_STEPS / 2;
     chevron(track[mid - 1], track[mid]);
+    marker(up(hold.fix));
+    label(up(hold.fix), HOLD_NAME, true);
   });
   var glide = [], ground = [];
   for (var d = MERGE; d >= 0; d -= 4) {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { directionOf } from "../assets/js/vehicles/helicopter.js";
 import { makeRandom } from "../assets/js/world/random.js";
-import { AIRCRAFT_VIEW_BOXES, aircraftMethods, approachGeometry, dissolveAt, dissolvePoints, flyArrival, glideHeight, flyLanding, holdingFix, takeoffClear, inboundStart, landingRoute, likelyClear, lowOverRunway, newArrival, runwayLeft, sequencePath, toTouchdown } from "../assets/js/vehicles/aircraft.js";
+import { AIRCRAFT_VIEW_BOXES, aircraftMethods, approachGeometry, dissolveAt, dissolvePoints, flyArrival, glideHeight, flyLanding, holdTrack, holdingFix, takeoffClear, inboundStart, landingRoute, likelyClear, lowOverRunway, newArrival, runwayLeft, sequencePath, toTouchdown } from "../assets/js/vehicles/aircraft.js";
 
 /* The same random numbers every run, so every test flies the same. */
 let realRandom;
@@ -480,7 +480,7 @@ test("an arrival not cleared by its leg's end holds there on a racetrack away fr
     if (back > 32) wasOut = true;
     if (wasOut && back < 2) { laps++; wasOut = false; }
   });
-  assert.equal(calls[0], "HOLD AT NAPPY AS PUBLISHED", "told to hold");
+  assert.equal(calls[0], "HOLD AT PURRS AS PUBLISHED", "told to hold");
   assert.ok(laps >= 3, `round the racetrack ${laps} times`);
   assert.ok(far > 50 && wide > 40, `a racetrack, ${far.toFixed(0)} long and ${wide.toFixed(0)} wide`);
   assert.equal(a.phase, "hold", "holding while the one ahead has not turned in");
@@ -502,7 +502,7 @@ test("a second aircraft holding at a fix is stacked a level above, and told so",
   assert.equal(a.phase, "hold");
   assert.equal(b.phase, "hold");
   assert.equal(b.level - a.level, 16, "a level above");
-  assert.ok(callsB.includes("HOLD AT NAPPY, MAINTAIN 5000"), callsB.join(" / "));
+  assert.ok(callsB.includes("HOLD AT PURRS, MAINTAIN 5000"), callsB.join(" / "));
 });
 
 test("control clears an arrival for the approach, to land with the wind, and to vacate the runway towards its stand", () => {
@@ -659,4 +659,43 @@ test("an aircraft among the buildings has its wingtip lights right after it, beh
     if (hadDocument) globalThis.document = realDocument;
     else delete globalThis.document;
   }
+});
+
+test("the hold is laid out off every town: turned another way, or round the other way, where the usual one is over one", () => {
+  const usual = holdingFix(geo, 1);
+  /* A world of open land, with a town under the far end of the usual hold. */
+  const far = holdTrack(usual, 8)[16];
+  const town = { x: Math.floor(far[0] / 16), y: Math.floor(far[1] / 16), radii: [4] };
+  const world = { size: 513, towns: [town] };
+  const laid = approachGeometry([1000, 2000, 24], world);
+  const hold = holdingFix(laid, 1);
+  assert.notDeepEqual([hold.inbound, hold.turn], [usual.inbound, usual.turn], "not the usual one");
+  assert.deepEqual(hold.fix, usual.fix, "at the leg's end still");
+  for (const p of holdTrack(hold, 8)) {
+    assert.ok(Math.hypot(p[0] - (town.x * 16 + 8), p[1] - (town.y * 16 + 8)) / 16 >= 2 + 2, `off the town at ${p.map(Math.round)}`);
+    assert.ok(!(p[0] > geo.ax - 40 && p[0] < geo.mx + 40 && Math.abs(p[1] - geo.ty) < 40), "off the final approach");
+  }
+  const clear = approachGeometry([1000, 2000, 24], { size: 513, towns: [] });
+  assert.deepEqual(holdingFix(clear, 1), usual, "the usual one where nothing is under it");
+});
+
+test("an aircraft holding where the hold is laid out another way flies it and comes back to the fix", () => {
+  const laid = { ...geo, holds: { 1: { ...holdingFix(geo, 1), inbound: holdingFix(geo, 1).inbound + Math.PI / 2, turn: -1 } } };
+  const a = newArrival(laid, 0, 1600, 2400, 200, 1);
+  a.departs = false;
+  const ahead = { place: 0, phase: "arc", side: -1 };
+  const hold = laid.holds[1], track = holdTrack(hold, 16);
+  let laps = 0, away = false, worst = 0, flown = 0;
+  for (let t = 0; t < 120; t += DT) {
+    flyArrival(a, DT, [a, ahead]);
+    if (a.phase !== "hold") continue;
+    flown += DT;
+    const d = Math.hypot(a.x - hold.fix[0], a.y - hold.fix[1]);
+    if (d > 60) away = true;
+    if (away && d < 4) { laps++; away = false; }
+    /* After the first lap, on the published track. */
+    if (laps >= 1) worst = Math.max(worst, Math.min(...track.map((p) => Math.hypot(p[0] - a.x, p[1] - a.y))));
+  }
+  assert.ok(laps >= 3, `${laps} laps`);
+  assert.ok(worst < 12, `on the track as published, ${worst.toFixed(1)} off at most`);
 });
