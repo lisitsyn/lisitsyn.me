@@ -17,7 +17,7 @@ import { BEACH_GLSL, BEACH_REACH, SWASH_GLSL } from "../beach.js";
 import { CLOUD_GLSL } from "../clouds.js";
 import { P3_GLSL, glsl, glslConsts } from "../gl.js";
 import { GRASS_GLSL, GRASS_MOTION_GLSL, HILL_GLSL } from "../grass.js";
-import { GROUND_GLSL, MARK_TEST, NOISE_GLSL, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_DIM, SHADOW_MARK, STANDING_MARK, TEXT_MARK } from "./common.js";
+import { GLOW, GROUND_GLSL, MARK_TEST, NOISE_GLSL, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_DIM, SHADOW_MARK, STANDING, STANDING_MARK, TEXT_MARK } from "./common.js";
 
 /* The ground's alpha where it is grass, for the composite shader to
  * move it in the wind. */
@@ -55,6 +55,44 @@ var LAMP_LIGHT = [1.1, 0.74, 0.36], HEADLIGHT = [2.4, 2.3, 2.0];
  * its alpha for the swash; grass has alpha GRASS_ALPHA, for the wind and
  * the pushes in the composite shader; everything else has alpha 1. The water's MARK
  * is left as it is. Rows are as in the ground canvas: row 0 at the top. */
+/* GLSL: the ground's height (uHeight) at a world point, and the ground
+ * point under a sprite pixel; for COMPOSITE_SHADER and
+ * SMOOTH_VEHICLE_SHADER, after a uPeriod uniform. */
+var GROUND_POINT_GLSL = `uniform sampler2D uHeight;
+/* The ground's height at world point w, as World.pixelZ(): corner
+ * heights, a level 8 units, between them bilinearly (texel centres are
+ * the corners, half a tile from the tiles' middles). */
+float heightAt(vec2 w) {
+  return texture(uHeight, (w + 8.0) / uPeriod).r * 255.0 * 8.0;
+}
+/* The world point on the ground under sprite pixel 'at': along the
+ * line of sight (screen v = x + y - z, u = 2 (y - x)) from where it
+ * meets height 0 until it meets the ground. Slopes rise at most half a
+ * unit a unit, so each step at least halves the error. */
+vec3 groundPoint(vec2 at) {
+  vec3 p = vec3(vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5, 0.0);
+  for (int i = 0; i < 5; i++) {
+    p.z = heightAt(p.xy);
+    p.xy = vec2(at.y + p.z - at.x * 0.5, at.y + p.z + at.x * 0.5) * 0.5;
+  }
+  return p;
+}
+`;
+
+/* GLSL, after GROUND_POINT_GLSL, NIGHT_GLSL and HEADLIGHT_GLSL: at night,
+ * colour 'shown' (as the canvas has it) of what stands at ground point
+ * g: under the moon (night()), and lit by the lamps there
+ * (groundTexels() in citylights.js), and, when 'low' (the ground or a
+ * vehicle on it, not a building or tree, whose walls the beams pass
+ * under), by the road vehicles' headlights, as its colour by day lets
+ * it be. */
+var NIGHT_LIT_GLSL = `vec3 nightLit(vec3 shown, vec3 g, bool low) {
+  float lamp = texture(uHeight, (g.xy + 8.0) / uPeriod).g;
+  float beams = low ? headlightsAt(g.xy) : 0.0;
+  return p3Encode(p3Linear(night(shown)) + p3Linear(shown) * (LAMP_LIGHT * lamp + HEADLIGHT * beams));
+}
+`;
+
 export var GRASS_SHADER = glsl`#version 300 es
 precision highp float;
 ${glslConsts({ BEACH_REACH, GRASS_ALPHA, WINDOW_ALPHA })}
@@ -115,25 +153,7 @@ ${EFFECTS_GLSL}
 ${GRASS_GLSL}
 ${SWASH_GLSL}
 ${CLOUD_GLSL}
-uniform sampler2D uHeight;
-/* The ground's height at world point w, as World.pixelZ(): corner
- * heights, a level 8 units, between them bilinearly (texel centres are
- * the corners, half a tile from the tiles' middles). */
-float heightAt(vec2 w) {
-  return texture(uHeight, (w + 8.0) / uPeriod).r * 255.0 * 8.0;
-}
-/* The world point on the ground under sprite pixel 'at': along the
- * line of sight (screen v = x + y - z, u = 2 (y - x)) from where it
- * meets height 0 until it meets the ground. Slopes rise at most half a
- * unit a unit, so each step at least halves the error. */
-vec3 groundPoint(vec2 at) {
-  vec3 p = vec3(vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5, 0.0);
-  for (int i = 0; i < 5; i++) {
-    p.z = heightAt(p.xy);
-    p.xy = vec2(at.y + p.z - at.x * 0.5, at.y + p.z + at.x * 0.5) * 0.5;
-  }
-  return p;
-}
+${GROUND_POINT_GLSL}
 ${GRASS_MOTION_GLSL}
 uniform sampler2D uTrees;
 /* The wind on the trees about sprite pixel 'at', for treeSway(): how
@@ -170,12 +190,6 @@ bool standing(vec2 xy) {
   vec4 o = texture(uOrder, groundUV(xy));
   return o.r > 0.5 / 255.0 || o.g > 0.5 / 255.0;
 }
-/* At night, colour 'shown' (as the canvas has it) of what stands at
- * ground point g: under the moon (night()), and lit by the lamps there
- * (groundTexels() in citylights.js), and, when 'low' (the ground or a
- * vehicle on it, not a building or tree, whose walls the beams pass
- * under), by the road vehicles' headlights, as its colour by day lets
- * it be. */
 /* The random number that decides whether the room at sprite pixel 'at'
  * is lit (WINDOW_LIT of them are). */
 float roomPick(vec2 at) {
@@ -201,11 +215,7 @@ float windowHalo(vec2 xy, vec2 at) {
   }
   return sum / total * 2.0;
 }
-vec3 nightLit(vec3 shown, vec3 g, bool low) {
-  float lamp = texture(uHeight, (g.xy + 8.0) / uPeriod).g;
-  float beams = low ? headlightsAt(g.xy) : 0.0;
-  return p3Encode(p3Linear(night(shown)) + p3Linear(shown) * (LAMP_LIGHT * lamp + HEADLIGHT * beams));
-}
+${NIGHT_LIT_GLSL}
 void main() {
   /* The middle of the canvas pixels this pixel covers, rows down. */
   vec2 xy = uLowGrid + (floor(gl_FragCoord.xy) - 0.5) * uSeaScale;
@@ -350,5 +360,78 @@ void main() {
    * common.js): their light over the night, brighter in HDR. */
   float glow = 1.0 - sea.a;
   if (glow > 0.0) shown = p3Encode(p3Linear(shown) + REFLECTED_WINDOW * glow * (1.0 + uHdrBoost * WINDOW_GLOW));
+  fragColor = vec4(shown, 1.0);
+}`;
+
+/* The vehicles that move (vehicleSprites() and the like in viewport.js),
+ * but for the shadows and the Swiss roll, which stay on the land's layer
+ * (VEHICLE_SHADER): straight onto the canvas, after UPSCALE_SHADER, at
+ * its full resolution, so they glide a screen pixel at a time rather
+ * than step a sprite pixel, each its sprite's pixels as squares uSeaScale
+ * screen pixels wide wherever it is. As instances (VEHICLE_FIELDS), aTo
+ * in canvas pixels, with PLANE_VERTEX_SHADER for WebGL, or
+ * VEHICLE_VERTEX_SHADER and flipY for WebGPU. Each screen pixel goes by
+ * the land's pixel under it, as VEHICLE_SHADER's do: behind the trees and
+ * buildings nearer the viewer (uOrder) and the Swiss roll where it is in
+ * front (ROLL_MARK on the vehicles' layer, uRollOrder); and is shaded as
+ * COMPOSITE_SHADER shades a vehicle there: under the clouds' shadows,
+ * and at night under the moon and the lamps and, but for what stands
+ * (STANDING), the headlights; a light or the money text (GLOW) as bright
+ * as HDR goes. */
+export var SMOOTH_VEHICLE_SHADER = glsl`#version 300 es
+precision highp float;
+${glslConsts({ GLOW, STANDING, ROLL_MARK, LAMP_LIGHT, HEADLIGHT }, { MODE_NIGHT })}
+uniform sampler2D uVehicles;
+uniform sampler2D uRail;
+uniform sampler2D uOrder;
+uniform sampler2D uVehicleLayer;
+uniform vec2 uSize;
+uniform vec2 uLowGrid;
+uniform float uSeaScale;
+uniform vec2 uOrigin;
+uniform float uPeriod;
+uniform float uRollOrder;
+/* For NOISE_GLSL's surf and the clouds' wobble. */
+uniform float uLoop;
+uniform float uSurf;
+uniform sampler2D uClouds;
+uniform sampler2D uCloudsNext;
+uniform float uCloudBlend;
+uniform vec2 uCloudDrift;
+uniform bool uP3;
+flat in vec4 vFrom;
+flat in vec4 vTo;
+flat in vec2 vMeta;
+in vec2 vAt;
+out vec4 fragColor;
+${P3_GLSL}
+${NOISE_GLSL}
+${EFFECTS_GLSL}
+${CLOUD_GLSL}
+${GROUND_GLSL}
+${GROUND_POINT_GLSL}
+${NIGHT_GLSL}
+${HEADLIGHT_GLSL}
+${NIGHT_LIT_GLSL}
+void main() {
+  ivec2 p = ivec2(vFrom.xy + floor(vAt * vFrom.zw / vTo.zw));
+  vec4 c = abs(vMeta.x - 1.0) < 0.5 ? texelFetch(uRail, p, 0) : texelFetch(uVehicles, p, 0);
+  if (c.a < 0.5) discard;
+  /* The land's pixel under this screen pixel, as UPSCALE_SHADER finds
+   * it, and the middle of the screen pixels it covers, rows down. */
+  vec2 xy = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y);
+  vec2 land = floor((xy - uLowGrid) / uSeaScale) + 1.0;
+  vec2 q = uLowGrid + (land - 0.5) * uSeaScale;
+  vec4 o = texture(uOrder, groundUV(q));
+  if (floor(o.r * 255.0 + 0.5) * 256.0 + floor(o.g * 255.0 + 0.5) > vMeta.y) discard;
+  vec4 layer = texelFetch(uVehicleLayer, ivec2(land), 0);
+  if (abs(layer.a - ROLL_MARK) < 0.1 && vMeta.y < uRollOrder) discard;
+  if (abs(vMeta.x - GLOW) < 0.5) {
+    fragColor = vec4(p3Encode(p3Linear(toDisplay(c.rgb, uP3)) * (1.0 + uHdrBoost)), 1.0);
+    return;
+  }
+  vec2 at = floor((q - uOrigin) / uSeaScale);
+  vec3 shown = toDisplay(c.rgb * cloudShadow(vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5), uP3);
+  if (effect(MODE_NIGHT)) shown = nightLit(shown, groundPoint(at), abs(vMeta.x - STANDING) > 0.5);
   fragColor = vec4(shown, 1.0);
 }`;

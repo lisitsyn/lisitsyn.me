@@ -99,6 +99,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
     gpuProgram(gpu, G.ball, G.ballVertex, ["rgba8unorm"], ballOptions),
     gpuProgram(gpu, G.ball, G.ballVertex, ["rgba8unorm"], Object.assign({ blend: PREMULTIPLIED }, ballOptions)),
     gpuProgram(gpu, G.aircraft, G.vehicleVertex, [CANVAS_FORMAT], vehicleOptions),
+    gpuProgram(gpu, G.smoothVehicle, G.vehicleVertex, [CANVAS_FORMAT], Object.assign({ flipY: true }, vehicleOptions)),
   ]).then(function (p) {
     if (p.some(function (x) { return !x; })) return null;
     return build(p);
@@ -107,7 +108,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
   function build(p) {
     var sprite = p[0], coastRows = p[1], coastColumns = p[2], grass = p[3], spectrum = p[4], fft = p[5], fftLast = p[6];
     var sea = p[7], composite = p[8], shape = p[9], light = p[10], cloudDraw = p[11], upscale = p[12], vehicle = p[13];
-    var reflect = p[14], ballUp = p[15], ballDown = p[16], aircraft = p[17];
+    var reflect = p[14], ballUp = p[15], ballDown = p[16], aircraft = p[17], smooth = p[18];
     ballUp.set("uReflected", 0);
     ballDown.set("uReflected", 1);
     var skies = gpuCloudKeys(gpu, mipmaps, shape, light);
@@ -194,7 +195,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
       }
       return held;
     }
-    var pack = {}, reflectPack = {}, planePack = {}, vehicleHeld = {}, reflectHeld = {}, planeHeld = {}, planesShown = false;
+    var pack = {}, reflectPack = {}, planePack = {}, vehicleHeld = {}, smoothHeld = {}, reflectHeld = {}, planeHeld = {}, planesShown = false;
     /* The Swiss roll's balls, upright and reflected, written when it moves. */
     var balls = [{ held: {}, data: null }, { held: {}, data: null }];
     function ballBuffer(i, data) {
@@ -277,6 +278,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
     upscale.set("uP3", p3 ? 1 : 0).set("uHdrBoost", HDR_BOOST);
     cloudDraw.set("uPeriod", period).set("uP3", p3 ? 1 : 0).set("uHdrBoost", HDR_BOOST);
     aircraft.set("uP3", p3 ? 1 : 0).set("uHdrBoost", HDR_BOOST);
+    smooth.set("uPeriod", period).set("uP3", p3 ? 1 : 0).set("uHdrBoost", HDR_BOOST);
     sea.set("uPeriod", period);
 
     /* The aircraft, `list` as drawImage()'s arguments, onto their canvas
@@ -326,6 +328,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
       cloudDraw.set("uEffects", effects);
       upscale.set("uEffects", effects);
       aircraft.set("uEffects", effects);
+      smooth.set("uEffects", effects);
       var key = [width, height, scale, low.anchor[0], low.anchor[1], effects].join();
       if (drawnFor !== key) {
         drawGround(encoder, low, copies, origin);
@@ -359,8 +362,12 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
       /* The vehicles on a layer like the land's (see VEHICLE_SHADER in water.js). */
       var layer = sized("vehicles", landW, landH, "rgba8unorm", "nearest");
       var vpass = vehicle.begin(encoder, [layer.target], [CLEAR]);
-      if (vehicles && vehicles.length) {
-        var rail = atlases[ATLAS_RAIL], packTex = packed(pack, vehicles);
+      /* The shadows and the roll on this layer; the rest at full
+       * resolution after the upscale (SMOOTH_VEHICLE_SHADER). */
+      var split = WATER_SETUP.splitVehicles(vehicles || []), moving = split.smooth, rail = atlases[ATLAS_RAIL];
+      var packTex = vehicles && vehicles.length ? packed(pack, vehicles) : null;
+      vehicles = split.layered;
+      if (vehicles.length) {
         var vh = instances(vehicleHeld, vehicles.length * VEHICLE_FIELDS);
         var drawn = WATER_SETUP.vehicleInstances(pack, vehicles, rail, phase, scale, vh.data);
         device.queue.writeBuffer(vh.buffer, 0, vh.data, 0, Math.max(drawn.count, 1) * VEHICLE_FIELDS);
@@ -392,7 +399,24 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
       composite.draw(encoder, [land.target], [CLEAR],
         { uClouds: keys.now, uCloudsNext: keys.next, uHeight: heightTex, uTrees: held.trees, uGround: held.shaded, uVehicleLayer: layer, uOrder: held.order });
       upscale.set("uSize", width, height).set("uSeaSize", lw, lh).set("uSeaScale", scale).set("uLowGrid", phase[0], phase[1]).set("zTargetHeight", height);
-      upscale.draw(encoder, [ground.ctx.getCurrentTexture().createView()], [BLACK], { uLand: land, uSea: seaTex });
+      var screen = ground.ctx.getCurrentTexture().createView();
+      upscale.draw(encoder, [screen], [BLACK], { uLand: land, uSea: seaTex });
+      if (moving.length) {
+        var sh = instances(smoothHeld, moving.length * VEHICLE_FIELDS);
+        var count = WATER_SETUP.smoothInstances(pack, moving, rail, sh.data);
+        device.queue.writeBuffer(sh.buffer, 0, sh.data, 0, count * VEHICLE_FIELDS);
+        smooth.set("uSize", width, height).set("zTargetHeight", height).set("uLowGrid", phase[0], phase[1]).set("uSeaScale", scale)
+          .set("uOrigin", origin[0], origin[1]).set("uGroundGrid", low.grid).set("uGroundSize", low.w, low.h)
+          .set("uRollOrder", roll ? roll.tile + WATER_SETUP.ORDER_BASE : -1).set("uLoop", loop).set("uSurf", surf)
+          .set("uCloudDrift", drift[0], drift[1]).set("uCloudBlend", keys.blend);
+        setSky(smooth, skyData);
+        var spass = smooth.begin(encoder, [screen], null);
+        spass.setBindGroup(0, smooth.bind({ uVehicles: packTex, uRail: atlasTextures[ATLAS_RAIL], uOrder: held.order, uVehicleLayer: layer,
+          uHeight: heightTex, uClouds: keys.now, uCloudsNext: keys.next }));
+        spass.setVertexBuffer(0, sh.buffer);
+        spass.draw(6, count);
+        spass.end();
+      }
       /* The clouds, at their own lower resolution. */
       var pixel = scale * CLOUD_SETUP.PIXEL, cw = Math.ceil(width / pixel), ch = Math.ceil(height / pixel);
       if (sky.canvas.width !== cw || sky.canvas.height !== ch) {

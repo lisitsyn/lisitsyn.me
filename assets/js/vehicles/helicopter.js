@@ -222,8 +222,9 @@ helicopterMethods.updateHelicopter = function (dt) {
  * (x, y, z). */
 helicopterMethods.helicopterSprite = function (img, row, col, x, y, z) {
   var v = (row ? ROTOR_VIEWS : HELICOPTER_VIEWS)[col], s = this.scale, o = this.originAt(this.helicopter.x, this.helicopter.y);
-  var dx = o[0] + Math.round((y - x) * 2 + v[2]) * s;
-  var dy = o[1] + Math.round(x + y - z + v[3]) * s;
+  /* To the screen pixel, so it glides (SMOOTH_VEHICLE_SHADER in land.js). */
+  var dx = o[0] + Math.round(((y - x) * 2 + v[2]) * s);
+  var dy = o[1] + Math.round((x + y - z + v[3]) * s);
   return [img, col * HELICOPTER_CELL_W, row * HELICOPTER_CELL_H, v[0], v[1], dx, dy, v[0] * s, v[1] * s];
 };
 

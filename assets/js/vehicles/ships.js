@@ -562,7 +562,8 @@ var SHIP_RISE = SHIP_VIEWS.map(function (views) {
  * the camera. */
 shipMethods.shipAt = function (k) {
   var s = this.scale, o = this.originAt(k.x, k.y), v = SHIP_VIEWS[k.type][k.dir];
-  return [o[0] + Math.round((k.y - k.x) * 2 - v[0] / 2) * s, o[1] + Math.round(k.x + k.y + SHIP_RISE[k.type] - v[1] / 2) * s];
+  /* To the screen pixel, so it glides (SMOOTH_VEHICLE_SHADER in land.js). */
+  return [o[0] + Math.round(((k.y - k.x) * 2 - v[0] / 2) * s), o[1] + Math.round((k.x + k.y + SHIP_RISE[k.type] - v[1] / 2) * s)];
 };
 
 /* A ship's sprite as drawImage()'s arguments (see truckSprite()), or

@@ -291,7 +291,7 @@ trainMethods.trainLights = function () {
     var cars = train.cars;
     [[carEnd(cars[0], 1), HEAD_LAMP, HEADLAMP], [carEnd(cars[cars.length - 1], -1), TAIL_LAMP, TAIL_RED]].forEach(function (l) {
       var p = this.nearCamera(l[0][0], l[0][1]), z = w.pixelZ(p[0], p[1]) + l[1];
-      var px = o[0] + Math.round((p[1] - p[0]) * 2) * s, py = o[1] + Math.round(p[0] + p[1] - z) * s;
+      var px = o[0] + Math.round((p[1] - p[0]) * 2 * s), py = o[1] + Math.round((p[0] + p[1] - z) * s);
       if (px < -4 * s || py < -4 * s || px > W + 4 * s || py > H + 4 * s) return;
       out.push({ e: lightSprite([0, 0], px, py, s, l[2]), lit: true, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: p[0] + p[1] });
     }, this);
@@ -325,8 +325,9 @@ trainMethods.signalSprite = function (signal) {
 trainMethods.carSprite = function (k) {
   var s = this.scale, o = this.originAt(k.x, k.y), view = k.dir & 3;
   var v = TRAIN_VIEWS[k.type][view], z = this.world.pixelZ(k.x, k.y);
-  var dx = o[0] + Math.round((k.y - k.x) * 2 + v[2]) * s;
-  var dy = o[1] + Math.round(k.x + k.y - z + v[3]) * s;
+  /* To the screen pixel, so it glides (SMOOTH_VEHICLE_SHADER in land.js). */
+  var dx = o[0] + Math.round(((k.y - k.x) * 2 + v[2]) * s);
+  var dy = o[1] + Math.round((k.x + k.y - z + v[3]) * s);
   if (dx + v[0] * s < 0 || dx > this.canvas.width || dy + v[1] * s < 0 || dy > this.canvas.height) return null;
   return [this.trainSprites, view * TRAIN_CELL_W, k.type * TRAIN_CELL_H, v[0], v[1], dx, dy, v[0] * s, v[1] * s];
 };

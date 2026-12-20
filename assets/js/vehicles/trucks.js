@@ -299,7 +299,8 @@ truckMethods.updateTrucks = function (dt) {
 truckMethods.truckRect = function (k) {
   var s = this.scale, o = this.originAt(k.x, k.y);
   var v = viewOf(k), z = this.world.pixelZ(k.x, k.y);
-  return [o[0] + Math.round((k.y - k.x) * 2 + v[2]) * s, o[1] + Math.round(k.x + k.y - z + v[3]) * s, v[0] * s, v[1] * s];
+  /* To the screen pixel, not the sprite pixel, so it glides (SMOOTH_VEHICLE_SHADER). */
+  return [o[0] + Math.round(((k.y - k.x) * 2 + v[2]) * s), o[1] + Math.round((k.x + k.y - z + v[3]) * s), v[0] * s, v[1] * s];
 };
 
 function offScreen(r, canvas) {
