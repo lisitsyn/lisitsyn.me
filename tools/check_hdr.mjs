@@ -18,7 +18,10 @@
  * waits in real time, as the GPU builds its pipelines, not on a
  * fast-forwarded clock.
  *
- *   tools/check_hdr.mjs [--seed N] [--out DIR] [--size WxH] [--seconds S] [--night] [--at X,Y]
+ *   tools/check_hdr.mjs [--seed N] [--out DIR] [--size WxH] [--seconds S] [--after S] [--night] [--at X,Y] [--query Q]
+ *
+ * --after waits that many seconds more before each screenshot; --query
+ * adds its URL parameters (a=1&b=2) to the page's.
  *
  * Exits 1 when the renderer did not start or anything went wrong.
  */
@@ -106,7 +109,7 @@ const PROBE = `<script>(function () {
 `;
 
 function args() {
-  const a = { seed: 3, out: tmpdir(), size: "1280x800", seconds: 8, night: false, at: null };
+  const a = { seed: 3, out: tmpdir(), size: "1280x800", seconds: 8, after: 0, night: false, at: null, query: "" };
   const v = process.argv.slice(2);
   for (let i = 0; i < v.length; i++) {
     const k = v[i].replace(/^--/, "");
@@ -135,6 +138,7 @@ function serve() {
 async function chrome(size) {
   const profile = mkdtempSync(join(tmpdir(), "check-hdr-"));
   const proc = spawn(CHROME, ["--headless=new", "--enable-unsafe-webgpu", "--hide-scrollbars", "--remote-debugging-port=0",
+    "--disable-crash-reporter", "--disable-breakpad", "--no-first-run",
     "--user-data-dir=" + profile, "--window-size=" + size.replace("x", ","), "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   const ws = await new Promise((ok, fail) => {
     let err = "";
@@ -154,10 +158,12 @@ async function chrome(size) {
   });
   const send = (method, params = {}) => new Promise((ok) => { waiting.set(++id, ok); sock.send(JSON.stringify({ id, method, params })); });
   const exited = new Promise((ok) => proc.on("exit", ok));
+  /* Shut Chrome down as it shuts itself down, so no helper of its is left
+   * writing to the profile, then remove the profile. */
   const close = async () => {
-    sock.close();
-    proc.kill();
+    send("Browser.close");
     await exited;
+    sock.close();
     rmSync(profile, { recursive: true, force: true });
   };
   return { send, on: (f) => listeners.push(f), close };
@@ -184,6 +190,8 @@ async function run(url, shot, a) {
     const late = setTimeout(done, (a.seconds + 20) * 1000);
     await statusSeen;
     clearTimeout(late);
+    /* Then as long again as asked, to see what has moved on. */
+    await new Promise((ok) => setTimeout(ok, a.after * 1000));
     const png = await c.send("Page.captureScreenshot", { format: "png" });
     writeFileSync(shot, Buffer.from(png.data, "base64"));
     return lines;
@@ -196,7 +204,7 @@ const a = args();
 if (!existsSync(CHROME)) { console.error("Google Chrome not found at " + CHROME); process.exit(2); }
 mkdirSync(a.out, { recursive: true });
 const server = await serve();
-const base = `http://127.0.0.1:${server.address().port}/index.html?seed=${a.seed}&wait=${a.seconds}` + (a.night ? "&night=1" : "") + (a.at ? "&at=" + a.at : "");
+const base = `http://127.0.0.1:${server.address().port}/index.html?seed=${a.seed}&wait=${a.seconds}` + (a.night ? "&night=1" : "") + (a.at ? "&at=" + a.at : "") + (a.query ? "&" + a.query : "");
 let failed = false;
 for (const [name, hdr] of [["webgpu", true], ["webgl", false]]) {
   const shot = join(a.out, `hdr-check-${name}.png`);
