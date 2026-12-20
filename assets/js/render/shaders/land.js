@@ -14,7 +14,7 @@
 import { EFFECTS_GLSL, EFFECT_TREES, EFFECT_WAVES, MODE_NIGHT, NIGHT_GLSL } from "../../page/settings.js";
 import { HEADLIGHT_GLSL, WINDOW_ALPHA } from "../citylights.js";
 import { BEACH_GLSL, BEACH_REACH, SWASH_GLSL } from "../beach.js";
-import { CLOUD_GLSL } from "../clouds.js";
+import { CLOUD_GLSL, CONE_GLSL } from "../clouds.js";
 import { P3_GLSL, glsl, glslConsts } from "../gl.js";
 import { GRASS_GLSL, GRASS_MOTION_GLSL, HILL_GLSL } from "../grass.js";
 import { GLOW, GROUND_GLSL, MARK_TEST, NOISE_GLSL, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_DIM, SHADOW_MARK, STANDING, STANDING_MARK, TEXT_MARK } from "./common.js";
@@ -360,14 +360,17 @@ ${glslConsts({ TEXT_MARK, REFLECTED_WINDOW, WINDOW_GLOW })}
 ${P3_GLSL}
 ${EFFECTS_GLSL}
 ${NIGHT_GLSL}
+${CONE_GLSL}
 void main() {
-  vec2 xy = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y);
+  /* The land and the sea as seen through any Mach cone here. */
+  vec2 shift = machCones(vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y)).xy;
+  vec2 xy = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y) + shift;
   vec4 land = texelFetch(uLand, ivec2(floor((xy - uLowGrid) / uSeaScale) + 1.0), 0);
   if (land.a > 0.5) {
     fragColor = vec4(abs(land.a - TEXT_MARK) < 0.1 ? land.rgb : night(land.rgb), 1.0);
     return;
   }
-  vec4 sea = texture(uSea, gl_FragCoord.xy / (uSeaSize * uSeaScale));
+  vec4 sea = texture(uSea, (gl_FragCoord.xy + vec2(shift.x, -shift.y)) / (uSeaSize * uSeaScale));
   vec3 shown = night(hdrBoost(toDisplay(sea.rgb, uP3)) * (1.0 - land.r));
   /* Lit windows reflected (the sea's alpha, REFLECT_GLOW_ALPHA in
    * common.js): their light over the night, brighter in HDR. */

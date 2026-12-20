@@ -271,6 +271,9 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
       var lights = sky && sky.headlights;
       prog.set("uHeadlightCount", lights ? lights.count : 0);
       if (lights) prog.set("uHeadlights", lights.data);
+      var cones = sky && sky.cones;
+      prog.set("uConeCount", cones ? cones.count : 0);
+      if (cones && cones.count) prog.set("uCones", cones.data);
     }
 
     var wind = grassWind(period, LOOP_SECONDS);
@@ -399,6 +402,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
       composite.draw(encoder, [land.target], [CLEAR],
         { uClouds: keys.now, uCloudsNext: keys.next, uHeight: heightTex, uTrees: held.trees, uGround: held.shaded, uVehicleLayer: layer, uOrder: held.order });
       upscale.set("uSize", width, height).set("uSeaSize", lw, lh).set("uSeaScale", scale).set("uLowGrid", phase[0], phase[1]).set("zTargetHeight", height);
+      setSky(upscale, skyData);
       var screen = ground.ctx.getCurrentTexture().createView();
       upscale.draw(encoder, [screen], [BLACK], { uLand: land, uSea: seaTex });
       if (moving.length) {

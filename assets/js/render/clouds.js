@@ -522,6 +522,40 @@ var CLOUD_SIGMA = 0.11;
  * lights it from below: CITY_GLOW of it, as the canvas has it, where the
  * cloud is thick, less where thin. */
 var CITY_GLOW = [0.28, 0.19, 0.1];
+/* Mach cones: behind an aircraft as it breaks through to supersonic
+ * speed (machCone() in aircraft.js) its shock wave, a cone CONE_SLOPE as wide as it is long
+ * back from the nose (sin 30 degrees at Mach 2), bends the light coming
+ * through it, so what is under it, the ground, the sea and the clouds,
+ * looks pushed out of place by up to CONE_PUSH sprite pixels, in a band
+ * CONE_WIDTH wide along its edge, fading out over CONE_LENGTH, and the
+ * band is whitened by up to CONE_TINT, as the air there condenses. Up to
+ * MAX_CONES, each two vec4s in uCones: its apex in canvas pixels, its
+ * way back on the screen (a unit vector); its strength (0 to 1), and
+ * canvas pixels to a sprite pixel. machCones(xy) is how far canvas pixel
+ * xy looks moved, and how white it is made. */
+export var MAX_CONES = 4;
+var CONE_SLOPE = 0.58, CONE_PUSH = 12, CONE_WIDTH = 6, CONE_LENGTH = 140, CONE_TINT = 0.45;
+export var CONE_GLSL = `${glslConsts({ CONE_LENGTH, CONE_PUSH, CONE_SLOPE, CONE_TINT, CONE_WIDTH }, { MAX_CONES })}
+uniform vec4 uCones[${2 * MAX_CONES}];
+uniform int uConeCount;
+vec3 machCones(vec2 xy) {
+  vec2 shift = vec2(0.0);
+  float tint = 0.0;
+  for (int k = 0; k < MAX_CONES; k++) {
+    if (k >= uConeCount) break;
+    vec4 a = uCones[2 * k], b = uCones[2 * k + 1];
+    vec2 back = a.zw, side = vec2(-back.y, back.x), p = (xy - a.xy) / b.y;
+    float behind = dot(p, back), across = dot(p, side);
+    if (behind <= 0.0 || behind >= CONE_LENGTH) continue;
+    /* Across the cone's edge, in band widths: out from it positive. */
+    float d = (abs(across) - behind * CONE_SLOPE) / CONE_WIDTH;
+    float fade = b.x * (1.0 - behind / CONE_LENGTH) * smoothstep(0.0, 8.0, behind);
+    shift += side * sign(across) * CONE_PUSH * fade * d * exp(0.5 - d * d) * b.y;
+    tint += CONE_TINT * fade * exp(-d * d);
+  }
+  return vec3(shift, min(tint, 1.0));
+}`;
+
 var CLOUD_SHADER = glsl`#version 300 es
 precision highp float;
 ${glslConsts({ CLOUD_BASE, CLOUD_SIGMA, CLOUD_THICKNESS, MARCH_STEPS, CITY_GLOW }, { MODE_NIGHT })}
@@ -538,6 +572,7 @@ uniform vec2 uLow;
 uniform bool uP3;
 out vec4 fragColor;
 ${P3_GLSL}
+${CONE_GLSL}
 const vec3 SUN = vec3(${SUN.map(glslFloat).join(", ")});
 const vec3 SUN_LIGHT = vec3(0.80, 0.77, 0.70);
 const vec3 SKY_LIGHT = vec3(0.50, 0.54, 0.58);
@@ -591,6 +626,10 @@ vec3 cloud(vec2 w, float h) {
 }
 void main() {
   vec2 px = vec2(gl_FragCoord.x, uLow.y - gl_FragCoord.y) * uPixel;
+  /* Seen through a Mach cone, from a little way off, whitened along it. */
+  vec3 cone = machCones(px);
+  px += cone.xy;
+  vec4 white = vec4(night(vec3(1.0)), 1.0) * cone.z;
   vec2 at = (px - uOrigin) / uScale;
   float dz = THICK / MARCH_STEPS, ds = dz / VIEW.z;
   /* Start each pixel's march a random way into its first step, so the
@@ -640,7 +679,7 @@ void main() {
   }
   float alpha = 1.0 - through;
   if (alpha < 0.002) {
-    fragColor = vec4(0.0);
+    fragColor = white;
     return;
   }
   vec3 c = 1.0 - exp(-light / alpha * 1.4);
@@ -653,7 +692,7 @@ void main() {
   float cloudAlpha = alpha - (trail > 0.001 ? 1.0 - exp(-trail) : 0.0);
   vec3 cloudOnly = cloudAlpha > 0.002 ? toDisplay(toSrgb(1.0 - exp(-(light - trailLight) / cloudAlpha * 1.4)), uP3) : shown;
   vec3 glow = effect(MODE_NIGHT) ? CITY_GLOW * texture(uCityGlow, (under(at, BASE) + 8.0) / uPeriod).r * smoothstep(0.0, 0.8, cloudAlpha) : vec3(0.0);
-  fragColor = vec4((night(mix(shown, hdrBoostAs(shown, cloudOnly), smoothstep(0.6, 0.95, alpha))) + glow) * alpha, alpha);
+  fragColor = vec4((night(mix(shown, hdrBoostAs(shown, cloudOnly), smoothstep(0.6, 0.95, alpha))) + glow) * alpha, alpha) * (1.0 - cone.z) + white;
 }`;
 
 /* The shaders, for the WebGPU renderer (watergpu.js) to translate. */
@@ -675,6 +714,15 @@ export function setSky(gl, p, sky) {
   var lights = sky && sky.headlights;
   if (p.u.uHeadlightCount) gl.uniform1i(p.u.uHeadlightCount, lights ? lights.count : 0);
   if (lights && p.u.uHeadlights) gl.uniform4fv(p.u.uHeadlights, lights.data);
+  setCones(gl, p, sky);
+}
+
+/* Give program p of context gl the Mach cones in sky (CONE_GLSL), if it
+ * draws them. */
+export function setCones(gl, p, sky) {
+  var cones = sky && sky.cones;
+  if (p.u.uConeCount) gl.uniform1i(p.u.uConeCount, cones ? cones.count : 0);
+  if (cones && cones.count && p.u.uCones) gl.uniform4fv(p.u.uCones, cones.data);
 }
 
 /* The clouds' own WebGL 2 canvas, to go over the page's, or null where

@@ -17,7 +17,7 @@
  */
 import { ATLAS_RAIL, ATLAS_TERRAIN, ATLAS_TOWN, CELL_H, ROW_WATER } from "../world/map.js";
 import { cityGlow, groundTexels, markWindows } from "./citylights.js";
-import { CLOUD_MIDDLE, MAX_PUSHES, PUSH_LIFE, cloudDrift, cloudKeys, cloudWindAt, makeClouds, setSky, skySeconds } from "./clouds.js";
+import { CLOUD_MIDDLE, MAX_PUSHES, PUSH_LIFE, cloudDrift, cloudKeys, cloudWindAt, makeClouds, setCones, setSky, skySeconds } from "./clouds.js";
 import { coastShaders, markBeach } from "./beach.js";
 import { RIPPLE_REACH, grassWind, markGrass } from "./grass.js";
 import { makeTexture, program, useDisplayP3 } from "./gl.js";
@@ -807,6 +807,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     gl.uniform1f(upscale.u.uSeaScale, scale);
     gl.uniform2f(upscale.u.uLowGrid, phase[0], phase[1]);
     gl.uniform1i(upscale.u.uEffects, effects);
+    setCones(gl, upscale, sky);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (moving.length) {
       mark(gl, "smooth vehicles");
@@ -938,6 +939,7 @@ waterMethods.drawWater = function (vehicles) {
   var sky = {
     trails: this.contrailUniforms ? this.contrailUniforms() : null, pushes: this.cloudPushes(),
     headlights: this.headlightUniforms ? this.headlightUniforms() : null,
+    cones: this.coneUniforms ? this.coneUniforms() : null,
   };
   /* WebGPU draws instead where HDR is shown (watergpu.js). */
   var roll = this.rollBalls();

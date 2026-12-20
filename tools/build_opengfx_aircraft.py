@@ -1,7 +1,8 @@
 """Build the aircraft atlas used by assets/js/vehicles/aircraft.js.
 
 Takes OpenGFX's sprites (sprites/base/base-3741-aircraft.pnml) for the
-temperate aircraft OpenTTD introduces in the 1980s (src/table/engines.h) and
+temperate aircraft OpenTTD introduces in the 1980s (src/table/engines.h), and
+two heavier ones, the Darwin 300 jumbo and the Yate Haugan supersonic, and
 recolours them into the company colour. Each atlas row is one aircraft in
 one colour; its eight columns are the views for Direction N, NE, E, SE, S, SW,
 W, NW, as Aircraft::GetImage() picks them.
@@ -25,6 +26,9 @@ AIRCRAFT = [
     (0x0EC5, "Dinger 100"),
     (0x0ECD, "Bakewell Luckett LB-11"),
     (0x0ED5, "Darwin 400/500, Airtaxi A31/A32"),
+    # And two heavier: a jumbo and a supersonic airliner.
+    (0x0EA5, "Darwin 300"),
+    (0x0EAD, "Yate Haugan"),
 ]
 # The site's company colour (see css/main.css).
 COLOURS = ["green"]
