@@ -109,8 +109,14 @@ test("the runway is edged with lights, green where aircraft land and red at its 
   assert.ok(edges.length >= 20 && edges.every((l) => l[1] === 81.5 || l[1] === 92.5), "along both edges");
   assert.ok(lights.filter((l) => l[0] === 95).every((l) => colour(l) === "40,200,70"), "green threshold at the landing end");
   assert.ok(lights.filter((l) => l[0] === 1).every((l) => colour(l) === "220,40,40"), "red at the far end");
-  const strobe = (s) => runwayLights(s).filter((l) => l[0] > 96).map((l) => l[0]);
-  const seen = [0, 0.09, 0.18, 0.27].map((s) => strobe(s + 0.01)[0]);
-  assert.deepEqual(seen, [...seen].sort((a, b) => b - a), "the strobes run in towards the runway");
-  assert.ok(seen.every((x) => x >= 96 && x <= 128), "over the cleared tiles before it");
+  const strobe = (s) => runwayLights(s).filter((l) => l[3]).map((l) => l[0]);
+  const seen = [0, 1, 2, 3, 4, 5, 6].map((k) => strobe(k * 0.06 + 0.01)[0]);
+  assert.deepEqual(seen, [...new Set(seen)].sort((a, b) => b - a), "the strobes run in towards the runway, each somewhere new");
+  assert.ok(seen[0] >= 124 && seen[seen.length - 1] <= 102, "over both cleared tiles before it");
+  const steady = lights.filter((l) => l[0] > 96 && !l[3]);
+  const centre = steady.filter((l) => l[1] === 87).map((l) => l[0]);
+  assert.ok(Math.min(...centre) < 100 && Math.max(...centre) > 124 && centre.length >= 8, `approach lights along both tiles: ${centre}`);
+  assert.ok(steady.some((l) => l[1] !== 87), "and a crossbar");
+  for (const x of seen) assert.ok(steady.every((l) => Math.hypot(l[0] - x, l[1] - 87) >= 1.5), `the flash at ${x} on no steady light, so it is seen`);
+  assert.ok(lights.every((l) => l[2][0].join() === "255,255,255"), "every one white-hot in the middle, as bright as HDR goes");
 });

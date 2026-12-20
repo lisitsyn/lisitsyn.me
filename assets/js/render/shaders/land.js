@@ -22,6 +22,13 @@ import { GLOW, GROUND_GLSL, MARK_TEST, NOISE_GLSL, ROLL_GLOW, ROLL_MARK, ROLL_VI
 /* The ground's alpha where it is grass, for the composite shader to
  * move it in the wind. */
 var GRASS_ALPHA = 254 / 255;
+/* What alpha stands for a window, 0.02 either side of WINDOW_ALPHA, as
+ * the shaders test it; sand keeps WINDOW_CLEAR off it, a little more. */
+var WINDOW_CLEAR = 0.03;
+/* White-hot lights are this many times brighter than white than the
+ * brightest of the rest (HDR_BOOST in hdr.js): more than any screen
+ * shows, so as bright as it goes. */
+var MAX_LIGHT = 6;
 
 /* Trees sway up to TREE_SWAY sprite pixels at their tops, back and
  * forth TREE_SWAYS times a loop (LOOP_SECONDS), every 3 seconds or so,
@@ -95,7 +102,7 @@ var NIGHT_LIT_GLSL = `vec3 nightLit(vec3 shown, vec3 g, bool low) {
 
 export var GRASS_SHADER = glsl`#version 300 es
 precision highp float;
-${glslConsts({ BEACH_REACH, GRASS_ALPHA, WINDOW_ALPHA })}
+${glslConsts({ BEACH_REACH, GRASS_ALPHA, WINDOW_ALPHA, WINDOW_CLEAR })}
 uniform sampler2D uGround;
 uniform sampler2D uCoast;
 uniform vec2 uSize;
@@ -119,6 +126,9 @@ void main() {
   float d = texelFetch(uCoast, ivec2(gl_FragCoord.xy / uScale), 0).r * BEACH_REACH;
   fragColor = beach(grassy ? grass(grassColour(ground.rgb) * hillLight(at + 0.5), at, uPeriod) : vec3(0.0), grassy, at, d, uPeriod);
   if (grassy && fragColor.a == 1.0) fragColor.a = GRASS_ALPHA;
+  /* The sand's alpha is how far it is from the water; kept clear of
+   * WINDOW_ALPHA, or the night would light it as a window. */
+  else if (abs(fragColor.a - WINDOW_ALPHA) < WINDOW_CLEAR) fragColor.a = WINDOW_ALPHA + (fragColor.a < WINDOW_ALPHA ? -WINDOW_CLEAR : WINDOW_CLEAR);
 }`;
 
 /* The land, from the ground with its grass and beaches shaded, moving in
@@ -131,7 +141,7 @@ void main() {
  * beaches here, in time with the surf (see the sea shader). */
 export var COMPOSITE_SHADER = glsl`#version 300 es
 precision highp float;
-${glslConsts({ BEACH_REACH, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_DIM, SHADOW_MARK, TEXT_MARK, TREE_LEAN, TREE_PUSH, TREE_SHIMMER, TREE_SWAY, TREE_SWAYS, STANDING_MARK, WINDOW_ALPHA, WINDOW_GLOW, WINDOW_LIT, WINDOW_ROOM, LAMP_LIGHT, HEADLIGHT, HALO_HDR, HALO_LIGHT, HALO_STEP }, { EFFECT_TREES, EFFECT_WAVES, MODE_NIGHT, HALO_POINTS, HALO_RINGS })}
+${glslConsts({ BEACH_REACH, MAX_LIGHT, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_DIM, SHADOW_MARK, TEXT_MARK, TREE_LEAN, TREE_PUSH, TREE_SHIMMER, TREE_SWAY, TREE_SWAYS, STANDING_MARK, WINDOW_ALPHA, WINDOW_GLOW, WINDOW_LIT, WINDOW_ROOM, LAMP_LIGHT, HEADLIGHT, HALO_HDR, HALO_LIGHT, HALO_STEP }, { EFFECT_TREES, EFFECT_WAVES, MODE_NIGHT, HALO_POINTS, HALO_RINGS })}
 uniform sampler2D uGround;
 uniform sampler2D uVehicleLayer;
 uniform vec2 uLowGrid;
@@ -229,7 +239,10 @@ void main() {
    * under it ('dim'), on the land here or on the sea (UPSCALE_SHADER). */
   vec4 vehicle = texelFetch(uVehicleLayer, ivec2(gl_FragCoord.xy), 0);
   if (abs(vehicle.a - TEXT_MARK) < 0.1) {
-    fragColor = vec4(p3Encode(p3Linear(toDisplay(vehicle.rgb, uP3)) * (1.0 + uHdrBoost)), TEXT_MARK);
+    /* White-hot, the runway's lights (runwayLights() in citylights.js):
+     * MAX_LIGHT times as bright again, as bright as the screen goes. */
+    float boost = all(greaterThan(vehicle.rgb, vec3(0.996))) ? uHdrBoost * MAX_LIGHT : uHdrBoost;
+    fragColor = vec4(p3Encode(p3Linear(toDisplay(vehicle.rgb, uP3)) * (1.0 + boost)), TEXT_MARK);
     return;
   }
   /* At night, it and the land are under the moon and the lamps here,

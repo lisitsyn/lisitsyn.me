@@ -214,36 +214,46 @@ function boxBlur(field, n, dx, dy) {
 }
 
 /* The runway's lights, from the airport's north corner in world units
- * (see TOUCHDOWN in aircraft.js: aircraft land towards -x, along y 87):
- * RUNWAY_EDGE lights every RUNWAY_STEP along both edges, RUNWAY_THRESHOLD
- * across the end they land over, RUNWAY_END across the far one, and over
- * the cleared tiles before it (APPROACH in airport.js), APPROACH_LIGHT
- * strobes along the centreline, flashing one after another towards the
- * runway, APPROACH_FLASH seconds each, then a pause of APPROACH_REST. */
-var RUNWAY_EDGE = [[255, 248, 214], [214, 190, 120]], RUNWAY_THRESHOLD = [[200, 255, 200], [40, 200, 70]];
-var RUNWAY_END = [[255, 170, 160], [220, 40, 40]], APPROACH_LIGHT = [[255, 255, 255], [190, 210, 255]];
+ * (see TOUCHDOWN in aircraft.js: aircraft land towards -x, along y 87),
+ * day and night, each white-hot in the middle, so drawn as bright as the
+ * screen goes (MAX_LIGHT in land.js), its colour round it: RUNWAY_EDGE
+ * lights every RUNWAY_STEP along both edges, RUNWAY_THRESHOLD across the
+ * end they land over, RUNWAY_END across the far one; and over the two
+ * cleared tiles before it (APPROACH in airport.js), APPROACH_LIGHT every
+ * APPROACH_STEP along the centreline from APPROACH_FROM to APPROACH_TO,
+ * a crossbar of them APPROACH_BAR out, and strobes along the centreline
+ * halfway between them, so a flash is seen, flashing one after another
+ * towards the runway, APPROACH_FLASH seconds each, then a pause of
+ * APPROACH_REST flashes. As [x, y, colours, strobe]. */
+var WHITE_HOT = [255, 255, 255];
+var RUNWAY_EDGE = [WHITE_HOT, [214, 190, 120]], RUNWAY_THRESHOLD = [WHITE_HOT, [40, 200, 70]];
+var RUNWAY_END = [WHITE_HOT, [220, 40, 40]], APPROACH_LIGHT = [WHITE_HOT, [190, 210, 255]];
 var RUNWAY_SIDES = [81.5, 92.5], RUNWAY_STEP = 8, RUNWAY_X = [1, 95], RUNWAY_MIDDLE = 87;
-var APPROACH_FROM = 102, APPROACH_STEP = 6, APPROACH_COUNT = 4, APPROACH_FLASH = 0.09, APPROACH_REST = 3;
+var APPROACH_FROM = 99, APPROACH_TO = 127, APPROACH_STEP = 4, APPROACH_BAR = 111, APPROACH_BAR_HALF = 5;
+var APPROACH_COUNT = (APPROACH_TO - APPROACH_FROM) / APPROACH_STEP, APPROACH_FLASH = 0.06, APPROACH_REST = 6;
 export function runwayLights(seconds) {
   var out = [], x, y;
   for (x = 4; x < 94; x += RUNWAY_STEP) RUNWAY_SIDES.forEach(function (y) { out.push([x, y, RUNWAY_EDGE]); });
   for (y = RUNWAY_SIDES[0]; y <= RUNWAY_SIDES[1] + 0.01; y += (RUNWAY_SIDES[1] - RUNWAY_SIDES[0]) / 4) {
     out.push([RUNWAY_X[1], y, RUNWAY_THRESHOLD], [RUNWAY_X[0], y, RUNWAY_END]);
   }
+  for (x = APPROACH_FROM; x <= APPROACH_TO; x += APPROACH_STEP) out.push([x, RUNWAY_MIDDLE, APPROACH_LIGHT]);
+  for (y = -APPROACH_BAR_HALF; y <= APPROACH_BAR_HALF; y += 2.5) if (y) out.push([APPROACH_BAR, RUNWAY_MIDDLE + y, APPROACH_LIGHT]);
   var step = Math.floor(seconds / APPROACH_FLASH) % (APPROACH_COUNT + APPROACH_REST);
-  if (step < APPROACH_COUNT) out.push([APPROACH_FROM + (APPROACH_COUNT - 1 - step) * APPROACH_STEP, RUNWAY_MIDDLE, APPROACH_LIGHT]);
+  if (step < APPROACH_COUNT) out.push([APPROACH_TO - (step + 0.5) * APPROACH_STEP, RUNWAY_MIDDLE, APPROACH_LIGHT, true]);
   return out;
 }
 
 export var cityLightMethods = {};
 
-/* At night, the lamps and the runway's lights on screen as entries like
- * vehicleSprites()' in viewport.js, lit (drawn as bright as HDR goes,
- * among the vehicles by depth); the runway's, set in the ground, flush:
- * under every vehicle, so aircraft on the runway cover them. */
+/* The runway's lights, and at night the lamps and the power stations'
+ * beacons, on screen as entries like vehicleSprites()' in viewport.js,
+ * lit (drawn as bright as HDR goes, among the vehicles by depth); the
+ * runway's, set in the ground, flush: under every vehicle, so aircraft
+ * on the runway cover them. */
 cityLightMethods.lampSprites = function () {
-  if (!isOn(MODE_NIGHT)) return [];
-  if (!this.lamps) this.lamps = townLamps(this.world);
+  var night = isOn(MODE_NIGHT);
+  if (night && !this.lamps) this.lamps = townLamps(this.world);
   var out = [], s = this.scale, W = this.canvas.width, H = this.canvas.height, o0 = this.origin();
   /* At world point (x, y, z) at the copy of the map nearest the camera. */
   function light(x, y, z, colours, flush) {
@@ -251,14 +261,15 @@ cityLightMethods.lampSprites = function () {
     if (px < -4 * s || py < -4 * s || px > W + 4 * s || py > H + 4 * s) return;
     out.push({ e: lightSprite([0, 0], px, py, s, colours), lit: true, flush: !!flush, tx: Math.floor(x / 16), ty: Math.floor(y / 16), depth: x + y });
   }
-  this.lamps.forEach(function (l) {
-    var p = this.nearCamera(l.x, l.y);
-    light(p[0], p[1], l.z, LAMP_COLOURS);
-  }, this);
   var corner = this.airportCorner && this.airportCorner();
   if (corner) {
     runwayLights(this.skyTime || 0).forEach(function (r) { light(corner[0] + r[0], corner[1] + r[1], corner[2] + 1, r[2], true); });
   }
+  if (!night) return out;
+  this.lamps.forEach(function (l) {
+    var p = this.nearCamera(l.x, l.y);
+    light(p[0], p[1], l.z, LAMP_COLOURS);
+  }, this);
   /* The power stations' beacons, in screen pixels from the map origin at
    * 1x, high on their chimneys: over every vehicle. */
   if (!this.beacons) this.beacons = powerBeacons(this.world);
