@@ -13,7 +13,7 @@
  */
 import { P3_GLSL, glsl, glslConsts, glslFloat, makeTexture, program, useDisplayP3 } from "./gl.js";
 import { mark } from "./profile.js";
-import { MAP_SIZE } from "../world/map.js";
+import { PATTERN_REPEAT, WORLD_SIZE } from "../world/map.js";
 import { EFFECTS_GLSL, EFFECT_CLOUDS, EFFECT_SHADOWS, MODE_NIGHT, NIGHT_GLSL, effectsOn } from "../page/settings.js";
 
 /* The clouds' shape: noise over the map and over time, whose cells are
@@ -33,7 +33,7 @@ import { EFFECTS_GLSL, EFFECT_CLOUDS, EFFECT_SHADOWS, MODE_NIGHT, NIGHT_GLSL, ef
 var CLOUD_TEXELS = 512;
 var CLOUD_CELLS = 10;
 var TIME_CELLS = [4, 6, 10, 16, 24];
-/* Worley cells: WORLEY_CELLS per map for the largest octave, changing
+/* Worley cells: WORLEY_CELLS per repeat for the largest octave, changing
  * WORLEY_TIME_CELLS times a loop; then twice and four times as fine. */
 var WORLEY_CELLS = 24;
 var WORLEY_TIME_CELLS = 8;
@@ -47,7 +47,7 @@ var LUMP_TIME_CELLS = 24;
 var CLOUD_COVER = 0.7;
 var CLOUD_RAMP = 0.12;
 /* The noise is worked out into a texture CLOUD_TEXELS across, repeating
- * with the map, CLOUD_KEYS times a loop (every 3 seconds), and blended
+ * CLOUD_REPEAT times across the map, CLOUD_KEYS times a loop (every 3 seconds), and blended
  * between the last two: the fastest octave changes over 30 seconds, so
  * this does not blur it. As it is the noise that is blended, before it
  * is cut off, clouds grow and shrink between the two, not fade. */
@@ -55,16 +55,16 @@ var CLOUD_KEYS = 240;
 var CLOUD_BASE = 110;
 var CLOUD_THICKNESS = 70;
 export var CLOUD_MIDDLE = CLOUD_BASE + CLOUD_THICKNESS / 2;
-/* The clouds drift with the wind, (2, 1) map periods every
- * CLOUD_LOOP_SECONDS, about 9 m/s along the sea's wind, so time can
- * wrap and every copy of the map shows the same sky. */
+/* The sky's time wraps every CLOUD_LOOP_SECONDS (cloudWindAt()). */
 var CLOUD_LOOP_SECONDS = 720;
-var CLOUD_DRIFT = [2, 1];
 /* A cloud pixel is CLOUD_PIXEL sprite pixels: clouds are soft, and at 3
  * they cost under half what they did at 2 (see ?profile=1, profile.js). */
 var CLOUD_PIXEL = 3;
-/* The map repeats every PERIOD world units (Viewport.prototype.period()). */
-var PERIOD = (MAP_SIZE - 1) * 16;
+/* The clouds repeat CLOUD_REPEAT times across the map, which repeats
+ * every (WORLD_SIZE - 1) * 16 world units (Viewport.prototype.period()):
+ * every PERIOD, the island's size (PATTERN_REPEAT in map.js). */
+var CLOUD_REPEAT = PATTERN_REPEAT;
+var PERIOD = (WORLD_SIZE - 1) * 16 / CLOUD_REPEAT;
 /* The sun and the light, as in the sea shader (water.js). */
 var SUN = [-0.2307, -0.7305, 0.6428];
 /* How dark cloud shadow is, against sunlight: what the sky alone lights. */
@@ -115,17 +115,47 @@ export var MAX_PUSHES = 4;
 export var PUSH_LIFE = 6;
 var PUSH_RADIUS = 20, PUSH_SPREAD = 25, PUSH_SHIFT = 35, PUSH_RECOVER = 2.5;
 
-/* The wind the clouds drift with, in world units a second, for things
- * that drift with them (the pushes in water.js). */
-export function cloudWind(period) {
-  return [CLOUD_DRIFT[0] * period / CLOUD_LOOP_SECONDS, CLOUD_DRIFT[1] * period / CLOUD_LOOP_SECONDS];
+/* The wind the clouds move with: a smooth field over the map, which
+ * swirls without piling up anywhere, as each of WIND_MODES is a wave of
+ * a stream function across the map: [kx, ky] waves across it, along x
+ * and y, `speed` its strongest in world units a second, `phase`, and
+ * `turns` times a loop (CLOUD_LOOP_SECONDS) it shifts, so the wind turns
+ * slowly and time can still wrap. Where their waves cancel the air is
+ * all but still, and the clouds there stay. In world units a second at
+ * world point (x, y), `seconds` in, for a map repeating every `period`;
+ * the same as cloudWind() in CLOUD_GLSL. */
+var WIND_MODES = [[1, 0, 4, 0.3, 1], [0, 1, 4, 1.7, -1], [1, 1, 3, 2.9, 2], [2, -1, 2.5, 4.1, 1], [1, -2, 2.5, 5.3, -1]];
+export function cloudWindAt(x, y, seconds, period) {
+  var t = (seconds % CLOUD_LOOP_SECONDS) / CLOUD_LOOP_SECONDS * 2 * Math.PI, v = [0, 0];
+  WIND_MODES.forEach(function (m) {
+    var k = Math.hypot(m[0], m[1]), c = m[2] * Math.cos(2 * Math.PI * (m[0] * x + m[1] * y) / period + m[3] + m[4] * t);
+    v[0] += c * m[1] / k;
+    v[1] -= c * m[0] / k;
+  });
+  return v;
+}
+var WIND_GLSL = "vec2 cloudWind(vec2 w) {\n  float t = uCloudDrift.x / " + CLOUD_LOOP_SECONDS.toFixed(1) + " * 6.2831853;\n  vec2 v = vec2(0.0);\n" +
+  WIND_MODES.map(function (m) {
+    var k = Math.hypot(m[0], m[1]);
+    return "  v += " + m[2].toFixed(4) + " * cos(6.2831853 * (" + m[0].toFixed(1) + " * w.x + " + m[1].toFixed(1) + " * w.y) / uPeriod + " + m[3].toFixed(4) + " + " + m[4].toFixed(1) + " * t) * vec2(" + (m[1] / k).toFixed(6) + ", " + (-m[0] / k).toFixed(6) + ");\n";
+  }).join("") + "  return v;\n}";
+
+/* The sky's clock for the shaders, as uCloudDrift: seconds into the
+ * loop, and 0. */
+export function cloudDrift(seconds) {
+  return [seconds % CLOUD_LOOP_SECONDS, 0];
 }
 
-/* Where the clouds have drifted to `seconds` in, in world units. */
-export function cloudDrift(seconds, period) {
-  var loop = (seconds % CLOUD_LOOP_SECONDS) / CLOUD_LOOP_SECONDS;
-  return [CLOUD_DRIFT[0] * loop * period, CLOUD_DRIFT[1] * loop * period];
-}
+/* The clouds move with the wind as a flow map does it: each place's
+ * clouds slide with its wind for FLOW_WINDOW seconds, then start again
+ * from where they were. Two layers take turns, half a window apart, each
+ * faded out before it starts again (FLOW_FADE, fractions of the window),
+ * so the start is never seen; where the wind blows, the clouds of the
+ * one fading in are elsewhere and look newly formed, and where it is
+ * still both layers are alike and nothing changes. The windows start a
+ * little later along the map's diagonal, so the sky does not change all
+ * at once. FLOW_WINDOW divides CLOUD_LOOP_SECONDS. */
+var FLOW_WINDOW = 80, FLOW_FADE = [0.1, 0.4];
 
 var NOISE = glsl`${glslConsts({ CLOUD_CELLS })}
 uint cloudHash(uvec3 v) {
@@ -306,7 +336,7 @@ export function cloudKeys(gl, unit) {
 
 /* GLSL for the ground and the sea, with uniforms uClouds and uCloudsNext
  * (the key frames from cloudKeys()), uCloudBlend (how far between them),
- * uCloudDrift (cloudDrift()) and uPeriod:
+ * uCloudDrift (the sky's clock, cloudDrift()) and uPeriod:
  * cloudAt(w, lod) for the clouds over world point w (their thickness,
  * the sunlight on their tops, and their lumps), cloudShadow(w) for world
  * point w on the ground at height 0, 1 in the
@@ -320,7 +350,7 @@ export function cloudKeys(gl, unit) {
  * invisible; CLOUD_GLOSS more is added, as the eye expects to see them,
  * as the ships' are (SHIP_REFLECTANCE in water.js). */
 export var CLOUD_GLOSS = 0.1;
-export var CLOUD_GLSL = glsl`${glslConsts({ CLOUD_BASE, CLOUD_MIDDLE, CLOUD_SHADE, CLOUD_THICKNESS, NOISE_ACROSS, NOISE_ALONG, PUSH_LIFE, PUSH_RADIUS, PUSH_RECOVER, PUSH_SHIFT, PUSH_SPREAD, SHADOW_DENSITY, SHADOW_SPREAD, SUN, TRAIL_DEPTH, TRAIL_FIRM, TRAIL_FORM, TRAIL_LIFE, TRAIL_MERGE, TRAIL_SPREAD_OUT, WOBBLE_LENGTH, WOBBLE_SIZE }, { EFFECT_CLOUDS, EFFECT_SHADOWS, MAX_PUSHES, MAX_TRAILS, MODE_NIGHT })}
+export var CLOUD_GLSL = glsl`${glslConsts({ CLOUD_BASE, CLOUD_MIDDLE, CLOUD_REPEAT, CLOUD_SHADE, CLOUD_THICKNESS, FLOW_FADE, FLOW_WINDOW, NOISE_ACROSS, NOISE_ALONG, PUSH_LIFE, PUSH_RADIUS, PUSH_RECOVER, PUSH_SHIFT, PUSH_SPREAD, SHADOW_DENSITY, SHADOW_SPREAD, SUN, TRAIL_DEPTH, TRAIL_FIRM, TRAIL_FORM, TRAIL_LIFE, TRAIL_MERGE, TRAIL_SPREAD_OUT, WOBBLE_LENGTH, WOBBLE_SIZE }, { EFFECT_CLOUDS, EFFECT_SHADOWS, MAX_PUSHES, MAX_TRAILS, MODE_NIGHT })}
 uniform vec4 uTrails[${3 * MAX_TRAILS}];
 uniform int uTrailCount;
 uniform vec4 uPushes[${MAX_PUSHES}];
@@ -353,14 +383,23 @@ vec2 pushAt(vec2 w, float z, out float clear) {
 vec2 pushed(vec2 w, out float clear) {
   return w - pushAt(w, CLOUD_MIDDLE, clear);
 }
+${WIND_GLSL}
+/* The key frames' clouds over world point w, moved on by 'shift'. */
+vec4 cloudLayer(vec2 w, vec2 shift, float lod) {
+  vec2 uv = (w - shift) * CLOUD_REPEAT / uPeriod;
+  return mix(textureLod(uClouds, uv, lod), textureLod(uCloudsNext, uv, lod), uCloudBlend);
+}
 /* The clouds over world point w: their thickness and the sunlight on
- * them, at mipmap level lod. */
+ * them, at mipmap level lod; moved by the wind (FLOW_WINDOW). */
 vec4 cloudAt(vec2 w, float lod) {
   if (!effect(EFFECT_CLOUDS)) return vec4(0.0, 1.0, 0.0, 0.0);
   float clear = 0.0;
   if (uPushCount > 0) w = pushed(w, clear);
-  vec2 uv = (w - uCloudDrift) / uPeriod;
-  vec4 c = mix(textureLod(uClouds, uv, lod), textureLod(uCloudsNext, uv, lod), uCloudBlend);
+  vec2 v = cloudWind(w) * FLOW_WINDOW;
+  float a = fract(uCloudDrift.x / FLOW_WINDOW + (w.x + w.y) / uPeriod);
+  float b = fract(a + 0.5);
+  float wa = a < 0.5 ? smoothstep(FLOW_FADE.x, FLOW_FADE.y, a) : 1.0 - smoothstep(1.0 - FLOW_FADE.y, 1.0 - FLOW_FADE.x, a);
+  vec4 c = mix(cloudLayer(w, v * b, lod), cloudLayer(w, v * a, lod), wa);
   return vec4(cloudThickness(c.r) * (1.0 - clear), c.g, c.b, 0.0);
 }
 /* Optical depth through the contrails along the line through o in

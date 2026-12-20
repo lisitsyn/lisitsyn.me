@@ -50,7 +50,7 @@ test("a train turning round leaves from where it stopped, its cars closed up to 
   const view = railway(3);
   const train = view.trains.find((t) => t.trip);
   let departures = 0;
-  for (let f = 0; f < 60 * 120 && departures < 3; f++) {
+  for (let f = 0; f < 60 * 300 && departures < 3; f++) {
     const was = train.moving, at = train.cars.map((c) => [c.x, c.y]);
     view.updateTrains(1 / 60);
     if (!was && train.moving) {

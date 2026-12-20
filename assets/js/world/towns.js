@@ -105,12 +105,13 @@ townMethods.generateTowns = function (rnd) {
     for (x = 0; x < size - 1; x++) this.roadAxes[x + y * size] = this.roadAxesOf(x, y);
   }
   var count = TOWN_COUNT[0] + rnd.range(TOWN_COUNT[1] - TOWN_COUNT[0]);
-  var mask = size - 1;
+  /* A random tile of the island, not out at sea. */
+  var mask = this.island.size - 1, o = this.island.x;
   for (var i = 0; i < count; i++) {
     for (var a = 0; a < TOWN_SITE_ATTEMPTS; a++) {
       var r = rnd.next();
-      x = r & mask;
-      y = (r >>> MAP_LOG) & mask;
+      x = o + (r & mask);
+      y = o + ((r >>> MAP_LOG) & mask);
       if (this.canFoundTown(x, y) && this.buildTown(rnd, x, y)) break;
     }
   }
@@ -609,7 +610,15 @@ townMethods.connectTowns = function () {
  * after a on the way, as { x, y }, or false without a way. */
 townMethods.buildRoadPath = function (a, b, allowed) {
   var size = this.size, n = size * size;
-  var cost = new Float64Array(n).fill(Infinity), from = new Int32Array(n).fill(-1), done = new Uint8Array(n);
+  /* Its arrays kept from one search to the next, each entry good only if
+   * `stamp` there is this search's: clearing them all for every search
+   * of a large map cost more than the searches. */
+  var held = this.roadSearch;
+  if (!held || held.n !== n) held = this.roadSearch = { n: n, costs: new Float64Array(n), froms: new Int32Array(n), stamps: new Uint32Array(n), done: new Uint32Array(n), id: 0 };
+  var id = ++held.id, stamps = held.stamps, costs = held.costs, froms = held.froms, finished = held.done;
+  function costOf(t) { return stamps[t] === id ? costs[t] : Infinity; }
+  function fromOf(t) { return stamps[t] === id ? froms[t] : -1; }
+  function setCost(t, c, f) { stamps[t] = id; costs[t] = c; froms[t] = f; }
   var start = a.x + a.y * size, goal = b.x + b.y * size;
   var heap = [];
   function push(t, prio) {
@@ -636,30 +645,29 @@ townMethods.buildRoadPath = function (a, b, allowed) {
     }
     return top[1];
   }
-  cost[start] = 0;
+  setCost(start, 0, -1);
   push(start, 0);
   while (heap.length) {
     var t = pop();
     if (t === goal) break;
-    if (done[t]) continue;
-    done[t] = 1;
+    if (finished[t] === id) continue;
+    finished[t] = id;
     var x = t % size, y = (t - x) / size;
     for (var d = 0; d < 4; d++) {
       var dir = ROAD_DIRS[d], nx = x + dir[1], ny = y + dir[2], nt = nx + ny * size;
       var axis = dir[1] ? ROAD_X : ROAD_Y;
       if (!(this.roadAxes[t] & axis) || !this.canBuildRoad(nx, ny, axis)) continue;
       if (allowed && !allowed(nx, ny)) continue;
-      var c = cost[t] + (this.road[nt] ? ROAD_EXISTING_COST : ROAD_NEW_COST + (this.besideOtherRoad(nx, ny, t) ? ROAD_BESIDE_COST : 0)) + (this.roadAxes[nt] === (ROAD_X | ROAD_Y) ? 0 : ROAD_SLOPE_COST);
-      if (c < cost[nt]) {
-        cost[nt] = c;
-        from[nt] = t;
+      var c = costOf(t) + (this.road[nt] ? ROAD_EXISTING_COST : ROAD_NEW_COST + (this.besideOtherRoad(nx, ny, t) ? ROAD_BESIDE_COST : 0)) + (this.roadAxes[nt] === (ROAD_X | ROAD_Y) ? 0 : ROAD_SLOPE_COST);
+      if (c < costOf(nt)) {
+        setCost(nt, c, t);
         push(nt, c + (Math.abs(nx - b.x) + Math.abs(ny - b.y)) * ROAD_EXISTING_COST);
       }
     }
   }
-  if (from[goal] < 0) return false;
+  if (fromOf(goal) < 0) return false;
   var next = goal;
-  for (var p = goal; p !== start; p = from[p]) {
+  for (var p = goal; p !== start; p = fromOf(p)) {
     next = p;
     if (this.road[p]) continue;
     this.road[p] = 1;

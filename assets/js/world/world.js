@@ -9,7 +9,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_TERRAIN, ATLAS_TOWN, CELL_H, CELL_W, DIAG, FLOOD_FROM, GROUND_ROCKS, GROUND_ROUGH, GROUND_SEA, GROUND_SHORE, MAP_HEIGHT_LIMIT, MAP_SIZE, MAX_HEIGHT_LEVEL, ROUGH_FLAT, ROW_GRASS, ROW_ROCKS, ROW_ROUGH, ROW_WATER, SLOPE_E, SLOPE_FLAT, SLOPE_N, SLOPE_S, SLOPE_STEEP, SLOPE_TO_SPRITE, SLOPE_W, SMOOTHNESS, SPRITE_H, SPRITE_Y, scaleBySize, tileHash } from "./map.js";
+import { ATLAS_TERRAIN, ATLAS_TOWN, CELL_H, CELL_W, DIAG, FLOOD_FROM, GROUND_ROCKS, GROUND_ROUGH, GROUND_SEA, GROUND_SHORE, MAP_HEIGHT_LIMIT, MAP_SIZE, MAX_HEIGHT_LEVEL, ROUGH_FLAT, ROW_GRASS, ROW_ROCKS, ROW_ROUGH, ROW_WATER, SLOPE_E, SLOPE_FLAT, SLOPE_N, SLOPE_S, SLOPE_STEEP, SLOPE_TO_SPRITE, SLOPE_W, SMOOTHNESS, SPRITE_H, SPRITE_Y, WORLD_SIZE, ISLAND_ORIGIN, scaleBySize, tileHash } from "./map.js";
 import { airportMethods } from "./airport.js";
 import { factoryMethods } from "./factories.js";
 import { powerMethods } from "./power.js";
@@ -40,12 +40,15 @@ export function World(seed, town) {
   smoothSlopes(hm, roughness);
   sineTransform(hm, I2H(1), hMaxNew);
 
-  this.size = size;
-  this.height = new Uint8Array(size * size);
-  this.ground = new Uint8Array(size * size);
+  /* The island, in the middle of the open sea (WORLD_SIZE). */
+  var world = WORLD_SIZE, o = ISLAND_ORIGIN;
+  this.size = world;
+  this.island = { x: o, y: o, size: size };
+  this.height = new Uint8Array(world * world);
+  this.ground = new Uint8Array(world * world);
   for (var y = 0; y < size; y++) {
     for (var x = 0; x < size; x++) {
-      this.height[x + y * size] = Math.min(Math.max(H2I(hm[x + y * dim]), 0), MAX_HEIGHT_LEVEL);
+      this.height[x + o + (y + o) * world] = Math.min(Math.max(H2I(hm[x + y * dim]), 0), MAX_HEIGHT_LEVEL);
     }
   }
 
@@ -183,13 +186,15 @@ World.prototype.generateClearTiles = function (rnd) {
   var i = scaleBySize((rnd.next() & 0x1FF) + 0x200);
   var gi = scaleBySize((rnd.next() & 0x7F) + 0x80);
   var r;
+  /* On the island (MAP_SIZE), not out at sea. */
+  var o = this.island.x, n = this.island.size;
   while (i--) {
     r = rnd.next();
-    this.cluster(rnd, rnd.range(this.size), rnd.range(this.size), ((r >>> 24) & 7) + 1, GROUND_ROUGH, isClear);
+    this.cluster(rnd, o + rnd.range(n), o + rnd.range(n), ((r >>> 24) & 7) + 1, GROUND_ROUGH, isClear);
   }
   while (gi--) {
     r = rnd.next();
-    this.cluster(rnd, rnd.range(this.size), rnd.range(this.size), ((r >>> 24) & 15) + 5, GROUND_ROCKS, mayHaveRocks);
+    this.cluster(rnd, o + rnd.range(n), o + rnd.range(n), ((r >>> 24) & 15) + 5, GROUND_ROCKS, mayHaveRocks);
   }
 };
 

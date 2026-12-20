@@ -76,9 +76,10 @@ var BERTH_SLOWING = 40, BERTH_CREEP = 1, BERTH_GAP = 14;
 
 /* Can ships sail on tile (x, y): open sea, and so are the eight tiles
  * round it, so ships keep at least a tile off any land, and off the
- * Swiss roll (swissroll.js)? The map wraps around (see
- * Viewport.prototype.period()), so ships sail off one edge and come back
- * on at the opposite one. Worked out once per map, as w.shipWater. */
+ * Swiss roll (swissroll.js); and within SHIP_REACH tiles of the island,
+ * of all the open sea round it, so they stay near it, in view? Worked
+ * out once per map, as w.shipWater. */
+var SHIP_REACH = 30;
 function isSea(w, x, y) {
   var n = w.size - 1, wx = x - Math.floor(x / n) * n, wy = y - Math.floor(y / n) * n;
   if (!w.shipWater) w.shipWater = shipWater(w);
@@ -86,14 +87,19 @@ function isSea(w, x, y) {
 }
 
 function shipWater(w) {
-  var n = w.size - 1, out = new Uint8Array(n * n);
+  var n = w.size - 1, out = new Uint8Array(n * n), island = w.island;
   function open(x, y) {
     var wx = (x + n) % n, wy = (y + n) % n;
     return w.isSea(wx, wy) && !w.isRoll(wx, wy);
   }
+  function near(x, y) {
+    if (!island) return true;
+    var lo = island.x - SHIP_REACH, hi = island.x + island.size - 1 + SHIP_REACH;
+    return x >= lo && y >= lo && x < hi && y < hi;
+  }
   for (var y = 0; y < n; y++) {
     for (var x = 0; x < n; x++) {
-      var clear = true;
+      var clear = near(x, y);
       for (var dy = -1; dy <= 1 && clear; dy++) {
         for (var dx = -1; dx <= 1 && clear; dx++) clear = open(x + dx, y + dy);
       }

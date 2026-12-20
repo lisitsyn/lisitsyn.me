@@ -39,12 +39,23 @@ export function tileCentre(x, y, n) {
 /* The camera's (cu, cv) in OpenTTD screen pixels at 1x (RemapCoords(),
  * as in viewport.js) that puts map pixel (px, py) in the middle of the
  * view, and the other way round: a tile's middle is 16 screen pixels
- * below its north corner, which is at v = 16 (x + y). */
-export function cameraAt(px, py, n) {
-  return [(px - 2 * n) * 16, (py + 1) * 16];
+ * below its north corner, which is at v = 16 (x + y). The small map
+ * shows tiles from (o, o) on (minimapArea()), so tile (o, o) is where
+ * tile (0, 0) would be: v by 32 o more. */
+export function cameraAt(px, py, n, o) {
+  return [(px - 2 * n) * 16, (py + 1) * 16 + 32 * (o || 0)];
 }
-export function pixelAt(u, v, n) {
-  return [u / 16 + 2 * n, v / 16 - 1];
+export function pixelAt(u, v, n, o) {
+  return [u / 16 + 2 * n, (v - 32 * (o || 0)) / 16 - 1];
+}
+
+/* What the small map shows of `world`: its island and AREA_MARGIN tiles
+ * of sea round it, not all the open sea (WORLD_SIZE in map.js), as
+ * { o, n }: tiles from (o, o), n a side. */
+var AREA_MARGIN = 8;
+export function minimapArea(world) {
+  if (!world.island) return { o: 0, n: world.size - 1 };
+  return { o: world.island.x - AREA_MARGIN, n: world.island.size - 1 + 2 * AREA_MARGIN };
 }
 
 /* The four colours tile (x, y) of `world` is drawn in, left to right, as
@@ -66,7 +77,7 @@ export function tileColours(world, x, y, colours) {
 
 /* The map's tiles as a canvas, a pixel to a map pixel. */
 function drawTiles(world) {
-  var n = world.size - 1, size = minimapSize(n);
+  var area = minimapArea(world), n = area.n, o = area.o, size = minimapSize(n);
   var c = document.createElement("canvas");
   c.width = size[0];
   c.height = size[1];
@@ -77,7 +88,7 @@ function drawTiles(world) {
   }
   for (var y = 0; y < n; y++) {
     for (var x = 0; x < n; x++) {
-      var at = tileCentre(x, y, n), four = tileColours(world, x, y);
+      var at = tileCentre(x, y, n), four = tileColours(world, x + o, y + o);
       for (var i = 0; i < 4; i++) put(at[0] - 2 + i, at[1], four[i]);
     }
   }
@@ -88,10 +99,10 @@ function drawTiles(world) {
 /* Where world point (wx, wy) is on the small map, on the map itself
  * rather than one of its copies (Viewport.prototype.period()). */
 function pointAt(view, wx, wy) {
-  var P = view.period(), n = view.world.size - 1;
+  var P = view.period(), area = minimapArea(view.world);
   wx -= Math.floor(wx / P) * P;
   wy -= Math.floor(wy / P) * P;
-  return pixelAt(2 * (wy - wx), wx + wy, n);
+  return pixelAt(2 * (wy - wx), wx + wy, area.n, area.o);
 }
 
 /* Everything that moves, as world points. */
@@ -110,7 +121,7 @@ function vehiclePoints(view) {
 export function attachMinimap(win, button, view) {
   if (!win || !button || !view) return;
   var canvas = win.querySelector("canvas"), closeBox = win.querySelector(".closebox");
-  var n = view.world.size - 1, size = minimapSize(n), tiles = null, timer = null;
+  var area = minimapArea(view.world), n = area.n, o = area.o, size = minimapSize(n), tiles = null, timer = null;
   canvas.width = size[0] * PIXEL;
   canvas.height = size[1] * PIXEL;
   var ctx = canvas.getContext("2d");
@@ -136,12 +147,12 @@ export function attachMinimap(win, button, view) {
     (view.world.towns || []).forEach(function (t, i) {
       var name = view.townNames && view.townNames[i];
       if (!name) return;
-      var at = tileCentre(t.x, t.y, n);
+      var at = tileCentre(t.x - o, t.y - o, n);
       ctx.fillText(name, at[0] * s, (at[1] + TOWN_PADDING) * s);
     });
     /* DrawMapIndicators(): the screen's corners. */
     var w = view.canvas.width / view.scale / 16, h = view.canvas.height / view.scale / 16;
-    var mid = pixelAt(view.cu, view.cv, n), l = mid[0] - w / 2, r = mid[0] + w / 2, top = mid[1] - h / 2, bottom = mid[1] + h / 2;
+    var mid = pixelAt(view.cu, view.cv, n, o), l = mid[0] - w / 2, r = mid[0] + w / 2, top = mid[1] - h / 2, bottom = mid[1] + h / 2;
     ctx.fillStyle = C.indicator;
     [[l, top, 1, 1], [r, top, -1, 1], [l, bottom, 1, -1], [r, bottom, -1, -1]].forEach(function (c) {
       var x = Math.round(c[0]) * s, y = Math.round(c[1]) * s;
@@ -166,7 +177,7 @@ export function attachMinimap(win, button, view) {
   function moveTo(e) {
     var r = canvas.getBoundingClientRect();
     var px = (e.clientX - r.left) / r.width * size[0], py = (e.clientY - r.top) / r.height * size[1];
-    var cam = cameraAt(px, py, n), w = view.world;
+    var cam = cameraAt(px, py, n, o), w = view.world;
     /* Up by the ground's height there, so that ground is in the middle. */
     var tx = Math.floor((cam[1] - cam[0] / 2) / 32), ty = Math.floor((cam[1] + cam[0] / 2) / 32);
     view.cu = cam[0];

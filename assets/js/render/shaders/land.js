@@ -16,6 +16,7 @@ import { HEADLIGHT_GLSL, WINDOW_ALPHA } from "../citylights.js";
 import { BEACH_GLSL, BEACH_REACH, SWASH_GLSL } from "../beach.js";
 import { CLOUD_GLSL } from "../clouds.js";
 import { P3_GLSL, glsl, glslConsts } from "../gl.js";
+import { PATTERN_REPEAT } from "../../world/map.js";
 import { GRASS_GLSL, GRASS_MOTION_GLSL, HILL_GLSL } from "../grass.js";
 import { GLOW, GROUND_GLSL, MARK_TEST, NOISE_GLSL, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_DIM, SHADOW_MARK, STANDING, STANDING_MARK, TEXT_MARK } from "./common.js";
 
@@ -95,7 +96,7 @@ var NIGHT_LIT_GLSL = `vec3 nightLit(vec3 shown, vec3 g, bool low) {
 
 export var GRASS_SHADER = glsl`#version 300 es
 precision highp float;
-${glslConsts({ BEACH_REACH, GRASS_ALPHA, WINDOW_ALPHA })}
+${glslConsts({ BEACH_REACH, GRASS_ALPHA, PATTERN_REPEAT, WINDOW_ALPHA })}
 uniform sampler2D uGround;
 uniform sampler2D uCoast;
 uniform vec2 uSize;
@@ -117,7 +118,7 @@ void main() {
   }
   vec2 at = floor((gl_FragCoord.xy - uOrigin) / uScale);
   float d = texelFetch(uCoast, ivec2(gl_FragCoord.xy / uScale), 0).r * BEACH_REACH;
-  fragColor = beach(grassy ? grass(grassColour(ground.rgb) * hillLight(at + 0.5), at, uPeriod) : vec3(0.0), grassy, at, d, uPeriod);
+  fragColor = beach(grassy ? grass(grassColour(ground.rgb) * hillLight(at + 0.5), at, uPeriod / PATTERN_REPEAT) : vec3(0.0), grassy, at, d, uPeriod / PATTERN_REPEAT);
   if (grassy && fragColor.a == 1.0) fragColor.a = GRASS_ALPHA;
 }`;
 
@@ -131,7 +132,7 @@ void main() {
  * beaches here, in time with the surf (see the sea shader). */
 export var COMPOSITE_SHADER = glsl`#version 300 es
 precision highp float;
-${glslConsts({ BEACH_REACH, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_DIM, SHADOW_MARK, TEXT_MARK, TREE_LEAN, TREE_PUSH, TREE_SHIMMER, TREE_SWAY, TREE_SWAYS, STANDING_MARK, WINDOW_ALPHA, WINDOW_GLOW, WINDOW_LIT, WINDOW_ROOM, LAMP_LIGHT, HEADLIGHT, HALO_HDR, HALO_LIGHT, HALO_STEP }, { EFFECT_TREES, EFFECT_WAVES, MODE_NIGHT, HALO_POINTS, HALO_RINGS })}
+${glslConsts({ BEACH_REACH, PATTERN_REPEAT, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_DIM, SHADOW_MARK, TEXT_MARK, TREE_LEAN, TREE_PUSH, TREE_SHIMMER, TREE_SWAY, TREE_SWAYS, STANDING_MARK, WINDOW_ALPHA, WINDOW_GLOW, WINDOW_LIT, WINDOW_ROOM, LAMP_LIGHT, HEADLIGHT, HALO_HDR, HALO_LIGHT, HALO_STEP }, { EFFECT_TREES, EFFECT_WAVES, MODE_NIGHT, HALO_POINTS, HALO_RINGS })}
 uniform sampler2D uGround;
 uniform sampler2D uVehicleLayer;
 uniform vec2 uLowGrid;
@@ -163,11 +164,11 @@ uniform sampler2D uTrees;
  * pixel works it out once, at its own ground point, for all the tree
  * pixels it looks at. */
 vec2 treeWind(vec3 g) {
-  float gust = grassGust(g.xy, uLoop, uPeriod);
+  float gust = grassGust(g.xy, uLoop, uPeriod / PATTERN_REPEAT);
   vec2 wind = vec2(0.45 + 0.8 * gust, 0.6 * gust * sign(uGrassWind.y - uGrassWind.x + 1e-3));
   if (uPushCount > 0) {
     float lean;
-    grassRipples(g.xy, g.z, uPeriod, lean);
+    grassRipples(g.xy, g.z, uPeriod / PATTERN_REPEAT, lean);
     wind.y += TREE_PUSH * lean;
   }
   return wind;
@@ -305,12 +306,13 @@ void main() {
     return;
   }
   vec2 w = vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5;
-  vec2 uv = w / uPeriod;
+  /* For the swash's patterns, which repeat PATTERN_REPEAT times across the map. */
+  vec2 uv = w * PATTERN_REPEAT / uPeriod;
   vec3 c = ground.rgb;
-  if (ground.a < 0.995) { if (effect(EFFECT_WAVES)) c = swash(c, at, ground.a * BEACH_REACH, uv, surfAt(0.0, uv), uPeriod); }
+  if (ground.a < 0.995) { if (effect(EFFECT_WAVES)) c = swash(c, at, ground.a * BEACH_REACH, uv, surfAt(0.0, uv), uPeriod / PATTERN_REPEAT); }
   else if (ground.a < 0.999) {
     if (!gKnown) g = groundPoint(at);
-    c = grassMoving(c, g.xy, g.z, uLoop, uPeriod);
+    c = grassMoving(c, g.xy, g.z, uLoop, uPeriod / PATTERN_REPEAT);
   }
   /* Leaves flicker as they turn in the wind. */
   if (leaf) c *= 1.0 + TREE_SHIMMER * noise(vec3(src / (uSeaScale * 2.5), uLoop * 600.0), vec3(4096.0, 4096.0, 600.0)).x;

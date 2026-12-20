@@ -13,6 +13,7 @@
 import { EFFECTS_GLSL, EFFECT_REFLECTIONS, EFFECT_WAVES } from "../../page/settings.js";
 import { CLOUD_GLOSS, CLOUD_GLSL, CLOUD_SHADE } from "../clouds.js";
 import { glsl, glslConsts, glslFloat } from "../gl.js";
+import { PATTERN_REPEAT } from "../../world/map.js";
 import { GROUND_GLSL, MARK, MARK_TEST, NOISE_GLSL, RIPPLE_OCTAVES } from "./common.js";
 import { CASCADES, DRAWN_SLOPE_VARIANCE, METRES_PER_TILE, WIND_ANGLE, unresolvedSlopes } from "./waves.js";
 
@@ -60,7 +61,7 @@ function seaShader(slopes) {
   var wind = [Math.cos(WIND_ANGLE), Math.sin(WIND_ANGLE)];
   return glsl`#version 300 es
 precision highp float;
-${glslConsts({ CLOUD_GLOSS, CLOUD_SHADE, SEA_HIGHLIGHTS, SEA_PIVOT, SWELL_SHARPNESS, SWELL_SLOPE, SWELL_TILES }, { EFFECT_REFLECTIONS, EFFECT_WAVES })}
+${glslConsts({ CLOUD_GLOSS, CLOUD_SHADE, PATTERN_REPEAT, SEA_HIGHLIGHTS, SEA_PIVOT, SWELL_SHARPNESS, SWELL_SLOPE, SWELL_TILES }, { EFFECT_REFLECTIONS, EFFECT_WAVES })}
 uniform sampler2D uGround;
 uniform sampler2D uDepth;
 uniform vec2 uSize;
@@ -159,7 +160,8 @@ void main() {
    * of RemapCoords(). */
   vec2 p = (at - uOrigin) / uScale;
   vec2 w = vec2(p.y - p.x * 0.5, p.y + p.x * 0.5) * 0.5;
-  vec2 uv = w / uPeriod;
+  /* For the sea's patterns, which repeat PATTERN_REPEAT times across the map. */
+  vec2 uv = w * PATTERN_REPEAT / uPeriod;
   /* Pressing on the map pushes the water as it does the clouds (see
    * MAX_PUSHES in clouds.js), at sea level under the finger: the waves
    * are moved out from it, and in the middle the water is dead calm, a
@@ -167,7 +169,7 @@ void main() {
   float calm = 0.0;
   vec2 wavesAt = uv;
   if (uPushCount > 0) {
-    wavesAt = (w - pushAt(w, 0.0, calm)) / uPeriod;
+    wavesAt = (w - pushAt(w, 0.0, calm)) * PATTERN_REPEAT / uPeriod;
     calm = smoothstep(0.05, 0.6, calm);
   }
   /* Tiles from the shore, and which way is out to sea. */
@@ -187,7 +189,7 @@ void main() {
    * footprint (computed, as the early return above leaves the GPU's
    * own derivatives undefined), dying down in the shallows, where
    * waves feel the bottom and turn to run in to the shore instead. */
-  vec2 dx = vec2(-0.25, 0.25) * uSeaScale / (uScale * uPeriod), dy = vec2(0.5, 0.5) * uSeaScale / (uScale * uPeriod);
+  vec2 dx = vec2(-0.25, 0.25) * uSeaScale * PATTERN_REPEAT / (uScale * uPeriod), dy = vec2(0.5, 0.5) * uSeaScale * PATTERN_REPEAT / (uScale * uPeriod);
   vec2 slope = vec2(0.0);
 /* Each cascade's waves at the last step and the next (see
  * WAVE_STEPS), blended by how far between them this frame is. */

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { translate } from "../assets/js/render/glsl.js";
 import { WATER_GLSL } from "../assets/js/render/water.js";
+import { CLOUDS_GLSL } from "../assets/js/render/clouds.js";
 import { SMOOTH_VEHICLE_SHADER } from "../assets/js/render/shaders/land.js";
 import { PLANE_VERTEX_SHADER, VEHICLE_VERTEX_SHADER } from "../assets/js/render/shaders/vehicles.js";
 
@@ -14,6 +15,7 @@ test("the shaders the WebGPU renderer draws with translate to WGSL", () => {
     ["vehicle", G.vehicle, G.vehicleVertex, vehicleAttributes], ["reflection", G.reflection, G.vehicleVertex, vehicleAttributes],
     ["aircraft", G.aircraft, G.vehicleVertex, vehicleAttributes],
     ["smooth vehicles", G.smoothVehicle, G.vehicleVertex, { ...vehicleAttributes, flipY: true }],
+    ["cloud shapes", CLOUDS_GLSL.shape], ["cloud light", CLOUDS_GLSL.light], ["clouds", CLOUDS_GLSL.draw, null, { flipY: true }],
   ];
   for (const [name, fragment, vertex, options] of pairs) {
     const info = translate(fragment, vertex || null, options || {});

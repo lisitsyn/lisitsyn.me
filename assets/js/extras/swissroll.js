@@ -176,8 +176,14 @@ rollWorldMethods.generateSwissRoll = function () {
   var size = this.size, start = this.startTile(), best = null, bestDist = Infinity, r = SITE_CLEAR;
   this.rollTile = new Uint8Array(size * size);
   this.roll = null;
-  for (var y = r + 1; y < size - r - 1; y++) {
-    for (var x = r + 1; x < size - r - 1; x++) {
+  /* Near the coast is near the island, not out in the open sea round it. */
+  var lo = r + 1, hi = size - r - 1;
+  if (this.island) {
+    lo = Math.max(lo, this.island.x - COAST_REACH - 1);
+    hi = Math.min(hi, this.island.x + this.island.size + COAST_REACH);
+  }
+  for (var y = lo; y < hi; y++) {
+    for (var x = lo; x < hi; x++) {
       var dist = (x - start[0]) * (x - start[0]) + (y - start[1]) * (y - start[1]);
       if (dist >= bestDist || !this.rollSiteClear(x, y) || !this.nearCoast(x, y)) continue;
       best = [x, y];

@@ -86,10 +86,11 @@ function inGrove(x, y, shape) {
 
 /* PlaceTreeGroups() */
 treeMethods.placeTreeGroups = function (rnd, groups) {
-  var mask = this.size - 1;
+  /* On the island, not out at sea. */
+  var mask = this.island.size - 1, o = this.island.x;
   do {
     var c = rnd.next();
-    var cx = c & mask, cy = (c >>> MAP_LOG) & mask;
+    var cx = o + (c & mask), cy = o + ((c >>> MAP_LOG) & mask);
     var grove = randomGrove(rnd);
     for (var i = 0; i < DEFAULT_TREE_STEPS; i++) {
       var r = rnd.next();
@@ -115,11 +116,11 @@ treeMethods.placeTreeAtSameHeight = function (rnd, x, y, height) {
 
 /* PlaceTreesRandomly() with the "Improved" tree placer. */
 treeMethods.placeTreesRandomly = function (rnd) {
-  var mask = this.size - 1;
+  var mask = this.island.size - 1, o = this.island.x;
   var i = scaleBySize(DEFAULT_TREE_STEPS);
   do {
     var r = rnd.next();
-    var x = r & mask, y = (r >>> MAP_LOG) & mask;
+    var x = o + (r & mask), y = o + ((r >>> MAP_LOG) & mask);
     if (!this.canPlantTree(x, y)) continue;
     this.placeTree(x, y, r);
     var ht = this.slope(x, y)[1];

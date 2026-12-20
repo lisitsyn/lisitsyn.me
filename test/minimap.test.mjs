@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cameraAt, minimapSize, pixelAt, tileCentre, tileColours } from "../assets/js/page/minimap.js";
+import { cameraAt, minimapArea, minimapSize, pixelAt, tileCentre, tileColours } from "../assets/js/page/minimap.js";
 import { MINIMAP_COLOURS as C } from "../assets/js/page/minimapdata.js";
 import { GROUND_SEA } from "../assets/js/world/map.js";
 import { TOWN_DATA } from "../assets/js/world/towndata.js";
@@ -66,4 +66,15 @@ test("tiles are drawn in OpenTTD's contour colours: water, stations and industri
   }
   assert.deepEqual([...seen].sort(), ["airport", "house", "industry", "land", "road", "water"]);
   assert.notDeepEqual(C.heights[0], C.heights[9], "higher land in other colours");
+});
+
+test("the small map shows the island and a little sea round it, not all the open sea, and a click still centres the tile clicked", () => {
+  const area = minimapArea(world);
+  assert.ok(area.o > 0 && area.o < world.island.x && area.o + area.n > world.island.x + world.island.size - 1, "round the island");
+  assert.ok(area.n < world.size - 1, "less than the whole map");
+  for (const [x, y] of [[area.o, area.o], [world.island.x + 40, world.island.y + 7], [area.o + area.n - 1, area.o + area.n - 1]]) {
+    const u = (y - x) * 32, v = (x + y) * 16 + 16, at = tileCentre(x - area.o, y - area.o, area.n);
+    assert.deepEqual(pixelAt(u, v, area.n, area.o), at, `tile ${x},${y} where it is drawn`);
+    assert.deepEqual(cameraAt(...at, area.n, area.o), [u, v], `back to tile ${x},${y}`);
+  }
 });
