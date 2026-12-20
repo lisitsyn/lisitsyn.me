@@ -13,7 +13,7 @@
  */
 import { P3_GLSL, glsl, glslConsts, glslFloat, makeTexture, program, useDisplayP3 } from "./gl.js";
 import { mark } from "./profile.js";
-import { PATTERN_REPEAT, WORLD_SIZE } from "../world/map.js";
+import { WORLD_SIZE, mapCells } from "../world/map.js";
 import { EFFECTS_GLSL, EFFECT_CLOUDS, EFFECT_SHADOWS, MODE_NIGHT, NIGHT_GLSL, effectsOn } from "../page/settings.js";
 
 /* The clouds' shape: noise over the map and over time, whose cells are
@@ -30,16 +30,16 @@ import { EFFECTS_GLSL, EFFECT_CLOUDS, EFFECT_SHADOWS, MODE_NIGHT, NIGHT_GLSL, ef
  * clouds' bases are CLOUD_BASE up and their tops up to CLOUD_THICKNESS
  * above that: low, and not to scale with the map, which is small, so
  * whole clouds and their shadows fit on the screen together. */
-var CLOUD_TEXELS = 512;
-var CLOUD_CELLS = 10;
+var CLOUD_TEXELS = 768;
+var CLOUD_CELLS = mapCells(10);
 var TIME_CELLS = [4, 6, 10, 16, 24];
-/* Worley cells: WORLEY_CELLS per repeat for the largest octave, changing
+/* Worley cells: WORLEY_CELLS per map for the largest octave, changing
  * WORLEY_TIME_CELLS times a loop; then twice and four times as fine. */
-var WORLEY_CELLS = 24;
+var WORLEY_CELLS = mapCells(24);
 var WORLEY_TIME_CELLS = 8;
 /* The lumps on the clouds: Worley cells about 20 and 10 world units
  * across, changing over about 30 and 15 seconds. */
-var LUMP_CELLS = 96;
+var LUMP_CELLS = mapCells(96);
 var LUMP_TIME_CELLS = 24;
 /* Cloud where the noise (0 to 1) is over CLOUD_COVER, thickening to full
  * over CLOUD_RAMP above it. The noise mostly lies between 0.57 and 0.77
@@ -47,7 +47,7 @@ var LUMP_TIME_CELLS = 24;
 var CLOUD_COVER = 0.7;
 var CLOUD_RAMP = 0.12;
 /* The noise is worked out into a texture CLOUD_TEXELS across, repeating
- * CLOUD_REPEAT times across the map, CLOUD_KEYS times a loop (every 3 seconds), and blended
+ * with the map (mapCells() in map.js), CLOUD_KEYS times a loop (every 3 seconds), and blended
  * between the last two: the fastest octave changes over 30 seconds, so
  * this does not blur it. As it is the noise that is blended, before it
  * is cut off, clouds grow and shrink between the two, not fade. */
@@ -60,11 +60,8 @@ var CLOUD_LOOP_SECONDS = 720;
 /* A cloud pixel is CLOUD_PIXEL sprite pixels: clouds are soft, and at 3
  * they cost under half what they did at 2 (see ?profile=1, profile.js). */
 var CLOUD_PIXEL = 3;
-/* The clouds repeat CLOUD_REPEAT times across the map, which repeats
- * every (WORLD_SIZE - 1) * 16 world units (Viewport.prototype.period()):
- * every PERIOD, the island's size (PATTERN_REPEAT in map.js). */
-var CLOUD_REPEAT = PATTERN_REPEAT;
-var PERIOD = (WORLD_SIZE - 1) * 16 / CLOUD_REPEAT;
+/* The map repeats every PERIOD world units (Viewport.prototype.period()). */
+var PERIOD = (WORLD_SIZE - 1) * 16;
 /* The sun and the light, as in the sea shader (water.js). */
 var SUN = [-0.2307, -0.7305, 0.6428];
 /* How dark cloud shadow is, against sunlight: what the sky alone lights. */
@@ -350,7 +347,7 @@ export function cloudKeys(gl, unit) {
  * invisible; CLOUD_GLOSS more is added, as the eye expects to see them,
  * as the ships' are (SHIP_REFLECTANCE in water.js). */
 export var CLOUD_GLOSS = 0.1;
-export var CLOUD_GLSL = glsl`${glslConsts({ CLOUD_BASE, CLOUD_MIDDLE, CLOUD_REPEAT, CLOUD_SHADE, CLOUD_THICKNESS, FLOW_FADE, FLOW_WINDOW, NOISE_ACROSS, NOISE_ALONG, PUSH_LIFE, PUSH_RADIUS, PUSH_RECOVER, PUSH_SHIFT, PUSH_SPREAD, SHADOW_DENSITY, SHADOW_SPREAD, SUN, TRAIL_DEPTH, TRAIL_FIRM, TRAIL_FORM, TRAIL_LIFE, TRAIL_MERGE, TRAIL_SPREAD_OUT, WOBBLE_LENGTH, WOBBLE_SIZE }, { EFFECT_CLOUDS, EFFECT_SHADOWS, MAX_PUSHES, MAX_TRAILS, MODE_NIGHT })}
+export var CLOUD_GLSL = glsl`${glslConsts({ CLOUD_BASE, CLOUD_MIDDLE, CLOUD_SHADE, CLOUD_THICKNESS, FLOW_FADE, FLOW_WINDOW, NOISE_ACROSS, NOISE_ALONG, PUSH_LIFE, PUSH_RADIUS, PUSH_RECOVER, PUSH_SHIFT, PUSH_SPREAD, SHADOW_DENSITY, SHADOW_SPREAD, SUN, TRAIL_DEPTH, TRAIL_FIRM, TRAIL_FORM, TRAIL_LIFE, TRAIL_MERGE, TRAIL_SPREAD_OUT, WOBBLE_LENGTH, WOBBLE_SIZE }, { EFFECT_CLOUDS, EFFECT_SHADOWS, MAX_PUSHES, MAX_TRAILS, MODE_NIGHT })}
 uniform vec4 uTrails[${3 * MAX_TRAILS}];
 uniform int uTrailCount;
 uniform vec4 uPushes[${MAX_PUSHES}];
@@ -386,7 +383,7 @@ vec2 pushed(vec2 w, out float clear) {
 ${WIND_GLSL}
 /* The key frames' clouds over world point w, moved on by 'shift'. */
 vec4 cloudLayer(vec2 w, vec2 shift, float lod) {
-  vec2 uv = (w - shift) * CLOUD_REPEAT / uPeriod;
+  vec2 uv = (w - shift) / uPeriod;
   return mix(textureLod(uClouds, uv, lod), textureLod(uCloudsNext, uv, lod), uCloudBlend);
 }
 /* The clouds over world point w: their thickness and the sunlight on

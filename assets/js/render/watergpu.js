@@ -16,7 +16,7 @@ import { CLOUDS_GLSL, CLOUD_SETUP, cloudDrift } from "./clouds.js";
 import { gpuContext, gpuMipmaps, gpuProgram, gpuTexture } from "./gpu.js";
 import { grassWind } from "./grass.js";
 import { HDR_BOOST, HDR_FORMAT, hdrAvailable, hdrCanvas, hdrDevice, hdrWanted, onHdrChange } from "./hdr.js";
-import { ATLAS_RAIL, PATTERN_REPEAT } from "../world/map.js";
+import { ATLAS_RAIL } from "../world/map.js";
 import { WATER_GLSL, WATER_SETUP } from "./water.js";
 import { effectsOn } from "../page/settings.js";
 import { GLOW } from "./shaders/common.js";
@@ -132,7 +132,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
 
     /* The waves: per cascade, its starting spectrum, two targets the FFT
      * goes back and forth between, and the waves at two steps. */
-    var spectra = WATER_SETUP.initialSpectra(period / PATTERN_REPEAT), cascades = CASCADES.map(function (c, i) {
+    var spectra = WATER_SETUP.initialSpectra(period), cascades = CASCADES.map(function (c, i) {
       var h0 = gpuTexture(gpu, c.n, c.n, "rgba32float", "nearest", "repeat");
       device.queue.writeTexture({ texture: h0.texture }, spectra[i], { bytesPerRow: c.n * 16 }, [c.n, c.n]);
       var levels = Math.log2(c.n) + 1;
@@ -273,7 +273,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
       if (lights) prog.set("uHeadlights", lights.data);
     }
 
-    var wind = grassWind(period / PATTERN_REPEAT, LOOP_SECONDS);
+    var wind = grassWind(period, LOOP_SECONDS);
     composite.set("uPeriod", period).set("uP3", p3 ? 1 : 0).set("uGrassWind", wind).set("uHdrBoost", HDR_BOOST);
     upscale.set("uP3", p3 ? 1 : 0).set("uHdrBoost", HDR_BOOST);
     cloudDraw.set("uPeriod", period).set("uP3", p3 ? 1 : 0).set("uHdrBoost", HDR_BOOST);

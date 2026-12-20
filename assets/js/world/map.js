@@ -12,17 +12,22 @@
 /* Map and generator settings: a 128x128 temperate island, generated as
  * OpenTTD would a map that size, with "Hilly" terrain, "Smooth"
  * smoothness and "Medium" sea level, which leaves a lake now and then;
- * set in the middle of an open sea WORLD_SIZE corners a side, its own
- * north corner at ISLAND_ORIGIN, so some eight times the sea lies
- * between it and its copies when panning (the map repeats). The map is
- * PATTERN_REPEAT times the island's tiles across, so the patterns the
- * GPU makes for the clouds, the grass, the beaches and the sea, which
- * repeat across it that many times, are as big as over the island alone. */
+ * set in the middle of an open sea WORLD_SIZE corners a side, half as wide
+ * again as the island, its own north corner at ISLAND_ORIGIN, so some
+ * four times the sea lies between it and its copies when panning (the
+ * map repeats). */
 export var MAP_LOG = 7;
 export var MAP_SIZE = 1 << MAP_LOG;
-export var PATTERN_REPEAT = 2;
-export var WORLD_SIZE = PATTERN_REPEAT * (MAP_SIZE - 1) + 1;
+export var WORLD_SIZE = 192;
 export var ISLAND_ORIGIN = (WORLD_SIZE - MAP_SIZE) >> 1;
+/* The patterns the GPU makes for the clouds, the grass, the beaches and
+ * the sea repeat with the map, a whole number of cells across it: n
+ * cells across the island's size, as they were made for, are mapCells(n)
+ * across the map, so they are as big, give or take a cell's rounding. */
+var PATTERN_SCALE = (WORLD_SIZE - 1) / (MAP_SIZE - 1);
+export function mapCells(n) {
+  return Math.max(1, Math.round(n * PATTERN_SCALE));
+}
 export var SMOOTHNESS = 1;
 export var MAX_HEIGHT_LEVEL = 9;        // tgp.cpp max_height table: Hilly, 128 tiles
 export var WATER_PERCENT = 270;         // tgp.cpp _water_percent: Medium

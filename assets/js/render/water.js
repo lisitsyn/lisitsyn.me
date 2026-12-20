@@ -15,7 +15,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_RAIL, ATLAS_TERRAIN, ATLAS_TOWN, CELL_H, PATTERN_REPEAT, ROW_WATER } from "../world/map.js";
+import { ATLAS_RAIL, ATLAS_TERRAIN, ATLAS_TOWN, CELL_H, ROW_WATER } from "../world/map.js";
 import { cityGlow, groundTexels, markWindows } from "./citylights.js";
 import { CLOUD_MIDDLE, MAX_PUSHES, PUSH_LIFE, cloudDrift, cloudKeys, cloudWindAt, makeClouds, setSky } from "./clouds.js";
 import { coastShaders, markBeach } from "./beach.js";
@@ -328,8 +328,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   /* Per cascade: its starting spectrum, two float targets the FFT goes
    * back and forth between, and the waves it ends in, with mipmaps, at
    * two steps (see WAVE_STEPS). */
-  /* The waves repeat PATTERN_REPEAT times across the map, as over the island alone. */
-  var spectra = initialSpectra(period / PATTERN_REPEAT), cascades = [];
+  var spectra = initialSpectra(period), cascades = [];
   for (var i = 0; i < CASCADES.length; i++) {
     var c = CASCADES[i];
     makeTexture(gl, UNIT_FFT, gl.NEAREST, gl.REPEAT);
@@ -441,7 +440,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   gl.uniform1i(composite.u.uVehicleLayer, UNIT_VEHICLE_LAYER);
   gl.uniform1i(composite.u.uP3, p3 ? 1 : 0);
   gl.uniform1f(composite.u.uPeriod, period);
-  gl.uniform4fv(composite.u.uGrassWind, grassWind(period / PATTERN_REPEAT, LOOP_SECONDS));
+  gl.uniform4fv(composite.u.uGrassWind, grassWind(period, LOOP_SECONDS));
   gl.uniform1i(composite.u.uHeight, UNIT_HEIGHT);
   gl.uniform1i(composite.u.uOrder, UNIT_ORDER);
   gl.uniform1i(composite.u.uTrees, UNIT_TREES);

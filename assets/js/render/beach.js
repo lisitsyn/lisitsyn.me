@@ -14,7 +14,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { glsl, glslConsts } from "./gl.js";
-import { CELL_H, ROW_WATER } from "../world/map.js";
+import { CELL_H, ROW_WATER, mapCells } from "../world/map.js";
 
 /* The colours of the thin beach in the OpenGFX shore sprites. In the
  * terrain atlas the shader draws with, they become (255, 100 + i, 200),
@@ -119,11 +119,11 @@ vec4 beach(vec3 g, bool grassy, vec2 at, float d, float period) {
   vec2 p = vec2(at.y - at.x / 2.0, at.y + at.x / 2.0) / (2.0 * period);
   /* How wide the beach is: a slow noise over about five tiles and two,
    * so broad sands give way to narrow strips and back. */
-  float broad = smoothstep(-0.45, 0.45, 0.65 * grassNoise(p * 25.0, 25.0) + 0.35 * grassNoise(p * 63.0, 63.0));
+  float broad = smoothstep(-0.45, 0.45, 0.65 * grassNoise(p * ${glslFloat(mapCells(25))}, ${glslFloat(mapCells(25))}) + 0.35 * grassNoise(p * ${glslFloat(mapCells(63))}, ${glslFloat(mapCells(63))}));
   float sand = mix(SAND_MIN, SAND_MAX, broad);
   /* The edges wander, over about eight units and about three, less where
    * the beach is narrow. */
-  float wobble = 0.6 * grassNoise(p * 254.0, 254.0) + 0.4 * grassNoise(p * 635.0, 635.0);
+  float wobble = 0.6 * grassNoise(p * ${glslFloat(mapCells(254))}, ${glslFloat(mapCells(254))}) + 0.4 * grassNoise(p * ${glslFloat(mapCells(635))}, ${glslFloat(mapCells(635))});
   float edge = min(sand + (0.5 + 1.3 * broad) * wobble, (BEACH_REACH - 1.5));
   float wetTo = min(WET, 0.5 * sand), wrackAt = min(WRACK, 0.75 * sand);
   if (grassy && d > edge + 1.2) return vec4(g, 1.0);

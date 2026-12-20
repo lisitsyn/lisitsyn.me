@@ -10,6 +10,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { glsl, glslConsts } from "../gl.js";
+import { mapCells } from "../../world/map.js";
 
 /* What water becomes in the terrain atlas (recolouredAtlas() in
  * water.js): MARK for the shader to find, a colour no OpenGFX sprite uses. */
@@ -25,7 +26,8 @@ var SWELL_K = 13;
  * per octave, its cells across the map and its cells per loop in time
  * (how fast it changes). Whole numbers of cells, so the noise repeats
  * with the map and the loop. */
-export var RIPPLE_OCTAVES = [[256, 70], [512, 110], [1024, 170]];
+/* Cells across the map (mapCells() in map.js), and a loop. */
+export var RIPPLE_OCTAVES = [[mapCells(256), 70], [mapCells(512), 110], [mapCells(1024), 170]];
 
 /* Is colour c (0 to 1) the MARK the ground is drawn with where water is? */
 export var MARK_TEST = glsl`bool isWater(vec3 c) {
@@ -71,7 +73,7 @@ vec3 ripple(vec2 uv, vec3 o) {
  * goes as the square root of the distance out, as shallow-water waves'
  * speed goes as the square root of the depth), bent by a slow noise. */
 float surfAt(float tiles, vec2 uv) {
-  return SWELL_K * sqrt(tiles + 0.3) + uSurf + ripple(uv, vec3(40.0, 12.0, 0.0)).x * 6.0;
+  return SWELL_K * sqrt(tiles + 0.3) + uSurf + ripple(uv, vec3(${mapCells(40).toFixed(1)}, 12.0, 0.0)).x * 6.0;
 }`;
 
 /* The ground is drawn at one pixel per sprite pixel, as sprites are

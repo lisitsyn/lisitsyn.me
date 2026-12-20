@@ -16,9 +16,9 @@ import { WINDOW_COLOURS } from "./citylights.js";
 import { REFLECT_GLOW_ALPHA } from "./shaders/common.js";
 
 /* A building's reflection: each column of its sprite mirrored about its
- * lowest pixel, where it stands, stretched REFLECT_STRETCH times and
- * fading out to REFLECT_FADE of the way over that length, as the ships'. */
-var REFLECT_STRETCH = 1.4, REFLECT_FADE = 0.7;
+ * lowest pixel, where it stands, squashed to REFLECT_STRETCH of its
+ * height and fading out to REFLECT_FADE of the way over that length. */
+var REFLECT_STRETCH = 0.7, REFLECT_FADE = 0.7;
 /* At night, WINDOW_REFLECT_LIT of the windows' reflections are lit, in
  * rooms WINDOW_REFLECT_ROOM pixels square, as the buildings' (the
  * composite shader's WINDOW_LIT): glowing (REFLECT_GLOW_ALPHA). */

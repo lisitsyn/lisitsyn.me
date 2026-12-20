@@ -11,6 +11,7 @@
  */
 import { makeRandom } from "../../world/random.js";
 import { glsl } from "../gl.js";
+import { mapCells } from "../../world/map.js";
 
 /* Everything moving repeats every LOOP_SECONDS and fits a whole number of
  * times across the map (Viewport.prototype.period()), so time can wrap
@@ -36,7 +37,7 @@ export var WIND_ANGLE = 0.4, WIND_SPEED = 9, METRES_PER_TILE = 25;
  * itself repeats. Each wave's speed is rounded to a whole number of
  * cycles per loop, so the sea's motion loops too. */
 var GRAVITY = 2.75;
-export var CASCADES = [{ repeats: 3, n: 256 }, { repeats: 13, n: 128 }];
+export var CASCADES = [{ repeats: mapCells(3), n: 256 }, { repeats: mapCells(13), n: 128 }];
 /* Waves shorter than this, in world units, are shared between the cascades. */
 var SHARED_WAVES = 20;
 /* How much slope variance the waves drawn have; Cox and Munk's is about

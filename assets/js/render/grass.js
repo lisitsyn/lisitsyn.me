@@ -12,7 +12,7 @@
  */
 import { glsl, glslConsts } from "./gl.js";
 import { MAX_PUSHES, PUSH_LIFE } from "./clouds.js";
-import { CELL_H, ROW_GRASS, ROW_WATER } from "../world/map.js";
+import { CELL_H, ROW_GRASS, ROW_WATER, mapCells } from "../world/map.js";
 import { EFFECT_GRASS, EFFECT_HILLS } from "../page/settings.js";
 
 /* The colours of the OpenGFX grass sprites, which the rough land, rocks
@@ -46,9 +46,9 @@ export function markGrass(c) {
 
 /* Lush and dry patches two to six tiles across, and tufts two world units
  * (an eighth of a tile) apart, as cells per map period, so they repeat
- * with the map. Blades are BLADE_PX sprite pixels tall. */
-var PATCH_CELLS = [21, 61];
-var TUFT_CELLS = 1016;
+ * with the map (mapCells() in map.js). Blades are BLADE_PX sprite pixels tall. */
+var PATCH_CELLS = [mapCells(21), mapCells(61)];
+var TUFT_CELLS = mapCells(1016);
 var BLADE_PX = 3;
 /* The sun, as in the sea shader (water.js): across the ground, toward it. */
 var SUN_XY = [-0.3009, -0.9537];
@@ -267,7 +267,7 @@ vec3 hillLight(vec2 at) {
  *
  * All of it is laid on the ground where it is, hills and all (see
  * groundPoint() in water.js). */
-var WIND_TILES_PER_SECOND = 0.15, GUST_SECONDS = 9, GUST_CELLS = 48;
+var WIND_TILES_PER_SECOND = 0.15, GUST_SECONDS = 9, GUST_CELLS = mapCells(48);
 var RIPPLE_LENGTH = 11.2, RIPPLE_SPEED = 16.8, RIPPLE_WOBBLE = 3.5, RIPPLE_CLIMB = 4;
 export var RIPPLE_REACH = 28;
 
@@ -303,7 +303,7 @@ float grassRipples(vec2 w, float z, float period, out float lean) {
     vec3 c = uPushGround[k].xyz;
     vec3 d = vec3(w - c.xy, (z - c.z) * RIPPLE_CLIMB);
     vec2 q = w / period;
-    float r = length(d) + RIPPLE_WOBBLE * (grassNoise(q * 64.0, 64.0) + 0.4 * grassNoise(q * 164.0, 164.0)), front = RIPPLE_SPEED * p.z, tail = RIPPLE_SPEED * p.w;
+    float r = length(d) + RIPPLE_WOBBLE * (grassNoise(q * ${glslFloat(mapCells(64))}, ${glslFloat(mapCells(64))}) + 0.4 * grassNoise(q * ${glslFloat(mapCells(164))}, ${glslFloat(mapCells(164))})), front = RIPPLE_SPEED * p.z, tail = RIPPLE_SPEED * p.w;
     float there = (1.0 - smoothstep(front - 4.2, front, r)) * smoothstep(tail, tail + 4.2, r) * exp(-r / RIPPLE_REACH) * max(1.0 - p.w / PUSH_LIFE, 0.0);
     float phase = 6.2831853 * (r - front) / RIPPLE_LENGTH;
     shade += there * (0.35 * sin(phase) + 0.2 * cos(phase) * dot(d.xy / max(length(d.xy), 1e-3), vec2(${SUN_XY.map(glslFloat).join(", ")})));
