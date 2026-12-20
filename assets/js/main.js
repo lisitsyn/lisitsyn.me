@@ -30,7 +30,7 @@ import { attachHdrPortrait } from "./render/portrait.js";
 import { attachNightButton, attachSettings, onEffectsChange } from "./page/settings.js";
 import { attachMinimap } from "./page/minimap.js";
 import { DragTrail, startGlide, wheelPan } from "./page/glide.js";
-import { PROFILING } from "./render/profile.js";
+import { PROFILE_GPU } from "./render/profile.js";
 import { MONEY_INTERVAL, TEXT_FONT } from "./extras/money.js";
 import { PauseControl } from "./page/pause.js";
 import { ROLL_URL, rollAtlas } from "./extras/swissroll.js";
@@ -225,8 +225,9 @@ function start() {
     view.resize();
     if (!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) {
       view.attachWater(loaded[0]);
-      /* ?profile=1 times the WebGL renderer only (see profile.js). */
-      if (!PROFILING) view.attachGpuWater();
+      /* ?profile=1 or sync times the WebGL renderer only, ?profile=frames
+       * whichever draws (see profile.js). */
+      if (!PROFILE_GPU) view.attachGpuWater();
     }
     /* Trees may be hidden with reduced motion too, so the ground is drawn again on any change. */
     onEffectsChange(function () {

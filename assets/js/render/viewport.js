@@ -527,13 +527,16 @@ Viewport.prototype.frame = function (now) {
    * other lamps among them by depth, so what is nearer covers them. */
   var flush = lamps.filter(function (v) { return v.flush; });
   var among = vehicles.concat(lamps.filter(function (v) { return !v.flush; })).sort(function (a, b) { return a.depth - b.depth; });
+  /* The ground and sea's own parts are timed in drawWater() (water.js). */
+  cpu("lights", t0);
+  t0 = profileNow();
   var onGpu = this.drawWater(flying.shadows.concat(flush, among, flying.over, lights.map(function (e) { return { e: e, glow: true }; }), this.textSprites()));
   if (!onGpu) {
     if (this.groundDirty) this.drawGround();
     this.ctx.drawImage(this.ground, 0, 0);
     this.drawVehicles(vehicles);
+    cpu("ground and sea on the CPU", t0);
   }
-  cpu("ground and sea", t0);
   t0 = profileNow();
   if (onGpu) {
     this.drawOverlay(now);

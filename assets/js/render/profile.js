@@ -1,15 +1,15 @@
 /*
- * Profiling mode, on with ?profile=1 in the page's address: how long each
- * GPU pass and each part of a frame's JavaScript takes, averaged over a
- * second, in a panel over the map, with a button that copies the last
- * report as text.
+ * Profiling mode, on with ?profile=1 (or ?profile=sync, see FORCE_SYNC)
+ * in the page's address: how long each GPU pass and each part of a
+ * frame's JavaScript takes, averaged over a second, in a panel over the
+ * map, with a button that copies the last report as text.
  *
  * GPU passes are timed with EXT_disjoint_timer_query_webgl2 where the
  * browser has it (Chrome on desktop), which costs nothing. Elsewhere
  * (Safari) each pass is timed by waiting for the GPU to finish it, by
- * reading a pixel back, before and after: the frame gets slower, but
- * how the passes compare holds. Only the WebGL renderer is timed: while
- * profiling, the WebGPU one (HDR) is left out (see main.js).
+ * reading a pixel back (sync()), before and after: the frame gets
+ * slower, but how the passes compare holds. Only the WebGL renderer is
+ * timed: while profiling, the WebGPU one (HDR) is left out (see main.js).
  *
  * A pass begins with mark(gl, name) and ends at the next mark() on the
  * same context, or mark(gl, null). Everything here does nothing when
@@ -22,17 +22,33 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 
-export var PROFILING = typeof window !== "undefined" && !!window.location && /[?&]profile=1(&|$)/.test(window.location.search);
+export var PROFILING = typeof window !== "undefined" && !!window.location && /[?&]profile=(1|sync|frames)(&|$)/.test(window.location.search);
+/* ?profile=frames times only the frames and their JavaScript, waiting
+ * for nothing and leaving the GPU passes untimed, so the frames come as
+ * they do without profiling, WebGPU and all (PROFILE_GPU): how evenly,
+ * and what the slowest ones spent their time on. */
+var FRAMES_ONLY = PROFILING && /[?&]profile=frames(&|$)/.test(window.location.search);
+export var PROFILE_GPU = PROFILING && !FRAMES_ONLY;
+/* ?profile=sync waits for the GPU as without timer queries, even where
+ * the browser has them, to compare the two. */
+var FORCE_SYNC = PROFILING && /[?&]profile=sync(&|$)/.test(window.location.search);
 
 /* The panel is redrawn every REPORT_MS, from what was timed since. */
 var REPORT_MS = 1000;
 
 var stats = {}, frames = [], contexts = [], panel = null, text = null, lastReport = 0, lastFrame = null, pixel = new Uint8Array(4);
+/* The JavaScript since the last frame began, by part, and the frames of
+ * the last report: { ms, parts } each, ms since the frame before. */
+var parts = {}, timeline = [];
+/* The slowest frames a report lists, and the gaps between frames it
+ * counts, in ms. */
+var SLOWEST = 5, GAPS = [20, 30, 50];
 
 function add(name, ms) {
   var s = stats[name] || (stats[name] = { ms: 0, n: 0 });
   s.ms += ms;
   s.n += 1;
+  if (name.indexOf("js") === 0) parts[name] = (parts[name] || 0) + ms;
 }
 
 /* What is kept per WebGL context: its timer extension or null, the pass
@@ -41,34 +57,53 @@ function state(gl) {
   for (var i = 0; i < contexts.length; i++) {
     if (contexts[i].gl === gl) return contexts[i];
   }
-  var ext = gl.getExtension("EXT_disjoint_timer_query_webgl2");
+  var ext = FORCE_SYNC ? null : gl.getExtension("EXT_disjoint_timer_query_webgl2");
   var c = { gl: gl, ext: ext, open: null, pending: [] };
   contexts.push(c);
   return c;
 }
 
-/* Wait for everything gl has been asked to draw. */
+/* Wait for everything gl has been asked to draw, by reading back a
+ * pixel of a 1 by 1 target of our own: reading the page's canvas instead
+ * made Safari copy all of a large one first, which counted as the pass
+ * that drew into it. */
 function sync(gl) {
+  var c = state(gl);
+  if (!c.probe) {
+    var texture = gl.createTexture(), active = gl.getParameter(gl.TEXTURE_BINDING_2D);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 1, 1);
+    gl.bindTexture(gl.TEXTURE_2D, active);
+    c.probe = gl.createFramebuffer();
+    var bound = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, c.probe);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, bound);
+  }
   var fb = gl.getParameter(gl.FRAMEBUFFER_BINDING);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, c.probe);
   gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
   gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
 }
 
 /* End the pass being timed on gl, and begin `name`, if not null. */
 export function mark(gl, name) {
-  if (!PROFILING || !gl) return;
+  if (!PROFILE_GPU || !gl) return;
   var c = state(gl);
   if (c.ext) {
+    /* And the JavaScript that set the pass up, as "js in" it: with timer
+     * queries nothing waits for the GPU, so this is the CPU's own time. */
+    var t = performance.now();
     if (c.open) {
       gl.endQuery(c.ext.TIME_ELAPSED_EXT);
       c.pending.push(c.open);
+      add("js in " + c.open.name, t - c.open.start);
       c.open = null;
     }
     if (name) {
       var q = gl.createQuery();
       gl.beginQuery(c.ext.TIME_ELAPSED_EXT, q);
-      c.open = { name: name, query: q };
+      c.open = { name: name, query: q, start: performance.now() };
     }
     return;
   }
@@ -105,7 +140,11 @@ export function cpu(name, start) {
 /* A frame is being drawn at time t (as requestAnimationFrame gives it). */
 export function frame(t) {
   if (!PROFILING) return;
-  if (lastFrame !== null) frames.push(t - lastFrame);
+  if (lastFrame !== null) {
+    frames.push(t - lastFrame);
+    timeline.push({ ms: t - lastFrame, parts: parts });
+  }
+  parts = {};
   lastFrame = t;
   collect();
   if (t - lastReport < REPORT_MS) return;
@@ -164,15 +203,23 @@ function report() {
   var dpr = window.devicePixelRatio || 1;
   var n = frames.length, sorted = frames.slice().sort(function (a, b) { return a - b; });
   var avg = n ? frames.reduce(function (a, b) { return a + b; }, 0) / n : 0;
-  var timed = contexts.some(function (c) { return c.ext; }) ? "GPU timer queries" : "waiting for the GPU (slows frames)";
+  var timed = FRAMES_ONLY ? "frames only (GPU passes not timed)" : contexts.some(function (c) { return c.ext; }) ? "GPU timer queries" : "waiting for the GPU (slows frames)";
   var lines = [
     "profile: " + timed,
     "frames " + n + "/s, interval avg " + avg.toFixed(1) + " ms, p95 " + (n ? sorted[Math.floor(n * 0.95)] : 0).toFixed(1) + " ms",
     "screen " + Math.round(window.innerWidth * dpr) + "x" + Math.round(window.innerHeight * dpr) + " device px, dpr " + dpr,
     "browser " + navigator.userAgent,
-    "",
-    pad("pass", 18) + pad("ms/frame", 10) + pad("ms/call", 9) + "calls",
   ];
+  /* How evenly the frames came, and the slowest ones' JavaScript. */
+  var counts = GAPS.map(function (g) { return frames.filter(function (f) { return f > g; }).length; });
+  lines.push("gaps over " + GAPS.map(function (g, i) { return g + " ms: " + counts[i]; }).join(", "));
+  timeline.slice().sort(function (a, b) { return b.ms - a.ms; }).slice(0, SLOWEST).forEach(function (f) {
+    var js = Object.keys(f.parts).reduce(function (sum, k) { return sum + f.parts[k]; }, 0);
+    var top = Object.keys(f.parts).sort(function (a, b) { return f.parts[b] - f.parts[a]; }).slice(0, 3)
+      .map(function (k) { return k.replace(/^js:? ?/, "") + " " + f.parts[k].toFixed(1); }).join(", ");
+    lines.push("  slow " + f.ms.toFixed(1) + " ms: js " + js.toFixed(1) + (top ? " (" + top + ")" : ""));
+  });
+  lines.push("", pad("pass", 18) + pad("ms/frame", 10) + pad("ms/call", 9) + "calls");
   Object.keys(stats).map(function (k) { return [k, stats[k]]; })
     .sort(function (a, b) { return b[1].ms - a[1].ms; })
     .forEach(function (e) {
@@ -183,6 +230,7 @@ function report() {
   console.log(lines.join("\n"));
   stats = {};
   frames = [];
+  timeline = [];
 }
 
 function pad(s, w) {
