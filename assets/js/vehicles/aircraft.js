@@ -12,7 +12,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { CLOUD_MIDDLE, MAX_CONES, MAX_TRAILS, TRAIL_LIFE } from "../render/clouds.js";
+import { CLOUD_MIDDLE, MAX_CONES, MAX_TRAILS, TRAIL_LIFE } from "../render/shaders/clouds.js";
 import { MAX_HEIGHT_LEVEL } from "../world/map.js";
 import { directionOf } from "./helicopter.js";
 import { NAV_GREEN, blinkOn, lightSprite, sheetPixels, wingtips } from "./lights.js";
@@ -68,7 +68,7 @@ export const FLIGHT_INTERVAL = [7000, 15000];      // ms
 
 export function randomBetween(range) { return range[0] + Math.random() * (range[1] - range[0]); }
 
-/* Contrails, drawn with the clouds (see MAX_TRAILS in clouds.js): each
+/* Contrails, drawn with the clouds (see MAX_TRAILS in render/shaders/clouds.js): each
  * aircraft leaves one from TRAIL_BACK behind its middle, from engines
  * TRAIL_SPREAD apart, by aircraft type, in world units, sinking
  * TRAIL_SINK world units a second. */
@@ -1227,7 +1227,7 @@ aircraftMethods.passCall = function (a, dt) {
 };
 
 /* The newest MAX_TRAILS contrails for the shaders, as { data, count }
- * (see MAX_TRAILS in clouds.js), at the copy of the map nearest the
+ * (see MAX_TRAILS in render/shaders/clouds.js), at the copy of the map nearest the
  * camera; none while aircraft are hidden. */
 aircraftMethods.contrailUniforms = function () {
   const now = this.skyTime, list = isOn(SHOW_AIRCRAFT) ? this.contrails.slice(-MAX_TRAILS) : [];
@@ -1326,7 +1326,7 @@ function noteBoom(a, seconds) {
 }
 
 /* How strong aircraft a's Mach cone is at `seconds`, 0 to 1 (CONE_GLSL in
- * clouds.js): only as it breaks through (noteBoom()), there in BOOM_RISE
+ * render/shaders/clouds.js): only as it breaks through (noteBoom()), there in BOOM_RISE
  * seconds and gone again BOOM_FADE seconds after it. */
 const BOOM_RISE = 0.15, BOOM_HOLD = 0.35, BOOM_FADE = 1.5;
 export function machCone(a, seconds) {
@@ -1338,7 +1338,7 @@ export function machCone(a, seconds) {
 }
 
 /* The Mach cones of the aircraft on screen for the shaders, as
- * { data, count } (MAX_CONES and CONE_GLSL in clouds.js): each one's
+ * { data, count } (MAX_CONES and CONE_GLSL in render/shaders/clouds.js): each one's
  * nose in canvas pixels, placed as its sprite is (aircraftSprite()), the
  * way back from it on the screen, its strength (machCone()) and the
  * scale; none while aircraft are hidden. */

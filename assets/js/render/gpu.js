@@ -11,6 +11,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { translate } from "./glsl.js";
+import { MIP_SHADER } from "./shaders/mipmaps.js";
 
 /* Uniforms for every draw go into one ring buffer, UNIFORM_RING bytes,
  * each draw's at the next UNIFORM_ALIGN bytes. A frame uses a few tens of
@@ -159,14 +160,6 @@ function makeProgram(gpu, info, pipeline, bindLayout) {
 
 /* Mipmaps for a texture from gpuTexture(), each level the linear blend
  * of the one before, as WebGL's generateMipmap() makes them. */
-const MIP_SHADER = `@group(0) @binding(0) var t: texture_2d<f32>;
-@group(0) @binding(1) var s: sampler;
-struct V { @builtin(position) p: vec4f, @location(0) uv: vec2f };
-@vertex fn vs(@builtin(vertex_index) i: u32) -> V {
-  let c = vec2f(f32(i & 1u) * 2.0, f32(i >> 1u) * 2.0);
-  return V(vec4f(c.x * 2.0 - 1.0, 1.0 - c.y * 2.0, 0.0, 1.0), c);
-}
-@fragment fn fs(v: V) -> @location(0) vec4f { return textureSampleLevel(t, s, v.uv, 0.0); }`;
 export function gpuMipmaps(gpu) {
   const device = gpu.device, module = device.createShaderModule({ code: MIP_SHADER }), pipelines = {};
   const sampler = gpu.sampler("linear", "clamp");

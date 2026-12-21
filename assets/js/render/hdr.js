@@ -17,7 +17,8 @@
 import { checkboxItem, dividerItem } from "../page/settings.js";
 
 /* How much brighter than white the brightest things may go: their light
- * is multiplied by up to 1 + HDR_BOOST (see hdrBoost() in gl.js). */
+ * is multiplied by up to 1 + HDR_BOOST (see hdrBoost() in
+ * shaders/screen.js). */
 export const HDR_BOOST = 2.5;
 
 /* The format of canvases that show brighter than white. */

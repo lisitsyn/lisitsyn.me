@@ -11,12 +11,13 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { EFFECTS_GLSL, EFFECT_TREES, EFFECT_WAVES, MODE_NIGHT, NIGHT_GLSL } from "../../page/settings.js";
-import { HEADLIGHT_GLSL, WINDOW_ALPHA } from "../citylights.js";
-import { BEACH_GLSL, BEACH_REACH, SWASH_GLSL } from "../beach.js";
-import { CLOUD_GLSL, CONE_GLSL } from "../clouds.js";
-import { P3_GLSL, glsl, glslConsts } from "../gl.js";
-import { GRASS_GLSL, GRASS_MOTION_GLSL, HILL_GLSL } from "../grass.js";
+import { EFFECTS_GLSL, NIGHT_GLSL, P3_GLSL } from "./screen.js";
+import { EFFECT_TREES, EFFECT_WAVES, MODE_NIGHT } from "../../page/settings.js";
+import { HEADLIGHT_GLSL, WINDOW_ALPHA } from "./citylights.js";
+import { BEACH_GLSL, BEACH_REACH, SWASH_GLSL } from "./beach.js";
+import { CLOUD_GLSL, CONE_GLSL } from "./clouds.js";
+import { glsl, glslConsts } from "./source.js";
+import { GRASS_GLSL, GRASS_MOTION_GLSL, HILL_GLSL } from "./grass.js";
 import { GLOW, GROUND_GLSL, MARK_TEST, NOISE_GLSL, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_DIM, SHADOW_MARK, STANDING, STANDING_MARK, TEXT_MARK } from "./common.js";
 
 /* The ground's alpha where it is grass, for the composite shader to
@@ -89,7 +90,7 @@ vec3 groundPoint(vec2 at) {
 /* GLSL, after GROUND_POINT_GLSL, NIGHT_GLSL and HEADLIGHT_GLSL: at night,
  * colour 'shown' (as the canvas has it) of what stands at ground point
  * g: under the moon (night()), and lit by the lamps there
- * (groundTexels() in citylights.js), and, when 'low' (the ground or a
+ * (groundTexels() in render/citylights.js), and, when 'low' (the ground or a
  * vehicle on it, not a building or tree, whose walls the beams pass
  * under), by the road vehicles' headlights, as its colour by day lets
  * it be. */

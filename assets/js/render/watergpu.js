@@ -12,7 +12,8 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { CLOUDS_GLSL, CLOUD_SETUP, cloudDrift, skySeconds } from "./clouds.js";
+import { CLOUDS_GLSL } from "./shaders/clouds.js";
+import { CLOUD_SETUP, cloudDrift, skySeconds } from "./clouds.js";
 import { gpuContext, gpuMipmaps, gpuProgram, gpuTexture, mipLevels } from "./gpu.js";
 import { grassWind } from "./grass.js";
 import { HDR_BOOST, HDR_FORMAT, hdrAvailable, hdrCanvas, hdrDevice, hdrWanted, onHdrChange } from "./hdr.js";

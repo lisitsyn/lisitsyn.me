@@ -33,7 +33,7 @@ test("the wind turns slowly and comes round again each loop of the sky", () => {
 });
 
 test("the clouds slide with the wind only so long that they keep their shape, not drawn out into thin bands", async () => {
-  const { FLOW_WINDOW } = await import("../assets/js/render/clouds.js");
+  const { FLOW_WINDOW } = await import("../assets/js/render/shaders/clouds.js");
   const { WORLD_SIZE } = await import("../assets/js/world/map.js");
   const period = (WORLD_SIZE - 1) * 16;
   /* How much a round cloud is drawn out, as the ratio of its axes, at

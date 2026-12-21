@@ -12,7 +12,7 @@
 import { DIR_DELTA } from "../world/map.js";
 import { signCanvas } from "../extras/money.js";
 import { MODE_NIGHT, SHOW_ROAD_VEHICLES, isOn } from "../page/settings.js";
-import { MAX_HEADLIGHTS } from "../render/citylights.js";
+import { MAX_HEADLIGHTS } from "../render/shaders/citylights.js";
 import { ROAD_DIRS } from "../world/towns.js";
 
 export const truckMethods = {};
@@ -321,7 +321,7 @@ truckMethods.truckSprite = function (k) {
 /* At night, the headlights of the road vehicles and trains' engines
  * (trainHeadlights() in trains.js) on screen or a beam's length off it,
  * those on screen first and then the nearest, up to MAX_HEADLIGHTS, for
- * the shaders (HEADLIGHT_GLSL in citylights.js), at the copy of the map
+ * the shaders (HEADLIGHT_GLSL in render/shaders/citylights.js), at the copy of the map
  * nearest the camera: HEADLIGHT_FRONT ahead of each road vehicle's
  * middle, the cyclists' CYCLIST_LIGHT as strong. As { data, count }, or
  * null. */

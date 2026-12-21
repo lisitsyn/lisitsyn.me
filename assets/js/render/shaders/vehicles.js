@@ -9,8 +9,8 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { BALL_LIGHT, BALL_RADIUS } from "../../extras/swissroll.js";
-import { P3_GLSL, glsl, glslConsts, glslFloat } from "../gl.js";
-import { EFFECTS_GLSL, NIGHT_GLSL } from "../../page/settings.js";
+import { EFFECTS_GLSL, NIGHT_GLSL, P3_GLSL } from "./screen.js";
+import { glsl, glslConsts, glslFloat } from "./source.js";
 import { GLOW, GROUND_GLSL, REFLECT_GLOW_ALPHA, ROLL_MARK, SHADOW, SHADOW_MARK, STANDING, STANDING_MARK, TEXT_MARK } from "./common.js";
 
 /* The vehicles, signals and cat (see vehicleSprites() in viewport.js),

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { translate } from "../assets/js/render/glsl.js";
 import { WATER_GLSL } from "../assets/js/render/water.js";
-import { CLOUDS_GLSL } from "../assets/js/render/clouds.js";
+import { CLOUDS_GLSL } from "../assets/js/render/shaders/clouds.js";
 import { SMOOTH_VEHICLE_SHADER } from "../assets/js/render/shaders/land.js";
 import { PLANE_VERTEX_SHADER, VEHICLE_VERTEX_SHADER } from "../assets/js/render/shaders/vehicles.js";
 

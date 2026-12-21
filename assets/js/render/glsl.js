@@ -907,7 +907,7 @@ export function translate(fragment, vertex, options) {
     });
     attrInputs.forEach((a) => { vtr.globals.vars[a.d.name] = { c: `z_attr_${a.d.name}`, t: a.d.type }; vert.push(`var<private> z_attr_${a.d.name}: ${wgslType(a.d.type)};`); });
     /* Both shaders go in one module: a constant both declare the same
-     * way (see glslConsts() in gl.js) is declared once. */
+     * way (see glslConsts() in shaders/source.js) is declared once. */
     vertDecls.forEach((d) => {
       if (d.kind !== "global" || d.q.uniform || d.q["in"] || d.q.out) return;
       const decl = vtr.globalDecl(d);

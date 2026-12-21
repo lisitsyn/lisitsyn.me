@@ -4,7 +4,8 @@
  * vehicles, trains, ships and aircraft are shown; and its night button;
  * all remembered in this browser. Every shader
  * that has a part in an effect, or draws trees, is given uEffects, a bit
- * per effect that is on (EFFECTS_GLSL), by both renderers (water.js,
+ * per effect that is on (EFFECTS_GLSL in
+ * render/shaders/screen.js), by both renderers (water.js,
  * clouds.js and watergpu.js).
  *
  * Part of the OpenTTD-style map on the home page; see main.js.
@@ -20,7 +21,7 @@ export const EFFECT_CLOUDS = 1, EFFECT_SHADOWS = 2, EFFECT_WAVES = 4, EFFECT_REF
  * browsers may still have it saved. */
 export const EFFECT_GRASS = 16, EFFECT_TREES = 64, EFFECT_HILLS = 1024;
 export const SHOW_TREES = 128, SHOW_ROAD_VEHICLES = 256, SHOW_TRAINS = 512, SHOW_SHIPS = 2048, SHOW_AIRCRAFT = 4096;
-/* Night: the map under the moon (NIGHT_GLSL), turned on and off by the
+/* Night: the map under the moon (NIGHT_GLSL in render/shaders/screen.js), turned on and off by the
  * toolbar's night button (attachNightButton()). Off until turned on. */
 export const MODE_NIGHT = 8192;
 const DEFAULT_OFF = MODE_NIGHT;
@@ -90,23 +91,6 @@ export function attachNightButton(button) {
   });
   show();
 }
-
-/* GLSL for every shader with a part in an effect, before anything that
- * uses it: effect(bit), whether that effect is on. */
-export const EFFECTS_GLSL = `uniform int uEffects;
-bool effect(int bit) { return (uEffects & bit) != 0; }`;
-
-/* GLSL, after EFFECTS_GLSL and P3_GLSL (gl.js): night(shown), colour
- * `shown` as the canvas has it, at night under the moon: as dark as
- * NIGHT_LIGHT of the day's light, bluer, and with NIGHT_SATURATION of its
- * colour, as eyes see little colour in the dark. By day as it is. */
-const NIGHT_LIGHT = "vec3(0.11, 0.15, 0.27)", NIGHT_SATURATION = "0.45";
-export const NIGHT_GLSL = `vec3 night(vec3 shown) {
-  if (!effect(${MODE_NIGHT})) return shown;
-  vec3 l = p3Linear(max(shown, 0.0));
-  float y = dot(l, vec3(0.2126, 0.7152, 0.0722));
-  return p3Encode(mix(vec3(y), l, ${NIGHT_SATURATION}) * ${NIGHT_LIGHT});
-}`;
 
 /* What night does to a 2D canvas's picture where the GPU does not draw
  * it: this colour over it, much as night() would. */

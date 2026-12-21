@@ -10,7 +10,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { makeRandom } from "../../world/random.js";
-import { glsl } from "../gl.js";
+import { glsl } from "./source.js";
 import { mapCells } from "../../world/map.js";
 
 /* Everything moving repeats every LOOP_SECONDS and fits a whole number of

@@ -10,9 +10,10 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { EFFECTS_GLSL, EFFECT_REFLECTIONS, EFFECT_WAVES } from "../../page/settings.js";
-import { CLOUD_GLOSS, CLOUD_GLSL, CLOUD_SHADE } from "../clouds.js";
-import { glsl, glslConsts, glslFloat } from "../gl.js";
+import { EFFECTS_GLSL } from "./screen.js";
+import { EFFECT_REFLECTIONS, EFFECT_WAVES } from "../../page/settings.js";
+import { CLOUD_GLOSS, CLOUD_GLSL, CLOUD_SHADE } from "./clouds.js";
+import { glsl, glslConsts, glslFloat } from "./source.js";
 import { mapCells } from "../../world/map.js";
 import { GROUND_GLSL, MARK, MARK_TEST, NOISE_GLSL, RIPPLE_OCTAVES } from "./common.js";
 import { CASCADES, DRAWN_SLOPE_VARIANCE, METRES_PER_TILE, WIND_ANGLE, unresolvedSlopes } from "./waves.js";

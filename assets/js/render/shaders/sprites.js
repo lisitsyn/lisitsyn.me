@@ -8,10 +8,11 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { EFFECTS_GLSL, SHOW_TREES } from "../../page/settings.js";
+import { EFFECTS_GLSL } from "./screen.js";
+import { SHOW_TREES } from "../../page/settings.js";
 import { ATLAS_AIRPORT, ATLAS_FACTORY, ATLAS_RAIL, ATLAS_ROLL, ATLAS_STOPS, ATLAS_TERRAIN, ATLAS_TOWN, ATLAS_TREES } from "../../world/map.js";
-import { glsl, glslConsts } from "../gl.js";
-import { WINDOW_ALPHA } from "../citylights.js";
+import { glsl, glslConsts } from "./source.js";
+import { WINDOW_ALPHA } from "./citylights.js";
 
 /* The ground: each ground sprite, then each tree and building, of every
  * copy of the map in view, as Viewport.prototype.drawGround() draws them

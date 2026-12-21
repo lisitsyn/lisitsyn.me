@@ -4,8 +4,9 @@
  * (grass.js), the shadows of the clouds (clouds.js) on all of it, the
  * vehicles, and the sea, drawn by a pixel shader instead of sprites.
  * This is the renderer and what it is given each frame; the shaders it
- * draws with are in shaders/: the waves, the sea, the land, the sprites
- * and the vehicles, and what they share (common.js).
+ * draws with are in shaders/, as every shader is: the waves, the sea, the
+ * land, the sprites, the vehicles and the clouds, and what they share
+ * (common.js, screen.js).
  *
  * Part of the OpenTTD-style map on the home page, ported from OpenTTD
  * (https://github.com/OpenTTD/OpenTTD) and drawn with OpenGFX sprites
@@ -17,9 +18,12 @@
  */
 import { ATLAS_RAIL, ATLAS_TERRAIN, ATLAS_TOWN, CELL_H, ROW_WATER } from "../world/map.js";
 import { cityGlow, groundTexels, markWindows } from "./citylights.js";
-import { CLOUD_MIDDLE, MAX_PUSHES, PUSH_LIFE, cloudDrift, cloudKeys, cloudWindAt, makeClouds, setCones, setSky, skySeconds } from "./clouds.js";
-import { coastShaders, markBeach } from "./beach.js";
-import { RIPPLE_REACH, grassWind, markGrass } from "./grass.js";
+import { CLOUD_MIDDLE, MAX_PUSHES, PUSH_LIFE } from "./shaders/clouds.js";
+import { cloudDrift, cloudKeys, cloudWindAt, makeClouds, setCones, setSky, skySeconds } from "./clouds.js";
+import { coastShaders } from "./shaders/beach.js";
+import { markBeach } from "./beach.js";
+import { RIPPLE_REACH } from "./shaders/grass.js";
+import { grassWind, markGrass } from "./grass.js";
 import { makeTexture, program, useDisplayP3 } from "./gl.js";
 import { mipLevels } from "./gpu.js";
 import { cpu, mark, now as profileNow } from "./profile.js";
@@ -29,7 +33,7 @@ import { CASCADES, FFT_SHADER, LOOP_SECONDS, SPECTRUM_SHADER, WAVE_STEPS, initia
 import { DEPTH_TILES, REFLECT_WOBBLE, SEA_SHADER } from "./shaders/sea.js";
 import { COMPOSITE_SHADER, GRASS_SHADER, SMOOTH_VEHICLE_SHADER, UPSCALE_SHADER } from "./shaders/land.js";
 import { ORDER_BASE, SPRITE_FIELDS, SPRITE_SHADER, SPRITE_VERTEX_SHADER } from "./shaders/sprites.js";
-import { AIRCRAFT_SHADER, BALL_FIELDS, PLANE_VERTEX_SHADER, BALL_SHADER, BALL_VERTEX_SHADER, REFLECTION_SHADER, VEHICLE_FIELDS, VEHICLE_SHADER, VEHICLE_VERTEX_SHADER } from "./shaders/vehicles.js";
+import { AIRCRAFT_SHADER, BALL_FIELDS, BALL_SHADER, BALL_VERTEX_SHADER, PLANE_VERTEX_SHADER, REFLECTION_SHADER, VEHICLE_FIELDS, VEHICLE_SHADER, VEHICLE_VERTEX_SHADER } from "./shaders/vehicles.js";
 
 export const waterMethods = {};
 
@@ -996,7 +1000,7 @@ waterMethods.reflectionLayer = function () {
 };
 
 /* Push the clouds away from the point of them under the page point
- * (clientX, clientY), at CLOUD_MIDDLE up (see MAX_PUSHES in clouds.js).
+ * (clientX, clientY), at CLOUD_MIDDLE up (see MAX_PUSHES in shaders/clouds.js).
  * Pressing again near a push still held keeps that one going: dragging
  * moves the map with the finger, so the point under it stays put. With
  * MAX_PUSHES going, a press is ignored: dropping one before it has
@@ -1026,7 +1030,7 @@ waterMethods.releaseClouds = function () {
 /* The pushes for the shaders, as { data, ground, count }, drifting with
  * the wind once let go, at the copy of the map nearest the camera; and
  * where the line of sight from each, CLOUD_MIDDLE up, meets the ground,
- * for the grass's ripples (uPushGround in grass.js). A finger held still
+ * for the grass's ripples (uPushGround in shaders/grass.js). A finger held still
  * keeps pushing. A push is forgotten once it has drifted, or the camera
  * moved, so far off screen that neither the clouds it moves nor its
  * ripples, which fade to a twentieth PUSH_REACH out, reach the screen:

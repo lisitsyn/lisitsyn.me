@@ -9,7 +9,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { glsl, glslConsts } from "../gl.js";
+import { glsl, glslConsts } from "./source.js";
 import { mapCells } from "../../world/map.js";
 
 /* What water becomes in the terrain atlas (recolouredAtlas() in
