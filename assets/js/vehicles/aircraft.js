@@ -146,11 +146,13 @@ const OCTANT = Math.PI / 4;
  * turning away from the runway, if that keeps HOLD_TOWN_GAP tiles off
  * every town's edge and HOLD_FACTORY_GAP off every factory and power
  * station, else the nearest that does, turned, the other way
- * round or its fix further back along the leg, and off the airport and
- * the final approach (HOLD_FINAL_GAP world units), and with a way in for
- * the merge point from its fix (mergeRoute()); where none does, the one
- * that keeps farthest off them. The leg, as flown, ends at the hold's
- * fix. */
+ * round, its fix further back along the leg or the leg itself further
+ * out (LEG_SHIFTS), and off the airport and
+ * the final approach (HOLD_FINAL_GAP world units), with a way in for
+ * the merge point from its fix (mergeRoute()), and with neither the leg
+ * nor the ways in crossing it (crossesHold()); where none does, the one
+ * nothing crosses that keeps farthest off them. The leg, as flown, ends
+ * at the hold's fix. */
 const HOLD_LEG = 64, HOLD_STACK = 16, HOLD_NAME = "PURRS", HOLD_TOWN_GAP = 2, HOLD_FACTORY_GAP = 2, HOLD_FINAL_GAP = 40;
 /* What air traffic control tells an arrival, under its CALLSIGN and a
  * number from CALLSIGN_NUMBERS, rises above it in grey like the money
@@ -376,37 +378,96 @@ export function holdTrack(hold, steps) {
   return track;
 }
 
-/* The hold of `side` for approach g over `world` (see HOLD_NAME): the
- * first, in order of how far it is from the usual one, whose track and
- * middle keep off the towns, the factories and power stations, the
- * airport and the final: its fix at the
- * leg's end or up to HOLD_BACK of the leg back from it, every tile,
- * the leg then ending there; its course turned by octants from the leg's
- * there, and round either way. */
-const HOLD_BACK = 0.8;
-export function chooseHold(g, side, world) {
-  const usual = holdingFix(g, side), legs = usual.leg, P = (world.size - 1) * 16, options = [];
-  let pieces = [], total = 0;
+/* The ways in the approach chart shows from sequencing leg `legs` to the
+ * merge point (mergeRoute()), each as its points: CHART_FAN of them, from
+ * points spread along where aircraft may turn in, which it looks for
+ * every CHART_STEP; none if there is no such point. */
+export function turnInLanes(g, legs) {
+  const ways = [];
+  for (let i = 1; i < legs.length; i++) {
+    const p = legs[i - 1], h = headingOf(p, legs[i]), n = Math.hypot(legs[i][0] - p[0], legs[i][1] - p[1]);
+    for (let d = 0; d < n; d += CHART_STEP) {
+      const x = p[0] + Math.cos(h) * d, y = p[1] + Math.sin(h) * d, way = mergeRoute(g, x, y, h, ARC_SPEED);
+      if (way) ways.push([[x, y]].concat(way.path.slice(0, 3)));
+    }
+  }
+  return ways.length ? Array.from({ length: CHART_FAN }, (_, k) => ways[Math.round(k * (ways.length - 1) / (CHART_FAN - 1))]) : [];
+}
+
+/* The way in for the merge point from the fix of `hold`, as those of
+ * turnInLanes(); null if there is none. */
+export function holdExit(g, hold) {
+  const way = mergeRoute(g, hold.fix[0], hold.fix[1], hold.inbound, ARC_SPEED);
+  return way && [hold.fix].concat(way.path.slice(0, 3));
+}
+
+/* Whether the line through the points `lane` crosses the oval of `hold`:
+ * goes more than LANE_GRAZE world units inside it, looking every
+ * CHART_STEP, as lanes may join it or run along it. */
+const LANE_GRAZE = 3;
+export function crossesHold(hold, lane) {
+  const r = ARC_SPEED / TURN_RATE, c = Math.cos(hold.inbound), s = Math.sin(hold.inbound);
+  /* The middle of the half circle at the fix; the other's is HOLD_LEG behind it. */
+  const mx = hold.fix[0] - s * hold.turn * r, my = hold.fix[1] + c * hold.turn * r;
+  return lane.some((q, i) => {
+    const p = lane[Math.max(i - 1, 0)], n = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / CHART_STEP);
+    for (let j = 1; j <= n; j++) {
+      const x = p[0] + (q[0] - p[0]) * j / n - mx, y = p[1] + (q[1] - p[1]) * j / n - my, back = -(x * c + y * s);
+      if (Math.hypot(back - Math.max(0, Math.min(HOLD_LEG, back)), y * c - x * s) < r - LANE_GRAZE) return true;
+    }
+    return false;
+  });
+}
+
+/* The places a hold can be along the sequencing leg `legs` of `side`, the
+ * nearest to the usual one first, as { fix, inbound, turn, leg, lanes }:
+ * its fix at the leg's end or back from it, every tile, the leg then
+ * ending there, but LEG_LEAST world units long still (lanes() is it and
+ * its ways in); its course turned by octants from the
+ * leg's there, and round either way. */
+const LEG_LEAST = 100;
+function holdPlaces(g, side, legs) {
+  const pieces = [], options = [];
+  let total = 0;
   for (let j = 1; j < legs.length; j++) {
     const length = Math.hypot(legs[j][0] - legs[j - 1][0], legs[j][1] - legs[j - 1][1]);
     pieces.push({ from: legs[j - 1], to: legs[j], length, index: j });
     total += length;
   }
-  for (let back = 0; back <= total * HOLD_BACK; back += 16) {
+  for (let back = 0; back <= total - LEG_LEAST; back += 16) {
     /* The point `back` along the leg from its end, and the leg up to it. */
     let left = back, at = pieces.length - 1;
     while (at > 0 && left > pieces[at].length) left -= pieces[at--].length;
     const piece = pieces[at], f = 1 - left / piece.length, course = headingOf(piece.from, piece.to);
     const fix = [piece.from[0] + (piece.to[0] - piece.from[0]) * f, piece.from[1] + (piece.to[1] - piece.from[1]) * f];
     const leg = legs.slice(0, piece.index).concat([fix]);
+    let found = null;
+    /* Worked out when first asked for: most places are over something. */
+    const lanes = () => found || (found = [leg].concat(turnInLanes(g, leg)));
     for (let k = 0; k < 8; k++) {
       [side, -side].forEach((turn, i) => {
         const inbound = course + k * OCTANT;
-        options.push({ fix, inbound, turn, leg, off: back / 16 + Math.abs(angleDiff(inbound, course)) * 2 + i });
+        options.push({ fix, inbound, turn, leg, lanes, off: back / 16 + Math.abs(angleDiff(inbound, course)) * 2 + i });
       });
     }
   }
-  options.sort((a, b) => a.off - b.off);
+  return options.sort((a, b) => a.off - b.off);
+}
+
+/* The sequencing legs to look for a hold along: the usual one, then those
+ * going LEG_STEP world units further on before they turn, or as much
+ * further from the runway, up to LEG_STEPS times either, the least of
+ * both first; as [on, from]. */
+const LEG_STEP = 32, LEG_STEPS = 5;
+const LEG_SHIFTS = Array.from({ length: (LEG_STEPS + 1) ** 2 }, (_, i) => [i % (LEG_STEPS + 1) * LEG_STEP, Math.floor(i / (LEG_STEPS + 1)) * LEG_STEP])
+  .sort((a, b) => a[0] + a[1] - b[0] - b[1] || a[1] - b[1]);
+
+/* The hold of `side` for approach g over `world` (see HOLD_NAME): the
+ * first of holdPlaces(), along the first of LEG_SHIFTS that has one,
+ * whose track and middle keep off the towns, the factories and power
+ * stations, the airport and the final, and which no lane crosses. */
+export function chooseHold(g, side, world) {
+  const usual = holdingFix(g, side), P = (world.size - 1) * 16;
   /* How far point p is, in tiles, from the edge of the nearest town less
    * HOLD_TOWN_GAP, or from the nearest factory or power station's tile
    * less HOLD_FACTORY_GAP; -Infinity over the airport or the final. */
@@ -435,18 +496,30 @@ export function chooseHold(g, side, world) {
       return Math.min(least, Math.hypot(dx, dy) / 16 - Math.sqrt(town.radii[0]) - HOLD_TOWN_GAP);
     }, factoryRoom(p));
   }
-  /* The first clear of them all; or, if none is, the one that keeps farthest off. */
+  /* The first clear of them all; or, if none is, the one that keeps
+   * farthest off, of those no lane crosses. */
   let best = null;
-  for (const option of options) {
-    /* From its fix, on its inbound course, a way in for the merge point. */
-    if (!mergeRoute(g, option.fix[0], option.fix[1], option.inbound, ARC_SPEED)) continue;
-    const track = holdTrack(option, 8), mid = track[Math.floor(track.length / 2)];
-    /* The middle of the oval too, so no town sits inside it. */
-    const inside = [(option.fix[0] + mid[0]) / 2, (option.fix[1] + mid[1]) / 2];
-    const least = track.concat([inside]).reduce((m, p) => Math.min(m, room(p)), Infinity);
-    const hold = { fix: option.fix, inbound: option.inbound, turn: option.turn, leg: option.leg };
-    if (least >= 0) return hold;
-    if (!best || least > best.least) best = { hold, least };
+  for (const [on, from] of LEG_SHIFTS) {
+    /* Its turn stays 45 degrees: as much further on as from the runway. */
+    const legs = usual.leg.map((p, i) => [p[0] + (i > 1 ? on + from : i ? on : 0), p[1] + (i < 2 ? side * from : 0)]);
+    for (const option of holdPlaces(g, side, legs)) {
+      const track = holdTrack(option, 8), mid = track[Math.floor(track.length / 2)];
+      /* The middle of the oval too, so no town sits inside it. */
+      const inside = [(option.fix[0] + mid[0]) / 2, (option.fix[1] + mid[1]) / 2];
+      let least = Infinity;
+      /* No further once it is no better than the best. */
+      for (const p of [inside].concat(track)) {
+        least = Math.min(least, room(p));
+        if (best && least <= best.least) break;
+      }
+      if (least === -Infinity || (best && least <= best.least)) continue;
+      /* From its fix, on its inbound course, a way in for the merge point. */
+      const out = holdExit(g, option);
+      if (!out || option.lanes().length < 2 || option.lanes().concat([out]).some((lane) => crossesHold(option, lane))) continue;
+      const hold = { fix: option.fix, inbound: option.inbound, turn: option.turn, leg: option.leg };
+      if (least >= 0) return hold;
+      best = { hold, least };
+    }
   }
   return best ? best.hold : usual;
 }
@@ -478,7 +551,7 @@ export function inboundHeadings(side) {
  * fix; when none passes it before the fix, `reach` back from the fix on
  * the heading that comes nearest to. */
 export function inboundStart(geo, side, cx, cy, reach) {
-  let fix = sequencePath(geo, side)[0], best = null;
+  let fix = holdingFix(geo, side).leg[0], best = null;
   inboundHeadings(side).forEach((h) => {
     const ux = Math.cos(h), uy = Math.sin(h), dx = fix[0] - cx, dy = fix[1] - cy;
     const before = dx * ux + dy * uy, off = before >= 0 ? Math.abs(dx * uy - dy * ux) : Infinity;
@@ -823,7 +896,7 @@ function callFinal(a) {
  * centreline to MISSED past the airport, square out to the line of the
  * sequencing leg of its side, and back along it to the fix. */
 function goAround(a) {
-  const g = a.geo, x = g.ax - MISSED, y = g.ty + a.side * SEQUENCE[0][1];
+  const g = a.geo, x = g.ax - MISSED, y = a.fix[1];
   a.phase = "goaround";
   a.place = ++queued;
   say(a, `GO AROUND, CLIMB ${feet(SEQUENCE_LEVEL)}`);
@@ -1613,18 +1686,10 @@ aircraftMethods.drawApproachChart = function () {
     return out;
   }
   [SIDE].forEach((side) => {
-    const legs = holdingFix(geo, side).leg, ways = [];
-    /* Every point CHART_STEP apart along the legs a way in starts from. */
-    for (let i = 1; i < legs.length; i++) {
-      const p = legs[i - 1], q = legs[i], h = headingOf(p, q), n = Math.hypot(q[0] - p[0], q[1] - p[1]);
-      for (let d = 0; d < n; d += CHART_STEP) {
-        const x = p[0] + Math.cos(h) * d, y = p[1] + Math.sin(h) * d, way = mergeRoute(geo, x, y, h, ARC_SPEED);
-        if (way) ways.push([[x, y]].concat(way.path.slice(0, 2)));
-      }
-    }
-    for (let k = 0; k < CHART_FAN && ways.length; k++) {
-      line(flown(ways[Math.round(k * (ways.length - 1) / (CHART_FAN - 1))].concat([[geo.mx, geo.my]])), CHART_FAINT, [2 * s, 2 * s]);
-    }
+    const hold = holdingFix(geo, side), legs = hold.leg, lanes = turnInLanes(geo, legs), out = holdExit(geo, hold);
+    /* From the hold too, unless that is the leg's last way in. */
+    if (out && Math.abs(angleDiff(hold.inbound, headingOf(legs[legs.length - 2], hold.fix))) > 0.01) lanes.push(out);
+    lanes.forEach((lane) => { line(flown(lane), CHART_FAINT, [2 * s, 2 * s]); });
     line(legs.map(up), CHART_LINE, []);
     for (let i = 1; i < legs.length; i++) {
       const from = legs[i - 1], to = legs[i];
@@ -1633,7 +1698,7 @@ aircraftMethods.drawApproachChart = function () {
     marker(up(legs[0]));
     label(up(legs[0]), FIX_NAMES[side], false);
     /* The hold at the leg's end, as flown (flyHold()), and its fix. */
-    const hold = holdingFix(geo, side), track = holdTrack(hold, CHART_HOLD_STEPS).map(up);
+    const track = holdTrack(hold, CHART_HOLD_STEPS).map(up);
     line(track, CHART_LINE, []);
     const mid = CHART_HOLD_STEPS + CHART_HOLD_STEPS / 2;
     chevron(track[mid - 1], track[mid]);

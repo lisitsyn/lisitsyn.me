@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { directionOf } from "../assets/js/vehicles/helicopter.js";
 import { makeRandom } from "../assets/js/world/random.js";
-import { AIRCRAFT_VIEW_BOXES, aircraftMethods, approachGeometry, dissolveAt, dissolvePoints, flyArrival, glideHeight, flyLanding, holdTrack, holdingFix, takeoffClear, inboundStart, landingRoute, likelyClear, lowOverRunway, newArrival, runwayLeft, sequencePath, toTouchdown } from "../assets/js/vehicles/aircraft.js";
+import { AIRCRAFT_VIEW_BOXES, aircraftMethods, approachGeometry, crossesHold, dissolveAt, dissolvePoints, flyArrival, glideHeight, flyLanding, holdExit, holdTrack, holdingFix, takeoffClear, inboundStart, landingRoute, likelyClear, lowOverRunway, newArrival, runwayLeft, sequencePath, toTouchdown, turnInLanes } from "../assets/js/vehicles/aircraft.js";
 
 /* The same random numbers every run, so every test flies the same. */
 let realRandom;
@@ -667,13 +667,81 @@ test("the hold is laid out off every town: turned another way, or round the othe
   const laid = approachGeometry([1000, 2000, 24], world);
   const hold = holdingFix(laid, 1);
   assert.notDeepEqual([hold.inbound, hold.turn], [usual.inbound, usual.turn], "not the usual one");
-  assert.deepEqual(hold.fix, usual.fix, "at the leg's end still");
+  assert.deepEqual(hold.fix, hold.leg[hold.leg.length - 1], "at the end of the leg as flown");
+  assert.ok(![hold.leg, ...turnInLanes(laid, hold.leg)].some((lane) => crossesHold(hold, lane)), "and no lane crosses it");
   for (const p of holdTrack(hold, 8)) {
     assert.ok(Math.hypot(p[0] - (town.x * 16 + 8), p[1] - (town.y * 16 + 8)) / 16 >= 2 + 2, `off the town at ${p.map(Math.round)}`);
     assert.ok(!(p[0] > geo.ax - 40 && p[0] < geo.mx + 40 && Math.abs(p[1] - geo.ty) < 40), "off the final approach");
   }
   const clear = approachGeometry([1000, 2000, 24], { size: 513, towns: [] });
   assert.deepEqual(holdingFix(clear, 1), usual, "the usual one where nothing is under it");
+});
+
+test("a lane through a hold crosses it, and one that joins it or runs beside it does not", () => {
+  for (let k = 0; k < 8; k++) {
+    for (const turn of [1, -1]) {
+      const hold = { fix: [500, 700], inbound: k * Math.PI / 4, turn }, track = holdTrack(hold, 16);
+      const middle = [0, 1].map((c) => (track[0][c] + track[32][c]) / 2), c = Math.cos(hold.inbound), s = Math.sin(hold.inbound);
+      const at = (p, along, aside) => [p[0] + c * along - s * turn * aside, p[1] + s * along + c * turn * aside];
+      assert.ok(crossesHold(hold, [at(middle, 0, -200), at(middle, 0, 200)]), "straight across");
+      assert.ok(crossesHold(hold, [middle, at(middle, 0, 200)]), "out of its middle");
+      assert.ok(!crossesHold(hold, [at(hold.fix, -200, 0), hold.fix, at(hold.fix, 200, 0)]), "along its inbound leg");
+      assert.ok(!crossesHold(hold, [at(hold.fix, -100, -100), hold.fix, at(hold.fix, 100, -100)]), "to its fix from outside");
+      assert.ok(!crossesHold(hold, track), "round it");
+    }
+  }
+});
+
+test("on real maps the sequencing leg has ways in, and neither it nor they nor the way out of the hold cross the hold", async () => {
+  const { World } = await import("../assets/js/world/world.js");
+  const { TOWN_DATA } = await import("../assets/js/world/towndata.js");
+  let turned = 0;
+  /* On 36, 76, 115 and 241 there was no leg left to turn in from; on 5, 97, 143 and 179 the hold was over a town. */
+  for (const seed of [...Array.from({ length: 20 }, (_, i) => i + 1), 36, 76, 115, 241, 5, 97, 143, 179]) {
+    const w = new World(seed, TOWN_DATA), corner = [w.airport.x * 16, w.airport.y * 16, w.airport.level * 8];
+    const g = approachGeometry(corner, w), hold = holdingFix(g, 1), usual = holdingFix(approachGeometry(corner), 1);
+    if (hold.inbound !== usual.inbound || hold.turn !== usual.turn || hold.fix[0] !== usual.fix[0]) turned++;
+    const lanes = turnInLanes(g, hold.leg), out = holdExit(g, hold);
+    assert.ok(lanes.length > 0 && out, `ways in on seed ${seed}`);
+    for (const lane of [hold.leg, ...lanes, out]) assert.ok(!crossesHold(hold, lane), `seed ${seed}`);
+    for (const lane of [...lanes, out]) assert.deepEqual(lane[lane.length - 1], [g.mx, g.my], "to the merge point");
+    const length = hold.leg.reduce((sum, p, i) => i ? sum + Math.hypot(p[0] - hold.leg[i - 1][0], p[1] - hold.leg[i - 1][1]) : 0, 0);
+    assert.ok(length > 99, `a leg ${length} long on seed ${seed}`);
+    const P = (w.size - 1) * 16, off = (d) => d - Math.round(d / P) * P;
+    for (const p of holdTrack(hold, 16)) {
+      for (const town of w.towns) assert.ok(Math.hypot(off(p[0] - town.x * 16 - 8), off(p[1] - town.y * 16 - 8)) / 16 >= Math.sqrt(town.radii[0]), `off the towns on seed ${seed}`);
+    }
+  }
+  assert.ok(turned > 2, `${turned} of them laid out another way than usual`);
+});
+
+test("where the leg is laid out further out, arrivals fly it, one goes around, and all land", async () => {
+  const { World } = await import("../assets/js/world/world.js");
+  const { TOWN_DATA } = await import("../assets/js/world/towndata.js");
+  for (const seed of [47, 76, 199]) {
+    const w = new World(seed, TOWN_DATA), g = approachGeometry([w.airport.x * 16, w.airport.y * 16, 24], w), leg = holdingFix(g, 1).leg;
+    assert.ok(leg[0][1] > sequencePath(g, 1)[0][1], "its fix further from the runway");
+    const planes = [0, 1, 2, 3].map((k) => {
+      const [x, y, h] = inboundStart(g, 1, leg[0][0] - 100 * k, leg[0][1] + 60 * k, 300 + 80 * k);
+      const a = newArrival(g, k, x, y, 200, 1);
+      assert.ok(Math.abs(Math.atan2(Math.sin(a.heading - h), Math.cos(a.heading - h))) < 1e-9, "straight for the fix on one of the eight headings");
+      return a;
+    });
+    fly(planes, null, 400);
+    const a = newArrival(g, 0, leg[0][0] - 400, leg[0][1], 200, 1), parked = { geo: g, route: [{ x: g.ax + 20, y: g.ay + 87, v: 0, node: 15 }], x: g.tx - 40, y: g.ty, v: 0 };
+    a.departs = false;
+    let t = 0, around = false;
+    while (flyArrival(a, DT, [a, parked])) {
+      t += DT;
+      if (a.phase === "goaround") {
+        parked.y = g.ay;
+        around = true;
+        assert.ok(a.y <= leg[0][1] + 40, "back along the leg's line");
+      }
+      assert.ok(t < 300, "lands in the end");
+    }
+    assert.ok(around, "went around");
+  }
 });
 
 test("the hold is laid out off every factory and power station too", () => {
