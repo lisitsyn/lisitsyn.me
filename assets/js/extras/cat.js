@@ -12,6 +12,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { NO_TREE } from "../world/trees.js";
+import { spriteIn } from "../vehicles/sprites.js";
 
 export const catMethods = {};
 
@@ -136,16 +137,14 @@ catMethods.catShadowSprite = function () {
   const k = this.cat, w = this.world;
   if (!k || k.z === null) return null;
   const gy = k.y - (k.z - w.pixelZ(k.x, k.y)) / 8, r = this.catRectAt(k.x, gy, w.pixelZ(k.x, gy)), img = this.catShadow;
-  if (r[0] + r[2] < 0 || r[0] > this.canvas.width || r[1] + r[3] < 0 || r[1] > this.canvas.height) return null;
-  return [img, 0, 0, img.width, img.height, r[0], r[1], r[2], r[3]];
+  return spriteIn(this, img, 0, 0, img.width, img.height, r);
 };
 
 /* The cat's sprite as drawImage()'s arguments (see truckSprite() in
  * trucks.js), or null when it is off screen. */
 catMethods.catSpriteAt = function () {
   const r = this.catRect(), img = this.catSprite;
-  if (r[0] + r[2] < 0 || r[0] > this.canvas.width || r[1] + r[3] < 0 || r[1] > this.canvas.height) return null;
-  return [img, 0, 0, img.width, img.height, r[0], r[1], r[2], r[3]];
+  return spriteIn(this, img, 0, 0, img.width, img.height, r);
 };
 
 /* Is canvas pixel (px, py) on the cat? The whole rectangle counts, as

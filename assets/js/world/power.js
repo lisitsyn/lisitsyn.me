@@ -19,7 +19,8 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { GROUND_GRASS, GROUND_SEA, GROUND_SHORE, tileHash } from "./map.js";
+import { GROUND_SEA, atlasSprite, tileHash } from "./map.js";
+import { Survey, buildSite, byCost, levelling, makeLayout, nearestTown, siteEntrance } from "./sites.js";
 
 export const powerMethods = {};
 
@@ -40,12 +41,13 @@ export const POWER_BUILDINGS = [[2047, 1, 1], [2050, 0, 2], [2053, 1, 0], [2054,
  * chimney: where, in their sprites' pixels, by tile less 7. */
 export const POWER_BEACONS = { 0: [21, 1], 1: [24, 1] };
 
-/* _tile_table_power_station: its three layouts, as [x, y, tile - 7]. */
+/* _tile_table_power_station: its three layouts, as [x, y, tile - 7]; and
+ * as makeLayout() has them, marked for factoryTile. */
 const LAYOUTS = [
   [[0, 0, 0], [0, 1, 2], [1, 0, 0], [1, 1, 1], [2, 0, 0], [2, 1, 1], [3, 0, 3], [3, 1, 3]],
   [[0, 1, 0], [0, 2, 0], [1, 0, 1], [1, 1, 1], [1, 2, 0], [2, 0, 2], [2, 1, 3], [2, 2, 2]],
   [[0, 0, 0], [0, 1, 0], [1, 0, 2], [1, 1, 1], [2, 0, 3], [2, 1, 2]],
-];
+].map((tiles) => makeLayout(tiles.map((p) => [p[0], p[1], POWER_TILE + p[2]]), false));
 
 /* How many: one for each LAND_PER_STATION tiles of land, MIN_STATIONS to
  * MAX_STATIONS. Where: land that needs the least levelling, more than
@@ -58,12 +60,6 @@ const LAYOUTS = [
 const LAND_PER_STATION = 1500, MIN_STATIONS = 2, MAX_STATIONS = 8;
 const TOWN_GAP = 8, STATION_GAP = 24, FACTORY_GAP = 3, SCATTER = 6, EDGE_MARGIN = 3;
 
-function bounds(layout) {
-  let w = 0, h = 0;
-  LAYOUTS[layout].forEach((p) => { w = Math.max(w, p[0] + 1); h = Math.max(h, p[1] + 1); });
-  return [w, h];
-}
-
 /* After the factories, before the bus stops, railways and trees; a site
  * whose road cannot reach its town is given up. */
 powerMethods.generatePowerStations = function () {
@@ -73,21 +69,23 @@ powerMethods.generatePowerStations = function () {
   for (t = 0; t < size * size; t++) if (this.ground[t] !== GROUND_SEA) land++;
   const wanted = Math.max(MIN_STATIONS, Math.min(MAX_STATIONS, Math.round(land / LAND_PER_STATION)));
   const sites = [];
+  let survey = new Survey(this);
   for (let y0 = EDGE_MARGIN + 1; y0 + 5 + EDGE_MARGIN < size; y0++) {
     for (let x0 = EDGE_MARGIN + 1; x0 + 5 + EDGE_MARGIN < size; x0++) {
       for (let layout = 0; layout < LAYOUTS.length; layout++) {
-        const site = this.powerSite(x0, y0, layout);
+        const site = this.powerSite(x0, y0, layout, survey);
         if (site) sites.push(site);
       }
     }
   }
-  sites.sort((a, b) => a.cost - b.cost || a.y - b.y || a.x - b.x || a.layout - b.layout);
+  sites.sort(byCost);
   for (let i = 0; i < sites.length && this.powerStations.length < wanted; i++) {
     let s = sites[i];
     if (this.powerStations.some((p) => Math.hypot(p.x - s.x, p.y - s.y) < STATION_GAP)) continue;
-    s = this.powerSite(s.x, s.y, s.layout);
-    if (!s || !this.buildPowerStation(s)) continue;
+    s = this.powerSite(s.x, s.y, s.layout, survey);
+    if (!s || !survey.mayReach(s, LAYOUTS[s.layout], s.town) || !this.buildPowerStation(s)) continue;
     this.powerStations.push(s);
+    survey = new Survey(this);
   }
   this.setRoadBits();
 };
@@ -95,118 +93,33 @@ powerMethods.generatePowerStations = function () {
 /* The power station with its north tile at (x0, y0) in `layout`, as
  * { x, y, layout, level, cost, town, entrance }, or null: its town the
  * nearest, its entrance a ring tile beside one of its tiles, flat once
- * levelled, nearest the town (factoryEntrance() in factories.js). */
-powerMethods.powerSite = function (x0, y0, layout) {
-  let size = this.size, b = bounds(layout), W = b[0], H = b[1], i, j, t, g;
-  for (j = -1 - FACTORY_GAP; j <= H + FACTORY_GAP; j++) {
-    for (i = -1 - FACTORY_GAP; i <= W + FACTORY_GAP; i++) {
-      t = x0 + i + (y0 + j) * size;
-      if (this.factoryTile[t] >= 0) return null;
-      if (i < -1 || j < -1 || i > W || j > H) continue;
-      g = this.ground[t];
-      if (g === GROUND_SEA || g === GROUND_SHORE || this.road[t] || this.house[t] >= 0 || this.isAirport(t) || this.isApproach(t)) return null;
-    }
-  }
-  const cx = x0 + W / 2, cy = y0 + H / 2;
-  for (let k = 0; k < this.towns.length; k++) {
-    const town = this.towns[k];
-    if (Math.hypot(town.x - cx, town.y - cy) < Math.sqrt(town.radii[0]) + TOWN_GAP) return null;
-  }
-  let sum = 0;
-  for (j = 0; j <= H; j++) for (i = 0; i <= W; i++) sum += this.tileHeight(x0 + i, y0 + j);
-  let level = Math.max(1, Math.round(sum / ((W + 1) * (H + 1)))), dig = 0;
-  for (j = -1; j <= H + 1; j++) {
-    for (i = -1; i <= W + 1; i++) {
-      const h = this.tileHeight(x0 + i, y0 + j);
-      if (i >= 0 && j >= 0 && i <= W && j <= H) dig += Math.abs(h - level);
-      else if (Math.abs(h - level) > 1) return null;
-    }
-  }
-  let nearest = null, d = Infinity;
-  this.towns.forEach((town) => {
-    const e = Math.hypot(town.x - cx, town.y - cy);
-    if (e < d) { d = e; nearest = town; }
-  });
-  const entrance = nearest && this.powerEntrance(x0, y0, layout, level, nearest);
+ * levelled, nearest the town. survey: the land as it is now (sites.js). */
+powerMethods.powerSite = function (x0, y0, layout, survey) {
+  const { width, height } = LAYOUTS[layout], gap = 1 + FACTORY_GAP;
+  if (survey.taken.any(x0 - 1, y0 - 1, x0 + width, y0 + height)) return null;
+  if (survey.works.any(x0 - gap, y0 - gap, x0 + width + FACTORY_GAP, y0 + height + FACTORY_GAP)) return null;
+  const cx = x0 + width / 2, cy = y0 + height / 2;
+  if (this.towns.some((town) => Math.hypot(town.x - cx, town.y - cy) < Math.sqrt(town.radii[0]) + TOWN_GAP)) return null;
+  const levelled = levelling(this, x0, y0, width, height), { town } = nearestTown(this, cx, cy);
+  if (!levelled || !town) return null;
+  const { level, dig } = levelled, entrance = siteEntrance(this, x0, y0, LAYOUTS[layout], level, town);
   if (!entrance) return null;
   const cost = dig + SCATTER * (tileHash(x0 * 16, y0 * 16) % 1024) / 1024;
-  return { x: x0, y: y0, layout, level, cost, town: nearest, entrance };
+  return { x: x0, y: y0, layout, level, cost, town, entrance };
 };
 
-/* The ring tile beside a tile of the station whose outer corners are at
- * `level`, nearest `town`; or null. */
-powerMethods.powerEntrance = function (x0, y0, layout, level, town) {
-  let w = this, best = null, bestD = Infinity, tiles = LAYOUTS[layout];
-  const taken = {};
-  tiles.forEach((p) => { taken[`${p[0]},${p[1]}`] = true; });
-  function consider(i, j) {
-    if (taken[`${i},${j}`]) return;
-    const ex = x0 + i, ey = y0 + j;
-    for (let cy = 0; cy <= 1; cy++) for (let cx = 0; cx <= 1; cx++) if (w.tileHeight(ex + cx, ey + cy) !== level) return;
-    const d = Math.abs(ex - town.x) + Math.abs(ey - town.y);
-    if (d < bestD) { bestD = d; best = { x: ex, y: ey }; }
-  }
-  tiles.forEach((p) => {
-    consider(p[0] - 1, p[1]);
-    consider(p[0] + 1, p[1]);
-    consider(p[0], p[1] - 1);
-    consider(p[0], p[1] + 1);
-  });
-  return best;
-};
-
-/* Level the site and claim its tiles, then lay the road from its
- * entrance to its town, which starts at a truck station; without a road,
- * put everything back and return false. */
+/* Build the station and its road to its town, which starts at a truck
+ * station; or, without a road, nothing, and return false. */
 powerMethods.buildPowerStation = function (site) {
-  let size = this.size, b = bounds(site.layout), i, j, t, w = this, saved = [], ground = [];
-  for (j = 0; j <= b[1]; j++) {
-    for (i = 0; i <= b[0]; i++) {
-      t = site.x + i + (site.y + j) * size;
-      saved.push(this.height[t]);
-      this.height[t] = site.level;
-    }
-  }
-  LAYOUTS[site.layout].forEach((p) => {
-    t = site.x + p[0] + (site.y + p[1]) * size;
-    ground.push(w.ground[t]);
-    w.factoryTile[t] = POWER_TILE + p[2];
-    w.ground[t] = GROUND_GRASS;
-  });
-  this.updatePowerRoadAxes(site.x, site.y, b);
-  const entrance = site.entrance, next = this.buildRoadPath(entrance, site.town);
-  if (next) {
-    t = entrance.x + entrance.y * size;
-    this.road[t] = 1;
-    this.paved[t] = this.inTown(entrance.x, entrance.y) ? 1 : 0;
-    this.addBayStop(entrance, next, true);
-    return true;
-  }
-  for (j = 0; j <= b[1]; j++) {
-    for (i = 0; i <= b[0]; i++) this.height[site.x + i + (site.y + j) * size] = saved[j * (b[0] + 1) + i];
-  }
-  LAYOUTS[site.layout].forEach((p, k) => {
-    t = site.x + p[0] + (site.y + p[1]) * size;
-    w.factoryTile[t] = -1;
-    w.ground[t] = ground[k];
-  });
-  this.updatePowerRoadAxes(site.x, site.y, b);
-  return false;
-};
-
-/* Levelling changes the slopes, and so the road axes, of the site and the ring around it. */
-powerMethods.updatePowerRoadAxes = function (x0, y0, b) {
-  for (let y = y0 - 1; y <= y0 + b[1]; y++) {
-    for (let x = x0 - 1; x <= x0 + b[0]; x++) this.roadAxes[x + y * this.size] = this.roadAxesOf(x, y);
-  }
+  return buildSite(this, site, LAYOUTS[site.layout], this.factoryTile, site.entrance, site.town, true);
 };
 
 /* Sprite `id` of the power station row, for the sprite lists (see
  * factorySprite() in factories.js), its bounding box at world point
  * (wx, wy) at height level z. */
 export function powerSprite(atlas, id, wx, wy, z) {
-  const s = POWER_SPRITES[id];
-  return [atlas, s[0], POWER_ROW, s[1], s[2], (wy - wx) * 2 + s[3], wx + wy - z * 8 + s[4]];
+  const [sx, ...rest] = POWER_SPRITES[id];
+  return atlasSprite(atlas, [sx, POWER_ROW, ...rest], wx, wy, z * 8);
 }
 
 /* A power station tile's bare ground. */

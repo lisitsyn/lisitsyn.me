@@ -12,7 +12,8 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_FACTORY, GROUND_GRASS, GROUND_SEA, GROUND_SHORE, tileHashPick } from "./map.js";
+import { ATLAS_FACTORY, atlasSprite, tileHashPick } from "./map.js";
+import { Survey, buildSite, byCost, levelling, makeLayout, siteEntrance } from "./sites.js";
 import { POWER_TILE, powerBuildingSprite, powerGroundSprite } from "./power.js";
 
 export const factoryMethods = {};
@@ -26,11 +27,11 @@ const CELL_H = 90, COLOURS = 4;
 const YARD = 2146, BUILDING = 2150;
 
 /* _tile_table_factory: the two layouts, three blocks of the four tiles
- * 39 to 42 each, as [x, y, tile - 39]. */
+ * 39 to 42 each, as [x, y, tile - 39]; and as makeLayout() has them. */
 const LAYOUTS = [
   [[0, 0, 0], [0, 1, 1], [1, 0, 2], [1, 1, 3], [0, 2, 0], [0, 3, 1], [1, 2, 2], [1, 3, 3], [2, 1, 0], [2, 2, 1], [3, 1, 2], [3, 2, 3]],
   [[0, 0, 0], [0, 1, 1], [1, 0, 2], [1, 1, 3], [2, 0, 0], [2, 1, 1], [3, 0, 2], [3, 1, 3], [1, 2, 0], [1, 3, 1], [2, 2, 2], [2, 3, 3]],
-];
+].map((tiles) => makeLayout(tiles, true));
 const SIZE = 4;
 
 /* How many: SMALL_TOWN_FACTORIES for a town whose zone's squared radius
@@ -70,19 +71,19 @@ factoryMethods.generateFactories = function () {
 /* The best site for a factory of `town` that a road from the town
  * reaches, built; or nothing. */
 factoryMethods.placeFactory = function (town) {
-  const reach = Math.ceil(Math.sqrt(town.radii[0])) + FACTORY_REACH + SIZE, sites = [];
+  const reach = Math.ceil(Math.sqrt(town.radii[0])) + FACTORY_REACH + SIZE, sites = [], survey = new Survey(this);
   for (let y0 = town.y - reach; y0 <= town.y + reach; y0++) {
     for (let x0 = town.x - reach; x0 <= town.x + reach; x0++) {
       if (x0 < EDGE_MARGIN + 1 || y0 < EDGE_MARGIN + 1 || x0 + SIZE + 1 + EDGE_MARGIN >= this.size || y0 + SIZE + 1 + EDGE_MARGIN >= this.size) continue;
       for (let layout = 0; layout < LAYOUTS.length; layout++) {
-        const site = this.factorySite(x0, y0, layout, town);
+        const site = this.factorySite(x0, y0, layout, town, survey);
         if (site) sites.push(site);
       }
     }
   }
-  sites.sort((a, b) => a.cost - b.cost || a.y - b.y || a.x - b.x || a.layout - b.layout);
+  sites.sort(byCost);
   for (const site of sites) {
-    if (this.buildFactory(site, town)) {
+    if (survey.mayReach(site, LAYOUTS[site.layout], town) && this.buildFactory(site, town)) {
       this.factories.push(site);
       return;
     }
@@ -93,113 +94,38 @@ factoryMethods.placeFactory = function (town) {
  * `town`, as { x, y, layout, level, cost, entrance, colour }, or null.
  * The entrance is the ring tile nearest the town beside a factory tile
  * that will be flat after levelling, its outer corners level with the
- * factory, for the truck station (stops.js) where the road ends. */
-factoryMethods.factorySite = function (x0, y0, layout, town) {
-  let size = this.size, i, j, t, g;
+ * factory, for the truck station (stops.js) where the road ends. survey:
+ * the land as it is now (sites.js). */
+factoryMethods.factorySite = function (x0, y0, layout, town, survey) {
   const zone = town.radii[0], near = Math.sqrt(zone), far = near + FACTORY_REACH;
-  for (j = -1; j <= SIZE; j++) {
-    for (i = -1; i <= SIZE; i++) {
-      t = x0 + i + (y0 + j) * size;
-      g = this.ground[t];
-      if (g === GROUND_SEA || g === GROUND_SHORE || this.road[t] || this.house[t] >= 0 || this.isAirport(t) || this.isApproach(t) || this.factoryTile[t] >= 0) return null;
-    }
-  }
-  let gap = 1 + FACTORY_GAP, spread = 0;
-  for (let k = 0; k < this.factories.length; k++) {
-    const f = this.factories[k];
+  const ring = [x0 - 1, y0 - 1, x0 + SIZE, y0 + SIZE];
+  if (survey.taken.any(...ring) || survey.works.any(...ring)) return null;
+  const gap = 1 + FACTORY_GAP;
+  let spread = 0;
+  for (const f of this.factories) {
     if (x0 < f.x + SIZE + gap && f.x < x0 + SIZE + gap && y0 < f.y + SIZE + gap && f.y < y0 + SIZE + gap) return null;
     spread += SPREAD_COST * Math.max(0, SPREAD - Math.hypot(f.x - x0, f.y - y0));
   }
   const cx = x0 + SIZE / 2, cy = y0 + SIZE / 2, d = Math.hypot(town.x - cx, town.y - cy);
-  for (j = 0; j < SIZE; j++) {
-    for (i = 0; i < SIZE; i++) {
+  for (let j = 0; j < SIZE; j++) {
+    for (let i = 0; i < SIZE; i++) {
       const dx = x0 + i - town.x, dy = y0 + j - town.y;
       if (dx * dx + dy * dy < zone) return null;
     }
   }
-  let sum = 0;
-  for (j = 0; j <= SIZE; j++) {
-    for (i = 0; i <= SIZE; i++) sum += this.tileHeight(x0 + i, y0 + j);
-  }
-  let level = Math.max(1, Math.round(sum / ((SIZE + 1) * (SIZE + 1)))), dig = 0;
-  for (j = -1; j <= SIZE + 1; j++) {
-    for (i = -1; i <= SIZE + 1; i++) {
-      const h = this.tileHeight(x0 + i, y0 + j);
-      if (i >= 0 && j >= 0 && i <= SIZE && j <= SIZE) dig += Math.abs(h - level);
-      else if (Math.abs(h - level) > 1) return null;
-    }
-  }
-  const entrance = this.factoryEntrance(x0, y0, layout, level, town);
+  const levelled = levelling(this, x0, y0, SIZE, SIZE);
+  if (!levelled) return null;
+  const { level, dig } = levelled, entrance = siteEntrance(this, x0, y0, LAYOUTS[layout], level, town);
   if (!entrance) return null;
   const cost = dig + NEAR_COST * Math.max(0, near + SIZE / 2 - d) + FAR_COST * Math.max(0, d - far) + spread;
   return { x: x0, y: y0, layout, level, cost, entrance, colour: tileHashPick(x0 * 16, y0 * 16, COLOURS) };
 };
 
-/* The ring tile beside a tile of the factory, on any side, whose outer
- * corners are at `level`, nearest `town`; or null. */
-factoryMethods.factoryEntrance = function (x0, y0, layout, level, town) {
-  let w = this, best = null, bestD = Infinity;
-  function consider(ex, ey, ax, ay, bx, by) {
-    if (w.tileHeight(ax, ay) !== level || w.tileHeight(bx, by) !== level) return;
-    const d = Math.abs(ex - town.x) + Math.abs(ey - town.y);
-    if (d < bestD) { bestD = d; best = { x: ex, y: ey }; }
-  }
-  LAYOUTS[layout].forEach((p) => {
-    const x = x0 + p[0], y = y0 + p[1];
-    if (p[0] === 0) consider(x - 1, y, x - 1, y, x - 1, y + 1);
-    if (p[0] === SIZE - 1) consider(x + 1, y, x + 2, y, x + 2, y + 1);
-    if (p[1] === 0) consider(x, y - 1, x, y - 1, x + 1, y - 1);
-    if (p[1] === SIZE - 1) consider(x, y + 1, x, y + 2, x + 1, y + 2);
-  });
-  return best;
-};
-
-/* Level the site and claim its tiles, then lay the road from its
- * entrance to the town, which starts at a truck station; without a road,
- * put everything back and return false. */
+/* Build the factory and its road to the town, which starts at a truck
+ * station; or, without a road, nothing, and return false. */
 factoryMethods.buildFactory = function (site, town) {
-  let size = this.size, x0 = site.x, y0 = site.y, i, j, t, w = this;
-  const saved = [], ground = [];
-  for (j = 0; j <= SIZE; j++) {
-    for (i = 0; i <= SIZE; i++) {
-      t = x0 + i + (y0 + j) * size;
-      saved.push(this.height[t]);
-      this.height[t] = site.level;
-    }
-  }
-  const tiles = LAYOUTS[site.layout];
-  tiles.forEach((p) => {
-    t = x0 + p[0] + (y0 + p[1]) * size;
-    ground.push(w.ground[t]);
-    w.factoryTile[t] = p[2] + 4 * site.colour;
-    w.ground[t] = GROUND_GRASS;
-  });
-  this.updateFactoryRoadAxes(x0, y0);
-  const entrance = site.entrance, next = this.buildRoadPath(entrance, town);
-  if (next) {
-    t = entrance.x + entrance.y * size;
-    this.road[t] = 1;
-    this.paved[t] = this.inTown(entrance.x, entrance.y) ? 1 : 0;
-    this.addBayStop(entrance, next, true);
-    return true;
-  }
-  for (j = 0; j <= SIZE; j++) {
-    for (i = 0; i <= SIZE; i++) this.height[x0 + i + (y0 + j) * size] = saved[j * (SIZE + 1) + i];
-  }
-  tiles.forEach((p, k) => {
-    t = x0 + p[0] + (y0 + p[1]) * size;
-    w.factoryTile[t] = -1;
-    w.ground[t] = ground[k];
-  });
-  this.updateFactoryRoadAxes(x0, y0);
-  return false;
-};
-
-/* Levelling changes the slopes, and so the road axes, of the site and the ring around it. */
-factoryMethods.updateFactoryRoadAxes = function (x0, y0) {
-  for (let y = y0 - 1; y <= y0 + SIZE; y++) {
-    for (let x = x0 - 1; x <= x0 + SIZE; x++) this.roadAxes[x + y * this.size] = this.roadAxesOf(x, y);
-  }
+  const layout = LAYOUTS[site.layout], tiles = layout.tiles.map((p) => [p[0], p[1], p[2] + 4 * site.colour]);
+  return buildSite(this, site, { ...layout, tiles }, this.factoryTile, site.entrance, town, true);
 };
 
 factoryMethods.isFactory = function (t) {
@@ -207,8 +133,8 @@ factoryMethods.isFactory = function (t) {
 };
 
 function factorySprite(id, colour, wx, wy, z) {
-  const s = FACTORY_SPRITES[id];
-  return [ATLAS_FACTORY, s[0], colour * CELL_H, s[1], s[2], (wy - wx) * 2 + s[3], wx + wy - z * 8 + s[4]];
+  const [sx, ...rest] = FACTORY_SPRITES[id];
+  return atlasSprite(ATLAS_FACTORY, [sx, colour * CELL_H, ...rest], wx, wy, z * 8);
 }
 
 /* A factory tile's yard, or a power station's bare ground (power.js), or

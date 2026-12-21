@@ -14,6 +14,7 @@ import { nextSpeed, speedBeforeTurn } from "./trucks.js";
 import { blinkOn, lightSprite, sheetPixels, shipLightPlan, shipLightSpots } from "./lights.js";
 import { MODE_NIGHT, SHOW_SHIPS, isOn } from "../page/settings.js";
 import { litWindows } from "../render/citylights.js";
+import { spriteIn } from "./sprites.js";
 
 export const shipMethods = {};
 
@@ -568,9 +569,8 @@ shipMethods.shipAt = function (k) {
  * null off screen. */
 shipMethods.shipSprite = function (k) {
   if (k.dir < 0) return null;
-  const s = this.scale, v = SHIP_VIEWS[k.type][k.dir], at = this.shipAt(k), dx = at[0], dy = at[1];
-  if (dx + v[0] * s < 0 || dx > this.canvas.width || dy + v[1] * s < 0 || dy > this.canvas.height) return null;
-  return [this.shipSprites, k.dir * SHIP_CELL_W, k.type * SHIP_CELL_H, v[0], v[1], dx, dy, v[0] * s, v[1] * s];
+  const s = this.scale, v = SHIP_VIEWS[k.type][k.dir];
+  return spriteIn(this, this.shipSprites, k.dir * SHIP_CELL_W, k.type * SHIP_CELL_H, v[0], v[1], [...this.shipAt(k), v[0] * s, v[1] * s]);
 };
 
 /* At night, the passenger ships' lit windows (litWindows() in

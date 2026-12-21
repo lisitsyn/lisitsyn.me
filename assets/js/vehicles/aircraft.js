@@ -16,6 +16,7 @@ import { CLOUD_MIDDLE, MAX_CONES, MAX_TRAILS, TRAIL_LIFE } from "../render/shade
 import { MAX_HEIGHT_LEVEL } from "../world/map.js";
 import { directionOf } from "./helicopter.js";
 import { NAV_GREEN, blinkOn, lightSprite, sheetPixels, wingtips } from "./lights.js";
+import { spriteIn, spriteRect } from "./sprites.js";
 import { MODE_NIGHT, NIGHT_VEIL, SHOW_AIRCRAFT, isOn } from "../page/settings.js";
 import { TEXT_HEIGHT, TEXT_RISE } from "../extras/money.js";
 
@@ -1255,10 +1256,9 @@ aircraftMethods.contrailUniforms = function () {
  * their shadows go on the ground's layer, a sprite pixel a pixel. */
 aircraftMethods.aircraftSprite = function (img, a, x, y, z, fine) {
   const v = AIRCRAFT_VIEWS[a.type][a.dir], o = this.originAt(a.x, a.y), s = this.scale;
-  const dx = o[0] + (fine ? Math.round(((y - x) * 2 + v[2]) * s) : Math.round((y - x) * 2 + v[2]) * s);
-  const dy = o[1] + (fine ? Math.round((x + y - z + v[3]) * s) : Math.round(x + y - z + v[3]) * s);
-  if (dx + v[0] * s < 0 || dx > this.canvas.width || dy + v[1] * s < 0 || dy > this.canvas.height) return null;
-  return [img, a.dir * AIRCRAFT_CELL_W, a.type * AIRCRAFT_CELL_H, v[0], v[1], dx, dy, v[0] * s, v[1] * s];
+  const r = fine ? spriteRect(this, a, v, x, y, z)
+    : [o[0] + Math.round((y - x) * 2 + v[2]) * s, o[1] + Math.round(x + y - z + v[3]) * s, v[0] * s, v[1] * s];
+  return spriteIn(this, img, a.dir * AIRCRAFT_CELL_W, a.type * AIRCRAFT_CELL_H, v[0], v[1], r);
 };
 
 /* The aircraft's shadows on the ground, as entries like vehicleSprites()'

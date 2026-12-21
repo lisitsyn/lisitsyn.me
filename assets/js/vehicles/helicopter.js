@@ -11,6 +11,7 @@
  */
 import { DIR_DELTA } from "../world/map.js";
 import { lightSprite, sheetPixels, topmost } from "./lights.js";
+import { spriteRect } from "./sprites.js";
 
 export const helicopterMethods = {};
 
@@ -221,11 +222,8 @@ helicopterMethods.updateHelicopter = function (dt) {
  * the body in view `col`, row 1 the rotor in frame `col`, at world
  * (x, y, z). */
 helicopterMethods.helicopterSprite = function (img, row, col, x, y, z) {
-  const v = (row ? ROTOR_VIEWS : HELICOPTER_VIEWS)[col], s = this.scale, o = this.originAt(this.helicopter.x, this.helicopter.y);
-  /* To the screen pixel, so it glides (SMOOTH_VEHICLE_SHADER in land.js). */
-  const dx = o[0] + Math.round(((y - x) * 2 + v[2]) * s);
-  const dy = o[1] + Math.round((x + y - z + v[3]) * s);
-  return [img, col * HELICOPTER_CELL_W, row * HELICOPTER_CELL_H, v[0], v[1], dx, dy, v[0] * s, v[1] * s];
+  const v = (row ? ROTOR_VIEWS : HELICOPTER_VIEWS)[col];
+  return [img, col * HELICOPTER_CELL_W, row * HELICOPTER_CELL_H, v[0], v[1], ...spriteRect(this, this.helicopter, v, x, y, z)];
 };
 
 /* One pixel of the rope's colour, stretched along it. */

@@ -85,3 +85,14 @@ export function tileHashPick(x, y, n) {
   const k = tileHash(x, y) % n;
   return k < 0 ? k + n : k;
 }
+
+/* The cell [x, y, w, h, xoffs, yoffs] of atlas `atlas`, for the sprite
+ * lists: its bounding box at world point (wx, wy), z up. */
+export function atlasSprite(atlas, cell, wx, wy, z) {
+  return [atlas, cell[0], cell[1], cell[2], cell[3], (wy - wx) * 2 + cell[4], wx + wy - z + cell[5]];
+}
+
+/* The direction (N..NW) of a step by its signs, -1 to 1 each; -1 for none. */
+const DIR_BY_SIGNS = new Int8Array(9).fill(-1);
+DIR_DELTA.forEach((d, i) => { DIR_BY_SIGNS[d[0] * 3 + d[1] + 4] = i; });
+export function directionBySigns(sx, sy) { return DIR_BY_SIGNS[sx * 3 + sy + 4]; }

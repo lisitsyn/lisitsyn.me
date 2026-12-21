@@ -11,7 +11,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_STOPS, SLOPE_FLAT, tileHash } from "./map.js";
+import { ATLAS_STOPS, SLOPE_FLAT, atlasSprite, tileHash } from "./map.js";
 
 export const stopMethods = {};
 
@@ -127,10 +127,7 @@ stopMethods.generateBusStops = function () {
   });
 };
 
-function stopSprite(id, wx, wy, z) {
-  const s = STOP_SPRITES[id];
-  return [ATLAS_STOPS, s[0], s[1], s[2], s[3], (wy - wx) * 2 + s[4], wx + wy - z * 8 + s[5]];
-}
+function stopSprite(id, wx, wy, z) { return atlasSprite(ATLAS_STOPS, STOP_SPRITES[id], wx, wy, z * 8); }
 
 /* A bay stop's ground, or null: a drive-through stop is on the road. */
 stopMethods.stopGroundSprite = function (x, y, z) {

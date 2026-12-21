@@ -9,7 +9,8 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_TOWN, GROUND_ROCKS, GROUND_SEA, GROUND_SHORE, MAP_LOG, SLOPE_E, SLOPE_FLAT, SLOPE_N, SLOPE_S, SLOPE_STEEP, SLOPE_W, tileHash, tileHashPick } from "./map.js";
+import { ATLAS_TOWN, GROUND_ROCKS, GROUND_SEA, GROUND_SHORE, MAP_LOG, SLOPE_E, SLOPE_FLAT, SLOPE_N, SLOPE_S, SLOPE_STEEP, SLOPE_W, atlasSprite, tileHash, tileHashPick } from "./map.js";
+import { Heap } from "./heap.js";
 import { makeRandom } from "./random.js";
 
 export const townMethods = {};
@@ -37,7 +38,7 @@ const ROAD_BESIDE_COST = 4;
 
 /* road_type.h RoadBits, and per bit the neighbour it leads to. */
 const ROAD_NW = 1, ROAD_SW = 2, ROAD_SE = 4, ROAD_NE = 8;
-const ROAD_X = ROAD_SW | ROAD_NE, ROAD_Y = ROAD_NW | ROAD_SE;
+export const ROAD_X = ROAD_SW | ROAD_NE, ROAD_Y = ROAD_NW | ROAD_SE;
 export const ROAD_DIRS = [[ROAD_NW, 0, -1], [ROAD_SW, 1, 0], [ROAD_SE, 0, 1], [ROAD_NE, -1, 0]];
 const SLOPE_NW = SLOPE_N | SLOPE_W, SLOPE_SW = SLOPE_S | SLOPE_W;
 const SLOPE_SE = SLOPE_S | SLOPE_E, SLOPE_NE = SLOPE_N | SLOPE_E;
@@ -617,35 +618,11 @@ townMethods.buildRoadPath = function (a, b, allowed) {
   function fromOf(t) { return stamps[t] === id ? froms[t] : -1; }
   function setCost(t, c, f) { stamps[t] = id; costs[t] = c; froms[t] = f; }
   const start = a.x + a.y * size, goal = b.x + b.y * size;
-  const heap = [];
-  function push(t, prio) {
-    heap.push([prio, t]);
-    for (let i = heap.length - 1; i > 0;) {
-      const parent = (i - 1) >> 1;
-      if (heap[parent][0] <= heap[i][0]) break;
-      const tmp = heap[i]; heap[i] = heap[parent]; heap[parent] = tmp;
-      i = parent;
-    }
-  }
-  function pop() {
-    const top = heap[0], last = heap.pop();
-    if (heap.length) {
-      heap[0] = last;
-      for (let i = 0; ;) {
-        let l = 2 * i + 1, r = l + 1, m = i;
-        if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
-        if (r < heap.length && heap[r][0] < heap[m][0]) m = r;
-        if (m === i) break;
-        const tmp = heap[i]; heap[i] = heap[m]; heap[m] = tmp;
-        i = m;
-      }
-    }
-    return top[1];
-  }
+  const heap = new Heap();
   setCost(start, 0, -1);
-  push(start, 0);
-  while (heap.length) {
-    const t = pop();
+  heap.push(0, start);
+  while (heap.size) {
+    const t = heap.pop();
     if (t === goal) break;
     if (finished[t] === id) continue;
     finished[t] = id;
@@ -658,7 +635,7 @@ townMethods.buildRoadPath = function (a, b, allowed) {
       const c = costOf(t) + (this.road[nt] ? ROAD_EXISTING_COST : ROAD_NEW_COST + (this.besideOtherRoad(nx, ny, t) ? ROAD_BESIDE_COST : 0)) + (this.roadAxes[nt] === (ROAD_X | ROAD_Y) ? 0 : ROAD_SLOPE_COST);
       if (c < costOf(nt)) {
         setCost(nt, c, t);
-        push(nt, c + (Math.abs(nx - b.x) + Math.abs(ny - b.y)) * ROAD_EXISTING_COST);
+        heap.push(c + (Math.abs(nx - b.x) + Math.abs(ny - b.y)) * ROAD_EXISTING_COST, nt);
       }
     }
   }
@@ -809,7 +786,7 @@ townMethods.houseSprites = function (x, y, z) {
   const tile = this.houseTile(x, y);
   if (tile[1] < 0) return [];
   const s = this.town.sprites[tile[1]], wx = x * 16 + tile[2], wy = y * 16 + tile[3];
-  return [[ATLAS_TOWN, s[0], s[1], s[2], s[3], (wy - wx) * 2 + s[4], wx + wy - z * 8 + s[5]]];
+  return [atlasSprite(ATLAS_TOWN, s, wx, wy, z * 8)];
 };
 
 /* The ways a truck can leave a road tile: road bits that lead to a road

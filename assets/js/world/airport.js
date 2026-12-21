@@ -11,7 +11,8 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_AIRPORT, GROUND_GRASS, GROUND_SEA, GROUND_SHORE } from "./map.js";
+import { ATLAS_AIRPORT, atlasSprite } from "./map.js";
+import { Survey, buildSite, byCost, levelling, makeLayout, nearestTown } from "./sites.js";
 
 export const airportMethods = {};
 
@@ -106,6 +107,9 @@ const ENTRANCE_ROWS = [1, 0, 2];
 const APPROACH = [[SIZE, SIZE - 1], [SIZE + 1, SIZE - 1]];
 const APPROACH_TILE = -2;
 
+/* The airport's tiles, marked in airportTile by their place in CITY. */
+const LAYOUT = makeLayout(Array.from({ length: SIZE * SIZE }, (_, k) => [k % SIZE, (k / SIZE) | 0, k]), true);
+
 /* Pick the site, level it, claim its tiles and lay a road from its
  * entrance to the nearest town; after the towns, before the railways and
  * trees, which keep off it (isClear()). Sites are tried best first, and
@@ -116,16 +120,17 @@ airportMethods.generateAirport = function () {
   this.airportTile = new Int8Array(size * size).fill(-1);
   this.airport = null;
   if (!this.towns || !this.towns.length) return;
-  const sites = [];
+  const sites = [], survey = new Survey(this);
   for (let y0 = EDGE_MARGIN + 1; y0 + SIZE + 1 + EDGE_MARGIN < size; y0++) {
     for (let x0 = EDGE_MARGIN + 1; x0 + SIZE + 1 + EDGE_MARGIN < size; x0++) {
-      const site = this.airportSite(x0, y0);
+      const site = this.airportSite(x0, y0, survey);
       if (site) sites.push(site);
     }
   }
-  sites.sort((a, b) => a.cost - b.cost || a.y - b.y || a.x - b.x);
+  sites.sort(byCost);
   for (const site of sites) {
-    if (this.buildAirport(site)) {
+    const { town } = nearestTown(this, site.x + SIZE / 2, site.y + SIZE / 2);
+    if (survey.mayReach(site, LAYOUT, town) && this.buildAirport(site, town)) {
       this.airport = site;
       this.setRoadBits();
       return;
@@ -135,108 +140,39 @@ airportMethods.generateAirport = function () {
 
 /* Level the site and claim its tiles, then lay the road, which ends in a
  * bus station; without a road, put everything back and return false. */
-airportMethods.buildAirport = function (site) {
-  let size = this.size, x0 = site.x, y0 = site.y, i, j, t;
-  const saved = [], ground = [];
-  for (j = 0; j <= SIZE; j++) {
-    for (i = 0; i <= SIZE; i++) {
-      t = x0 + i + (y0 + j) * size;
-      saved.push(this.height[t]);
-      this.height[t] = site.level;
-    }
-  }
-  for (j = 0; j < SIZE; j++) {
-    for (i = 0; i < SIZE; i++) {
-      t = x0 + i + (y0 + j) * size;
-      ground.push(this.ground[t]);
-      this.airportTile[t] = j * SIZE + i;
-      this.ground[t] = GROUND_GRASS;
-    }
-  }
-  APPROACH.forEach((a) => { this.airportTile[x0 + a[0] + (y0 + a[1]) * size] = APPROACH_TILE; });
-  this.updateRoadAxes(x0, y0);
-  let cx = x0 + SIZE / 2, cy = y0 + SIZE / 2, town = null, d = Infinity;
-  this.towns.forEach((tw) => {
-    const e = Math.hypot(tw.x - cx, tw.y - cy);
-    if (e < d) { d = e; town = tw; }
-  });
-  const entrance = { x: x0 - 1, y: y0 + site.entrance }, next = this.buildRoadPath(entrance, town);
-  if (next) {
-    t = entrance.x + entrance.y * size;
-    this.road[t] = 1;
-    this.paved[t] = this.inTown(entrance.x, entrance.y) ? 1 : 0;
-    this.addBayStop(entrance, next, false);
-    return true;
-  }
-  for (j = 0; j <= SIZE; j++) {
-    for (i = 0; i <= SIZE; i++) this.height[x0 + i + (y0 + j) * size] = saved[j * (SIZE + 1) + i];
-  }
-  for (j = 0; j < SIZE; j++) {
-    for (i = 0; i < SIZE; i++) {
-      t = x0 + i + (y0 + j) * size;
-      this.airportTile[t] = -1;
-      this.ground[t] = ground[j * SIZE + i];
-    }
-  }
-  APPROACH.forEach((a) => { this.airportTile[x0 + a[0] + (y0 + a[1]) * size] = -1; });
-  this.updateRoadAxes(x0, y0);
+airportMethods.buildAirport = function (site, town) {
+  const markApproach = (mark) => {
+    for (const [dx, dy] of APPROACH) this.airportTile[site.x + dx + (site.y + dy) * this.size] = mark;
+  };
+  markApproach(APPROACH_TILE);
+  if (buildSite(this, site, LAYOUT, this.airportTile, { x: site.x - 1, y: site.y + site.entrance }, town, false)) return true;
+  markApproach(-1);
   return false;
-};
-
-/* Levelling changes the slopes, and so the road axes, of the site and the ring around it. */
-airportMethods.updateRoadAxes = function (x0, y0) {
-  for (let y = y0 - 1; y <= y0 + SIZE; y++) {
-    for (let x = x0 - 1; x <= x0 + SIZE; x++) this.roadAxes[x + y * this.size] = this.roadAxesOf(x, y);
-  }
 };
 
 /* The site with its north tile at (x0, y0) as { x, y, level, cost,
  * entrance }, or null. The entrance is the row whose ring tile on the
  * north-east side will be flat after levelling, its outer corners level
- * with the airport, for the bus station (stops.js) where the road ends. */
-airportMethods.airportSite = function (x0, y0) {
-  let size = this.size, i, j, t;
-  for (j = -1; j <= SIZE; j++) {
-    for (i = -1; i <= SIZE; i++) {
-      t = x0 + i + (y0 + j) * size;
-      const g = this.ground[t];
-      if (g === GROUND_SEA || g === GROUND_SHORE || this.road[t] || this.house[t] >= 0) return null;
-    }
-  }
-  let sum = 0, approach = [];
+ * with the airport, for the bus station (stops.js) where the road ends.
+ * survey: the land as it is now (sites.js). */
+airportMethods.airportSite = function (x0, y0, survey) {
+  if (survey.taken.any(x0 - 1, y0 - 1, x0 + SIZE, y0 + SIZE)) return null;
+  const approach = [];
   for (const [dx, dy] of APPROACH) {
-    t = x0 + dx + (y0 + dy) * size;
+    const t = x0 + dx + (y0 + dy) * this.size;
     if (this.road[t] || this.house[t] >= 0) return null;
-    for (j = 0; j <= 1; j++) {
-      for (i = 0; i <= 1; i++) approach.push(this.tileHeight(x0 + dx + i, y0 + dy + j));
+    for (let j = 0; j <= 1; j++) {
+      for (let i = 0; i <= 1; i++) approach.push(this.tileHeight(x0 + dx + i, y0 + dy + j));
     }
   }
-  for (j = 0; j <= SIZE; j++) {
-    for (i = 0; i <= SIZE; i++) sum += this.tileHeight(x0 + i, y0 + j);
-  }
-  let level = Math.max(1, Math.round(sum / ((SIZE + 1) * (SIZE + 1)))), dig = 0;
-  if (Math.max(...approach) > level) return null;
-  for (j = -1; j <= SIZE + 1; j++) {
-    for (i = -1; i <= SIZE + 1; i++) {
-      const h = this.tileHeight(x0 + i, y0 + j);
-      if (i >= 0 && j >= 0 && i <= SIZE && j <= SIZE) dig += Math.abs(h - level);
-      else if (Math.abs(h - level) > 1) return null;
-    }
-  }
-  let entrance = -1;
-  for (i = 0; i < ENTRANCE_ROWS.length && entrance < 0; i++) {
-    j = ENTRANCE_ROWS[i];
-    if (this.tileHeight(x0 - 1, y0 + j) === level && this.tileHeight(x0 - 1, y0 + j + 1) === level) entrance = j;
-  }
-  if (entrance < 0) return null;
-  let cx = x0 + SIZE / 2, cy = y0 + SIZE / 2, d = Infinity;
-  let tx = 0;
-  this.towns.forEach((town) => {
-    const e = Math.hypot(town.x - cx, town.y - cy);
-    if (e < d) { d = e; tx = town.x; }
-  });
+  const levelled = levelling(this, x0, y0, SIZE, SIZE);
+  if (!levelled || Math.max(...approach) > levelled.level) return null;
+  const { level, dig } = levelled;
+  const entrance = ENTRANCE_ROWS.find((j) => this.tileHeight(x0 - 1, y0 + j) === level && this.tileHeight(x0 - 1, y0 + j + 1) === level);
+  if (entrance === undefined) return null;
+  const { town, d } = nearestTown(this, x0 + SIZE / 2, y0 + SIZE / 2);
   const cost = dig + NEAR_COST * Math.max(0, AIRPORT_NEAR - d) + FAR_COST * Math.max(0, d - AIRPORT_FAR)
-    + BEHIND_COST * Math.max(0, tx - (x0 - 1));
+    + BEHIND_COST * Math.max(0, town.x - (x0 - 1));
   return { x: x0, y: y0, level, cost, entrance };
 };
 
@@ -249,10 +185,7 @@ airportMethods.isApproach = function (t) {
   return this.airportTile !== undefined && this.airportTile[t] === APPROACH_TILE;
 };
 
-function airportSprite(id, wx, wy, z) {
-  const s = AIRPORT_SPRITES[id];
-  return [ATLAS_AIRPORT, s[0], s[1], s[2], s[3], (wy - wx) * 2 + s[4], wx + wy - z * 8 + s[5]];
-}
+function airportSprite(id, wx, wy, z) { return atlasSprite(ATLAS_AIRPORT, AIRPORT_SPRITES[id], wx, wy, z * 8); }
 
 function tileGfx(w, x, y) {
   const k = w.airportTile ? w.airportTile[x + y * w.size] : -1;

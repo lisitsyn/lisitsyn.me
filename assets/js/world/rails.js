@@ -11,6 +11,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { ATLAS_RAIL, SLOPE_E, SLOPE_FLAT, SLOPE_N, SLOPE_S, SLOPE_W } from "./map.js";
+import { Heap } from "./heap.js";
 import { ROAD_DIRS } from "./towns.js";
 
 export const railMethods = {};
@@ -153,36 +154,6 @@ function piecesFrom(bits, e) {
 
 /* Two headings' turns in a row may not be the same way (forbid_90_deg). */
 function turnsAllowed(s, turn) { return !s || !turn || turn === -s; }
-
-/* Min-heap of [priority, value]. */
-class Heap {
-  constructor() { this.items = []; }
-  push(prio, value) {
-    const h = this.items;
-    h.push([prio, value]);
-    for (let i = h.length - 1; i > 0;) {
-      const parent = (i - 1) >> 1;
-      if (h[parent][0] <= h[i][0]) break;
-      const tmp = h[i]; h[i] = h[parent]; h[parent] = tmp;
-      i = parent;
-    }
-  }
-  pop() {
-    const h = this.items, top = h[0], last = h.pop();
-    if (h.length) {
-      h[0] = last;
-      for (let i = 0; ;) {
-        let l = 2 * i + 1, r = l + 1, m = i;
-        if (l < h.length && h[l][0] < h[m][0]) m = l;
-        if (r < h.length && h[r][0] < h[m][0]) m = r;
-        if (m === i) break;
-        const tmp = h[i]; h[i] = h[m]; h[m] = tmp;
-        i = m;
-      }
-    }
-    return top[1];
-  }
-}
 
 railMethods.generateRails = function () {
   const n = this.size * this.size;
@@ -382,7 +353,7 @@ railMethods.findRailPath = function (a, b, join) {
   cost[start] = 0;
   seen[start] = round;
   heap.push(0, start);
-  while (heap.items.length) {
+  while (heap.size) {
     const k = heap.pop(), s = k % 3 - 1, m = Math.floor(k / 3) % 4, t = Math.floor(k / 12);
     if (done[k] === round) continue;
     done[k] = round;
@@ -394,7 +365,7 @@ railMethods.findRailPath = function (a, b, join) {
       if (spot && this.joinsAt(spot, (m + 2) % 4, e, turn)) {
         goal = k;
         goalDir = e;
-        heap.items.length = 0;
+        heap.clear();
         break;
       }
       let c = this.trackCost(x, y, (m + 2) % 4, e);
@@ -403,7 +374,7 @@ railMethods.findRailPath = function (a, b, join) {
       const nx = x + ROAD_DIRS[e][1], ny = y + ROAD_DIRS[e][2], nt = nx + ny * size;
       if (!aim && Math.abs(nx - sx) + Math.abs(ny - sy) >= SITE_ESCAPE) return [];
       if (nt === goalTile) {
-        if (e === goalDir) { goal = k; heap.items.length = 0; break; }
+        if (e === goalDir) { goal = k; heap.clear(); break; }
         continue;
       }
       const nk = key(nt, e, turn), nc = cost[k] + c;

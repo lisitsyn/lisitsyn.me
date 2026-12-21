@@ -9,11 +9,12 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { DIR_DELTA } from "../world/map.js";
+import { DIR_DELTA, directionBySigns } from "../world/map.js";
 import { signCanvas } from "../extras/money.js";
 import { MODE_NIGHT, SHOW_ROAD_VEHICLES, isOn } from "../page/settings.js";
 import { MAX_HEADLIGHTS } from "../render/shaders/citylights.js";
 import { ROAD_DIRS } from "../world/towns.js";
+import { spriteIn, spriteRect } from "./sprites.js";
 
 export const truckMethods = {};
 
@@ -88,11 +89,7 @@ function viewOf(k) {
 const DIAGONAL = 0.4;
 function directionOf(dx, dy) {
   const m = Math.max(Math.abs(dx), Math.abs(dy)) * DIAGONAL;
-  const sx = Math.abs(dx) > m ? Math.sign(dx) : 0, sy = Math.abs(dy) > m ? Math.sign(dy) : 0;
-  for (let i = 0; i < DIR_DELTA.length; i++) {
-    if (DIR_DELTA[i][0] === sx && DIR_DELTA[i][1] === sy) return i;
-  }
-  return -1;
+  return directionBySigns(Math.abs(dx) > m ? Math.sign(dx) : 0, Math.abs(dy) > m ? Math.sign(dy) : 0);
 }
 
 /* Where across a straight road a vehicle heading ROAD_DIRS[d] drives, in
@@ -297,25 +294,15 @@ truckMethods.updateTrucks = function (dt) {
 
 /* A truck's screen rectangle as [x, y, w, h]. */
 truckMethods.truckRect = function (k) {
-  const s = this.scale, o = this.originAt(k.x, k.y);
-  const v = viewOf(k), z = this.world.pixelZ(k.x, k.y);
-  /* To the screen pixel, not the sprite pixel, so it glides (SMOOTH_VEHICLE_SHADER). */
-  return [o[0] + Math.round(((k.y - k.x) * 2 + v[2]) * s), o[1] + Math.round((k.x + k.y - z + v[3]) * s), v[0] * s, v[1] * s];
+  return spriteRect(this, k, viewOf(k), k.x, k.y, this.world.pixelZ(k.x, k.y));
 };
 
-function offScreen(r, canvas) {
-  return r[0] + r[2] < 0 || r[0] > canvas.width || r[1] + r[3] < 0 || r[1] > canvas.height;
-}
-
-/* Draw one truck, bus or group of cyclists; returns its screen rectangle
- * as [x, y, w, h], or null when it is off screen. */
 /* A truck's, bus's or cyclists' sprite as [image, sx, sy, sw, sh, dx,
  * dy, dw, dh], drawImage()'s arguments, or null off screen. */
 truckMethods.truckSprite = function (k) {
   const r = this.truckRect(k), v = viewOf(k);
-  if (offScreen(r, this.canvas)) return null;
-  if (k.type === CYCLISTS) return [this.cyclistSprites, k.dir * CYCLIST_CELL_W, 0, v[0], v[1], r[0], r[1], r[2], r[3]];
-  return [this.truckSprites, k.dir * TRUCK_CELL_W, k.type * TRUCK_CELL_H, v[0], v[1], r[0], r[1], r[2], r[3]];
+  if (k.type === CYCLISTS) return spriteIn(this, this.cyclistSprites, k.dir * CYCLIST_CELL_W, 0, v[0], v[1], r);
+  return spriteIn(this, this.truckSprites, k.dir * TRUCK_CELL_W, k.type * TRUCK_CELL_H, v[0], v[1], r);
 };
 
 /* At night, the headlights of the road vehicles and trains' engines
@@ -364,9 +351,8 @@ truckMethods.mailSignRect = function () {
  * signs last. */
 truckMethods.mailSignSprite = function () {
   if (!this.mailTruck || !isOn(SHOW_ROAD_VEHICLES)) return null;
-  const r = this.mailSignRect(), c = this.mailSign;
-  if (offScreen(r, this.canvas)) return null;
-  return { e: [c, 0, 0, c.width, c.height, r[0], r[1], r[2], r[3]], over: true };
+  const c = this.mailSign, e = spriteIn(this, c, 0, 0, c.width, c.height, this.mailSignRect());
+  return e && { e, over: true };
 };
 
 /* Is canvas pixel (px, py) on the mail truck or its sign? */

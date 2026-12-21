@@ -10,10 +10,11 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_RAIL, DIR_DELTA } from "../world/map.js";
+import { ATLAS_RAIL, DIR_DELTA, directionBySigns } from "../world/map.js";
 import { TRACK_LEFT, TRACK_LOWER, TRACK_RIGHT, TRACK_UPPER, TRACK_X, TRACK_Y } from "../world/rails.js";
 import { MODE_NIGHT, SHOW_TRAINS, isOn } from "../page/settings.js";
 import { lightSprite } from "./lights.js";
+import { spriteIn, spriteRect } from "./sprites.js";
 
 export const trainMethods = {};
 
@@ -65,11 +66,7 @@ const PLATFORM_PIECES = 3;           // a trip's first pieces are its platform
 
 /* Direction (N..NW) of a world movement, by the signs of its steps. */
 function directionOf(dx, dy) {
-  const sx = Math.sign(Math.round(dx * 100)), sy = Math.sign(Math.round(dy * 100));
-  for (let i = 0; i < DIR_DELTA.length; i++) {
-    if (DIR_DELTA[i][0] === sx && DIR_DELTA[i][1] === sy) return i;
-  }
-  return 0;
+  return Math.max(directionBySigns(Math.sign(Math.round(dx * 100)), Math.sign(Math.round(dy * 100))), 0);
 }
 
 /* A line's route with the distance along it to each point. */
@@ -309,19 +306,12 @@ trainMethods.trainHeadlights = function () {
  * it is off screen. */
 trainMethods.signalSprite = function (signal) {
   const s = this.scale, o = this.originAt(signal.x, signal.y), e = signal.sprites[signal.green ? 1 : 0];
-  const dx = o[0] + e[5] * s, dy = o[1] + e[6] * s;
-  if (dx + e[3] * s < 0 || dx > this.canvas.width || dy + e[4] * s < 0 || dy > this.canvas.height) return null;
-  return [this.atlases[ATLAS_RAIL], e[1], e[2], e[3], e[4], dx, dy, e[3] * s, e[4] * s];
+  return spriteIn(this, this.atlases[ATLAS_RAIL], e[1], e[2], e[3], e[4], [o[0] + e[5] * s, o[1] + e[6] * s, e[3] * s, e[4] * s]);
 };
 
 /* One rail vehicle's sprite as drawImage()'s arguments (see truckSprite()
  * in trucks.js), or null when it is off screen. */
 trainMethods.carSprite = function (k) {
-  const s = this.scale, o = this.originAt(k.x, k.y), view = k.dir & 3;
-  const v = TRAIN_VIEWS[k.type][view], z = this.world.pixelZ(k.x, k.y);
-  /* To the screen pixel, so it glides (SMOOTH_VEHICLE_SHADER in land.js). */
-  const dx = o[0] + Math.round(((k.y - k.x) * 2 + v[2]) * s);
-  const dy = o[1] + Math.round((k.x + k.y - z + v[3]) * s);
-  if (dx + v[0] * s < 0 || dx > this.canvas.width || dy + v[1] * s < 0 || dy > this.canvas.height) return null;
-  return [this.trainSprites, view * TRAIN_CELL_W, k.type * TRAIN_CELL_H, v[0], v[1], dx, dy, v[0] * s, v[1] * s];
+  const view = k.dir & 3, v = TRAIN_VIEWS[k.type][view], r = spriteRect(this, k, v, k.x, k.y, this.world.pixelZ(k.x, k.y));
+  return spriteIn(this, this.trainSprites, view * TRAIN_CELL_W, k.type * TRAIN_CELL_H, v[0], v[1], r);
 };
