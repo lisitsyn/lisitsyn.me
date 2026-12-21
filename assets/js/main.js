@@ -1,6 +1,6 @@
 /*
  * Random OpenTTD-style map drawn with OpenGFX sprites: an island with towns,
- * roads, bus and truck stops, railways, an airport, factories, a Swiss roll over the sea, trees, trucks, trains, ships, aircraft and a cat that a
+ * roads, bus and truck stops, railways, an airport, factories, a Swiss roll over the sea, trees, trucks, trains, ships, aircraft, seagulls and a cat that a
  * helicopter moves about. This module, the page's only script, wires it up:
  * the analytics, the toolbar and news window (page/), then the map: it
  * loads the sprites, generates the world (world/), and starts the view
@@ -276,6 +276,7 @@ function start() {
     startTrucks(view);
     startShips(view);
     startTrains(view);
+    if (!prefersReducedMotion()) view.attachSeagulls();
     startCat(view, top, bottom);
     attachMinimap(document.getElementById("minimap"), document.getElementById("map-button"), view, !!kept && kept.minimap);
   });

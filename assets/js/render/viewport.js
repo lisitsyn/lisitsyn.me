@@ -21,6 +21,7 @@ import { moneyMethods } from "../extras/money.js";
 import { PauseControl } from "../page/pause.js";
 import { shipMethods } from "../vehicles/ships.js";
 import { rollViewMethods } from "../extras/swissroll.js";
+import { gullMethods } from "../extras/seagulls.js";
 import { trainMethods } from "../vehicles/trains.js";
 import { truckMethods } from "../vehicles/trucks.js";
 import { cityLightMethods } from "./citylights.js";
@@ -93,6 +94,8 @@ export class Viewport {
     this.mailTruck = null;
     this.ships = [];
     this.trains = [];
+    this.flocks = [];
+    this.gulls = [];
     this.signals = [];
     this.cat = null;
     this.helicopter = null;
@@ -267,7 +270,7 @@ export class Viewport {
 
   nextMode() {
     if (this.pause.isPaused() || isPageHidden()) return MODE_PAUSED;
-    return this.aircraft.length || this.contrails?.length || this.dissolves?.length || this.trucks.length || this.ships.length || this.trains.length || this.helicopter || this.texts.length || this.water || this.rollMoving() ? MODE_ANIMATING : MODE_STILL;
+    return this.aircraft.length || this.contrails?.length || this.dissolves?.length || this.trucks.length || this.ships.length || this.trains.length || this.gulls.length || this.helicopter || this.texts.length || this.water || this.rollMoving() ? MODE_ANIMATING : MODE_STILL;
   }
 
   updateMode() {
@@ -389,15 +392,16 @@ export class Viewport {
   }
 
   /* What goes over the vehicles but under the clouds, as entries like
-   * vehicleSprites()': { shadows, over }, the shadows of the aircraft and
-   * the helicopter, and then aircraft coming in to land, the mail truck's
+   * vehicleSprites()': { shadows, over }, the shadows of the aircraft, the
+   * helicopter and the seagulls, and then the seagulls, aircraft coming in to land, the mail truck's
    * sign, the helicopter and the town names. */
   flyingSprites() {
     const heli = this.helicopterSpriteList(), sign = this.mailSignSprite();
-    const landing = this.landingSprites().filter((v) => v.over);
+    const landing = this.landingSprites().filter((v) => v.over), gulls = this.seagullSprites();
+    this.gullsInView = gulls.over.length > 0;
     return {
-      shadows: this.aircraftShadowSprites().concat(heli.filter((v) => v.shadow)),
-      over: landing.concat(sign ? [sign] : [], heli.filter((v) => !v.shadow), this.townLabelSprites()),
+      shadows: this.aircraftShadowSprites().concat(heli.filter((v) => v.shadow), gulls.shadows),
+      over: gulls.over.concat(landing, sign ? [sign] : [], heli.filter((v) => !v.shadow), this.townLabelSprites()),
     };
   }
 
@@ -486,7 +490,7 @@ export class Viewport {
     const pressed = this.water && this.water.pushes && this.water.pushes.length;
     /* Aircraft in view keep the rate up; those out of it fly on unseen. */
     const flying = this.aircraft.length > 0 && (this.aircraftSprites().length > 0 || this.landingSprites().length > 0);
-    const busy = now - (this.lastTouch || 0) < IDLE_AFTER_MS || pressed || this.rollMoving() || this.piloting() || this.movingInView || flying;
+    const busy = now - (this.lastTouch || 0) < IDLE_AFTER_MS || pressed || this.rollMoving() || this.piloting() || this.movingInView || this.gullsInView || flying;
     return busy ? TICK_MS : IDLE_FRAME_MS;
   }
 
@@ -508,6 +512,7 @@ export class Viewport {
       this.updateTrains(dt);
       this.updateHelicopter(dt);
       this.updateAircraft(dt);
+      this.updateSeagulls(dt);
       this.updateRoll(dt);
       this.updateTexts(dt);
       this.updateWater(dt);
@@ -575,4 +580,4 @@ export class Viewport {
   }
 }
 
-Object.assign(Viewport.prototype, cityLightMethods, waterfrontMethods, moneyMethods, aircraftMethods, truckMethods, shipMethods, rollViewMethods, trainMethods, catMethods, courierMethods, townNameMethods, helicopterMethods, waterMethods, gpuWaterMethods);
+Object.assign(Viewport.prototype, cityLightMethods, waterfrontMethods, moneyMethods, aircraftMethods, truckMethods, shipMethods, rollViewMethods, trainMethods, catMethods, courierMethods, townNameMethods, gullMethods, helicopterMethods, waterMethods, gpuWaterMethods);

@@ -25,6 +25,7 @@ export const SHOW_TREES = 128, SHOW_ROAD_VEHICLES = 256, SHOW_TRAINS = 512, SHOW
 /* Night: the map under the moon (NIGHT_GLSL in render/shaders/screen.js), turned on and off by the
  * toolbar's night button (attachNightButton()). Off until turned on. */
 export const MODE_NIGHT = 8192;
+export const SHOW_GULLS = 16384;
 const DEFAULT_OFF = MODE_NIGHT;
 /* Groups of the menu, a divider between them. */
 const EFFECTS = [
@@ -42,6 +43,7 @@ const SHOWN = [
   [SHOW_TRAINS, "Trains"],
   [SHOW_SHIPS, "Ships"],
   [SHOW_AIRCRAFT, "Aircraft"],
+  [SHOW_GULLS, "Seagulls"],
 ];
 const ALL = EFFECTS.concat(SHOWN).reduce((m, e) => m | e[0], 0) | MODE_NIGHT;
 /* KEY holds the bits that are on; KNOWN_KEY the bits the menu had when
