@@ -13,6 +13,7 @@
  */
 import { NO_TREE } from "../world/trees.js";
 import { spriteIn } from "../vehicles/sprites.js";
+import { pixelRatio } from "../page/browser.js";
 
 export const catMethods = {};
 
@@ -71,7 +72,7 @@ function freeTile(w, x, y, h) {
  * meet, on the copy of the map in view. */
 catMethods.catSpots = function () {
   const w = this.world, s = this.scale * CAT_SCALE, o = this.origin(), sprite = this.catSprite;
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = pixelRatio();
   let top = this.catView[0] * dpr, bottom = Math.min(this.catView[1] * dpr, this.canvas.height);
   if (top > bottom * 0.8) top = 0;
   const midX = this.canvas.width / 2, midY = (top + bottom) / 2;

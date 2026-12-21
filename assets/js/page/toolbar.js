@@ -3,6 +3,7 @@
  * menu. main.js starts it with attachToolbar().
  */
 import { longDate } from "./date.js";
+import { today, windowHeight, windowWidth } from "./browser.js";
 
 /* The status bar: today's date in OpenTTD's long date format, updated at
  * midnight, and the news panel, blank unless the game is paused
@@ -15,7 +16,7 @@ function attachStatusBar() {
   const date = document.getElementById("statusbar-date");
   if (date) {
     (function update() {
-      const now = new Date();
+      const now = today();
       date.textContent = longDate(now);
       const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
       window.setTimeout(update, midnight - now + 1000);
@@ -79,8 +80,8 @@ function attachWindowDrag() {
   let drag = { state: DRAG_IDLE, id: null, dx: 0, dy: 0 };
 
   function moveTo(left, top) {
-    const maxLeft = window.innerWidth - win.offsetWidth;
-    const maxTop = window.innerHeight - (statusbar ? statusbar.offsetHeight : 0) - win.offsetHeight;
+    const maxLeft = windowWidth() - win.offsetWidth;
+    const maxTop = windowHeight() - (statusbar ? statusbar.offsetHeight : 0) - win.offsetHeight;
     left = Math.max(Math.min(left, maxLeft), 0);
     top = Math.max(Math.min(top, maxTop), 0);
     win.style.left = `${Math.round(left)}px`;

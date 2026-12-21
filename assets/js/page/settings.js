@@ -14,6 +14,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
+import { readStored, store } from "./browser.js";
 
 /* The effects, in the menu's order: their bit, and their name there. */
 export const EFFECT_CLOUDS = 1, EFFECT_SHADOWS = 2, EFFECT_WAVES = 4, EFFECT_REFLECTIONS = 8;
@@ -49,12 +50,14 @@ const ALL = EFFECTS.concat(SHOWN).reduce((m, e) => m | e[0], 0) | MODE_NIGHT;
  * the first seven. */
 const KEY = "effects", KNOWN_KEY = "effects-known", FIRST_KNOWN = 127;
 
-let effects = ALL & ~DEFAULT_OFF;
-try {
-  let saved = window.localStorage.getItem(KEY), known = window.localStorage.getItem(KNOWN_KEY);
-  known = known !== null && /^\d+$/.test(known) ? parseInt(known, 10) : FIRST_KNOWN;
-  if (saved !== null && /^\d+$/.test(saved)) effects = (parseInt(saved, 10) & known & ALL) | (ALL & ~known & ~DEFAULT_OFF);
-} catch (e) { /* no storage: as for a first visit */ }
+/* The bits stored under `key`, or `otherwise`. */
+function storedBits(key, otherwise) {
+  const s = readStored(key);
+  return s !== null && /^\d+$/.test(s) ? parseInt(s, 10) : otherwise;
+}
+
+const known = storedBits(KNOWN_KEY, FIRST_KNOWN), saved = storedBits(KEY, null);
+let effects = saved === null ? ALL & ~DEFAULT_OFF : (saved & known & ALL) | (ALL & ~known & ~DEFAULT_OFF);
 const listeners = [];
 
 /* The effects that are on, as bits. */
@@ -69,10 +72,7 @@ export function onEffectsChange(listener) { listeners.push(listener); }
 /* Turn `bit` on or off, remember it and tell the listeners. */
 function setOn(bit, on) {
   effects = on ? effects | bit : effects & ~bit;
-  try {
-    window.localStorage.setItem(KEY, String(effects));
-    window.localStorage.setItem(KNOWN_KEY, String(ALL));
-  } catch (err) { /* not remembered */ }
+  if (store(KEY, String(effects))) store(KNOWN_KEY, String(ALL));
   listeners.forEach((listener) => { listener(effects); });
 }
 

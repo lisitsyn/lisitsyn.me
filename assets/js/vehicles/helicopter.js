@@ -12,6 +12,7 @@
 import { DIR_DELTA } from "../world/map.js";
 import { lightSprite, sheetPixels, topmost } from "./lights.js";
 import { spriteRect } from "./sprites.js";
+import { clock } from "../page/browser.js";
 
 export const helicopterMethods = {};
 
@@ -94,7 +95,7 @@ helicopterMethods.helicopterLights = function () {
   return [lightSprite(p, e[5], e[6], this.scale)];
 };
 function beaconOn() {
-  const t = (typeof performance !== "undefined" ? performance.now() : Date.now()) / 1000;
+  const t = clock() / 1000;
   return t / BEACON_PERIOD % 1 < BEACON_ON;
 }
 

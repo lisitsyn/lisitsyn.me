@@ -13,24 +13,15 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
+import { storeInTab, takeFromTab } from "./browser.js";
 const KEY = "newMapWindows";
 
 /* Keep `state`, { manager, minimap } (whether each is open), for the next load. */
 export function keepWindows(state) {
-  try {
-    window.sessionStorage.setItem(KEY, JSON.stringify(state));
-  } catch (e) {
-    /* Storage refused: the new map opens as a first visit does. */
-  }
+  storeInTab(KEY, JSON.stringify(state));
 }
 
 /* What the last page kept for this one, once, or null. */
 export function keptWindows() {
-  try {
-    const kept = window.sessionStorage.getItem(KEY);
-    window.sessionStorage.removeItem(KEY);
-    return kept ? JSON.parse(kept) : null;
-  } catch (e) {
-    return null;
-  }
+  try { return JSON.parse(takeFromTab(KEY)); } catch (e) { return null; }
 }

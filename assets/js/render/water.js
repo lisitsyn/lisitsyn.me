@@ -34,6 +34,7 @@ import { DEPTH_TILES, REFLECT_WOBBLE, SEA_SHADER } from "./shaders/sea.js";
 import { COMPOSITE_SHADER, GRASS_SHADER, SMOOTH_VEHICLE_SHADER, UPSCALE_SHADER } from "./shaders/land.js";
 import { ORDER_BASE, SPRITE_FIELDS, SPRITE_SHADER, SPRITE_VERTEX_SHADER } from "./shaders/sprites.js";
 import { AIRCRAFT_SHADER, BALL_FIELDS, BALL_SHADER, BALL_VERTEX_SHADER, PLANE_VERTEX_SHADER, REFLECTION_SHADER, VEHICLE_FIELDS, VEHICLE_SHADER, VEHICLE_VERTEX_SHADER } from "./shaders/vehicles.js";
+import { pixelRatio } from "../page/browser.js";
 
 export const waterMethods = {};
 
@@ -1008,7 +1009,7 @@ waterMethods.reflectionLayer = function () {
 waterMethods.pushClouds = function (clientX, clientY) {
   const water = this.water;
   if (!water || !water.clouds) return;
-  const dpr = window.devicePixelRatio || 1, o = this.origin(), now = water.ms / 1000;
+  const dpr = pixelRatio(), o = this.origin(), now = water.ms / 1000;
   const u = (clientX * dpr - o[0]) / this.scale, v = (clientY * dpr - o[1]) / this.scale;
   const x = (v + CLOUD_MIDDLE - u / 2) / 2, y = (v + CLOUD_MIDDLE + u / 2) / 2;
   water.holding = [clientX, clientY];

@@ -15,6 +15,7 @@
  */
 
 import { checkboxItem, dividerItem } from "../page/settings.js";
+import { readStored, showsHdr, store, webGpu } from "../page/browser.js";
 
 /* How much brighter than white the brightest things may go: their light
  * is multiplied by up to 1 + HDR_BOOST (see hdrBoost() in
@@ -44,10 +45,7 @@ export function hdrCanvas(device, p3, opaque) {
 /* Whether the visitor wants HDR: HDR_ON unless they turned it off in the
  * settings menu, remembered in this browser. */
 const HDR_ON = "on", HDR_OFF = "off", HDR_KEY = "hdr";
-let wanted = HDR_ON, listeners = [], available = false, items = [];
-try {
-  if (window.localStorage.getItem(HDR_KEY) === HDR_OFF) wanted = HDR_OFF;
-} catch (e) { /* no storage: HDR stays on */ }
+let wanted = readStored(HDR_KEY) === HDR_OFF ? HDR_OFF : HDR_ON, listeners = [], available = false, items = [];
 
 export function hdrWanted() { return wanted === HDR_ON; }
 
@@ -60,8 +58,9 @@ let deviceAsked = null;
 export function hdrDevice() {
   if (deviceAsked) return deviceAsked;
   deviceAsked = Promise.resolve(null);
-  if (!navigator.gpu || !window.matchMedia || !window.matchMedia("(dynamic-range: high)").matches) return deviceAsked;
-  deviceAsked = navigator.gpu.requestAdapter()
+  const gpu = webGpu();
+  if (!gpu || !showsHdr()) return deviceAsked;
+  deviceAsked = gpu.requestAdapter()
     .then((adapter) => adapter ? adapter.requestDevice() : null)
     .catch(() => null);
   return deviceAsked;
@@ -87,9 +86,7 @@ export function attachHdrOption(menu) {
   items = [
     checkboxItem("HDR (brighter than white)", wanted === HDR_ON, (checked) => {
       wanted = checked ? HDR_ON : HDR_OFF;
-      try {
-        window.localStorage.setItem(HDR_KEY, wanted);
-      } catch (e) { /* not remembered */ }
+      store(HDR_KEY, wanted);
       listeners.forEach((listener) => { listener(wanted === HDR_ON); });
     }),
     dividerItem(),

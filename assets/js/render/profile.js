@@ -21,17 +21,18 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
+import { clock, pageQuery, pixelRatio, userAgent, windowHeight, windowWidth, writeClipboard } from "../page/browser.js";
 
-export const PROFILING = typeof window !== "undefined" && !!window.location && /[?&]profile=(1|sync|frames)(&|$)/.test(window.location.search);
+export const PROFILING = /[?&]profile=(1|sync|frames)(&|$)/.test(pageQuery());
 /* ?profile=frames times only the frames and their JavaScript, waiting
  * for nothing and leaving the GPU passes untimed, so the frames come as
  * they do without profiling, WebGPU and all (PROFILE_GPU): how evenly,
  * and what the slowest ones spent their time on. */
-const FRAMES_ONLY = PROFILING && /[?&]profile=frames(&|$)/.test(window.location.search);
+const FRAMES_ONLY = PROFILING && /[?&]profile=frames(&|$)/.test(pageQuery());
 export const PROFILE_GPU = PROFILING && !FRAMES_ONLY;
 /* ?profile=sync waits for the GPU as without timer queries, even where
  * the browser has them, to compare the two. */
-const FORCE_SYNC = PROFILING && /[?&]profile=sync(&|$)/.test(window.location.search);
+const FORCE_SYNC = PROFILING && /[?&]profile=sync(&|$)/.test(pageQuery());
 
 /* The panel is redrawn every REPORT_MS, from what was timed since. */
 const REPORT_MS = 1000;
@@ -93,7 +94,7 @@ export function mark(gl, name) {
   if (c.ext) {
     /* And the JavaScript that set the pass up, as "js in" it: with timer
      * queries nothing waits for the GPU, so this is the CPU's own time. */
-    const t = performance.now();
+    const t = clock();
     if (c.open) {
       gl.endQuery(c.ext.TIME_ELAPSED_EXT);
       c.pending.push(c.open);
@@ -103,12 +104,12 @@ export function mark(gl, name) {
     if (name) {
       const q = gl.createQuery();
       gl.beginQuery(c.ext.TIME_ELAPSED_EXT, q);
-      c.open = { name, query: q, start: performance.now() };
+      c.open = { name, query: q, start: clock() };
     }
     return;
   }
   sync(gl);
-  const now = performance.now();
+  const now = clock();
   if (c.open) add(c.open.name, now - c.open.start);
   c.open = name ? { name, start: now } : null;
 }
@@ -129,12 +130,12 @@ function collect() {
 
 /* A start time for cpu(). */
 export function now() {
-  return PROFILING ? performance.now() : 0;
+  return PROFILING ? clock() : 0;
 }
 
 /* JavaScript part `name` took from `start` (from now()) till now. */
 export function cpu(name, start) {
-  if (PROFILING) add(`js: ${name}`, performance.now() - start);
+  if (PROFILING) add(`js: ${name}`, clock() - start);
 }
 
 /* A frame is being drawn at time t (as requestAnimationFrame gives it). */
@@ -191,24 +192,22 @@ function copy(s, done) {
     area.remove();
     done(ok);
   }
-  if (navigator.clipboard?.writeText) {
-    navigator.clipboard.writeText(s).then(() => { done(true); }, fallback);
-  } else {
-    fallback();
-  }
+  const written = writeClipboard(s);
+  if (written) written.then(() => { done(true); }, fallback);
+  else fallback();
 }
 
 function report() {
   if (!panel) panel = makePanel();
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = pixelRatio();
   const n = frames.length, sorted = frames.slice().sort((a, b) => a - b);
   const avg = n ? frames.reduce((a, b) => a + b, 0) / n : 0;
   const timed = FRAMES_ONLY ? "frames only (GPU passes not timed)" : contexts.some((c) => c.ext) ? "GPU timer queries" : "waiting for the GPU (slows frames)";
   const lines = [
     `profile: ${timed}`,
     `frames ${n}/s, interval avg ${avg.toFixed(1)} ms, p95 ${(n ? sorted[Math.floor(n * 0.95)] : 0).toFixed(1)} ms`,
-    `screen ${Math.round(window.innerWidth * dpr)}x${Math.round(window.innerHeight * dpr)} device px, dpr ${dpr}`,
-    `browser ${navigator.userAgent}`,
+    `screen ${Math.round(windowWidth() * dpr)}x${Math.round(windowHeight() * dpr)} device px, dpr ${dpr}`,
+    `browser ${userAgent()}`,
   ];
   /* How evenly the frames came, and the slowest ones' JavaScript. */
   const counts = GAPS.map((g) => frames.filter((f) => f > g).length);

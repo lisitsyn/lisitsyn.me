@@ -18,6 +18,7 @@
 import { loadBalance, saveBalance } from "../page/balance.js";
 import { TEXT_HEIGHT, TEXT_INCOME } from "./money.js";
 import { randomBetween } from "../vehicles/aircraft.js";
+import { pixelRatio } from "../page/browser.js";
 
 export const courierMethods = {};
 
@@ -151,7 +152,7 @@ courierMethods.drawCourierTarget = function (now) {
 courierMethods.courierArrow = function (inset) {
   const t = this.courierTarget();
   if (!t) return null;
-  const dpr = window.devicePixelRatio || 1, x = t.middle[0] / dpr, y = t.middle[1] / dpr;
+  const dpr = pixelRatio(), x = t.middle[0] / dpr, y = t.middle[1] / dpr;
   const W = this.canvas.width / dpr, H = this.canvas.height / dpr;
   const left = inset[3], right = W - inset[1], top = inset[0], bottom = H - inset[2];
   if (x >= left && x <= right && y >= top && y <= bottom) return null;

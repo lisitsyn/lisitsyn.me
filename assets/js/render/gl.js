@@ -11,6 +11,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { VERTEX_SHADER } from "./shaders/screen.js";
+import { showsP3 } from "../page/browser.js";
 
 function compile(gl, type, source) {
   const shader = gl.createShader(type);
@@ -56,7 +57,7 @@ export function program(gl, fragment, vertex, attributes) {
  * canvas's. */
 export function useDisplayP3(gl) {
   if (!("drawingBufferColorSpace" in gl)) return false;
-  if (!(window.matchMedia && window.matchMedia("(color-gamut: p3)").matches)) return false;
+  if (!showsP3()) return false;
   gl.drawingBufferColorSpace = "display-p3";
   return gl.drawingBufferColorSpace === "display-p3";
 }

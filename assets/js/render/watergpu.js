@@ -22,6 +22,7 @@ import { WATER_GLSL, WATER_SETUP } from "./water.js";
 import { effectsOn } from "../page/settings.js";
 import { GLOW } from "./shaders/common.js";
 import { cityGlow, groundTexels } from "./citylights.js";
+import { showsP3 } from "../page/browser.js";
 
 export const gpuWaterMethods = {};
 
@@ -63,7 +64,7 @@ function gpuCloudKeys(gpu, mipmaps, shape, light) {
  * makeWaterShader() in water.js, it draws from `sprites` (ending their
  * ground layer at groundEnd) out of `atlases`. */
 function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
-  const p3 = !!(window.matchMedia && window.matchMedia("(color-gamut: p3)").matches);
+  const p3 = showsP3();
   const ground = hdrCanvas(device, p3, true), sky = hdrCanvas(device, p3, false), planes = hdrCanvas(device, p3, false);
   if (!ground || !sky || !planes) return Promise.resolve(null);
   const gpu = gpuContext(device), mipmaps = gpuMipmaps(gpu), G = WATER_GLSL, C = CLOUDS_GLSL;

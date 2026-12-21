@@ -14,6 +14,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { DIR_DELTA } from "../world/map.js";
+import { clock } from "../page/browser.js";
 
 /* A light: a cross three sprite pixels wide, by default NAV_RED: its
  * middle's colour, then its arms'. */
@@ -32,7 +33,7 @@ const BLINK_PERIOD = 1.2, BLINK_ON = 0.45;
 
 /* Whether lights blinking in phase `phase` (0 to 1) are on now. */
 export function blinkOn(phase) {
-  const t = (typeof performance !== "undefined" ? performance.now() : Date.now()) / 1000;
+  const t = clock() / 1000;
   return (t / BLINK_PERIOD + (phase || 0)) % 1 < BLINK_ON;
 }
 

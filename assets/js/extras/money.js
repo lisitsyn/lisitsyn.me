@@ -10,6 +10,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
+import { pixelRatio } from "../page/browser.js";
 export const moneyMethods = {};
 
 /* Every second a pair of ShowCostOrIncomeAnimation()-style texts rise
@@ -142,7 +143,7 @@ moneyMethods.tileTextPoint = function (t) {
  * yet, or null. */
 moneyMethods.visibleTile = function (tiles) {
   const s = this.scale, W = this.canvas.width, H = this.canvas.height;
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = pixelRatio();
   const covers = ["holster", "factory"].map((id) => document.getElementById(id))
     .filter((el) => el && !el.hidden)
     .map((el) => el.getBoundingClientRect());

@@ -7,9 +7,10 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
+import { today } from "./browser.js";
 
 export function startAnalytics() {
   const layer = window.dataLayer = window.dataLayer || [];
   window.gtag = function () { layer.push(arguments); };
-  window.gtag("js", new Date());
+  window.gtag("js", today());
 }

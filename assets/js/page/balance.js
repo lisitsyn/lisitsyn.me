@@ -8,6 +8,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
+import { isSecurePage, readCookies, writeCookie } from "./browser.js";
 const BALANCE_COOKIE = "earned", BALANCE_DAYS = 400;
 
 /* The balance in cookie string `cookies` (document.cookie's form), or 0. */
@@ -23,10 +24,10 @@ export function balanceCookie(n, secure) {
 
 /* The balance kept, or 0 where cookies cannot be read. */
 export function loadBalance() {
-  try { return readBalance(document.cookie); } catch (e) { return 0; }
+  return readBalance(readCookies());
 }
 
 /* Keep balance n, where cookies can be written. */
 export function saveBalance(n) {
-  try { document.cookie = balanceCookie(n, window.location.protocol === "https:"); } catch (e) { /* not kept */ }
+  writeCookie(balanceCookie(n, isSecurePage()));
 }

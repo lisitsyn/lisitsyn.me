@@ -18,6 +18,7 @@
  * courier's orders (orders.js), in the same window.
  */
 import { longDate } from "./date.js";
+import { fetchFresh, isPageHidden, language, pageHost, referrer, today, touchPoints, userAgent } from "./browser.js";
 
 const NEWS_HIDDEN = "hidden", NEWS_SHOWN = "shown", NEWS_LEAVING = "leaving";
 const NEWS_DELAY = 1500;              // ms after load, once the map has faded in
@@ -54,15 +55,15 @@ function match(table, ua) {
 
 /* What the browser tells about this visit. */
 function describeVisit() {
-  const ua = navigator.userAgent || "";
+  const ua = userAgent();
   let browser = match(BROWSERS, ua), system = match(SYSTEMS, ua);
   /* iPads ask for desktop sites and say they are Macs; they have touch. */
-  if (system && system.name === "macOS" && navigator.maxTouchPoints > 1) system = { name: "iPadOS" };
-  const region = /-([A-Z]{2})\b/.exec(navigator.language || "");
+  if (system && system.name === "macOS" && touchPoints() > 1) system = { name: "iPadOS" };
+  const region = /-([A-Z]{2})\b/.exec(language());
   let from = "";
-  try { from = document.referrer ? new URL(document.referrer).hostname.replace(/^www\./, "") : ""; } catch (e) { /* bad URL */ }
-  if (from === window.location.hostname) from = "";
-  const now = new Date();
+  try { from = referrer() ? new URL(referrer()).hostname.replace(/^www\./, "") : ""; } catch (e) { /* bad URL */ }
+  if (from === pageHost()) from = "";
+  const now = today();
   return {
     place: countryName(region ? region[1] : null),
     browser: browser ? `${browser.name} ${browser.version}` : null,
@@ -88,9 +89,7 @@ function placeName(where) {
 
 /* Ask /identify where the visitor is, then call back with the place. */
 function identify(done) {
-  if (!window.fetch) return;
-  window.fetch("/identify", { cache: "no-store" })
-    .then((r) => r.ok ? r.json() : null)
+  fetchFresh("/identify")
     .then((where) => {
       const place = placeName(where);
       if (place) done(place);
@@ -153,12 +152,12 @@ export function attachNews(kept) {
   if (panel) panel.addEventListener("click", () => { set(NEWS_SHOWN); });
   /* Slide up only while the tab is in front, so the visitor sees it. */
   function showWhenVisible() {
-    if (document.hidden) {
+    if (isPageHidden()) {
       document.addEventListener("visibilitychange", showWhenVisible, { once: true });
       return;
     }
     window.setTimeout(() => {
-      if (document.hidden) showWhenVisible();
+      if (isPageHidden()) showWhenVisible();
       else set(NEWS_SHOWN);
     }, NEWS_DELAY);
   }
@@ -166,7 +165,7 @@ export function attachNews(kept) {
   return {
     show (head, line) {
       later = true;
-      win.querySelector(".news-date").textContent = longDate(new Date());
+      win.querySelector(".news-date").textContent = longDate(today());
       win.querySelector(".news-celebrate").textContent = head;
       win.querySelector(".news-line").textContent = line;
       set(NEWS_SHOWN);

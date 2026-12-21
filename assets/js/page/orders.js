@@ -14,6 +14,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { loadBalance } from "./balance.js";
+import { windowHeight, windowWidth } from "./browser.js";
 
 const ORDERS_HIDDEN = "hidden", ORDERS_SHOWN = "shown";
 /* CSS pixels the arrow keeps from the screen's edges: [top, right, bottom,
@@ -59,9 +60,9 @@ export function attachOrders(news, arrow, money, view) {
   /* Each frame, put the arrow on the edge toward the spot, or hide it. */
   view.onFrame = function () {
     let inset = ARROW_INSET, pilot = document.getElementById("pilot");
-    if (state === ORDERS_SHOWN && pilot && !pilot.hidden && window.innerWidth < NARROW) {
+    if (state === ORDERS_SHOWN && pilot && !pilot.hidden && windowWidth() < NARROW) {
       inset = ARROW_INSET.slice();
-      inset[2] = Math.max(inset[2], window.innerHeight - pilot.getBoundingClientRect().top + ARROW_GAP);
+      inset[2] = Math.max(inset[2], windowHeight() - pilot.getBoundingClientRect().top + ARROW_GAP);
     }
     const a = state === ORDERS_SHOWN ? view.courierArrow(inset) : null;
     if (!a) {

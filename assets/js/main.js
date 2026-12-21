@@ -40,6 +40,7 @@ import { TOWN_DATA } from "./world/towndata.js";
 import { Viewport } from "./render/viewport.js";
 import { World } from "./world/world.js";
 import { withPowerSprites } from "./world/power.js";
+import { goTo, pageQuery, pixelRatio, prefersReducedMotion, windowHeight } from "./page/browser.js";
 
 /* Atlases built from OpenGFX by tools/build_opengfx_atlas.py,
  * tools/build_opengfx_trees.py, tools/build_opengfx_town.py,
@@ -70,7 +71,7 @@ function randomSeed() {
 }
 
 function seedFromUrl() {
-  const m = /[?&]seed=(\d+)/.exec(window.location.search);
+  const m = /[?&]seed=(\d+)/.exec(pageQuery());
   if (m) return parseInt(m[1], 10) >>> 0;
   return randomSeed();
 }
@@ -83,9 +84,9 @@ function attachNewMap(button) {
     /* The windows as they are, not as on a first visit (keep.js). */
     const manager = document.getElementById("holster"), minimap = document.getElementById("minimap");
     keepWindows({ manager: !!manager && !manager.hidden, minimap: !!minimap && !minimap.hidden });
-    const params = new URLSearchParams(window.location.search);
+    const params = new URLSearchParams(pageQuery());
     params.set("seed", String(randomSeed()));
-    window.location.assign(`?${params.toString()}`);
+    goTo(`?${params.toString()}`);
   });
 }
 
@@ -104,22 +105,22 @@ function attachPanning(canvas, view, pilot, orders) {
   let drag = { state: DRAG_IDLE, id: null, x: 0, y: 0, moved: 0 };
   /* A flick glides on after the pointer lets go (glide.js), but not with reduced motion. */
   let trail = new DragTrail(), glide = null;
-  const still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const still = prefersReducedMotion();
   function linkAt(e) {
-    const dpr = window.devicePixelRatio || 1, x = e.clientX * dpr, y = e.clientY * dpr;
+    const dpr = pixelRatio(), x = e.clientX * dpr, y = e.clientY * dpr;
     return view.hitsCat(x, y) ? CAT_URL : view.hitsMailTruck(x, y) ? MAIL_URL : view.hitsRoll(x, y) ? ROLL_URL : null;
   }
   function onRoll(e) {
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = pixelRatio();
     return view.hitsRoll(e.clientX * dpr, e.clientY * dpr);
   }
   canvas.addEventListener("pointerleave", () => { view.hoverRoll(false); });
   function onHelicopter(e) {
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = pixelRatio();
     return view.hitsHelicopter(e.clientX * dpr, e.clientY * dpr);
   }
   function onAirport(e) {
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = pixelRatio();
     return view.hitsAirport(e.clientX * dpr, e.clientY * dpr);
   }
   canvas.addEventListener("pointerdown", (e) => {
@@ -165,7 +166,7 @@ function attachPanning(canvas, view, pilot, orders) {
       pilot.show();
       if (orders) orders.show();
     }
-    else if (link) window.location.assign(link);
+    else if (link) goTo(link);
     else if (click && onAirport(e)) view.toggleApproachChart();
   }
   canvas.addEventListener("pointerup", end);
@@ -182,7 +183,7 @@ function attachPanning(canvas, view, pilot, orders) {
     if (glide) glide.stop();
     glide = null;
     view.touched();
-    const d = wheelPan(e.deltaX, e.deltaY, e.deltaMode, window.innerHeight);
+    const d = wheelPan(e.deltaX, e.deltaY, e.deltaMode, windowHeight());
     view.pan(d[0], d[1]);
   }, { passive: false });
 }
@@ -247,9 +248,9 @@ function start() {
     const view = new Viewport(canvas, new World(seedFromUrl(), TOWN_DATA), loaded, pause);
     view.resize();
     /* ?at=X,Y centres the view on tile X, Y (as tools/check_hdr.py --at). */
-    const at = /[?&]at=(\d+),(\d+)/.exec(window.location.search);
+    const at = /[?&]at=(\d+),(\d+)/.exec(pageQuery());
     if (at) view.centreOn([+at[1], +at[2]]);
-    if (!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) {
+    if (!prefersReducedMotion()) {
       view.attachWater(loaded[0]);
       /* ?profile=1 or sync times the WebGL renderer only, ?profile=frames
        * whichever draws (see profile.js). */
@@ -282,7 +283,7 @@ function start() {
 
 /* Show a CPM and a GMV every second while the page is visible and running. */
 function startMoney(view) {
-  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (prefersReducedMotion()) return;
   function run() {
     window.setInterval(() => {
       if (view.canSpawn()) view.showMoney();
@@ -302,7 +303,7 @@ function startTownNames(view) {
 
 /* The mail truck's sign is drawn in TEXT_FONT, so wait for it too. */
 function startTrucks(view) {
-  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (prefersReducedMotion()) return;
   const font = document.fonts?.load ? document.fonts.load(TEXT_FONT).catch(() => {}) : null;
   /* The trucks go out without the cyclists if their sprite fails to load. */
   const cyclists = loadImage(CYCLISTS_URL).catch(() => null);
@@ -310,14 +311,14 @@ function startTrucks(view) {
 }
 
 function startTrains(view) {
-  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (prefersReducedMotion()) return;
   const sprites = new Image();
   sprites.onload = function () { view.attachTrains(sprites); };
   sprites.src = TRAINS_URL;
 }
 
 function startShips(view) {
-  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (prefersReducedMotion()) return;
   const sprites = new Image();
   sprites.onload = function () { view.attachShips(sprites); };
   sprites.src = SHIPS_URL;
@@ -334,7 +335,7 @@ function startCat(view, top, bottom) {
       const holster = document.getElementById("holster");
       view.setCatView(e.detail.open && holster ? holster.getBoundingClientRect().bottom : 0, bottom);
     });
-    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (prefersReducedMotion()) return;
     const helicopter = new Image();
     helicopter.onload = function () {
       view.attachHelicopter(helicopter);
@@ -363,7 +364,7 @@ function startCat(view, top, bottom) {
 
 /* Send an aircraft to land at the airport every now and then. */
 function startFlights(view) {
-  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (prefersReducedMotion()) return;
   const planes = new Image();
   planes.onload = function () {
     view.attachAircraft(planes);

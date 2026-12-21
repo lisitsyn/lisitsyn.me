@@ -27,6 +27,7 @@ import { cityLightMethods } from "./citylights.js";
 import { waterfrontMethods } from "./waterfront.js";
 import { waterMethods } from "./water.js";
 import { gpuWaterMethods } from "./watergpu.js";
+import { clock, isPageHidden, pixelRatio, windowHeight, windowWidth } from "../page/browser.js";
 
 /* Sprite entries: atlas, sx, sy, w, h, left, top, and for a tree or
  * building the x + y of the tile it is drawn with, which decides what
@@ -153,8 +154,8 @@ export class Viewport {
   }
 
   resize() {
-    const dpr = window.devicePixelRatio || 1;
-    const cssW = window.innerWidth, cssH = window.innerHeight;
+    const dpr = pixelRatio();
+    const cssW = windowWidth(), cssH = windowHeight();
     this.canvas.width = Math.round(cssW * dpr);
     this.canvas.height = Math.round(cssH * dpr);
     this.overlayKey = null;
@@ -235,7 +236,7 @@ export class Viewport {
   }
 
   showStartBelow(topCss, bottomCss) {
-    const dpr = window.devicePixelRatio || 1, H = this.canvas.height;
+    const dpr = pixelRatio(), H = this.canvas.height;
     const y = (topCss * dpr + Math.min(bottomCss * dpr, H)) / 2;
     if (topCss * dpr > H * 0.8) return;
     const st = this.start;
@@ -246,7 +247,7 @@ export class Viewport {
   }
 
   pan(dxCss, dyCss) {
-    const k = (window.devicePixelRatio || 1) / this.scale;
+    const k = pixelRatio() / this.scale;
     this.cu -= dxCss * k;
     this.cv -= dyCss * k;
     this.wrap();
@@ -265,7 +266,7 @@ export class Viewport {
   }
 
   nextMode() {
-    if (this.pause.isPaused() || document.hidden) return MODE_PAUSED;
+    if (this.pause.isPaused() || isPageHidden()) return MODE_PAUSED;
     return this.aircraft.length || this.contrails?.length || this.dissolves?.length || this.trucks.length || this.ships.length || this.trains.length || this.helicopter || this.texts.length || this.water || this.rollMoving() ? MODE_ANIMATING : MODE_STILL;
   }
 
@@ -279,7 +280,7 @@ export class Viewport {
   /* Callers that want to be able to spawn something new: not while paused,
    * nor while the tab is in the background. */
   canSpawn() {
-    return this.mode !== MODE_PAUSED && !document.hidden;
+    return this.mode !== MODE_PAUSED && !isPageHidden();
   }
 
   origin() {
@@ -477,7 +478,7 @@ export class Viewport {
 
   /* A pointer is on the map: draw at the full rate for a while (see IDLE_AFTER_MS). */
   touched() {
-    this.lastTouch = performance.now();
+    this.lastTouch = clock();
   }
 
   /* How long to wait between frames at time `now`. */

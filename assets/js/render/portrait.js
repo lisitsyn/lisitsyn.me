@@ -16,6 +16,7 @@
 import { gpuContext, gpuProgram, gpuTexture } from "./gpu.js";
 import { HDR_BOOST, HDR_FORMAT, hdrCanvas, hdrDevice, hdrWanted, onHdrChange } from "./hdr.js";
 import { PORTRAIT_SHADER } from "./shaders/portrait.js";
+import { showsP3 } from "../page/browser.js";
 
 /* Show the portrait `img` brighter than white where the screen can. */
 export function attachHdrPortrait(img) {
@@ -42,7 +43,7 @@ export function attachHdrPortrait(img) {
 /* The portrait drawn onto a canvas next to `img`, hidden, as
  * { canvas, device }; null where it cannot be. */
 function drawPortrait(device, img) {
-  const p3 = !!(window.matchMedia && window.matchMedia("(color-gamut: p3)").matches);
+  const p3 = showsP3();
   const target = hdrCanvas(device, p3, true);
   if (!target) return null;
   const w = img.naturalWidth, h = img.naturalHeight, gpu = gpuContext(device);

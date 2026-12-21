@@ -14,6 +14,7 @@
  */
 import { ATLAS_ROLL } from "../world/map.js";
 import { makeRandom } from "../world/random.js";
+import { prefersReducedMotion } from "../page/browser.js";
 
 export const ROLL_URL = "https://tapkee.lisitsyn.me";
 
@@ -285,7 +286,7 @@ rollViewMethods.hitsRoll = function (px, py) {
 rollViewMethods.hoverRoll = function (on) {
   if (!this.world.roll || this.rollTarget === (on ? 1 : 0)) return;
   this.rollTarget = on ? 1 : 0;
-  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) this.setRollAmount(this.rollTarget);
+  if (prefersReducedMotion()) this.setRollAmount(this.rollTarget);
   this.updateMode();
 };
 
