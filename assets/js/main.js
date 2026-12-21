@@ -47,30 +47,30 @@ import { withPowerSprites } from "./world/power.js";
  * tools/build_opengfx_ships.py, tools/build_opengfx_rail.py,
  * tools/build_opengfx_airport.py, tools/build_opengfx_factory.py and
  * tools/build_opengfx_stops.py. */
-var ATLAS_URL = "/assets/images/opengfx/terrain.png";
-var TREES_URL = "/assets/images/opengfx/trees.png";
-var TOWN_URL = "/assets/images/opengfx/town.png";
-var RAIL_URL = "/assets/images/opengfx/rail.png";
-var AIRPORT_URL = "/assets/images/opengfx/airport.png";
-var FACTORY_URL = "/assets/images/opengfx/factory.png";
-var STOPS_URL = "/assets/images/opengfx/stops.png";
-var POWER_URL = "/assets/images/opengfx/power.png";
-var AIRCRAFT_URL = "/assets/images/opengfx/aircraft.png";
-var TRUCKS_URL = "/assets/images/opengfx/trucks.png";
+const ATLAS_URL = "/assets/images/opengfx/terrain.png";
+const TREES_URL = "/assets/images/opengfx/trees.png";
+const TOWN_URL = "/assets/images/opengfx/town.png";
+const RAIL_URL = "/assets/images/opengfx/rail.png";
+const AIRPORT_URL = "/assets/images/opengfx/airport.png";
+const FACTORY_URL = "/assets/images/opengfx/factory.png";
+const STOPS_URL = "/assets/images/opengfx/stops.png";
+const POWER_URL = "/assets/images/opengfx/power.png";
+const AIRCRAFT_URL = "/assets/images/opengfx/aircraft.png";
+const TRUCKS_URL = "/assets/images/opengfx/trucks.png";
 /* Drawn by OpenAI's image model through tools/build_cyclists_sprite.py. */
-var CYCLISTS_URL = "/assets/images/cyclists.png";
-var SHIPS_URL = "/assets/images/opengfx/ships.png";
-var TRAINS_URL = "/assets/images/opengfx/trains.png";
+const CYCLISTS_URL = "/assets/images/cyclists.png";
+const SHIPS_URL = "/assets/images/opengfx/ships.png";
+const TRAINS_URL = "/assets/images/opengfx/trains.png";
 /* Drawn from a photo by tools/build_cat_sprite.py. */
-var CAT_SPRITE_URL = "/assets/images/cat.png";
-var HELICOPTER_URL = "/assets/images/opengfx/helicopter.png";
+const CAT_SPRITE_URL = "/assets/images/cat.png";
+const HELICOPTER_URL = "/assets/images/opengfx/helicopter.png";
 
 function randomSeed() {
   return (Math.random() * 4294967296) >>> 0;
 }
 
 function seedFromUrl() {
-  var m = /[?&]seed=(\d+)/.exec(window.location.search);
+  const m = /[?&]seed=(\d+)/.exec(window.location.search);
   if (m) return parseInt(m[1], 10) >>> 0;
   return randomSeed();
 }
@@ -79,13 +79,13 @@ function seedFromUrl() {
  * map has its own link and Back returns to the one before. */
 function attachNewMap(button) {
   if (!button) return;
-  button.addEventListener("click", function () {
+  button.addEventListener("click", () => {
     /* The windows as they are, not as on a first visit (keep.js). */
-    var manager = document.getElementById("holster"), minimap = document.getElementById("minimap");
+    const manager = document.getElementById("holster"), minimap = document.getElementById("minimap");
     keepWindows({ manager: !!manager && !manager.hidden, minimap: !!minimap && !minimap.hidden });
-    var params = new URLSearchParams(window.location.search);
+    const params = new URLSearchParams(window.location.search);
     params.set("seed", String(randomSeed()));
-    window.location.assign("?" + params.toString());
+    window.location.assign(`?${params.toString()}`);
   });
 }
 
@@ -98,31 +98,31 @@ function attachNewMap(button) {
  * the helicopter it hands the visitor its controls (pilot.js) and a town
  * asks for the cat (orders.js).
  * Pressing and dragging also push the clouds away (waterMethods.pushClouds()). */
-var DRAG_IDLE = "idle", DRAG_DRAGGING = "dragging";
-var CLICK_SLOP = 4;                // CSS pixels a click may wander
+const DRAG_IDLE = "idle", DRAG_DRAGGING = "dragging";
+const CLICK_SLOP = 4;                // CSS pixels a click may wander
 function attachPanning(canvas, view, pilot, orders) {
-  var drag = { state: DRAG_IDLE, id: null, x: 0, y: 0, moved: 0 };
+  let drag = { state: DRAG_IDLE, id: null, x: 0, y: 0, moved: 0 };
   /* A flick glides on after the pointer lets go (glide.js), but not with reduced motion. */
-  var trail = new DragTrail(), glide = null;
-  var still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let trail = new DragTrail(), glide = null;
+  const still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   function linkAt(e) {
-    var dpr = window.devicePixelRatio || 1, x = e.clientX * dpr, y = e.clientY * dpr;
+    const dpr = window.devicePixelRatio || 1, x = e.clientX * dpr, y = e.clientY * dpr;
     return view.hitsCat(x, y) ? CAT_URL : view.hitsMailTruck(x, y) ? MAIL_URL : view.hitsRoll(x, y) ? ROLL_URL : null;
   }
   function onRoll(e) {
-    var dpr = window.devicePixelRatio || 1;
+    const dpr = window.devicePixelRatio || 1;
     return view.hitsRoll(e.clientX * dpr, e.clientY * dpr);
   }
-  canvas.addEventListener("pointerleave", function () { view.hoverRoll(false); });
+  canvas.addEventListener("pointerleave", () => { view.hoverRoll(false); });
   function onHelicopter(e) {
-    var dpr = window.devicePixelRatio || 1;
+    const dpr = window.devicePixelRatio || 1;
     return view.hitsHelicopter(e.clientX * dpr, e.clientY * dpr);
   }
   function onAirport(e) {
-    var dpr = window.devicePixelRatio || 1;
+    const dpr = window.devicePixelRatio || 1;
     return view.hitsAirport(e.clientX * dpr, e.clientY * dpr);
   }
-  canvas.addEventListener("pointerdown", function (e) {
+  canvas.addEventListener("pointerdown", (e) => {
     view.touched();
     if (drag.state !== DRAG_IDLE || e.button !== 0) return;
     /* A touch catches the map as it glides. */
@@ -135,7 +135,7 @@ function attachPanning(canvas, view, pilot, orders) {
     canvas.classList.add("dragging");
     view.pushClouds(e.clientX, e.clientY);
   });
-  canvas.addEventListener("pointermove", function (e) {
+  canvas.addEventListener("pointermove", (e) => {
     view.touched();
     if (drag.state !== DRAG_DRAGGING) {
       canvas.classList.toggle("on-link", linkAt(e) !== null || onAirport(e) || (onHelicopter(e) && !view.piloting()));
@@ -152,15 +152,15 @@ function attachPanning(canvas, view, pilot, orders) {
   });
   function end(e) {
     if (drag.state !== DRAG_DRAGGING || e.pointerId !== drag.id) return;
-    var click = e.type === "pointerup" && drag.moved <= CLICK_SLOP;
-    var flick = !click && !still && e.type === "pointerup" ? trail.flick(e.timeStamp) : null;
-    if (flick) glide = startGlide(flick, function (dx, dy) { view.pan(dx, dy); });
+    const click = e.type === "pointerup" && drag.moved <= CLICK_SLOP;
+    const flick = !click && !still && e.type === "pointerup" ? trail.flick(e.timeStamp) : null;
+    if (flick) glide = startGlide(flick, (dx, dy) => { view.pan(dx, dy); });
     drag = { state: DRAG_IDLE, id: null, x: 0, y: 0, moved: 0 };
     canvas.classList.remove("dragging");
     view.releaseClouds();
     /* The helicopter flies over everything, the cat on its rope too. */
-    var flying = click && pilot && !view.piloting() && onHelicopter(e);
-    var link = click && !flying ? linkAt(e) : null;
+    const flying = click && pilot && !view.piloting() && onHelicopter(e);
+    const link = click && !flying ? linkAt(e) : null;
     if (flying && view.takeHelicopter()) {
       pilot.show();
       if (orders) orders.show();
@@ -175,14 +175,14 @@ function attachPanning(canvas, view, pilot, orders) {
    * never scrolls off the map (but what scrolls on its own, a long menu,
    * does); a pinch (a wheel with ctrlKey) would zoom the page, so it is
    * cancelled, as preventZoom() cancels Safari's. */
-  window.addEventListener("wheel", function (e) {
+  window.addEventListener("wheel", (e) => {
     if (scrollsItself(e.target, e.deltaX, e.deltaY)) return;
     e.preventDefault();
     if (e.ctrlKey) return;
     if (glide) glide.stop();
     glide = null;
     view.touched();
-    var d = wheelPan(e.deltaX, e.deltaY, e.deltaMode, window.innerHeight);
+    const d = wheelPan(e.deltaX, e.deltaY, e.deltaMode, window.innerHeight);
     view.pan(d[0], d[1]);
   }, { passive: false });
 }
@@ -192,9 +192,9 @@ function attachPanning(canvas, view, pilot, orders) {
 function scrollsItself(el, dx, dy) {
   for (; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
     if (el.nodeType !== 1) continue;
-    var style = window.getComputedStyle(el);
-    var y = /(auto|scroll)/.test(style.overflowY) && el.scrollHeight > el.clientHeight;
-    var x = /(auto|scroll)/.test(style.overflowX) && el.scrollWidth > el.clientWidth;
+    const style = window.getComputedStyle(el);
+    const y = /(auto|scroll)/.test(style.overflowY) && el.scrollHeight > el.clientHeight;
+    const x = /(auto|scroll)/.test(style.overflowX) && el.scrollWidth > el.clientWidth;
     if (y && ((dy < 0 && el.scrollTop > 0) || (dy > 0 && el.scrollTop + el.clientHeight < el.scrollHeight))) return true;
     if (x && ((dx < 0 && el.scrollLeft > 0) || (dx > 0 && el.scrollLeft + el.clientWidth < el.scrollWidth))) return true;
   }
@@ -204,14 +204,14 @@ function scrollsItself(el, dx, dy) {
 /* iOS Safari ignores user-scalable=no in the viewport meta tag; cancel its
  * pinch gestures so the page cannot be zoomed. */
 function preventZoom() {
-  ["gesturestart", "gesturechange", "gestureend"].forEach(function (type) {
-    document.addEventListener(type, function (e) { e.preventDefault(); }, { passive: false });
+  ["gesturestart", "gesturechange", "gestureend"].forEach((type) => {
+    document.addEventListener(type, (e) => { e.preventDefault(); }, { passive: false });
   });
 }
 
 function loadImage(url) {
-  return new Promise(function (resolve, reject) {
-    var img = new Image();
+  return new Promise((resolve, reject) => {
+    const img = new Image();
     img.onload = function () { resolve(img); };
     img.onerror = reject;
     img.src = url;
@@ -224,30 +224,30 @@ function loadImage(url) {
 function start() {
   startAnalytics();
   /* After the new map button, the windows as they were (keep.js). */
-  var kept = keptWindows();
+  const kept = keptWindows();
   attachToolbar(kept);
-  var news = attachNews(kept);
+  const news = attachNews(kept);
   attachHdrPortrait(document.querySelector("#bio .manager img"));
   preventZoom();
   attachNewMap(document.getElementById("new-map-button"));
   attachHdrOption(document.getElementById("settings-menu"));
   attachSettings(document.getElementById("settings-menu"));
   attachNightButton(document.getElementById("night-button"));
-  var canvas = document.getElementById("terrain");
+  const canvas = document.getElementById("terrain");
   if (!canvas || !canvas.getContext) return;
-  var pause = new PauseControl(document.getElementById("pause-button"));
+  const pause = new PauseControl(document.getElementById("pause-button"));
   Promise.all([
     loadImage(ATLAS_URL), loadImage(TREES_URL), loadImage(TOWN_URL), loadImage(RAIL_URL), loadImage(AIRPORT_URL), loadImage(FACTORY_URL), loadImage(STOPS_URL), loadImage(POWER_URL),
-  ]).then(function (loaded) {
+  ]).then((loaded) => {
     /* The power stations' sprites go below the factories' (power.js). */
-    var power = loaded.pop();
+    const power = loaded.pop();
     loaded[5] = withPowerSprites(loaded[5], power);
     /* In ATLAS_* order: the roll's goes between the airport's and the factories'. */
     loaded.splice(5, 0, rollAtlas());
-    var view = new Viewport(canvas, new World(seedFromUrl(), TOWN_DATA), loaded, pause);
+    const view = new Viewport(canvas, new World(seedFromUrl(), TOWN_DATA), loaded, pause);
     view.resize();
     /* ?at=X,Y centres the view on tile X, Y (as tools/check_hdr.py --at). */
-    var at = /[?&]at=(\d+),(\d+)/.exec(window.location.search);
+    const at = /[?&]at=(\d+),(\d+)/.exec(window.location.search);
     if (at) view.centreOn([+at[1], +at[2]]);
     if (!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) {
       view.attachWater(loaded[0]);
@@ -256,18 +256,18 @@ function start() {
       if (!PROFILE_GPU) view.attachGpuWater();
     }
     /* Trees may be hidden with reduced motion too, so the ground is drawn again on any change. */
-    onEffectsChange(function () {
+    onEffectsChange(() => {
       view.groundDirty = true;
       view.requestFrame();
     });
-    var holster = document.getElementById("holster");
-    var statusbar = document.getElementById("statusbar");
-    var top = holster ? holster.getBoundingClientRect().bottom : 0;
-    var bottom = statusbar ? statusbar.getBoundingClientRect().top : Infinity;
+    const holster = document.getElementById("holster");
+    const statusbar = document.getElementById("statusbar");
+    const top = holster ? holster.getBoundingClientRect().bottom : 0;
+    const bottom = statusbar ? statusbar.getBoundingClientRect().top : Infinity;
     if (holster) view.showStartBelow(top, bottom);
-    window.addEventListener("resize", function () { view.resize(); });
-    var orders = attachOrders(news, document.getElementById("courier-arrow"), document.getElementById("statusbar-money"), view);
-    var pilot = attachPilot(document.getElementById("pilot"), view, orders && orders.hide);
+    window.addEventListener("resize", () => { view.resize(); });
+    const orders = attachOrders(news, document.getElementById("courier-arrow"), document.getElementById("statusbar-money"), view);
+    const pilot = attachPilot(document.getElementById("pilot"), view, orders && orders.hide);
     attachPanning(canvas, view, pilot, orders);
     startFlights(view);
     startMoney(view);
@@ -284,11 +284,11 @@ function start() {
 function startMoney(view) {
   if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   function run() {
-    window.setInterval(function () {
+    window.setInterval(() => {
       if (view.canSpawn()) view.showMoney();
     }, MONEY_INTERVAL);
   }
-  if (document.fonts && document.fonts.load) document.fonts.load(TEXT_FONT).then(run, run);
+  if (document.fonts?.load) document.fonts.load(TEXT_FONT).then(run, run);
   else run();
 }
 
@@ -296,29 +296,29 @@ function startMoney(view) {
  * with reduced motion too. */
 function startTownNames(view) {
   function run() { view.attachTownNames(); }
-  if (document.fonts && document.fonts.load) document.fonts.load(TEXT_FONT).then(run, run);
+  if (document.fonts?.load) document.fonts.load(TEXT_FONT).then(run, run);
   else run();
 }
 
 /* The mail truck's sign is drawn in TEXT_FONT, so wait for it too. */
 function startTrucks(view) {
   if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  var font = document.fonts && document.fonts.load ? document.fonts.load(TEXT_FONT).catch(function () {}) : null;
+  const font = document.fonts?.load ? document.fonts.load(TEXT_FONT).catch(() => {}) : null;
   /* The trucks go out without the cyclists if their sprite fails to load. */
-  var cyclists = loadImage(CYCLISTS_URL).catch(function () { return null; });
-  Promise.all([loadImage(TRUCKS_URL), cyclists, font]).then(function (loaded) { view.attachTrucks(loaded[0], loaded[1]); });
+  const cyclists = loadImage(CYCLISTS_URL).catch(() => null);
+  Promise.all([loadImage(TRUCKS_URL), cyclists, font]).then((loaded) => { view.attachTrucks(loaded[0], loaded[1]); });
 }
 
 function startTrains(view) {
   if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  var sprites = new Image();
+  const sprites = new Image();
   sprites.onload = function () { view.attachTrains(sprites); };
   sprites.src = TRAINS_URL;
 }
 
 function startShips(view) {
   if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  var sprites = new Image();
+  const sprites = new Image();
   sprites.onload = function () { view.attachShips(sprites); };
   sprites.src = SHIPS_URL;
 }
@@ -327,21 +327,21 @@ function startShips(view) {
  * does the helicopter never come for it. It sits below the manager
  * window, or anywhere above the status bar once that is closed. */
 function startCat(view, top, bottom) {
-  var sprite = new Image();
+  const sprite = new Image();
   sprite.onload = function () {
     view.attachCat(sprite, top, bottom);
-    document.addEventListener("managerchange", function (e) {
-      var holster = document.getElementById("holster");
+    document.addEventListener("managerchange", (e) => {
+      const holster = document.getElementById("holster");
       view.setCatView(e.detail.open && holster ? holster.getBoundingClientRect().bottom : 0, bottom);
     });
     if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    var helicopter = new Image();
+    const helicopter = new Image();
     helicopter.onload = function () {
       view.attachHelicopter(helicopter);
       /* Later visits: if the helicopter is still busy with the last one,
        * try again every FIRST_CAT_MOVE_DELAY. */
       function next(delay) {
-        window.setTimeout(function () {
+        window.setTimeout(() => {
           if (view.canSpawn() && view.launchHelicopter(false)) next(randomBetween(CAT_MOVE_INTERVAL));
           else next(FIRST_CAT_MOVE_DELAY);
         }, delay);
@@ -349,7 +349,7 @@ function startCat(view, top, bottom) {
       /* The first visit comes as soon as the page is in view and the cat
        * has a spot (on a phone, maybe only once the manager window is closed). */
       function first() {
-        window.setTimeout(function () {
+        window.setTimeout(() => {
           if (!view.canSpawn() || !view.launchHelicopter(true)) return first();
           next(randomBetween(CAT_MOVE_INTERVAL));
         }, FIRST_CAT_MOVE_DELAY);
@@ -364,11 +364,11 @@ function startCat(view, top, bottom) {
 /* Send an aircraft to land at the airport every now and then. */
 function startFlights(view) {
   if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  var planes = new Image();
+  const planes = new Image();
   planes.onload = function () {
     view.attachAircraft(planes);
     function next(delay) {
-      window.setTimeout(function () {
+      window.setTimeout(() => {
         if (view.canSpawn()) view.launchAircraft();
         next(randomBetween(FLIGHT_INTERVAL));
       }, delay);

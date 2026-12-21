@@ -11,51 +11,51 @@
  */
 import { MAP_LOG, MAP_SIZE, MAX_HEIGHT_LEVEL, SMOOTHNESS, WATER_PERCENT } from "./map.js";
 
-var HEIGHT_DECIMAL_BITS = 4;
-var AMPLITUDE_DECIMAL_BITS = 10;
-var MAX_TGP_FREQUENCIES = 10;
-var WATER_PERCENT_FACTOR = 1024;
-var AMPLITUDES = [
+const HEIGHT_DECIMAL_BITS = 4;
+const AMPLITUDE_DECIMAL_BITS = 10;
+const MAX_TGP_FREQUENCIES = 10;
+const WATER_PERCENT_FACTOR = 1024;
+const AMPLITUDES = [
   [16000, 5600, 1968, 688, 240, 16, 16],
   [24000, 12800, 6400, 2700, 1024, 128, 16],
   [32000, 19200, 12800, 8000, 3200, 256, 64],
   [48000, 24000, 19200, 16000, 8000, 512, 320],
 ];
-var EXTRAPOLATION_FACTORS = [3.3, 2.8, 2.3, 1.8];
+const EXTRAPOLATION_FACTORS = [3.3, 2.8, 2.3, 1.8];
 
 export function I2H(i) { return i << HEIGHT_DECIMAL_BITS; }
 export function H2I(i) { return i >> HEIGHT_DECIMAL_BITS; }
 function A2H(i) { return i >> (AMPLITUDE_DECIMAL_BITS - HEIGHT_DECIMAL_BITS); }
 
 function getAmplitude(frequency) {
-  var table = AMPLITUDES[SMOOTHNESS];
-  var index = frequency - MAX_TGP_FREQUENCIES + table.length;
-  var amplitude = table[Math.max(0, index)];
+  const table = AMPLITUDES[SMOOTHNESS];
+  let index = frequency - MAX_TGP_FREQUENCIES + table.length;
+  let amplitude = table[Math.max(0, index)];
   if (index >= 0) return amplitude;
 
-  var heightRange = I2H(16);
+  let heightRange = I2H(16);
   do {
     amplitude = Math.trunc(EXTRAPOLATION_FACTORS[SMOOTHNESS] * amplitude);
     heightRange <<= 1;
     index++;
   } while (index < 0);
-  var scale = Math.trunc((I2H(MAX_HEIGHT_LEVEL) - heightRange) / heightRange);
+  const scale = Math.trunc((I2H(MAX_HEIGHT_LEVEL) - heightRange) / heightRange);
   return Math.min(Math.max(scale, 0), 1) * amplitude;
 }
 
 export function generateHeightMap(rnd) {
-  var size = MAP_SIZE, dim = size + 1;
-  var h = new Int16Array(dim * dim);
+  const size = MAP_SIZE, dim = size + 1;
+  const h = new Int16Array(dim * dim);
   function randomHeight(rMax) { return A2H(rnd.range(2 * rMax + 1) - rMax); }
 
-  var start = Math.max(MAX_TGP_FREQUENCIES - MAP_LOG, 0);
-  var first = true;
-  for (var frequency = start; frequency < MAX_TGP_FREQUENCIES; frequency++) {
-    var amplitude = getAmplitude(frequency);
+  const start = Math.max(MAX_TGP_FREQUENCIES - MAP_LOG, 0);
+  let first = true;
+  for (let frequency = start; frequency < MAX_TGP_FREQUENCIES; frequency++) {
+    const amplitude = getAmplitude(frequency);
     if (amplitude === 0) continue;
 
-    var step = 1 << (MAX_TGP_FREQUENCIES - frequency - 1);
-    var x, y;
+    const step = 1 << (MAX_TGP_FREQUENCIES - frequency - 1);
+    let x, y;
     if (first) {
       for (y = 0; y <= size; y += step) {
         for (x = 0; x <= size; x += step) h[x + y * dim] = randomHeight(amplitude);
@@ -81,22 +81,22 @@ export function generateHeightMap(rnd) {
 }
 
 export function adjustWaterLevel(h, hMaxNew) {
-  var hMin = Infinity, hMax = -Infinity, i;
+  let hMin = Infinity, hMax = -Infinity, i;
   for (i = 0; i < h.length; i++) {
     if (h[i] < hMin) hMin = h[i];
     if (h[i] > hMax) hMax = h[i];
   }
-  var hist = new Int32Array(hMax - hMin + 1);
+  const hist = new Int32Array(hMax - hMin + 1);
   for (i = 0; i < h.length; i++) hist[h[i] - hMin]++;
 
-  var desired = WATER_PERCENT * MAP_SIZE * MAP_SIZE / WATER_PERCENT_FACTOR;
-  var level = hMin, tiles = 0;
+  const desired = WATER_PERCENT * MAP_SIZE * MAP_SIZE / WATER_PERCENT_FACTOR;
+  let level = hMin, tiles = 0;
   for (; level < hMax; level++) {
     tiles += hist[level - hMin];
     if (tiles >= desired) break;
   }
   for (i = 0; i < h.length; i++) {
-    var v = Math.trunc(hMaxNew * (h[i] - level) / (hMax - level)) + I2H(1);
+    let v = Math.trunc(hMaxNew * (h[i] - level) / (hMax - level)) + I2H(1);
     if (v < 0) v = I2H(0);
     if (v >= hMaxNew) v = hMaxNew - 1;
     h[i] = v;
@@ -104,7 +104,7 @@ export function adjustWaterLevel(h, hMaxNew) {
 }
 
 export function smoothSlopes(h, dhMax) {
-  var size = MAP_SIZE, dim = size + 1, x, y, limit;
+  let size = MAP_SIZE, dim = size + 1, x, y, limit;
   for (y = 0; y <= size; y++) {
     for (x = 0; x <= size; x++) {
       limit = Math.min(h[(x > 0 ? x - 1 : x) + y * dim], h[x + (y > 0 ? y - 1 : y) * dim]) + dhMax;
@@ -121,11 +121,11 @@ export function smoothSlopes(h, dhMax) {
 
 /* SineTransformNormal(), used for temperate maps. */
 export function sineTransform(h, hMin, hMax) {
-  for (var i = 0; i < h.length; i++) {
+  for (let i = 0; i < h.length; i++) {
     if (h[i] < hMin) continue;
-    var f = (h[i] - hMin) / (hMax - hMin);
+    let f = (h[i] - hMin) / (hMax - hMin);
     f = 0.5 * (Math.sin((2 * f - 1) * Math.PI / 2) + 1);
-    var v = Math.trunc(f * (hMax - hMin) + hMin);
+    let v = Math.trunc(f * (hMax - hMin) + hMin);
     if (v < 0) v = I2H(0);
     if (v >= hMax) v = hMax - 1;
     h[i] = v;
@@ -137,27 +137,27 @@ export function sineTransform(h, hMin, hMax) {
 /* IntNoise(): only the low 31 bits of the result matter, so 32-bit
  * arithmetic gives the same values as OpenTTD's 64-bit longs. */
 function intNoise(x, y, prime, seed) {
-  var n = (x + Math.imul(y, prime) + seed) | 0;
+  let n = (x + Math.imul(y, prime) + seed) | 0;
   n = (n << 13) ^ n;
-  var v = (Math.imul(n, (Math.imul(Math.imul(n, n), 15731) + 789221) | 0) + 1376312589) & 0x7fffffff;
+  const v = (Math.imul(n, (Math.imul(Math.imul(n, n), 15731) + 789221) | 0) + 1376312589) & 0x7fffffff;
   return 1 - v / 1073741824;
 }
 
 /* InterpolatedNoise() */
 function interpolatedNoise(x, y, prime, seed) {
-  var ix = Math.trunc(x), iy = Math.trunc(y);
-  var fx = x - ix, fy = y - iy;
-  var v1 = intNoise(ix, iy, prime, seed), v2 = intNoise(ix + 1, iy, prime, seed);
-  var v3 = intNoise(ix, iy + 1, prime, seed), v4 = intNoise(ix + 1, iy + 1, prime, seed);
-  var i1 = v1 + fx * (v2 - v1), i2 = v3 + fx * (v4 - v3);
+  const ix = Math.trunc(x), iy = Math.trunc(y);
+  const fx = x - ix, fy = y - iy;
+  const v1 = intNoise(ix, iy, prime, seed), v2 = intNoise(ix + 1, iy, prime, seed);
+  const v3 = intNoise(ix, iy + 1, prime, seed), v4 = intNoise(ix + 1, iy + 1, prime, seed);
+  const i1 = v1 + fx * (v2 - v1), i2 = v3 + fx * (v4 - v3);
   return i1 + fy * (i2 - i1);
 }
 
 /* PerlinCoastNoise2D() */
 function perlinCoastNoise(x, y, p, prime, seed) {
-  var OCTAVES = 6;
-  var total = 0, maxValue = 0, frequency = 1 / (1 << OCTAVES), amplitude = 1;
-  for (var i = 0; i < OCTAVES; i++) {
+  const OCTAVES = 6;
+  let total = 0, maxValue = 0, frequency = 1 / (1 << OCTAVES), amplitude = 1;
+  for (let i = 0; i < OCTAVES; i++) {
     total += interpolatedNoise(x * frequency, y * frequency, prime, seed) * amplitude;
     maxValue += amplitude;
     frequency *= 2;
@@ -169,9 +169,9 @@ function perlinCoastNoise(x, y, p, prime, seed) {
 /* HeightMapCoastLines() with water on all four borders: sink a ragged
  * strip along every edge to sea level. */
 export function coastLines(h, seed) {
-  var size = MAP_SIZE, dim = size + 1, x, y, d;
-  var jagged = Math.min(12 + Math.trunc(size * size / 4096) + 1, 64);
-  var smooth = Math.min(Math.trunc(size / 32), 32);
+  let size = MAP_SIZE, dim = size + 1, x, y, d;
+  const jagged = Math.min(12 + Math.trunc(size * size / 4096) + 1, 64);
+  const smooth = Math.min(Math.trunc(size / 32), 32);
   function depth(x, p1, p2, p3) {
     return 2
       + smooth * (1 + perlinCoastNoise(x, x, 0.2, p1, seed))
@@ -195,18 +195,18 @@ export function coastLines(h, seed) {
 /* HeightMapSmoothCoastInDirection(): find the coast going inland from
  * the edge and let the land rise gently from it. */
 function smoothCoastInDirection(h, orgX, orgY, dirX, dirY) {
-  var size = MAP_SIZE, dim = size + 1;
-  var MAX_COAST_DIST_FROM_EDGE = 100, MAX_COAST_SMOOTH_DEPTH = 35;
+  const size = MAP_SIZE, dim = size + 1;
+  const MAX_COAST_DIST_FROM_EDGE = 100, MAX_COAST_SMOOTH_DEPTH = 35;
   function valid(x, y) { return x >= 0 && x < size && y >= 0 && y < size; }
-  var x = orgX, y = orgY, ed = 0, depth;
+  let x = orgX, y = orgY, ed = 0, depth;
   for (; valid(x, y) && ed < MAX_COAST_DIST_FROM_EDGE; x += dirX, y += dirY, ed++) {
     if (h[x + y * dim] >= I2H(1)) break;
     if (valid(x + dirY, y + dirX) && h[x + dirY + (y + dirX) * dim] > 0) break;
     if (valid(x - dirY, y - dirX) && h[x - dirY + (y - dirX) * dim] > 0) break;
   }
-  var prev = I2H(1);
+  let prev = I2H(1);
   for (depth = 0; valid(x, y) && depth <= MAX_COAST_SMOOTH_DEPTH; depth++, x += dirX, y += dirY) {
-    var v = Math.min(h[x + y * dim], prev + 4 + depth);
+    const v = Math.min(h[x + y * dim], prev + 4 + depth);
     h[x + y * dim] = v;
     prev = v;
   }
@@ -214,7 +214,7 @@ function smoothCoastInDirection(h, orgX, orgY, dirX, dirY) {
 
 /* HeightMapSmoothCoasts() with water on all four borders. */
 export function smoothCoasts(h) {
-  var size = MAP_SIZE, i;
+  let size = MAP_SIZE, i;
   for (i = 0; i < size; i++) {
     smoothCoastInDirection(h, i, 0, 0, 1);
     smoothCoastInDirection(h, i, size - 1, 0, -1);

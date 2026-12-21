@@ -9,7 +9,7 @@
  */
 
 export function startAnalytics() {
-  var layer = window.dataLayer = window.dataLayer || [];
+  const layer = window.dataLayer = window.dataLayer || [];
   window.gtag = function () { layer.push(arguments); };
   window.gtag("js", new Date());
 }

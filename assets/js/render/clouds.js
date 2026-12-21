@@ -31,45 +31,45 @@ import { EFFECTS_GLSL, EFFECT_CLOUDS, EFFECT_SHADOWS, MODE_NIGHT, NIGHT_GLSL, ef
  * clouds' bases are CLOUD_BASE up and their tops up to CLOUD_THICKNESS
  * above that: low, and not to scale with the map, which is small, so
  * whole clouds and their shadows fit on the screen together. */
-var CLOUD_TEXELS = 768;
-var CLOUD_CELLS = mapCells(10);
-var TIME_CELLS = [4, 6, 10, 16, 24];
+const CLOUD_TEXELS = 768;
+const CLOUD_CELLS = mapCells(10);
+const TIME_CELLS = [4, 6, 10, 16, 24];
 /* Worley cells: WORLEY_CELLS per map for the largest octave, changing
  * WORLEY_TIME_CELLS times a loop; then twice and four times as fine. */
-var WORLEY_CELLS = mapCells(24);
-var WORLEY_TIME_CELLS = 8;
+const WORLEY_CELLS = mapCells(24);
+const WORLEY_TIME_CELLS = 8;
 /* The lumps on the clouds: Worley cells about 20 and 10 world units
  * across, changing over about 30 and 15 seconds. */
-var LUMP_CELLS = mapCells(96);
-var LUMP_TIME_CELLS = 24;
+const LUMP_CELLS = mapCells(96);
+const LUMP_TIME_CELLS = 24;
 /* Cloud where the noise (0 to 1) is over CLOUD_COVER, thickening to full
  * over CLOUD_RAMP above it. The noise mostly lies between 0.57 and 0.77
  * (a tenth below, a tenth above): this clouds about a third of the sky. */
-var CLOUD_COVER = 0.7;
-var CLOUD_RAMP = 0.12;
+const CLOUD_COVER = 0.7;
+const CLOUD_RAMP = 0.12;
 /* The noise is worked out into a texture CLOUD_TEXELS across, repeating
  * with the map (mapCells() in map.js), CLOUD_KEYS times a loop (every 3 seconds), and blended
  * between the last two: the fastest octave changes over 30 seconds, so
  * this does not blur it. As it is the noise that is blended, before it
  * is cut off, clouds grow and shrink between the two, not fade. */
-var CLOUD_KEYS = 240;
-var CLOUD_BASE = 110;
-var CLOUD_THICKNESS = 70;
-export var CLOUD_MIDDLE = CLOUD_BASE + CLOUD_THICKNESS / 2;
+const CLOUD_KEYS = 240;
+const CLOUD_BASE = 110;
+const CLOUD_THICKNESS = 70;
+export const CLOUD_MIDDLE = CLOUD_BASE + CLOUD_THICKNESS / 2;
 /* The sky's time wraps every CLOUD_LOOP_SECONDS (cloudWindAt()). */
-var CLOUD_LOOP_SECONDS = 720;
+const CLOUD_LOOP_SECONDS = 720;
 /* A cloud pixel is CLOUD_PIXEL sprite pixels: clouds are soft, and at 3
  * they cost under half what they did at 2 (see ?profile=1, profile.js). */
-var CLOUD_PIXEL = 3;
+const CLOUD_PIXEL = 3;
 /* The map repeats every PERIOD world units (Viewport.prototype.period()). */
-var PERIOD = (WORLD_SIZE - 1) * 16;
+const PERIOD = (WORLD_SIZE - 1) * 16;
 /* The sun and the light, as in the sea shader (water.js). */
-var SUN = [-0.2307, -0.7305, 0.6428];
+const SUN = [-0.2307, -0.7305, 0.6428];
 /* How dark cloud shadow is, against sunlight: what the sky alone lights. */
-export var CLOUD_SHADE = 0.5;
+export const CLOUD_SHADE = 0.5;
 /* How far apart, in world units, the looks that blur a cloud's shadow
  * are taken, and how quickly light dims through thicker cloud. */
-var SHADOW_SPREAD = 14, SHADOW_DENSITY = 3.2;
+const SHADOW_SPREAD = 14, SHADOW_DENSITY = 3.2;
 
 /* Contrails (aircraft.js), drawn with the clouds as thin clouds of their
  * own. Aircraft fly straight at a steady speed, so a whole contrail is a
@@ -84,19 +84,19 @@ var SHADOW_SPREAD = 14, SHADOW_DENSITY = 3.2;
  * with the wind. Up to MAX_TRAILS are drawn, each as three vec4s:
  * (E, youngest age), (V, oldest age), (the way across the trail, half
  * the gap between the engines, a random number). */
-export var MAX_TRAILS = 6;
-export var TRAIL_LIFE = 25;
-var TRAIL_FORM = 0.35, TRAIL_FIRM = 4, TRAIL_MERGE = 8;
+export const MAX_TRAILS = 6;
+export const TRAIL_LIFE = 25;
+const TRAIL_FORM = 0.35, TRAIL_FIRM = 4, TRAIL_MERGE = 8;
 /* How much wider, in world units, a trail spreads as it dissolves, most
  * of it within ten seconds of firming; and how far, in world units, it
  * wobbles sideways as it ages, in bends WOBBLE_LENGTH long. */
-var TRAIL_SPREAD_OUT = 4;
-var WOBBLE_SIZE = 3, WOBBLE_LENGTH = 35;
+const TRAIL_SPREAD_OUT = 4;
+const WOBBLE_SIZE = 3, WOBBLE_LENGTH = 35;
 /* How long the noise's patches are along a trail and across it, in
  * world units. */
-var NOISE_ALONG = 9, NOISE_ACROSS = 2;
+const NOISE_ALONG = 9, NOISE_ACROSS = 2;
 /* Optical depth through the middle of a trail, seen across it. */
-var TRAIL_DEPTH = 1.4;
+const TRAIL_DEPTH = 1.4;
 
 /* Pushes: pressing on the map pushes the clouds away from the point
  * under the finger, at CLOUD_MIDDLE up (waterMethods.pushClouds() in
@@ -109,9 +109,9 @@ var TRAIL_DEPTH = 1.4;
  * presses beyond that are ignored (see pushClouds() in water.js), so
  * none is ever cut off. Each is a vec4: (centre, seconds since it began, seconds since the finger last
  * held it). */
-export var MAX_PUSHES = 4;
-export var PUSH_LIFE = 6;
-var PUSH_RADIUS = 20, PUSH_SPREAD = 25, PUSH_SHIFT = 35, PUSH_RECOVER = 2.5;
+export const MAX_PUSHES = 4;
+export const PUSH_LIFE = 6;
+const PUSH_RADIUS = 20, PUSH_SPREAD = 25, PUSH_SHIFT = 35, PUSH_RECOVER = 2.5;
 
 /* The wind the clouds move with: a smooth field over the map, which
  * swirls without piling up anywhere, as each of WIND_MODES is a wave of
@@ -122,27 +122,27 @@ var PUSH_RADIUS = 20, PUSH_SPREAD = 25, PUSH_SHIFT = 35, PUSH_RECOVER = 2.5;
  * all but still, and the clouds there stay. In world units a second at
  * world point (x, y), `seconds` in, for a map repeating every `period`;
  * the same as cloudWind() in CLOUD_GLSL. */
-var WIND_MODES = [[1, 0, 4, 0.3, 1], [0, 1, 4, 1.7, -1], [1, 1, 3, 2.9, 2], [2, -1, 2.5, 4.1, 1], [1, -2, 2.5, 5.3, -1]];
+const WIND_MODES = [[1, 0, 4, 0.3, 1], [0, 1, 4, 1.7, -1], [1, 1, 3, 2.9, 2], [2, -1, 2.5, 4.1, 1], [1, -2, 2.5, 5.3, -1]];
 export function cloudWindAt(x, y, seconds, period) {
-  var t = (seconds % CLOUD_LOOP_SECONDS) / CLOUD_LOOP_SECONDS * 2 * Math.PI, v = [0, 0];
-  WIND_MODES.forEach(function (m) {
-    var k = Math.hypot(m[0], m[1]), c = m[2] * Math.cos(2 * Math.PI * (m[0] * x + m[1] * y) / period + m[3] + m[4] * t);
+  const t = (seconds % CLOUD_LOOP_SECONDS) / CLOUD_LOOP_SECONDS * 2 * Math.PI, v = [0, 0];
+  WIND_MODES.forEach((m) => {
+    const k = Math.hypot(m[0], m[1]), c = m[2] * Math.cos(2 * Math.PI * (m[0] * x + m[1] * y) / period + m[3] + m[4] * t);
     v[0] += c * m[1] / k;
     v[1] -= c * m[0] / k;
   });
   return v;
 }
-var WIND_GLSL = "vec2 cloudWind(vec2 w) {\n  float t = uCloudDrift.x / " + CLOUD_LOOP_SECONDS.toFixed(1) + " * 6.2831853;\n  vec2 v = vec2(0.0);\n" +
-  WIND_MODES.map(function (m) {
-    var k = Math.hypot(m[0], m[1]);
-    return "  v += " + m[2].toFixed(4) + " * cos(6.2831853 * (" + m[0].toFixed(1) + " * w.x + " + m[1].toFixed(1) + " * w.y) / uPeriod + " + m[3].toFixed(4) + " + " + m[4].toFixed(1) + " * t) * vec2(" + (m[1] / k).toFixed(6) + ", " + (-m[0] / k).toFixed(6) + ");\n";
-  }).join("") + "  return v;\n}";
+const WIND_GLSL = `vec2 cloudWind(vec2 w) {\n  float t = uCloudDrift.x / ${CLOUD_LOOP_SECONDS.toFixed(1)} * 6.2831853;\n  vec2 v = vec2(0.0);\n${
+  WIND_MODES.map((m) => {
+    const k = Math.hypot(m[0], m[1]);
+    return `  v += ${m[2].toFixed(4)} * cos(6.2831853 * (${m[0].toFixed(1)} * w.x + ${m[1].toFixed(1)} * w.y) / uPeriod + ${m[3].toFixed(4)} + ${m[4].toFixed(1)} * t) * vec2(${(m[1] / k).toFixed(6)}, ${(-m[0] / k).toFixed(6)});\n`;
+  }).join("")}  return v;\n}`;
 
 /* The sky runs at CLOUD_PACE of the rest's speed (the water's clock,
  * waterMethods.updateWater() in water.js): the seconds of its own clock,
  * which cloudDrift(), cloudWindAt() and the key frames go by, at the
  * water's `seconds`. */
-var CLOUD_PACE = 2 / 3;
+const CLOUD_PACE = 2 / 3;
 export function skySeconds(seconds) { return seconds * CLOUD_PACE; }
 
 /* The sky's clock for the shaders, as uCloudDrift: seconds into the
@@ -163,10 +163,10 @@ export function cloudDrift(seconds) {
  * from place to place, a slide also stretches the clouds, the more the
  * longer it goes on: FLOW_WINDOW is short enough that they keep their
  * shape, not drawn out into long thin bands. */
-export var FLOW_WINDOW = 20;
-var FLOW_FADE = [0.1, 0.4];
+export const FLOW_WINDOW = 20;
+const FLOW_FADE = [0.1, 0.4];
 
-var NOISE = glsl`${glslConsts({ CLOUD_CELLS })}
+const NOISE = glsl`${glslConsts({ CLOUD_CELLS })}
 uint cloudHash(uvec3 v) {
   uint h = v.x * 1664525u ^ v.y * 22695477u ^ v.z * 2654435761u;
   h = h * 747796405u + 2891336453u;
@@ -204,13 +204,13 @@ float cloudFbm(vec2 uv, float t, int octaves) {
 
 /* How thick cloud is (0 to 1) where the noise is n: rising gently from
  * the edge and rounding off at the top, as cumulus domes do. */
-var THICKNESS_GLSL = glsl`${glslConsts({ CLOUD_COVER, CLOUD_RAMP })}
+const THICKNESS_GLSL = glsl`${glslConsts({ CLOUD_COVER, CLOUD_RAMP })}
 float cloudThickness(float n) {
   return smoothstep(CLOUD_COVER, (CLOUD_COVER + CLOUD_RAMP), n);
 }`;
 
 /* The noise at time uTime (0 to 1 through the loop) into red, 0 to 1. */
-var SHAPE_SHADER = glsl`#version 300 es
+const SHAPE_SHADER = glsl`#version 300 es
 precision highp float;
 ${glslConsts({ CLOUD_TEXELS, LUMP_CELLS, LUMP_TIME_CELLS, WORLEY_CELLS, WORLEY_TIME_CELLS })}
 uniform float uTime;
@@ -260,7 +260,7 @@ void main() {
  * the sun from the top, the cloud standing above the ray takes light, as
  * Beer-Lambert's law has it. The noise stays in red and the lumps move
  * to blue. */
-var LIGHT_SHADER = glsl`#version 300 es
+const LIGHT_SHADER = glsl`#version 300 es
 precision highp float;
 ${glslConsts({ CLOUD_TEXELS, CLOUD_THICKNESS, PERIOD, SUN })}
 uniform sampler2D uShape;
@@ -287,28 +287,28 @@ void main() {
  * earlier on unit and the later on unit + 1, and returns how far between
  * them it is. Null where they cannot be made. */
 export function cloudKeys(gl, unit) {
-  var shape = program(gl, SHAPE_SHADER), light = program(gl, LIGHT_SHADER);
+  const shape = program(gl, SHAPE_SHADER), light = program(gl, LIGHT_SHADER);
   if (!shape || !light) return null;
-  var n = CLOUD_TEXELS, levels = mipLevels(n);
+  const n = CLOUD_TEXELS, levels = mipLevels(n);
   function target(u) {
     makeTexture(gl, u, gl.LINEAR_MIPMAP_LINEAR, gl.REPEAT);
-    var t = gl.getParameter(gl.TEXTURE_BINDING_2D);
+    const t = gl.getParameter(gl.TEXTURE_BINDING_2D);
     gl.texStorage2D(gl.TEXTURE_2D, levels, gl.RGBA16F, n, n);
-    var fb = gl.createFramebuffer();
+    const fb = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
-    var ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    return ok ? { texture: t, fb: fb } : null;
+    return ok ? { texture: t, fb } : null;
   }
-  var scratch = target(unit + 2), slots = [target(unit), target(unit + 1)], keys = [-1, -1];
+  const scratch = target(unit + 2), slots = [target(unit), target(unit + 1)], keys = [-1, -1];
   if (!scratch || !slots[0] || !slots[1]) return null;
   gl.useProgram(light);
   gl.uniform1i(light.u.uShape, unit + 2);
   /* Key frame `key` into slot `slot`, leaving the context as it was. */
   function make(key, slot) {
-    var viewport = gl.getParameter(gl.VIEWPORT), framebuffer = gl.getParameter(gl.FRAMEBUFFER_BINDING);
-    var current = gl.getParameter(gl.CURRENT_PROGRAM), active = gl.getParameter(gl.ACTIVE_TEXTURE);
+    const viewport = gl.getParameter(gl.VIEWPORT), framebuffer = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+    const current = gl.getParameter(gl.CURRENT_PROGRAM), active = gl.getParameter(gl.ACTIVE_TEXTURE);
     gl.viewport(0, 0, n, n);
     gl.useProgram(shape);
     gl.uniform1f(shape.u.uTime, key / CLOUD_KEYS);
@@ -328,11 +328,11 @@ export function cloudKeys(gl, unit) {
     gl.activeTexture(active);
   }
   return {
-    update: function (seconds) {
-      var t = (seconds % CLOUD_LOOP_SECONDS) / CLOUD_LOOP_SECONDS * CLOUD_KEYS, key = Math.floor(t), next = (key + 1) % CLOUD_KEYS;
-      if (keys.indexOf(key) < 0) make(key, keys[0] === next ? 1 : 0);
-      if (keys.indexOf(next) < 0) make(next, keys[0] === key ? 1 : 0);
-      var active = gl.getParameter(gl.ACTIVE_TEXTURE);
+    update (seconds) {
+      const t = (seconds % CLOUD_LOOP_SECONDS) / CLOUD_LOOP_SECONDS * CLOUD_KEYS, key = Math.floor(t), next = (key + 1) % CLOUD_KEYS;
+      if (!keys.includes(key)) make(key, keys[0] === next ? 1 : 0);
+      if (!keys.includes(next)) make(next, keys[0] === key ? 1 : 0);
+      const active = gl.getParameter(gl.ACTIVE_TEXTURE);
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, slots[keys.indexOf(key)].texture);
       gl.activeTexture(gl.TEXTURE0 + unit + 1);
@@ -358,8 +358,8 @@ export function cloudKeys(gl, unit) {
  * (Fresnel), which would leave the clouds' reflections all but
  * invisible; CLOUD_GLOSS more is added, as the eye expects to see them,
  * as the ships' are (SHIP_REFLECTANCE in water.js). */
-export var CLOUD_GLOSS = 0.1;
-export var CLOUD_GLSL = glsl`${glslConsts({ CLOUD_BASE, CLOUD_MIDDLE, CLOUD_SHADE, CLOUD_THICKNESS, FLOW_FADE, FLOW_WINDOW, NOISE_ACROSS, NOISE_ALONG, PUSH_LIFE, PUSH_RADIUS, PUSH_RECOVER, PUSH_SHIFT, PUSH_SPREAD, SHADOW_DENSITY, SHADOW_SPREAD, SUN, TRAIL_DEPTH, TRAIL_FIRM, TRAIL_FORM, TRAIL_LIFE, TRAIL_MERGE, TRAIL_SPREAD_OUT, WOBBLE_LENGTH, WOBBLE_SIZE }, { EFFECT_CLOUDS, EFFECT_SHADOWS, MAX_PUSHES, MAX_TRAILS, MODE_NIGHT })}
+export const CLOUD_GLOSS = 0.1;
+export const CLOUD_GLSL = glsl`${glslConsts({ CLOUD_BASE, CLOUD_MIDDLE, CLOUD_SHADE, CLOUD_THICKNESS, FLOW_FADE, FLOW_WINDOW, NOISE_ACROSS, NOISE_ALONG, PUSH_LIFE, PUSH_RADIUS, PUSH_RECOVER, PUSH_SHIFT, PUSH_SPREAD, SHADOW_DENSITY, SHADOW_SPREAD, SUN, TRAIL_DEPTH, TRAIL_FIRM, TRAIL_FORM, TRAIL_LIFE, TRAIL_MERGE, TRAIL_SPREAD_OUT, WOBBLE_LENGTH, WOBBLE_SIZE }, { EFFECT_CLOUDS, EFFECT_SHADOWS, MAX_PUSHES, MAX_TRAILS, MODE_NIGHT })}
 uniform vec4 uTrails[${3 * MAX_TRAILS}];
 uniform int uTrailCount;
 uniform vec4 uPushes[${MAX_PUSHES}];
@@ -514,14 +514,14 @@ vec4 cloudSeen(vec2 w, vec3 r, vec3 sunLight, vec3 skyLight) {
  * rising in columns as tall as the cloud is thick, rounded and thinning
  * at the top, and lumpy, the lumps shifting with height so the billows
  * look solid. Rows are as on the screen. */
-var MARCH_STEPS = 16;
+const MARCH_STEPS = 16;
 /* Extinction per world unit of fully dense cloud: a column of it the
  * full thickness through is all but opaque. */
-var CLOUD_SIGMA = 0.11;
+const CLOUD_SIGMA = 0.11;
 /* At night the towns' light (cityGlow() in citylights.js) under a cloud
  * lights it from below: CITY_GLOW of it, as the canvas has it, where the
  * cloud is thick, less where thin. */
-var CITY_GLOW = [0.28, 0.19, 0.1];
+const CITY_GLOW = [0.28, 0.19, 0.1];
 /* Mach cones: behind an aircraft as it breaks through to supersonic
  * speed (machCone() in aircraft.js) its shock wave, a cone CONE_SLOPE as wide as it is long
  * back from the nose (sin 30 degrees at Mach 2), bends the light coming
@@ -533,9 +533,9 @@ var CITY_GLOW = [0.28, 0.19, 0.1];
  * way back on the screen (a unit vector); its strength (0 to 1), and
  * canvas pixels to a sprite pixel. machCones(xy) is how far canvas pixel
  * xy looks moved, and how white it is made. */
-export var MAX_CONES = 4;
-var CONE_SLOPE = 0.58, CONE_PUSH = 12, CONE_WIDTH = 6, CONE_LENGTH = 140, CONE_TINT = 0.45;
-export var CONE_GLSL = `${glslConsts({ CONE_LENGTH, CONE_PUSH, CONE_SLOPE, CONE_TINT, CONE_WIDTH }, { MAX_CONES })}
+export const MAX_CONES = 4;
+const CONE_SLOPE = 0.58, CONE_PUSH = 12, CONE_WIDTH = 6, CONE_LENGTH = 140, CONE_TINT = 0.45;
+export const CONE_GLSL = `${glslConsts({ CONE_LENGTH, CONE_PUSH, CONE_SLOPE, CONE_TINT, CONE_WIDTH }, { MAX_CONES })}
 uniform vec4 uCones[${2 * MAX_CONES}];
 uniform int uConeCount;
 vec3 machCones(vec2 xy) {
@@ -556,7 +556,7 @@ vec3 machCones(vec2 xy) {
   return vec3(shift, min(tint, 1.0));
 }`;
 
-var CLOUD_SHADER = glsl`#version 300 es
+const CLOUD_SHADER = glsl`#version 300 es
 precision highp float;
 ${glslConsts({ CLOUD_BASE, CLOUD_SIGMA, CLOUD_THICKNESS, MARCH_STEPS, CITY_GLOW }, { MODE_NIGHT })}
 uniform sampler2D uClouds;
@@ -696,22 +696,22 @@ void main() {
 }`;
 
 /* The shaders, for the WebGPU renderer (watergpu.js) to translate. */
-export var CLOUD_SETUP = { TEXELS: CLOUD_TEXELS, KEYS: CLOUD_KEYS, LOOP_SECONDS: CLOUD_LOOP_SECONDS, PIXEL: CLOUD_PIXEL };
-export var CLOUDS_GLSL = { shape: SHAPE_SHADER, light: LIGHT_SHADER, draw: CLOUD_SHADER };
+export const CLOUD_SETUP = { TEXELS: CLOUD_TEXELS, KEYS: CLOUD_KEYS, LOOP_SECONDS: CLOUD_LOOP_SECONDS, PIXEL: CLOUD_PIXEL };
+export const CLOUDS_GLSL = { shape: SHAPE_SHADER, light: LIGHT_SHADER, draw: CLOUD_SHADER };
 
-var UNIT_CLOUDS = 0, UNIT_CITY_GLOW = 5;
+const UNIT_CLOUDS = 0, UNIT_CITY_GLOW = 5;
 
 /* Give program p of context gl the contrails and pushes in sky (see
  * clouds.render()). */
 export function setSky(gl, p, sky) {
-  var trails = sky && sky.trails, pushes = sky && sky.pushes;
+  const trails = sky && sky.trails, pushes = sky && sky.pushes;
   gl.uniform1i(p.u.uTrailCount, trails ? trails.count : 0);
-  if (trails && trails.count) gl.uniform4fv(p.u.uTrails, trails.data);
+  if (trails?.count) gl.uniform4fv(p.u.uTrails, trails.data);
   gl.uniform1i(p.u.uPushCount, pushes ? pushes.count : 0);
-  if (pushes && pushes.count) gl.uniform4fv(p.u.uPushes, pushes.data);
-  if (pushes && pushes.count && p.u.uPushGround) gl.uniform4fv(p.u.uPushGround, pushes.ground);
+  if (pushes?.count) gl.uniform4fv(p.u.uPushes, pushes.data);
+  if (pushes?.count && p.u.uPushGround) gl.uniform4fv(p.u.uPushGround, pushes.ground);
   /* The road vehicles' headlights (HEADLIGHT_GLSL in citylights.js), for the land. */
-  var lights = sky && sky.headlights;
+  const lights = sky && sky.headlights;
   if (p.u.uHeadlightCount) gl.uniform1i(p.u.uHeadlightCount, lights ? lights.count : 0);
   if (lights && p.u.uHeadlights) gl.uniform4fv(p.u.uHeadlights, lights.data);
   setCones(gl, p, sky);
@@ -720,9 +720,9 @@ export function setSky(gl, p, sky) {
 /* Give program p of context gl the Mach cones in sky (CONE_GLSL), if it
  * draws them. */
 export function setCones(gl, p, sky) {
-  var cones = sky && sky.cones;
+  const cones = sky && sky.cones;
   if (p.u.uConeCount) gl.uniform1i(p.u.uConeCount, cones ? cones.count : 0);
-  if (cones && cones.count && p.u.uCones) gl.uniform4fv(p.u.uCones, cones.data);
+  if (cones?.count && p.u.uCones) gl.uniform4fv(p.u.uCones, cones.data);
 }
 
 /* The clouds' own WebGL 2 canvas, to go over the page's, or null where
@@ -731,15 +731,15 @@ export function setCones(gl, p, sky) {
  * there at sprite scale `scale`. Its context can be lost, after which
  * clouds.lost is true. */
 export function makeClouds(period, glow) {
-  var canvas = document.createElement("canvas");
-  var gl = canvas.getContext && canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false });
+  const canvas = document.createElement("canvas");
+  const gl = canvas.getContext && canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false });
   if (!gl || !gl.getExtension("EXT_color_buffer_float")) return null;
-  var p3 = useDisplayP3(gl);
+  const p3 = useDisplayP3(gl);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0);
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-  var draw = program(gl, CLOUD_SHADER), keys = cloudKeys(gl, UNIT_CLOUDS);
+  const draw = program(gl, CLOUD_SHADER), keys = cloudKeys(gl, UNIT_CLOUDS);
   if (!draw || !keys) return null;
   gl.useProgram(draw);
   gl.uniform1i(draw.u.uClouds, UNIT_CLOUDS);
@@ -752,21 +752,21 @@ export function makeClouds(period, glow) {
   gl.uniform1i(draw.u.uCityGlow, UNIT_CITY_GLOW);
   gl.uniform1i(draw.u.uP3, p3 ? 1 : 0);
   gl.uniform1f(draw.u.uPeriod, period);
-  var clouds = { canvas: canvas, lost: false };
-  canvas.addEventListener("webglcontextlost", function (e) {
+  const clouds = { canvas, lost: false };
+  canvas.addEventListener("webglcontextlost", (e) => {
     e.preventDefault();
     clouds.lost = true;
   });
   /* sky: the contrails and pushes, as { trails, pushes }, each
    * { data, count } (see MAX_TRAILS and MAX_PUSHES), or null. */
   clouds.render = function (width, height, origin, scale, seconds, sky) {
-    var pixel = scale * CLOUD_PIXEL, w = Math.ceil(width / pixel), h = Math.ceil(height / pixel);
+    const pixel = scale * CLOUD_PIXEL, w = Math.ceil(width / pixel), h = Math.ceil(height / pixel);
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;
       canvas.height = h;
     }
     mark(gl, "cloud keys");
-    var cloudTime = skySeconds(seconds), drift = cloudDrift(cloudTime, period), blend = keys.update(cloudTime);
+    const cloudTime = skySeconds(seconds), drift = cloudDrift(cloudTime, period), blend = keys.update(cloudTime);
     mark(gl, "clouds");
     gl.viewport(0, 0, w, h);
     gl.uniform1f(draw.u.uCloudBlend, blend);

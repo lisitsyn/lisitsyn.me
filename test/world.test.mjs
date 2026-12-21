@@ -113,8 +113,8 @@ describe("World generation", () => {
         const lone = [], mansions = [];
         eachTile(world, (x, y, t) => {
           const house = TOWN_DATA.houses[world.house[t]];
-          if (house && house.country) lone.push([x, y]);
-          if (house && house.mansion) mansions.push([x, y]);
+          if (house?.country) lone.push([x, y]);
+          if (house?.mansion) mansions.push([x, y]);
         });
         assert.ok(lone.length >= 10, `${lone.length} country houses`);
         assert.ok(mansions.length >= 1 && mansions.length <= 4, `${mansions.length} mansions`);

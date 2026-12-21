@@ -15,31 +15,31 @@
  */
 import { loadBalance } from "./balance.js";
 
-var ORDERS_HIDDEN = "hidden", ORDERS_SHOWN = "shown";
+const ORDERS_HIDDEN = "hidden", ORDERS_SHOWN = "shown";
 /* CSS pixels the arrow keeps from the screen's edges: [top, right, bottom,
  * left], clear of the toolbar and the status bar; on screens narrower than
  * NARROW, where the helicopter's controls span about half the width, it
  * also keeps ARROW_GAP above them. */
-var ARROW_INSET = [64, 28, 56, 28];
-var NARROW = 600, ARROW_GAP = 16;
+const ARROW_INSET = [64, 28, 56, 28];
+const NARROW = 600, ARROW_GAP = 16;
 
 function dollars(n) {
-  return "$" + n.toLocaleString("en-GB");
+  return `$${n.toLocaleString("en-GB")}`;
 }
 
 /* The window's lines for courier state c, just after delivering order
  * `delivered` (or null). */
 export function ordersText(c, delivered) {
-  if (delivered) return { head: "Citizens of " + delivered.name + " celebrate . . .", line: "The cat arrives! " + dollars(delivered.reward) + " paid." };
-  if (c.order) return { head: "Citizens of " + c.order.name + " demand the cat!", line: dollars(c.order.reward) + " on delivery" };
+  if (delivered) return { head: `Citizens of ${delivered.name} celebrate . . .`, line: `The cat arrives! ${dollars(delivered.reward)} paid.` };
+  if (c.order) return { head: `Citizens of ${c.order.name} demand the cat!`, line: `${dollars(c.order.reward)} on delivery` };
   return { head: "No town wants the cat today.", line: "Try a new map." };
 }
 
 /* news: what attachNews() returns. */
 export function attachOrders(news, arrow, money, view) {
   if (!news || !arrow) return null;
-  var state = ORDERS_HIDDEN;
-  var kept = loadBalance();
+  let state = ORDERS_HIDDEN;
+  const kept = loadBalance();
   if (money && kept > 0) {
     money.hidden = false;
     money.textContent = dollars(kept);
@@ -48,7 +48,7 @@ export function attachOrders(news, arrow, money, view) {
   /* Between a delivery and the next order, the celebration stays up. */
   view.onCourierChange = function (c, delivered) {
     if (!delivered && !c.order && c.timer !== null) return;
-    var text = ordersText(c, delivered);
+    const text = ordersText(c, delivered);
     news.show(text.head, text.line);
     if (money) {
       money.hidden = false;
@@ -58,18 +58,18 @@ export function attachOrders(news, arrow, money, view) {
 
   /* Each frame, put the arrow on the edge toward the spot, or hide it. */
   view.onFrame = function () {
-    var inset = ARROW_INSET, pilot = document.getElementById("pilot");
+    let inset = ARROW_INSET, pilot = document.getElementById("pilot");
     if (state === ORDERS_SHOWN && pilot && !pilot.hidden && window.innerWidth < NARROW) {
       inset = ARROW_INSET.slice();
       inset[2] = Math.max(inset[2], window.innerHeight - pilot.getBoundingClientRect().top + ARROW_GAP);
     }
-    var a = state === ORDERS_SHOWN ? view.courierArrow(inset) : null;
+    const a = state === ORDERS_SHOWN ? view.courierArrow(inset) : null;
     if (!a) {
       if (!arrow.hidden) arrow.hidden = true;
       return;
     }
     arrow.hidden = false;
-    arrow.style.transform = "translate(" + Math.round(a.x) + "px, " + Math.round(a.y) + "px) rotate(" + a.angle + "rad)";
+    arrow.style.transform = `translate(${Math.round(a.x)}px, ${Math.round(a.y)}px) rotate(${a.angle}rad)`;
   };
 
   function set(next) {
@@ -78,7 +78,7 @@ export function attachOrders(news, arrow, money, view) {
     else view.startCourier();
   }
   return {
-    show: function () { set(ORDERS_SHOWN); },
-    hide: function () { set(ORDERS_HIDDEN); },
+    show () { set(ORDERS_SHOWN); },
+    hide () { set(ORDERS_HIDDEN); },
   };
 }

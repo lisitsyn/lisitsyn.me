@@ -8,17 +8,17 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-var BALANCE_COOKIE = "earned", BALANCE_DAYS = 400;
+const BALANCE_COOKIE = "earned", BALANCE_DAYS = 400;
 
 /* The balance in cookie string `cookies` (document.cookie's form), or 0. */
 export function readBalance(cookies) {
-  var m = new RegExp("(?:^|;\\s*)" + BALANCE_COOKIE + "=(\\d{1,15})(?:;|$)").exec(cookies || "");
+  const m = new RegExp(`(?:^|;\\s*)${BALANCE_COOKIE}=(\\d{1,15})(?:;|$)`).exec(cookies || "");
   return m ? parseInt(m[1], 10) : 0;
 }
 
 /* The cookie that keeps balance n, for document.cookie; Secure over HTTPS. */
 export function balanceCookie(n, secure) {
-  return BALANCE_COOKIE + "=" + Math.max(0, Math.floor(n)) + "; Max-Age=" + BALANCE_DAYS * 86400 + "; Path=/; SameSite=Lax" + (secure ? "; Secure" : "");
+  return `${BALANCE_COOKIE}=${Math.max(0, Math.floor(n))}; Max-Age=${BALANCE_DAYS * 86400}; Path=/; SameSite=Lax${secure ? "; Secure" : ""}`;
 }
 
 /* The balance kept, or 0 where cookies cannot be read. */

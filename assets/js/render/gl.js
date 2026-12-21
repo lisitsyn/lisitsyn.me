@@ -12,12 +12,12 @@
  */
 
 /* One triangle covering the whole target. */
-export var VERTEX_SHADER = glsl`#version 300 es
+export const VERTEX_SHADER = glsl`#version 300 es
 in vec2 aPos;
 void main() { gl_Position = vec4(aPos, 0.0, 1.0); }`;
 
 function compile(gl, type, source) {
-  var shader = gl.createShader(type);
+  const shader = gl.createShader(type);
   gl.shaderSource(shader, source);
   gl.compileShader(shader);
   return gl.getShaderParameter(shader, gl.COMPILE_STATUS) ? shader : null;
@@ -37,17 +37,17 @@ export function makeTexture(gl, unit, filter, wrap) {
  * covering the target, by default) and fragment shader `fragment`, its
  * attributes at locations 0, 1, ... in the order of `attributes`. */
 export function program(gl, fragment, vertex, attributes) {
-  var vs = compile(gl, gl.VERTEX_SHADER, vertex || VERTEX_SHADER), fs = compile(gl, gl.FRAGMENT_SHADER, fragment);
+  const vs = compile(gl, gl.VERTEX_SHADER, vertex || VERTEX_SHADER), fs = compile(gl, gl.FRAGMENT_SHADER, fragment);
   if (!vs || !fs) return null;
-  var p = gl.createProgram();
+  const p = gl.createProgram();
   gl.attachShader(p, vs);
   gl.attachShader(p, fs);
-  (attributes || ["aPos"]).forEach(function (name, i) { gl.bindAttribLocation(p, i, name); });
+  (attributes || ["aPos"]).forEach((name, i) => { gl.bindAttribLocation(p, i, name); });
   gl.linkProgram(p);
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return null;
   p.u = {};
-  for (var i = 0, count = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < count; i++) {
-    var name = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, "");
+  for (let i = 0, count = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < count; i++) {
+    const name = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, "");
     p.u[name] = gl.getUniformLocation(p, name);
   }
   return p;
@@ -61,24 +61,24 @@ export function glslFloat(v) { return Number.isInteger(v) ? v.toFixed(1) : Strin
  * an int. As glslConsts({ TREE_SWAY }, { ATLAS_TREES }), so a shader uses
  * the JavaScript names and the values are set in one place. */
 export function glslConsts(floats, ints) {
-  var out = [];
-  Object.keys(floats || {}).forEach(function (k) {
-    var v = floats[k];
-    out.push(Array.isArray(v) ? "const vec" + v.length + " " + k + " = vec" + v.length + "(" + v.map(glslFloat).join(", ") + ");"
-      : "const float " + k + " = " + glslFloat(v) + ";");
+  const out = [];
+  Object.keys(floats || {}).forEach((k) => {
+    const v = floats[k];
+    out.push(Array.isArray(v) ? `const vec${v.length} ${k} = vec${v.length}(${v.map(glslFloat).join(", ")});`
+      : `const float ${k} = ${glslFloat(v)};`);
   });
-  Object.keys(ints || {}).forEach(function (k) { out.push("const int " + k + " = " + ints[k] + ";"); });
+  Object.keys(ints || {}).forEach((k) => { out.push(`const int ${k} = ${ints[k]};`); });
   return out.join("\n");
 }
 
 /* The tag for a shader's template string: the shader, with a constant
  * declared again the same way (by a chunk of GLSL and the shader that
  * takes it in, as glslConsts() writes them) left out after the first. */
-export function glsl(strings) {
-  var text = strings[0];
-  for (var i = 1; i < arguments.length; i++) text += arguments[i] + strings[i];
-  var seen = {};
-  return text.split("\n").filter(function (line) {
+export function glsl(strings, ...values) {
+  let text = strings[0];
+  values.forEach((value, i) => { text += value + strings[i + 1]; });
+  const seen = {};
+  return text.split("\n").filter((line) => {
     if (!/^const \w+ \w+ = .*;$/.test(line)) return true;
     if (seen[line]) return false;
     seen[line] = true;
@@ -94,14 +94,14 @@ export function glsl(strings) {
  * as it is, or, on a P3 canvas, the same colour in P3, then made
  * VIVIDNESS times as colourful, which takes the most colourful past
  * what sRGB can show. */
-var VIVIDNESS = 1.18;
+const VIVIDNESS = 1.18;
 export function useDisplayP3(gl) {
   if (!("drawingBufferColorSpace" in gl)) return false;
   if (!(window.matchMedia && window.matchMedia("(color-gamut: p3)").matches)) return false;
   gl.drawingBufferColorSpace = "display-p3";
   return gl.drawingBufferColorSpace === "display-p3";
 }
-export var P3_GLSL = glsl`${glslConsts({ VIVIDNESS })}
+export const P3_GLSL = glsl`${glslConsts({ VIVIDNESS })}
 vec3 p3Linear(vec3 c) {
   return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
 }

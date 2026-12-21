@@ -25,9 +25,9 @@ imports depth first, then the module, entry scripts in page order. This
 relies on what assets/js keeps to: only `import { a, b as c } from "./x.js";`
 on one line, from a path relative to the importing module (as
 "../world/map.js") that stays inside the scripts' directory, only
-`export var` and `export function`, and no cycles (the build fails
-otherwise); and no module reassigning what it exports, which
-is not checked (importers get a copy, not a live binding).
+`export const`, `export let`, `export class` and `export function`, and no
+cycles (the build fails otherwise); and no module reassigning what it
+exports, which is not checked (importers get a copy, not a live binding).
 
 The original files stay in <site_dir>, so pages still cached from before
 keep working.
@@ -55,7 +55,7 @@ STYLESHEET = re.compile(r'<link rel="stylesheet" href="/?([^"]+\.css)">')
 MODULEPRELOAD = re.compile(r'[ \t]*<link rel="modulepreload" href="[^"]+">\n')
 MODULE_SCRIPT = re.compile(r'([ \t]*)<script type="module" src="/?([^"]+\.js)"></script>\n')
 IMPORT = re.compile(r'^import \{([^}]*)\} from "(\.\.?/[\w./-]+\.js)";\n', re.M)
-EXPORT = re.compile(r"^export (var|function) ", re.M)
+EXPORT = re.compile(r"^export (const|let|class|function) ", re.M)
 ASSET_PRELOAD = re.compile(r'[ \t]*<link rel="preload" href="[^"]+" as="(image|font)"[^>]*>\n')
 FONT_URL = re.compile(r"url\((/assets/fonts/[^)]+\.woff2)\)")
 IMG_SRC = re.compile(r'(<img src=)"(/assets/images/[^"]+\.png)"')

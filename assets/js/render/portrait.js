@@ -24,8 +24,8 @@ import { HDR_BOOST, HDR_FORMAT, hdrCanvas, hdrDevice, hdrWanted, onHdrChange } f
  * warm skin as much as the shirt. One canvas pixel per portrait pixel;
  * gl_FragCoord runs down from the canvas's top, as the portrait's rows
  * do (see glsl.js). */
-var PORTRAIT_WHITE = 0.5;
-var PORTRAIT_SHADER = glsl`#version 300 es
+const PORTRAIT_WHITE = 0.5;
+const PORTRAIT_SHADER = glsl`#version 300 es
 precision highp float;
 ${glslConsts({ PORTRAIT_WHITE })}
 uniform sampler2D uPortrait;
@@ -41,48 +41,48 @@ void main() {
 /* Show the portrait `img` brighter than white where the screen can. */
 export function attachHdrPortrait(img) {
   if (!img) return;
-  hdrDevice().then(function (device) {
+  hdrDevice().then((device) => {
     if (!device) return null;
-    return img.decode().then(function () { return drawPortrait(device, img); });
-  }).then(function (drawn) {
+    return img.decode().then(() => drawPortrait(device, img));
+  }).then((drawn) => {
     if (!drawn) return;
-    var canvas = drawn.canvas;
+    const canvas = drawn.canvas;
     function show(on) {
       canvas.hidden = !on;
       img.hidden = on;
     }
     show(hdrWanted());
     onHdrChange(show);
-    drawn.device.lost.then(function () {
+    drawn.device.lost.then(() => {
       canvas.remove();
       img.hidden = false;
     });
-  }).catch(function () { /* the <img> stays */ });
+  }).catch(() => { /* the <img> stays */ });
 }
 
 /* The portrait drawn onto a canvas next to `img`, hidden, as
  * { canvas, device }; null where it cannot be. */
 function drawPortrait(device, img) {
-  var p3 = !!(window.matchMedia && window.matchMedia("(color-gamut: p3)").matches);
-  var target = hdrCanvas(device, p3, true);
+  const p3 = !!(window.matchMedia && window.matchMedia("(color-gamut: p3)").matches);
+  const target = hdrCanvas(device, p3, true);
   if (!target) return null;
-  var w = img.naturalWidth, h = img.naturalHeight, gpu = gpuContext(device);
-  return gpuProgram(gpu, PORTRAIT_SHADER, null, [HDR_FORMAT]).then(function (program) {
+  const w = img.naturalWidth, h = img.naturalHeight, gpu = gpuContext(device);
+  return gpuProgram(gpu, PORTRAIT_SHADER, null, [HDR_FORMAT]).then((program) => {
     if (!program) return null;
-    var canvas = target.canvas;
+    const canvas = target.canvas;
     canvas.width = w;
     canvas.height = h;
     canvas.hidden = true;
     canvas.removeAttribute("aria-hidden");
     canvas.setAttribute("role", "img");
     canvas.setAttribute("aria-label", img.alt);
-    var texture = gpuTexture(gpu, w, h, "rgba8unorm", "nearest", "clamp");
+    const texture = gpuTexture(gpu, w, h, "rgba8unorm", "nearest", "clamp");
     device.queue.copyExternalImageToTexture({ source: img }, { texture: texture.texture }, [w, h]);
     program.set("uP3", p3 ? 1 : 0).set("uHdrBoost", HDR_BOOST);
-    var encoder = device.createCommandEncoder();
+    const encoder = device.createCommandEncoder();
     program.draw(encoder, [target.ctx.getCurrentTexture().createView()], [[0, 0, 0, 1]], { uPortrait: texture });
     device.queue.submit([encoder.finish()]);
     img.parentNode.insertBefore(canvas, img.nextSibling);
-    return { canvas: canvas, device: device };
+    return { canvas, device };
   });
 }

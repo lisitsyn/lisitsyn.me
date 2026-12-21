@@ -116,7 +116,7 @@ function args() {
     if (k === "night") a.night = true;
     else if (k === "help" || k === "h") { console.log(readFileSync(fileURLToPath(import.meta.url), "utf8").split("*/")[0]); process.exit(0); }
     else if (k in a) a[k] = typeof a[k] === "number" ? +v[++i] : v[++i];
-    else { console.error("unknown option " + v[i]); process.exit(2); }
+    else { console.error(`unknown option ${v[i]}`); process.exit(2); }
   }
   return a;
 }
@@ -127,7 +127,7 @@ function serve() {
     const file = normalize(join(ROOT, path === "/" ? "index.html" : path));
     if (!file.startsWith(ROOT) || !existsSync(file)) { res.writeHead(404); res.end(); return; }
     let body = readFileSync(file);
-    if (file === join(ROOT, "index.html")) body = Buffer.from(body.toString("utf8").replace("<head>", "<head>\n" + PROBE));
+    if (file === join(ROOT, "index.html")) body = Buffer.from(body.toString("utf8").replace("<head>", `<head>\n${PROBE}`));
     res.writeHead(200, { "Content-Type": TYPES[extname(file)] || "application/octet-stream", "Cache-Control": "no-store" });
     res.end(body);
   });
@@ -139,11 +139,11 @@ async function chrome(size) {
   const profile = mkdtempSync(join(tmpdir(), "check-hdr-"));
   const proc = spawn(CHROME, ["--headless=new", "--enable-unsafe-webgpu", "--hide-scrollbars", "--remote-debugging-port=0",
     "--disable-crash-reporter", "--disable-breakpad", "--no-first-run",
-    "--user-data-dir=" + profile, "--window-size=" + size.replace("x", ","), "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+    `--user-data-dir=${profile}`, `--window-size=${size.replace("x", ",")}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   const ws = await new Promise((ok, fail) => {
     let err = "";
     proc.stderr.on("data", (d) => { err += d; const m = /DevTools listening on (ws:\S+)/.exec(err); if (m) ok(m[1]); });
-    proc.on("exit", () => fail(new Error("Chrome exited: " + err.slice(-400))));
+    proc.on("exit", () => fail(new Error(`Chrome exited: ${err.slice(-400)}`)));
   });
   const port = new URL(ws).port;
   const page = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find((t) => t.type === "page");
@@ -178,9 +178,9 @@ async function run(url, shot, a) {
     c.on((m) => {
       if (m.method !== "Runtime.consoleAPICalled") return;
       const text = m.params.args.map((x) => x.value).join(" ");
-      if (!text.startsWith(TAG + " ")) return;
+      if (!text.startsWith(`${TAG} `)) return;
       lines.push(text.slice(TAG.length + 1));
-      if (text.startsWith(TAG + " STATUS")) done();
+      if (text.startsWith(`${TAG} STATUS`)) done();
     });
     await c.send("Runtime.enable");
     await c.send("Page.enable");
@@ -201,10 +201,10 @@ async function run(url, shot, a) {
 }
 
 const a = args();
-if (!existsSync(CHROME)) { console.error("Google Chrome not found at " + CHROME); process.exit(2); }
+if (!existsSync(CHROME)) { console.error(`Google Chrome not found at ${CHROME}`); process.exit(2); }
 mkdirSync(a.out, { recursive: true });
 const server = await serve();
-const base = `http://127.0.0.1:${server.address().port}/index.html?seed=${a.seed}&wait=${a.seconds}` + (a.night ? "&night=1" : "") + (a.at ? "&at=" + a.at : "") + (a.query ? "&" + a.query : "");
+const base = `http://127.0.0.1:${server.address().port}/index.html?seed=${a.seed}&wait=${a.seconds}${a.night ? "&night=1" : ""}${a.at ? `&at=${a.at}` : ""}${a.query ? `&${a.query}` : ""}`;
 let failed = false;
 for (const [name, hdr] of [["webgpu", true], ["webgl", false]]) {
   const shot = join(a.out, `hdr-check-${name}.png`);
@@ -213,8 +213,8 @@ for (const [name, hdr] of [["webgpu", true], ["webgl", false]]) {
   const status = lines.find((l) => l.startsWith("STATUS")) || "STATUS none (the page did not get that far)";
   const started = status.startsWith("STATUS drawing");
   console.log(`${name}: ${status.slice(7)}`);
-  errors.forEach((e) => console.log("  " + e));
-  console.log("  screenshot: " + shot);
+  errors.forEach((e) => console.log(`  ${e}`));
+  console.log(`  screenshot: ${shot}`);
   if (errors.length || !started) {
     failed = true;
     if (!started) console.log(`  the ${hdr ? "WebGPU" : "WebGL"} renderer did not start drawing within ${a.seconds} seconds`);

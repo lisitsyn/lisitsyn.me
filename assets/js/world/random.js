@@ -10,16 +10,16 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 export function makeRandom(seed) {
-  var a = seed >>> 0;
+  let a = seed >>> 0;
   function next() {
     a = (a + 0x6D2B79F5) >>> 0;
-    var t = a;
+    let t = a;
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0);
   }
   return {
-    next: next,
-    range: function (n) { return Math.floor(next() / 4294967296 * n); },
+    next,
+    range (n) { return Math.floor(next() / 4294967296 * n); },
   };
 }

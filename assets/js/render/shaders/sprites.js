@@ -24,8 +24,8 @@ import { WINDOW_ALPHA } from "../citylights.js";
  * (aDepth, x + y, past uDepthBase for its copy of the map), for the
  * vehicles (see VEHICLE_SHADER): ORDER_BASE more, as two bytes, or 0
  * under the ground alone. */
-export var SPRITE_FIELDS = 8, ORDER_BASE = 2048;
-export var SPRITE_VERTEX_SHADER = glsl`#version 300 es
+export const SPRITE_FIELDS = 8, ORDER_BASE = 2048;
+export const SPRITE_VERTEX_SHADER = glsl`#version 300 es
 ${glslConsts({}, { ORDER_BASE })}
 in ivec3 aSource;
 in ivec4 aRect;
@@ -49,7 +49,7 @@ void main() {
   vRect = vec4(aRect);
   vOrder = aDepth < 0 ? 0 : aDepth + uDepthBase + ORDER_BASE;
 }`;
-export var SPRITE_SHADER = glsl`#version 300 es
+export const SPRITE_SHADER = glsl`#version 300 es
 precision highp float;
 precision highp int;
 ${glslConsts({ WINDOW_ALPHA }, { ATLAS_AIRPORT, ATLAS_FACTORY, ATLAS_RAIL, ATLAS_ROLL, ATLAS_STOPS, ATLAS_TERRAIN, ATLAS_TOWN, ATLAS_TREES, SHOW_TREES })}

@@ -24,8 +24,8 @@ import { GLOW, GROUND_GLSL, REFLECT_GLOW_ALPHA, ROLL_MARK, SHADOW, SHADOW_MARK, 
  * text (textSprites() in money.js) comes last, aMeta.x GLOW and of order
  * OVER_ALL, so nothing covers it, and is marked with alpha TEXT_MARK for
  * COMPOSITE_SHADER to show as bright as HDR goes. */
-export var VEHICLE_FIELDS = 10;
-export var VEHICLE_VERTEX_SHADER = glsl`#version 300 es
+export const VEHICLE_FIELDS = 10;
+export const VEHICLE_VERTEX_SHADER = glsl`#version 300 es
 in vec4 aFrom;
 in vec4 aTo;
 in vec2 aMeta;
@@ -46,7 +46,7 @@ void main() {
 }`;
 /* As VEHICLE_VERTEX_SHADER, straight onto a WebGL canvas (makePlanes()
  * in water.js), whose rows go up the screen, rather than into a layer. */
-export var PLANE_VERTEX_SHADER = glsl`#version 300 es
+export const PLANE_VERTEX_SHADER = glsl`#version 300 es
 in vec4 aFrom;
 in vec4 aTo;
 in vec2 aMeta;
@@ -66,7 +66,7 @@ void main() {
   vTo = aTo;
   vMeta = aMeta;
 }`;
-export var VEHICLE_SHADER = glsl`#version 300 es
+export const VEHICLE_SHADER = glsl`#version 300 es
 precision highp float;
 ${glslConsts({ GLOW, SHADOW, SHADOW_MARK, STANDING, STANDING_MARK, TEXT_MARK })}
 uniform sampler2D uVehicles;
@@ -94,7 +94,7 @@ void main() {
  * them up in (see reflectionInstances()): from the vehicles' atlas as
  * VEHICLE_SHADER draws, with VEHICLE_VERTEX_SHADER, but blended, alpha
  * premultiplied, as their alpha fades. */
-export var REFLECTION_SHADER = glsl`#version 300 es
+export const REFLECTION_SHADER = glsl`#version 300 es
 precision highp float;
 ${glslConsts({ REFLECT_GLOW_ALPHA })}
 uniform sampler2D uVehicles;
@@ -124,8 +124,8 @@ void main() {
  * the brightest cloud's, AIRCRAFT_GLOW of that everywhere and the rest
  * growing with the square of their brightness, so the white fuselages
  * shine most. */
-export var AIRCRAFT_GLOW = 0.4;
-export var AIRCRAFT_SHADER = glsl`#version 300 es
+export const AIRCRAFT_GLOW = 0.4;
+export const AIRCRAFT_SHADER = glsl`#version 300 es
 precision highp float;
 ${glslConsts({ AIRCRAFT_GLOW, GLOW })}
 uniform sampler2D uPlanes;
@@ -158,8 +158,8 @@ void main() {
  * behind the trees and buildings nearer the viewer than uRollOrder (see
  * VEHICLE_SHADER); or reflected, into the reflection layer, blended,
  * alpha premultiplied. */
-export var BALL_FIELDS = 6;
-export var BALL_VERTEX_SHADER = glsl`#version 300 es
+export const BALL_FIELDS = 6;
+export const BALL_VERTEX_SHADER = glsl`#version 300 es
 ${glslConsts({ BALL_RADIUS })}
 in vec2 aBall;
 in vec4 aTint;
@@ -176,7 +176,7 @@ void main() {
   vMiddle = middle;
   vTint = aTint;
 }`;
-export var BALL_SHADER = glsl`#version 300 es
+export const BALL_SHADER = glsl`#version 300 es
 precision highp float;
 ${glslConsts({ BALL_RADIUS, ROLL_MARK })}
 uniform sampler2D uOrder;

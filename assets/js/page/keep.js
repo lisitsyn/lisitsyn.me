@@ -13,7 +13,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-var KEY = "newMapWindows";
+const KEY = "newMapWindows";
 
 /* Keep `state`, { manager, minimap } (whether each is open), for the next load. */
 export function keepWindows(state) {
@@ -27,7 +27,7 @@ export function keepWindows(state) {
 /* What the last page kept for this one, once, or null. */
 export function keptWindows() {
   try {
-    var kept = window.sessionStorage.getItem(KEY);
+    const kept = window.sessionStorage.getItem(KEY);
     window.sessionStorage.removeItem(KEY);
     return kept ? JSON.parse(kept) : null;
   } catch (e) {

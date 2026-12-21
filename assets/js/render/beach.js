@@ -19,17 +19,17 @@ import { CELL_H, ROW_WATER, mapCells } from "../world/map.js";
 /* The colours of the thin beach in the OpenGFX shore sprites. In the
  * terrain atlas the shader draws with, they become (255, 100 + i, 200),
  * a colour no OpenGFX sprite uses, so the shader finds them. */
-var SAND_COLOURS = [[212, 148, 112], [224, 168, 128], [204, 128, 96], [184, 112, 80], [164, 96, 64], [236, 156, 164], [252, 184, 160]];
-var MARK_R = 255, MARK_G = 100, MARK_B = 200;
+const SAND_COLOURS = [[212, 148, 112], [224, 168, 128], [204, 128, 96], [184, 112, 80], [164, 96, 64], [236, 156, 164], [252, 184, 160]];
+const MARK_R = 255, MARK_G = 100, MARK_B = 200;
 
 /* Mark the beach in the shore row of terrain atlas canvas c, in place. */
 export function markBeach(c) {
-  var key = {};
-  SAND_COLOURS.forEach(function (s, i) { key[(s[0] << 16) | (s[1] << 8) | s[2]] = i; });
-  var ctx = c.getContext("2d"), top = ROW_WATER * CELL_H;
-  var img = ctx.getImageData(0, top, c.width, CELL_H), d = img.data;
-  for (var p = 0; p < d.length; p += 4) {
-    var i = key[(d[p] << 16) | (d[p + 1] << 8) | d[p + 2]];
+  const key = {};
+  SAND_COLOURS.forEach((s, i) => { key[(s[0] << 16) | (s[1] << 8) | s[2]] = i; });
+  const ctx = c.getContext("2d"), top = ROW_WATER * CELL_H;
+  const img = ctx.getImageData(0, top, c.width, CELL_H), d = img.data;
+  for (let p = 0; p < d.length; p += 4) {
+    const i = key[(d[p] << 16) | (d[p + 1] << 8) | d[p + 2]];
     if (i === undefined || d[p + 3] === 0) continue;
     d[p] = MARK_R;
     d[p + 1] = MARK_G + i;
@@ -47,8 +47,8 @@ export function markBeach(c) {
  * the beach is narrow, and the swash runs up to RUNUP at most. The sand
  * always ends short of BEACH_REACH, as grass further than that from the
  * water is taken to be that far. */
-export var BEACH_REACH = 10;
-var SAND_MIN = 0.8, SAND_MAX = 7, WET = 2, WRACK = 3.6, RUNUP = 3.2;
+export const BEACH_REACH = 10;
+const SAND_MIN = 0.8, SAND_MAX = 7, WET = 2, WRACK = 3.6, RUNUP = 3.2;
 
 function glslFloat(v) { return Number.isInteger(v) ? v.toFixed(1) : String(v); }
 
@@ -56,7 +56,7 @@ function glslFloat(v) { return Number.isInteger(v) ? v.toFixed(1) : String(v); }
  * down is sqrt((dv^2 + du^2 / 4) / 2) world units on the ground, as
  * screen u = 2 (y - x) and v = x + y. So BEACH_REACH is up to ROW_REACH
  * pixels across and COLUMN_REACH down. */
-var ROW_REACH = Math.ceil(2 * Math.SQRT2 * BEACH_REACH), COLUMN_REACH = Math.ceil(Math.SQRT2 * BEACH_REACH);
+const ROW_REACH = Math.ceil(2 * Math.SQRT2 * BEACH_REACH), COLUMN_REACH = Math.ceil(Math.SQRT2 * BEACH_REACH);
 
 /* The distance from each pixel of the ground to the nearest water, at
  * one pixel per sprite pixel, in two passes, as distance transforms are
@@ -66,7 +66,7 @@ var ROW_REACH = Math.ceil(2 * Math.SQRT2 * BEACH_REACH), COLUMN_REACH = Math.cei
  * ground is drawn again only when the camera moves, and so are these.
  * isWater (water.js) is given as markTest. Rows are as in a canvas. */
 export function coastShaders(markTest) {
-  var rows = glsl`#version 300 es
+  const rows = glsl`#version 300 es
 precision highp float;
 ${glslConsts({}, { ROW_REACH })}
 uniform sampler2D uGround;
@@ -84,7 +84,7 @@ void main() {
   }
   fragColor = vec4(best / 255.0, 0.0, 0.0, 1.0);
 }`;
-  var columns = glsl`#version 300 es
+  const columns = glsl`#version 300 es
 precision highp float;
 ${glslConsts({ BEACH_REACH }, { COLUMN_REACH })}
 uniform sampler2D uRows;
@@ -100,7 +100,7 @@ void main() {
   }
   fragColor = vec4(clamp(sqrt(best * 0.5) / BEACH_REACH, 0.0, 1.0), 0.0, 0.0, 1.0);
 }`;
-  return { rows: rows, columns: columns };
+  return { rows, columns };
 }
 
 /* GLSL for the pass that shades the ground once per camera move, after
@@ -110,7 +110,7 @@ void main() {
  * has colour g when grassy: the sand, with how far from the water it is
  * as its alpha (d / BEACH_REACH), for the swash; or g with alpha 1 where
  * the beach does not reach. */
-export var BEACH_GLSL = glsl`${glslConsts({ BEACH_REACH, MARK_B, MARK_G, MARK_R, SAND_MAX, SAND_MIN, WET, WRACK })}
+export const BEACH_GLSL = glsl`${glslConsts({ BEACH_REACH, MARK_B, MARK_G, MARK_R, SAND_MAX, SAND_MIN, WET, WRACK })}
 bool isSand(vec3 c) {
   vec3 b = floor(c * 255.0 + 0.5);
   return b.r == MARK_R && b.b == MARK_B && b.g >= MARK_G && b.g < ${glslFloat(MARK_G + SAND_COLOURS.length)};
@@ -150,7 +150,7 @@ vec4 beach(vec3 g, bool grassy, vec2 at, float d, float period) {
  * phase at the shore is `surf` (see the sea shader): each crest reaching
  * the shore, at a whole number of turns, sends the water up the sand
  * quickly, to a height of its own, then lets it drain back slowly. */
-export var SWASH_GLSL = glsl`${glslConsts({ RUNUP })}
+export const SWASH_GLSL = glsl`${glslConsts({ RUNUP })}
 vec3 swash(vec3 c, vec2 at, float d, vec2 uv, float surf, float period) {
   if (d > RUNUP) return c;
   float turns = surf / 6.2831853, f = fract(turns);

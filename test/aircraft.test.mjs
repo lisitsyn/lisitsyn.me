@@ -489,7 +489,7 @@ test("an arrival not cleared by its leg's end holds there on a racetrack away fr
 test("a second aircraft holding at a fix is stacked a level above, and told so", () => {
   const ahead = { place: 0, phase: "arc", side: -1 };
   const a = newArrival(geo, 0, 1600, 2400, 200, 1), b = newArrival(geo, 0, 1700, 2500, 200, 1);
-  let callsB = [];
+  const callsB = [];
   for (let t = 0; t < 40; t += DT) {
     const said = b.call;
     flyArrival(a, DT, [a, b, ahead]);
@@ -525,7 +525,7 @@ test("an aircraft taking off again taxis from terminal 1 to the runway's start, 
     if (a.call && a.call !== said) calls.push(a.call.text);
     if (a.route) {
       if (a.route[0]) seen.add(a.route[0].node);
-      if (a.phase !== "climb" && a.route[0] && a.route[0].takeoff) assert.equal(a.z, 24, "on the ground while it rolls");
+      if (a.phase !== "climb" && a.route[0]?.takeoff) assert.equal(a.z, 24, "on the ground while it rolls");
     }
     if (a.phase === "climb") {
       if (!liftoff) {

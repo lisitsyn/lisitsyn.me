@@ -21,14 +21,14 @@ import { GLOW, GROUND_GLSL, MARK_TEST, NOISE_GLSL, ROLL_GLOW, ROLL_MARK, ROLL_VI
 
 /* The ground's alpha where it is grass, for the composite shader to
  * move it in the wind. */
-var GRASS_ALPHA = 254 / 255;
+const GRASS_ALPHA = 254 / 255;
 /* What alpha stands for a window, 0.02 either side of WINDOW_ALPHA, as
  * the shaders test it; sand keeps WINDOW_CLEAR off it, a little more. */
-var WINDOW_CLEAR = 0.03;
+const WINDOW_CLEAR = 0.03;
 /* White-hot lights are this many times brighter than white than the
  * brightest of the rest (HDR_BOOST in hdr.js): more than any screen
  * shows, so as bright as it goes. */
-var MAX_LIGHT = 6;
+const MAX_LIGHT = 6;
 
 /* Trees sway up to TREE_SWAY sprite pixels at their tops, back and
  * forth TREE_SWAYS times a loop (LOOP_SECONDS), every 3 seconds or so,
@@ -36,24 +36,24 @@ var MAX_LIGHT = 6;
  * sends through the grass (grassRipples() in grass.js) rock them up to
  * TREE_PUSH times as far again as they pass; in all they lean at most
  * TREE_LEAN times TREE_SWAY. */
-var TREE_SWAY = 2, TREE_SWAYS = 90, TREE_SHIMMER = 0.12, TREE_PUSH = 2.5, TREE_LEAN = 2.5;
+const TREE_SWAY = 2, TREE_SWAYS = 90, TREE_SHIMMER = 0.12, TREE_PUSH = 2.5, TREE_LEAN = 2.5;
 
 /* Lit windows at night (citylights.js): WINDOW_LIT of the rooms, each
  * WINDOW_ROOM sprite pixels square, brightened WINDOW_GLOW of the way to
  * as bright as HDR goes. */
-var WINDOW_LIT = 0.55, WINDOW_ROOM = 4, WINDOW_GLOW = 0.5;
+const WINDOW_LIT = 0.55, WINDOW_ROOM = 4, WINDOW_GLOW = 0.5;
 /* A lit window's reflection in the sea (waterfront.js) at its brightest,
  * linear. */
-var REFLECTED_WINDOW = [0.75, 0.48, 0.18];
+const REFLECTED_WINDOW = [0.75, 0.48, 0.18];
 /* And a halo around them: what is within HALO_RINGS rings of
  * HALO_STEP sprite pixels of a lit window, sampled at HALO_POINTS
  * points on each, takes on HALO_LIGHT, the more
  * the nearer and the more of them, as light spilling out of it, fading
  * out softly; in HDR HALO_HDR of the way brighter again. */
-var HALO_RINGS = 3, HALO_STEP = 2.5, HALO_POINTS = 12, HALO_LIGHT = [0.42, 0.28, 0.13], HALO_HDR = 0.8;
+const HALO_RINGS = 3, HALO_STEP = 2.5, HALO_POINTS = 12, HALO_LIGHT = [0.42, 0.28, 0.13], HALO_HDR = 0.8;
 /* The lamps' and headlights' light (citylights.js) on what is under
  * them: its colour times how much of it falls there, at most. */
-var LAMP_LIGHT = [1.1, 0.74, 0.36], HEADLIGHT = [2.4, 2.3, 2.0];
+const LAMP_LIGHT = [1.1, 0.74, 0.36], HEADLIGHT = [2.4, 2.3, 2.0];
 
 /* Grass, with its surface (grass.js), and beaches (beach.js), shaded
  * into a copy of the ground each time the ground is redrawn rather than
@@ -65,7 +65,7 @@ var LAMP_LIGHT = [1.1, 0.74, 0.36], HEADLIGHT = [2.4, 2.3, 2.0];
 /* GLSL: the ground's height (uHeight) at a world point, and the ground
  * point under a sprite pixel; for COMPOSITE_SHADER and
  * SMOOTH_VEHICLE_SHADER, after a uPeriod uniform. */
-var GROUND_POINT_GLSL = `uniform sampler2D uHeight;
+const GROUND_POINT_GLSL = `uniform sampler2D uHeight;
 /* The ground's height at world point w, as World.pixelZ(): corner
  * heights, a level 8 units, between them bilinearly (texel centres are
  * the corners, half a tile from the tiles' middles). */
@@ -93,14 +93,14 @@ vec3 groundPoint(vec2 at) {
  * vehicle on it, not a building or tree, whose walls the beams pass
  * under), by the road vehicles' headlights, as its colour by day lets
  * it be. */
-var NIGHT_LIT_GLSL = `vec3 nightLit(vec3 shown, vec3 g, bool low) {
+const NIGHT_LIT_GLSL = `vec3 nightLit(vec3 shown, vec3 g, bool low) {
   float lamp = texture(uHeight, (g.xy + 8.0) / uPeriod).g;
   float beams = low ? headlightsAt(g.xy) : 0.0;
   return p3Encode(p3Linear(night(shown)) + p3Linear(shown) * (LAMP_LIGHT * lamp + HEADLIGHT * beams));
 }
 `;
 
-export var GRASS_SHADER = glsl`#version 300 es
+export const GRASS_SHADER = glsl`#version 300 es
 precision highp float;
 ${glslConsts({ BEACH_REACH, GRASS_ALPHA, WINDOW_ALPHA, WINDOW_CLEAR })}
 uniform sampler2D uGround;
@@ -139,7 +139,7 @@ void main() {
  * work on a high-density screen, a ninth on a phone. The sea is left
  * clear, alpha 0, for UPSCALE_SHADER to put in. The swash runs up the
  * beaches here, in time with the surf (see the sea shader). */
-export var COMPOSITE_SHADER = glsl`#version 300 es
+export const COMPOSITE_SHADER = glsl`#version 300 es
 precision highp float;
 ${glslConsts({ BEACH_REACH, MAX_LIGHT, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_DIM, SHADOW_MARK, TEXT_MARK, TREE_LEAN, TREE_PUSH, TREE_SHIMMER, TREE_SWAY, TREE_SWAYS, STANDING_MARK, WINDOW_ALPHA, WINDOW_GLOW, WINDOW_LIT, WINDOW_ROOM, LAMP_LIGHT, HEADLIGHT, HALO_HDR, HALO_LIGHT, HALO_STEP }, { EFFECT_TREES, EFFECT_WAVES, MODE_NIGHT, HALO_POINTS, HALO_RINGS })}
 uniform sampler2D uGround;
@@ -346,7 +346,7 @@ void main() {
  * stays as sharp as the sprites and the sea smooth. At night all of it
  * under the moon (night()) but the rising text, which the land marks
  * with alpha TEXT_MARK. */
-export var UPSCALE_SHADER = glsl`#version 300 es
+export const UPSCALE_SHADER = glsl`#version 300 es
 precision highp float;
 uniform sampler2D uLand;
 uniform sampler2D uSea;
@@ -394,7 +394,7 @@ void main() {
  * and at night under the moon and the lamps and, but for what stands
  * (STANDING), the headlights; a light or the money text (GLOW) as bright
  * as HDR goes. */
-export var SMOOTH_VEHICLE_SHADER = glsl`#version 300 es
+export const SMOOTH_VEHICLE_SHADER = glsl`#version 300 es
 precision highp float;
 ${glslConsts({ GLOW, STANDING, ROLL_MARK, LAMP_LIGHT, HEADLIGHT }, { MODE_NIGHT })}
 uniform sampler2D uVehicles;

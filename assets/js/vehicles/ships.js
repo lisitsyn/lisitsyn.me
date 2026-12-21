@@ -15,7 +15,7 @@ import { blinkOn, lightSprite, sheetPixels, shipLightPlan, shipLightSpots } from
 import { MODE_NIGHT, SHOW_SHIPS, isOn } from "../page/settings.js";
 import { litWindows } from "../render/citylights.js";
 
-export var shipMethods = {};
+export const shipMethods = {};
 
 /* Oil tankers, cargo ships and ferries of 1985 wander the open sea: from
  * each tile's middle a ship sails on to a neighbouring sea tile, mostly
@@ -25,21 +25,21 @@ export var shipMethods = {};
  * straight course and slows for a turn, planning SHIP_PLAN tiles ahead. Per ship,
  * the OpenGFX views for Direction N..NW as [w, h, xoffs, yoffs]; printed
  * by tools/build_opengfx_ships.py. */
-var SHIP_VIEWS = [[[19,39,-8,-15],[56,32,-44,-1],[73,18,-35,-6],[56,33,-5,-2],[19,42,-8,-18],[56,33,-44,-4],[73,18,-37,-7],[56,31,-8,0]],[[19,51,-8,-19],[67,41,-62,-3],[86,22,-42,-9],[67,42,-5,-4],[19,53,-8,-25],[66,42,-60,-4],[86,22,-44,-10],[66,42,-3,-3]],[[16,32,-7,-15],[42,28,-44,2],[52,19,-24,-6],[42,25,2,3],[16,26,-7,-12],[42,25,-45,4],[52,19,-26,-8],[42,28,2,1]]];
-var SHIP_CELL_W = 96, SHIP_CELL_H = 56;
+const SHIP_VIEWS = [[[19,39,-8,-15],[56,32,-44,-1],[73,18,-35,-6],[56,33,-5,-2],[19,42,-8,-18],[56,33,-44,-4],[73,18,-37,-7],[56,31,-8,0]],[[19,51,-8,-19],[67,41,-62,-3],[86,22,-42,-9],[67,42,-5,-4],[19,53,-8,-25],[66,42,-60,-4],[86,22,-44,-10],[66,42,-3,-3]],[[16,32,-7,-15],[42,28,-44,2],[52,19,-24,-6],[42,25,2,3],[16,26,-7,-12],[42,25,-45,4],[52,19,-26,-8],[42,28,2,1]]];
+const SHIP_CELL_W = 96, SHIP_CELL_H = 56;
 /* The passenger ships, by row of the sheet, whose windows are lit at
  * night (shipWindows()). */
-var PASSENGER_SHIPS = [2];
+const PASSENGER_SHIPS = [2];
 /* The view whose length is across the screen, sailing E, for lights.js. */
-var SHIP_LIGHT_VIEW = 2;
-var SHIP_SPEED = 12;               // world units per second, under a tile
-var SEA_TILES_PER_SHIP = 200, MAX_SHIPS = 40;
-var KEEP_COURSE = 0.75;            // chance to sail straight on when it can
+const SHIP_LIGHT_VIEW = 2;
+const SHIP_SPEED = 12;               // world units per second, under a tile
+const SEA_TILES_PER_SHIP = 200, MAX_SHIPS = 40;
+const KEEP_COURSE = 0.75;            // chance to sail straight on when it can
 /* A ship with another within SHIP_GAP world units ahead of it, inside
  * AHEAD of straight on (the cosine of the angle), stops, waits
  * SHIP_STOP_SECONDS, then turns round and sails back the way it came.
  * Two ships meeting head on both do. */
-var SHIP_GAP = 24, AHEAD = 0.5, SHIP_STOP_SECONDS = 1.5;
+const SHIP_GAP = 24, AHEAD = 0.5, SHIP_STOP_SECONDS = 1.5;
 
 /* Anchorages, where cargo ships wait off a port as real ones do: off
  * each town by the sea, the open sea tile nearest its centre within
@@ -63,45 +63,45 @@ var SHIP_GAP = 24, AHEAD = 0.5, SHIP_STOP_SECONDS = 1.5;
  * ANCHORED_AT_START ships lie at each anchorage from the start. At night
  * a ship at anchor shows white anchor lights, steady, instead of its red
  * ones. */
-var ANCHORAGE_REACH = 14, ANCHORAGE_OFFSHORE = 5, ANCHORAGE_RADIUS = 3, BERTH_SPACING = 2, ANCHORAGE_MIN_BERTHS = 4;
-var ANCHORING_SHIPS = [0, 1];
-var ANCHOR_REACH = 12, ANCHOR_CHANCE = 10, ANCHOR_REST = 60, ANCHOR_TRIES = 2;
-var ANCHOR_TIME = [90, 300], SWING_SECONDS = 2.5, WIND_SHIFT = 40, ANCHORED_AT_START = 3;
-var YAW = [-2, -1, -1, 0, 1, 1, 2], YAW_SHIFT = [30, 90];
-var ANCHOR_LIGHT = [[255, 255, 255], [225, 220, 190]];
+const ANCHORAGE_REACH = 14, ANCHORAGE_OFFSHORE = 5, ANCHORAGE_RADIUS = 3, BERTH_SPACING = 2, ANCHORAGE_MIN_BERTHS = 4;
+const ANCHORING_SHIPS = [0, 1];
+const ANCHOR_REACH = 12, ANCHOR_CHANCE = 10, ANCHOR_REST = 60, ANCHOR_TRIES = 2;
+const ANCHOR_TIME = [90, 300], SWING_SECONDS = 2.5, WIND_SHIFT = 40, ANCHORED_AT_START = 3;
+const YAW = [-2, -1, -1, 0, 1, 1, 2], YAW_SHIFT = [30, 90];
+const ANCHOR_LIGHT = [[255, 255, 255], [225, 220, 190]];
 /* A ship bound for a berth slows as it nears it: at full speed
  * BERTH_SLOWING world units off, never under BERTH_CREEP a second; it
  * passes those at anchor as close as BERTH_GAP (see SHIP_GAP). */
-var BERTH_SLOWING = 40, BERTH_CREEP = 1, BERTH_GAP = 14;
+const BERTH_SLOWING = 40, BERTH_CREEP = 1, BERTH_GAP = 14;
 
 /* Can ships sail on tile (x, y): open sea, and so are the eight tiles
  * round it, so ships keep at least a tile off any land, and off the
  * Swiss roll (swissroll.js); and within SHIP_REACH tiles of the island,
  * of all the open sea round it, so they stay near it, in view? Worked
  * out once per map, as w.shipWater. */
-var SHIP_REACH = 30;
+const SHIP_REACH = 30;
 function isSea(w, x, y) {
-  var n = w.size - 1, wx = x - Math.floor(x / n) * n, wy = y - Math.floor(y / n) * n;
+  const n = w.size - 1, wx = x - Math.floor(x / n) * n, wy = y - Math.floor(y / n) * n;
   if (!w.shipWater) w.shipWater = shipWater(w);
   return w.shipWater[wx + wy * n] === 1;
 }
 
 function shipWater(w) {
-  var n = w.size - 1, out = new Uint8Array(n * n), island = w.island;
+  const n = w.size - 1, out = new Uint8Array(n * n), island = w.island;
   function open(x, y) {
-    var wx = (x + n) % n, wy = (y + n) % n;
+    const wx = (x + n) % n, wy = (y + n) % n;
     return w.isSea(wx, wy) && !w.isRoll(wx, wy);
   }
   function near(x, y) {
     if (!island) return true;
-    var lo = island.x - SHIP_REACH, hi = island.x + island.size - 1 + SHIP_REACH;
+    const lo = island.x - SHIP_REACH, hi = island.x + island.size - 1 + SHIP_REACH;
     return x >= lo && y >= lo && x < hi && y < hi;
   }
-  for (var y = 0; y < n; y++) {
-    for (var x = 0; x < n; x++) {
-      var clear = near(x, y);
-      for (var dy = -1; dy <= 1 && clear; dy++) {
-        for (var dx = -1; dx <= 1 && clear; dx++) clear = open(x + dx, y + dy);
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      let clear = near(x, y);
+      for (let dy = -1; dy <= 1 && clear; dy++) {
+        for (let dx = -1; dx <= 1 && clear; dx++) clear = open(x + dx, y + dy);
       }
       out[x + y * n] = clear ? 1 : 0;
     }
@@ -112,7 +112,7 @@ function shipWater(w) {
 /* Can a ship sail from tile (x, y) in direction d? Cutting a corner
  * diagonally needs open sea on both sides too. */
 function canSail(w, x, y, d) {
-  var dd = DIR_DELTA[d];
+  const dd = DIR_DELTA[d];
   if (!isSea(w, x + dd[0], y + dd[1])) return false;
   return dd[0] === 0 || dd[1] === 0 || (isSea(w, x + dd[0], y) && isSea(w, x, y + dd[1]));
 }
@@ -120,21 +120,21 @@ function canSail(w, x, y, d) {
 /* The anchorages of world w (see ANCHORAGE_REACH): [{ x, y, berths:
  * [{ x, y, ship }] }], tile coordinates on the map. */
 export function findAnchorages(w) {
-  var n = w.size - 1, out = [];
-  (w.towns || []).forEach(function (town) {
-    var reach = Math.ceil(Math.sqrt(town.radii[0])) + ANCHORAGE_REACH, best = null;
-    for (var y = town.y - reach; y <= town.y + reach; y++) {
-      for (var x = town.x - reach; x <= town.x + reach; x++) {
-        var d = Math.hypot(x - town.x, y - town.y);
+  const n = w.size - 1, out = [];
+  (w.towns || []).forEach((town) => {
+    let reach = Math.ceil(Math.sqrt(town.radii[0])) + ANCHORAGE_REACH, best = null;
+    for (let y = town.y - reach; y <= town.y + reach; y++) {
+      for (let x = town.x - reach; x <= town.x + reach; x++) {
+        const d = Math.hypot(x - town.x, y - town.y);
         if (d > reach || (best && d >= best.d) || !offshore(w, x, y)) continue;
-        var berths = berthsAround(w, x, y);
-        if (berths.length >= ANCHORAGE_MIN_BERTHS) best = { x: x, y: y, d: d, berths: berths };
+        const berths = berthsAround(w, x, y);
+        if (berths.length >= ANCHORAGE_MIN_BERTHS) best = { x, y, d, berths };
       }
     }
     if (!best) return;
-    var wrap = function (v) { return ((v % n) + n) % n; };
-    if (out.some(function (a) { return Math.hypot(a.x - wrap(best.x), a.y - wrap(best.y)) < 2 * ANCHORAGE_RADIUS + BERTH_SPACING; })) return;
-    out.push({ x: wrap(best.x), y: wrap(best.y), berths: best.berths.map(function (b) { return { x: wrap(b[0]), y: wrap(b[1]), ship: null }; }) });
+    const wrap = function (v) { return ((v % n) + n) % n; };
+    if (out.some((a) => Math.hypot(a.x - wrap(best.x), a.y - wrap(best.y)) < 2 * ANCHORAGE_RADIUS + BERTH_SPACING)) return;
+    out.push({ x: wrap(best.x), y: wrap(best.y), berths: best.berths.map((b) => ({ x: wrap(b[0]), y: wrap(b[1]), ship: null })) });
   });
   return out;
 }
@@ -142,17 +142,17 @@ export function findAnchorages(w) {
 /* Whether the open sea reaches ANCHORAGE_OFFSHORE tiles all round
  * (x, y), so an anchorage there lies out in it. */
 function offshore(w, x, y) {
-  for (var dy = -ANCHORAGE_OFFSHORE; dy <= ANCHORAGE_OFFSHORE; dy++) {
-    for (var dx = -ANCHORAGE_OFFSHORE; dx <= ANCHORAGE_OFFSHORE; dx++) if (!isSea(w, x + dx, y + dy)) return false;
+  for (let dy = -ANCHORAGE_OFFSHORE; dy <= ANCHORAGE_OFFSHORE; dy++) {
+    for (let dx = -ANCHORAGE_OFFSHORE; dx <= ANCHORAGE_OFFSHORE; dx++) if (!isSea(w, x + dx, y + dy)) return false;
   }
   return true;
 }
 
 /* The open sea tiles round (cx, cy) a ship may anchor on (see ANCHORAGE_RADIUS), as [x, y]. */
 function berthsAround(w, cx, cy) {
-  var out = [];
-  for (var y = cy - ANCHORAGE_RADIUS; y <= cy + ANCHORAGE_RADIUS; y++) {
-    for (var x = cx - ANCHORAGE_RADIUS; x <= cx + ANCHORAGE_RADIUS; x++) {
+  const out = [];
+  for (let y = cy - ANCHORAGE_RADIUS; y <= cy + ANCHORAGE_RADIUS; y++) {
+    for (let x = cx - ANCHORAGE_RADIUS; x <= cx + ANCHORAGE_RADIUS; x++) {
       if ((x - cx) % BERTH_SPACING || (y - cy) % BERTH_SPACING || Math.hypot(x - cx, y - cy) > ANCHORAGE_RADIUS) continue;
       if (isSea(w, x, y)) out.push([x, y]);
     }
@@ -162,7 +162,7 @@ function berthsAround(w, cx, cy) {
 
 /* From tile a to tile b, across the map's wrap, n tiles a side: [dx, dy]. */
 function across(ax, ay, bx, by, n) {
-  var dx = bx - ax, dy = by - ay;
+  const dx = bx - ax, dy = by - ay;
   return [dx - Math.round(dx / n) * n, dy - Math.round(dy / n) * n];
 }
 
@@ -171,16 +171,16 @@ function across(ax, ay, bx, by, n) {
  * least, of those turning 90 degrees at most if any can; -1 on the
  * berth; null if none brings it nearer. */
 function courseToBerth(w, x, y, d, b) {
-  var n = w.size - 1, to = across(x, y, b.x, b.y, n), now = Math.hypot(to[0], to[1]);
+  const n = w.size - 1, to = across(x, y, b.x, b.y, n), now = Math.hypot(to[0], to[1]);
   if (!to[0] && !to[1]) return -1;
-  var best = null;
-  for (var wide = 0; wide < 2 && best === null; wide++) {
-    for (var turn = 0; turn <= 4; turn++) {
+  let best = null;
+  for (let wide = 0; wide < 2 && best === null; wide++) {
+    for (let turn = 0; turn <= 4; turn++) {
       if (!wide && turn > 2) break;
-      [(d + turn) % 8, (d + 8 - turn) % 8].forEach(function (c) {
+      [(d + turn) % 8, (d + 8 - turn) % 8].forEach((c) => {
         if (!canSail(w, x, y, c)) return;
-        var dd = DIR_DELTA[c], left = Math.hypot(to[0] - dd[0], to[1] - dd[1]);
-        if (left < now - 0.5 && (best === null || left < best.left - 1e-9)) best = { d: c, left: left };
+        const dd = DIR_DELTA[c], left = Math.hypot(to[0] - dd[0], to[1] - dd[1]);
+        if (left < now - 0.5 && (best === null || left < best.left - 1e-9)) best = { d: c, left };
       });
     }
   }
@@ -189,7 +189,7 @@ function courseToBerth(w, x, y, d, b) {
 
 /* Move ship k off the map's edge to the same place on the map. */
 function wrapShip(w, k) {
-  var n = w.size - 1, kx = Math.floor(k.tx / n) * n, ky = Math.floor(k.ty / n) * n;
+  const n = w.size - 1, kx = Math.floor(k.tx / n) * n, ky = Math.floor(k.ty / n) * n;
   k.tx -= kx;
   k.ty -= ky;
   k.x -= kx * 16;
@@ -199,8 +199,8 @@ function wrapShip(w, k) {
 /* The direction to leave tile (x, y) by, coming in direction d. */
 function nextCourse(w, x, y, d) {
   if (Math.random() < KEEP_COURSE && canSail(w, x, y, d)) return d;
-  for (var turn = 1; turn <= 4; turn++) {
-    var ways = [(d + turn) % 8, (d + 8 - turn) % 8].filter(function (n) { return canSail(w, x, y, n); });
+  for (let turn = 1; turn <= 4; turn++) {
+    const ways = [(d + turn) % 8, (d + 8 - turn) % 8].filter((n) => canSail(w, x, y, n));
     if (turn === 1 && canSail(w, x, y, d)) ways.push(d);
     if (ways.length) return ways[Math.floor(Math.random() * ways.length)];
   }
@@ -236,73 +236,69 @@ function nextCourse(w, x, y, d) {
  * columns are the two sides, which give no middle to mirror about; there
  * the reflection is cut HEAD_ON_REFLECTION pixels below the near end, as
  * the hull hides what stands behind that. */
-var HEAD_ON_REFLECTION = 9;
+const HEAD_ON_REFLECTION = 9;
 /* Reflections reach this many times further below the water than the
  * ship stands above it, more than a calm mirror would, so that from high
  * above more of them shows past the hull. */
-var REFLECTION_STRETCH = 1.4;
-var DIR_N = 0, DIR_S = 4;
+const REFLECTION_STRETCH = 1.4;
+const DIR_N = 0, DIR_S = 4;
 function reflections(sprites) {
-  var sheet = document.createElement("canvas");
+  const sheet = document.createElement("canvas");
   sheet.width = sprites.width;
   sheet.height = sprites.height;
-  var sctx = sheet.getContext("2d", { willReadFrequently: true });
+  const sctx = sheet.getContext("2d", { willReadFrequently: true });
   sctx.drawImage(sprites, 0, 0);
-  var cellH = Math.max.apply(null, SHIP_VIEWS.map(function (views) {
-    return Math.max.apply(null, views.map(function (v) { return reflectionHeight(v[1]); }));
-  }));
-  var out = document.createElement("canvas");
-  out.width = SHIP_CELL_W * Math.max.apply(null, SHIP_VIEWS.map(function (views) { return views.length; }));
+  const cellH = Math.max(...SHIP_VIEWS.map((views) => Math.max(...views.map((v) => reflectionHeight(v[1])))));
+  const out = document.createElement("canvas");
+  out.width = SHIP_CELL_W * Math.max(...SHIP_VIEWS.map((views) => views.length));
   out.height = cellH * SHIP_VIEWS.length;
-  var ctx = out.getContext("2d");
-  var cells = SHIP_VIEWS.map(function (views, type) {
-    return views.map(function (v, dir) {
-      var w = v[0], h = v[1], src = sctx.getImageData(dir * SHIP_CELL_W, type * SHIP_CELL_H, w, h).data;
-      var top = [], bottom = [], left = -1, right = -1;
-      for (var x = 0; x < w; x++) {
-        top[x] = bottom[x] = -1;
-        for (var y = 0; y < h; y++) {
-          if (!src[(y * w + x) * 4 + 3]) continue;
-          if (top[x] < 0) top[x] = y;
-          bottom[x] = y;
-        }
-        if (bottom[x] >= 0) {
-          if (left < 0) left = x;
-          right = x;
-        }
+  const ctx = out.getContext("2d");
+  const cells = SHIP_VIEWS.map((views, type) => views.map((v, dir) => {
+    const w = v[0], h = v[1], src = sctx.getImageData(dir * SHIP_CELL_W, type * SHIP_CELL_H, w, h).data;
+    let top = [], bottom = [], left = -1, right = -1;
+    for (let x = 0; x < w; x++) {
+      top[x] = bottom[x] = -1;
+      for (let y = 0; y < h; y++) {
+        if (!src[(y * w + x) * 4 + 3]) continue;
+        if (top[x] < 0) top[x] = y;
+        bottom[x] = y;
       }
-      var headOn = dir === DIR_N || dir === DIR_S;
-      var cx = (left + right) / 2, cy = (bottom[left] + bottom[right]) / 2, tall = Math.max.apply(null, bottom) - Math.min.apply(null, top.filter(function (t) { return t >= 0; })) + 1;
-      var height = reflectionHeight(h), img = ctx.createImageData(w, height), d = img.data;
-      for (x = 0; x < w; x++) {
-        if (bottom[x] < 0) continue;
-        var across = bottom[Math.max(left, Math.min(right, Math.round(2 * cx - x)))];
-        var middle = across < 0 || headOn ? bottom[x] : Math.min(bottom[x], cy + (bottom[x] - across) / 2);
-        /* Each reflection row from the pixel it mirrors, the lower of the
+      if (bottom[x] >= 0) {
+        if (left < 0) left = x;
+        right = x;
+      }
+    }
+    const headOn = dir === DIR_N || dir === DIR_S;
+    const cx = (left + right) / 2, cy = (bottom[left] + bottom[right]) / 2, tall = Math.max(...bottom) - Math.min(...top.filter((t) => t >= 0)) + 1;
+    const height = reflectionHeight(h), img = ctx.createImageData(w, height), d = img.data;
+    for (let x = 0; x < w; x++) {
+      if (bottom[x] < 0) continue;
+      const across = bottom[Math.max(left, Math.min(right, Math.round(2 * cx - x)))];
+      const middle = across < 0 || headOn ? bottom[x] : Math.min(bottom[x], cy + (bottom[x] - across) / 2);
+      /* Each reflection row from the pixel it mirrors, the lower of the
          * two candidates, mirrored about the near edge or the middle. */
-        var length = headOn ? HEAD_ON_REFLECTION : height;
-        for (var ry = bottom[x] + 1; ry < height && ry <= bottom[x] + length; ry++) {
-          var y = -1, water = 0;
-          [bottom[x], middle].forEach(function (wl) {
-            var sy = Math.round(wl - (ry - 1 - wl) / REFLECTION_STRETCH);
-            if (sy > y && sy >= top[x] && (wl === middle ? sy <= middle : sy > middle) && src[(sy * w + x) * 4 + 3]) {
-              y = sy;
-              water = wl;
-            }
-          });
-          if (y < 0) continue;
-          var a = (y * w + x) * 4, b = (ry * w + x) * 4;
-          d[b] = src[a];
-          d[b + 1] = src[a + 1];
-          d[b + 2] = src[a + 2];
-          d[b + 3] = src[a + 3] * Math.max(0, 1 - 0.7 * (ry - water) / (headOn ? HEAD_ON_REFLECTION : tall * REFLECTION_STRETCH));
-        }
+      const length = headOn ? HEAD_ON_REFLECTION : height;
+      for (let ry = bottom[x] + 1; ry < height && ry <= bottom[x] + length; ry++) {
+        let y = -1, water = 0;
+        [bottom[x], middle].forEach((wl) => {
+          const sy = Math.round(wl - (ry - 1 - wl) / REFLECTION_STRETCH);
+          if (sy > y && sy >= top[x] && (wl === middle ? sy <= middle : sy > middle) && src[(sy * w + x) * 4 + 3]) {
+            y = sy;
+            water = wl;
+          }
+        });
+        if (y < 0) continue;
+        const a = (y * w + x) * 4, b = (ry * w + x) * 4;
+        d[b] = src[a];
+        d[b + 1] = src[a + 1];
+        d[b + 2] = src[a + 2];
+        d[b + 3] = src[a + 3] * Math.max(0, 1 - 0.7 * (ry - water) / (headOn ? HEAD_ON_REFLECTION : tall * REFLECTION_STRETCH));
       }
-      ctx.putImageData(img, dir * SHIP_CELL_W, type * cellH);
-      return [dir * SHIP_CELL_W, type * cellH, w, height];
-    });
-  });
-  return { sheet: out, cells: cells };
+    }
+    ctx.putImageData(img, dir * SHIP_CELL_W, type * cellH);
+    return [dir * SHIP_CELL_W, type * cellH, w, height];
+  }));
+  return { sheet: out, cells };
 }
 
 function reflectionHeight(h) {
@@ -314,35 +310,33 @@ shipMethods.attachShips = function (sprites) {
   this.shipReflections = reflections(sprites);
   this.shipWindowSheet = litWindows(sprites, PASSENGER_SHIPS, SHIP_CELL_H);
   /* Where each type's lights go (lights.js), from its view sailing E. */
-  var pix = sheetPixels(sprites);
-  this.shipLightPlans = SHIP_VIEWS.map(function (views, type) {
-    return shipLightPlan(pix, SHIP_LIGHT_VIEW * SHIP_CELL_W, type * SHIP_CELL_H, views[SHIP_LIGHT_VIEW][0], views[SHIP_LIGHT_VIEW][1]);
-  });
-  var w = this.world, tiles = [];
-  for (var t = 0; t < w.ground.length; t++) {
-    var x = t % w.size, y = Math.floor(t / w.size);
-    if (isSea(w, x, y) && DIR_DELTA.some(function (dd, d) { return canSail(w, x, y, d); })) tiles.push(t);
+  const pix = sheetPixels(sprites);
+  this.shipLightPlans = SHIP_VIEWS.map((views, type) => shipLightPlan(pix, SHIP_LIGHT_VIEW * SHIP_CELL_W, type * SHIP_CELL_H, views[SHIP_LIGHT_VIEW][0], views[SHIP_LIGHT_VIEW][1]));
+  const w = this.world, tiles = [];
+  for (let t = 0; t < w.ground.length; t++) {
+    const x = t % w.size, y = Math.floor(t / w.size);
+    if (isSea(w, x, y) && DIR_DELTA.some((dd, d) => canSail(w, x, y, d))) tiles.push(t);
   }
-  var count = Math.min(MAX_SHIPS, Math.round(tiles.length / SEA_TILES_PER_SHIP));
+  const count = Math.min(MAX_SHIPS, Math.round(tiles.length / SEA_TILES_PER_SHIP));
   this.ships = [];
-  for (var i = 0; i < count; i++) {
-    var tile = tiles[Math.floor(Math.random() * tiles.length)];
-    var tx = tile % w.size, ty = (tile - tx) / w.size;
-    var dir = nextCourse(w, tx, ty, Math.floor(Math.random() * 8));
+  for (let i = 0; i < count; i++) {
+    const tile = tiles[Math.floor(Math.random() * tiles.length)];
+    const tx = tile % w.size, ty = (tile - tx) / w.size;
+    const dir = nextCourse(w, tx, ty, Math.floor(Math.random() * 8));
     this.ships.push({
       type: Math.floor(Math.random() * SHIP_VIEWS.length),
-      x: tx * 16 + 8, y: ty * 16 + 8, tx: tx, ty: ty, dir: dir, blink: Math.random(),
+      x: tx * 16 + 8, y: ty * 16 + 8, tx, ty, dir, blink: Math.random(),
     });
   }
   /* Ships already lying at each anchorage. */
   this.anchorages = findAnchorages(w);
   this.shipWind = Math.floor(Math.random() * 8);
-  var free = this.ships.filter(function (k) { return ANCHORING_SHIPS.indexOf(k.type) >= 0; });
-  this.anchorages.forEach(function (a) {
-    for (var i = 0; i < ANCHORED_AT_START && free.length; i++) {
-      var open = a.berths.filter(function (b) { return !b.ship; });
+  const free = this.ships.filter((k) => ANCHORING_SHIPS.includes(k.type));
+  this.anchorages.forEach((a) => {
+    for (let i = 0; i < ANCHORED_AT_START && free.length; i++) {
+      const open = a.berths.filter((b) => !b.ship);
       if (!open.length) break;
-      var k = free.shift(), b = open[Math.floor(Math.random() * open.length)];
+      const k = free.shift(), b = open[Math.floor(Math.random() * open.length)];
       Object.assign(k, { tx: b.x, ty: b.y, x: b.x * 16 + 8, y: b.y * 16 + 8, dir: this.shipWind, berth: b });
       b.ship = k;
       dropAnchor(k);
@@ -350,7 +344,7 @@ shipMethods.attachShips = function (sprites) {
       lieAtAnchor(w, k, 0, this.shipWind, 0);
       k.dir = (this.shipWind + k.yaw + 8) % 8;
     }
-  }, this);
+  });
   this.updateMode();
 };
 
@@ -359,13 +353,13 @@ shipMethods.attachShips = function (sprites) {
 /* Is another of `ships` close ahead of ship k (see SHIP_GAP)? Positions
  * are compared across the map's wrap, `period` world units. */
 function blocked(ships, k, period) {
-  var dd = DIR_DELTA[k.dir], dl = Math.hypot(dd[0], dd[1]);
-  return ships.some(function (j) {
+  const dd = DIR_DELTA[k.dir], dl = Math.hypot(dd[0], dd[1]);
+  return ships.some((j) => {
     if (j === k || j.dir < 0) return false;
-    var dx = j.x - k.x, dy = j.y - k.y;
+    let dx = j.x - k.x, dy = j.y - k.y;
     dx -= Math.round(dx / period) * period;
     dy -= Math.round(dy / period) * period;
-    var d = Math.hypot(dx, dy), gap = k.berth && j.anchored > 0 ? BERTH_GAP : SHIP_GAP;
+    const d = Math.hypot(dx, dy), gap = k.berth && j.anchored > 0 ? BERTH_GAP : SHIP_GAP;
     return d < gap && (dx * dd[0] + dy * dd[1]) / dl > AHEAD * d;
   });
 }
@@ -373,7 +367,7 @@ function blocked(ships, k, period) {
 /* Ship k turns round, to sail back to the middle of the tile it left,
  * pulling away from a standstill and planning its course afresh. */
 function turnBack(w, k) {
-  var dd = DIR_DELTA[k.dir];
+  const dd = DIR_DELTA[k.dir];
   k.tx += dd[0];
   k.ty += dd[1];
   k.dir = (k.dir + 4) % 8;
@@ -385,10 +379,10 @@ function turnBack(w, k) {
 /* Fill ship k's `plan` with the courses it will leave the next SHIP_PLAN
  * tile middles by (nextCourse()), the first the one it is sailing to;
  * planning stops at one with no way on (-1). */
-var SHIP_PLAN = 5;
+const SHIP_PLAN = 5;
 function planCourse(w, k) {
-  var plan = k.plan || (k.plan = []), x = k.tx, y = k.ty, d = k.dir;
-  for (var i = 0; i < plan.length && d >= 0; i++) {
+  let plan = k.plan || (k.plan = []), x = k.tx, y = k.ty, d = k.dir;
+  for (let i = 0; i < plan.length && d >= 0; i++) {
     x += DIR_DELTA[d][0];
     y += DIR_DELTA[d][1];
     d = plan[i];
@@ -397,7 +391,7 @@ function planCourse(w, k) {
     x += DIR_DELTA[d][0];
     y += DIR_DELTA[d][1];
     if (k.berth) {
-      var c = courseToBerth(w, x, y, d, k.berth);
+      const c = courseToBerth(w, x, y, d, k.berth);
       /* No nearer from there: give the berth up. */
       if (c === null) {
         leaveBerth(k);
@@ -417,14 +411,14 @@ function leaveBerth(k) {
 /* At a tile's middle: a free berth for ship k within ANCHOR_REACH among
  * `anchorages`, now and then (see ANCHOR_CHANCE), taken; or nothing. */
 function maybeAnchor(w, k, anchorages, now) {
-  if (!anchorages || !anchorages.length || k.berth || ANCHORING_SHIPS.indexOf(k.type) < 0) return;
+  if (!anchorages || !anchorages.length || k.berth || !ANCHORING_SHIPS.includes(k.type)) return;
   if (now - (k.weighed === undefined ? -Infinity : k.weighed) < ANCHOR_REST || Math.random() * ANCHOR_CHANCE >= 1) return;
-  var n = w.size - 1, best = null;
-  anchorages.forEach(function (a) {
-    a.berths.forEach(function (b) {
+  let n = w.size - 1, best = null;
+  anchorages.forEach((a) => {
+    a.berths.forEach((b) => {
       if (b.ship) return;
-      var to = across(k.tx, k.ty, b.x, b.y, n), d = Math.hypot(to[0], to[1]);
-      if (d <= ANCHOR_REACH && (!best || d < best.d) && reaches(w, k, b)) best = { b: b, d: d };
+      const to = across(k.tx, k.ty, b.x, b.y, n), d = Math.hypot(to[0], to[1]);
+      if (d <= ANCHOR_REACH && (!best || d < best.d) && reaches(w, k, b)) best = { b, d };
     });
   });
   if (!best) return;
@@ -437,9 +431,9 @@ function maybeAnchor(w, k, anchorages, now) {
 /* Whether ship k, at a tile's middle, can steer to berth b
  * (courseToBerth()), its way clear of land. */
 function reaches(w, k, b) {
-  var x = k.tx, y = k.ty, d = k.dir;
-  for (var i = 0; i <= 2 * ANCHOR_REACH; i++) {
-    var c = courseToBerth(w, x, y, d, b);
+  let x = k.tx, y = k.ty, d = k.dir;
+  for (let i = 0; i <= 2 * ANCHOR_REACH; i++) {
+    const c = courseToBerth(w, x, y, d, b);
     if (c === -1) return true;
     if (c === null) return false;
     x += DIR_DELTA[c][0];
@@ -466,7 +460,7 @@ function lieAtAnchor(w, k, dt, wind, now) {
     k.yaw = YAW[Math.floor(Math.random() * YAW.length)];
     k.yawFor = YAW_SHIFT[0] + Math.random() * (YAW_SHIFT[1] - YAW_SHIFT[0]);
   }
-  var to = (wind + k.yaw + 8) % 8;
+  const to = (wind + k.yaw + 8) % 8;
   k.swing += dt;
   if (k.dir !== to && k.swing >= SWING_SECONDS) {
     k.swing = 0;
@@ -477,7 +471,7 @@ function lieAtAnchor(w, k, dt, wind, now) {
   k.anchored = 0;
   leaveBerth(k);
   k.weighed = now;
-  var d = canSail(w, k.tx, k.ty, k.dir) ? k.dir : nextCourse(w, k.tx, k.ty, k.dir);
+  const d = canSail(w, k.tx, k.ty, k.dir) ? k.dir : nextCourse(w, k.tx, k.ty, k.dir);
   if (d >= 0) k.dir = d;
 }
 
@@ -485,15 +479,15 @@ function lieAtAnchor(w, k, dt, wind, now) {
  * at most to the end of its plan. */
 function straightAhead(w, k) {
   planCourse(w, k);
-  var dd = DIR_DELTA[k.dir], step = 16 * Math.hypot(dd[0], dd[1]);
-  var d = Math.hypot((k.tx + dd[0]) * 16 + 8 - k.x, (k.ty + dd[1]) * 16 + 8 - k.y);
-  for (var i = 0; i < k.plan.length && k.plan[i] === k.dir; i++) d += step;
+  const dd = DIR_DELTA[k.dir], step = 16 * Math.hypot(dd[0], dd[1]);
+  let d = Math.hypot((k.tx + dd[0]) * 16 + 8 - k.x, (k.ty + dd[1]) * 16 + 8 - k.y);
+  for (let i = 0; i < k.plan.length && k.plan[i] === k.dir; i++) d += step;
   return d;
 }
 
 shipMethods.updateShips = function (dt) {
-  var w = this.world, ships = this.ships, period = (w.size - 1) * 16, anchorages = this.anchorages;
-  var now = this.shipTime = (this.shipTime || 0) + dt;
+  const w = this.world, ships = this.ships, period = (w.size - 1) * 16, anchorages = this.anchorages;
+  const now = this.shipTime = (this.shipTime || 0) + dt;
   /* The wind the ships at anchor face. */
   if (this.shipWind === undefined) this.shipWind = Math.floor(Math.random() * 8);
   this.windAge = (this.windAge || 0) + dt;
@@ -501,8 +495,8 @@ shipMethods.updateShips = function (dt) {
     this.windAge = 0;
     if (Math.random() < 0.5) this.shipWind = (this.shipWind + (Math.random() < 0.5 ? 1 : 7)) % 8;
   }
-  var wind = this.shipWind;
-  this.ships.forEach(function (k) {
+  const wind = this.shipWind;
+  this.ships.forEach((k) => {
     if (k.dir < 0) return;
     if (k.anchored > 0) return lieAtAnchor(w, k, dt, wind, now);
     /* Stopped for a ship ahead: wait, then turn round. */
@@ -518,19 +512,19 @@ shipMethods.updateShips = function (dt) {
       k.stopped = SHIP_STOP_SECONDS;
       return;
     }
-    var want = speedBeforeTurn(straightAhead(w, k), SHIP_SPEED);
+    let want = speedBeforeTurn(straightAhead(w, k), SHIP_SPEED);
     /* Bound for a berth: slowing to a stop on it over BERTH_SLOWING. */
     if (k.berth) {
-      var to = across(k.x / 16 - 0.5, k.y / 16 - 0.5, k.berth.x, k.berth.y, w.size - 1);
+      const to = across(k.x / 16 - 0.5, k.y / 16 - 0.5, k.berth.x, k.berth.y, w.size - 1);
       want = Math.min(want, Math.max(BERTH_CREEP, SHIP_SPEED * Math.hypot(to[0], to[1]) * 16 / BERTH_SLOWING));
     }
     if (k.speed === undefined) k.speed = Math.min(SHIP_SPEED, want);
     k.speed = nextSpeed(k.speed, want, SHIP_SPEED, dt);
-    var left = k.speed * dt;
+    let left = k.speed * dt;
     while (left > 0 && k.dir >= 0) {
-      var dd = DIR_DELTA[k.dir];
-      var gx = (k.tx + dd[0]) * 16 + 8, gy = (k.ty + dd[1]) * 16 + 8;
-      var dx = gx - k.x, dy = gy - k.y, dist = Math.sqrt(dx * dx + dy * dy);
+      const dd = DIR_DELTA[k.dir];
+      const gx = (k.tx + dd[0]) * 16 + 8, gy = (k.ty + dd[1]) * 16 + 8;
+      const dx = gx - k.x, dy = gy - k.y, dist = Math.sqrt(dx * dx + dy * dy);
       if (dist <= left) {
         k.x = gx;
         k.y = gy;
@@ -560,14 +554,12 @@ shipMethods.updateShips = function (dt) {
  * their position instead, so a turn turns them where they are; raised
  * by SHIP_RISE[type], the middle of all its views' offsets on average,
  * so they sit as high as before. */
-var SHIP_RISE = SHIP_VIEWS.map(function (views) {
-  return views.reduce(function (sum, v) { return sum + v[3] + v[1] / 2; }, 0) / views.length;
-});
+const SHIP_RISE = SHIP_VIEWS.map((views) => views.reduce((sum, v) => sum + v[3] + v[1] / 2, 0) / views.length);
 
 /* Where ship k's sprite goes on the canvas, [x, y], at its copy nearest
  * the camera. */
 shipMethods.shipAt = function (k) {
-  var s = this.scale, o = this.originAt(k.x, k.y), v = SHIP_VIEWS[k.type][k.dir];
+  const s = this.scale, o = this.originAt(k.x, k.y), v = SHIP_VIEWS[k.type][k.dir];
   /* To the screen pixel, so it glides (SMOOTH_VEHICLE_SHADER in land.js). */
   return [o[0] + Math.round(((k.y - k.x) * 2 - v[0] / 2) * s), o[1] + Math.round((k.x + k.y + SHIP_RISE[k.type] - v[1] / 2) * s)];
 };
@@ -576,7 +568,7 @@ shipMethods.shipAt = function (k) {
  * null off screen. */
 shipMethods.shipSprite = function (k) {
   if (k.dir < 0) return null;
-  var s = this.scale, v = SHIP_VIEWS[k.type][k.dir], at = this.shipAt(k), dx = at[0], dy = at[1];
+  const s = this.scale, v = SHIP_VIEWS[k.type][k.dir], at = this.shipAt(k), dx = at[0], dy = at[1];
   if (dx + v[0] * s < 0 || dx > this.canvas.width || dy + v[1] * s < 0 || dy > this.canvas.height) return null;
   return [this.shipSprites, k.dir * SHIP_CELL_W, k.type * SHIP_CELL_H, v[0], v[1], dx, dy, v[0] * s, v[1] * s];
 };
@@ -586,15 +578,15 @@ shipMethods.shipSprite = function (k) {
  * drawImage()'s arguments marked glow. */
 shipMethods.shipWindows = function () {
   if (!this.ships || !this.shipWindowSheet || !isOn(SHOW_SHIPS) || !isOn(MODE_NIGHT)) return [];
-  var out = [];
-  this.ships.forEach(function (k) {
-    if (PASSENGER_SHIPS.indexOf(k.type) < 0) return;
-    var e = this.shipSprite(k);
+  const out = [];
+  this.ships.forEach((k) => {
+    if (!PASSENGER_SHIPS.includes(k.type)) return;
+    const e = this.shipSprite(k);
     if (!e) return;
     e[0] = this.shipWindowSheet;
     e.glow = true;
     out.push(e);
-  }, this);
+  });
   return out;
 };
 
@@ -603,13 +595,13 @@ shipMethods.shipWindows = function () {
  * a ship at anchor's white, steady (ANCHOR_LIGHT). */
 shipMethods.navLights = function () {
   if (!this.ships || !this.shipLightPlans || !isOn(SHOW_SHIPS) || !isOn(MODE_NIGHT)) return [];
-  var out = [], s = this.scale;
-  this.ships.forEach(function (k) {
-    var e = this.shipSprite(k), anchored = k.anchored > 0;
+  const out = [], s = this.scale;
+  this.ships.forEach((k) => {
+    const e = this.shipSprite(k), anchored = k.anchored > 0;
     if (!e || !(anchored || blinkOn(k.blink))) return;
-    var mx = e[5] + Math.round(e[3] / 2) * s, my = e[6] + Math.round(e[4] / 2) * s;
-    shipLightSpots(this.shipLightPlans[k.type], k.dir).forEach(function (p) { out.push(lightSprite(p, mx, my, s, anchored ? ANCHOR_LIGHT : null)); });
-  }, this);
+    const mx = e[5] + Math.round(e[3] / 2) * s, my = e[6] + Math.round(e[4] / 2) * s;
+    shipLightSpots(this.shipLightPlans[k.type], k.dir).forEach((p) => { out.push(lightSprite(p, mx, my, s, anchored ? ANCHOR_LIGHT : null)); });
+  });
   return out;
 };
 
@@ -617,13 +609,13 @@ shipMethods.navLights = function () {
  * [sheet, sx, sy, sw, sh, x, y]: the cell in the reflections' sheet and
  * where it goes, in sprite pixels (see reflectionLayer() in water.js). */
 shipMethods.shipReflectionSprites = function (w, h) {
-  var s = this.scale, out = [], sheet = this.shipReflections.sheet;
-  this.ships.forEach(function (k) {
+  const s = this.scale, out = [], sheet = this.shipReflections.sheet;
+  this.ships.forEach((k) => {
     if (k.dir < 0) return;
-    var c = this.shipReflections.cells[k.type][k.dir], at = this.shipAt(k);
-    var x = Math.floor(at[0] / s), y = Math.floor(at[1] / s);
+    const c = this.shipReflections.cells[k.type][k.dir], at = this.shipAt(k);
+    const x = Math.floor(at[0] / s), y = Math.floor(at[1] / s);
     if (x + c[2] < 0 || x > w || y + c[3] < 0 || y > h) return;
     out.push([sheet, c[0], c[1], c[2], c[3], x, y]);
-  }, this);
+  });
   return out;
 };

@@ -19,14 +19,14 @@ import { NAV_GREEN, blinkOn, lightSprite, sheetPixels, wingtips } from "./lights
 import { MODE_NIGHT, NIGHT_VEIL, SHOW_AIRCRAFT, isOn } from "../page/settings.js";
 import { TEXT_HEIGHT, TEXT_RISE } from "../extras/money.js";
 
-export var aircraftMethods = {};
+export const aircraftMethods = {};
 
 /* Temperate aircraft introduced in the 1980s (src/table/engines.h): YAe46,
  * Dinger 100, Luckett LB-11 and Darwin 400/500 / Airtaxi A31/A32 sprites,
  * and two heavier: the Darwin 300 jumbo and the Yate Haugan supersonic.
  * Per aircraft, the OpenGFX views for Direction N..NW as [w, h, xoffs, yoffs];
  * printed by tools/build_opengfx_aircraft.py. */
-var AIRCRAFT_VIEWS = [
+let AIRCRAFT_VIEWS = [
   [[40, 18, -20, -8], [36, 15, -18, -6], [42, 22, -21, -10], [36, 29, -18, -13], [40, 32, -20, -15], [36, 29, -18, -13], [42, 22, -21, -10], [36, 15, -18, -6]],
   [[38, 25, -19, -11], [43, 23, -21, -10], [55, 21, -27, -9], [43, 30, -21, -14], [38, 35, -19, -16], [43, 30, -21, -14], [55, 21, -27, -9], [43, 23, -21, -10]],
   [[54, 29, -27, -13], [51, 27, -25, -12], [61, 28, -30, -13], [51, 38, -25, -28], [54, 42, -27, -20], [51, 38, -25, -28], [61, 28, -30, -13], [51, 27, -25, -12]],
@@ -39,32 +39,32 @@ var AIRCRAFT_VIEWS = [
  * along the runway. Each view is placed with its middle where the median
  * of its aircraft's views' middles is, so a turn turns it where it is, as
  * the ships are (SHIP_RISE in ships.js). */
-AIRCRAFT_VIEWS = AIRCRAFT_VIEWS.map(function (views) {
-  function median(list) { var l = list.slice().sort(function (a, b) { return a - b; }); return (l[3] + l[4]) / 2; }
-  var mx = median(views.map(function (v) { return v[2] + v[0] / 2; })), my = median(views.map(function (v) { return v[3] + v[1] / 2; }));
-  return views.map(function (v) { return [v[0], v[1], Math.round(mx - v[0] / 2), Math.round(my - v[1] / 2)]; });
+AIRCRAFT_VIEWS = AIRCRAFT_VIEWS.map((views) => {
+  function median(list) { const l = list.slice().sort((a, b) => a - b); return (l[3] + l[4]) / 2; }
+  const mx = median(views.map((v) => v[2] + v[0] / 2)), my = median(views.map((v) => v[3] + v[1] / 2));
+  return views.map((v) => [v[0], v[1], Math.round(mx - v[0] / 2), Math.round(my - v[1] / 2)]);
 });
-export var AIRCRAFT_VIEW_BOXES = AIRCRAFT_VIEWS;
-var AIRCRAFT_CELL_W = 80, AIRCRAFT_CELL_H = 48;
+export const AIRCRAFT_VIEW_BOXES = AIRCRAFT_VIEWS;
+const AIRCRAFT_CELL_W = 80, AIRCRAFT_CELL_H = 48;
 
 /* aircraft.h: planes fly at least AIRCRAFT_MIN_FLYING_ALTITUDE above ground. */
-var FLIGHT_ALTITUDE = 120 + MAX_HEIGHT_LEVEL * 8;
-var FLIGHT_SPEED = 70;                    // world units per second
+const FLIGHT_ALTITUDE = 120 + MAX_HEIGHT_LEVEL * 8;
+const FLIGHT_SPEED = 70;                    // world units per second
 /* The Yate Haugan (SUPERSONIC, its type) cruises at SUPERSONIC_PACE times
  * FLIGHT_SPEED, up at FLIGHT_ALTITUDE: a departure speeds up to it once
  * on its way out, at ACCELERATION; an arrival comes in at it and slows
  * down at SUPERSONIC_SLOWING to FLIGHT_SPEED by where it turns onto the
  * sequencing leg. Breaking through to it, it shows a Mach cone for a
  * moment (machCone()). */
-var SUPERSONIC = 5, SUPERSONIC_PACE = 2, SUPERSONIC_SLOWING = 20;
+const SUPERSONIC = 5, SUPERSONIC_PACE = 2, SUPERSONIC_SLOWING = 20;
 export function cruiseSpeed(type) { return type === SUPERSONIC ? SUPERSONIC_PACE * FLIGHT_SPEED : FLIGHT_SPEED; }
 /* An arrival's speed `left` world units before where it turns in (a.join),
  * slowing down evenly (v squared) to FLIGHT_SPEED there. */
 function inboundSpeed(type, left) {
   return Math.min(cruiseSpeed(type), Math.sqrt(FLIGHT_SPEED * FLIGHT_SPEED + 2 * SUPERSONIC_SLOWING * Math.max(left, 0)));
 }
-export var FIRST_FLIGHT_DELAY = [1000, 3000];    // ms
-export var FLIGHT_INTERVAL = [7000, 15000];      // ms
+export const FIRST_FLIGHT_DELAY = [1000, 3000];    // ms
+export const FLIGHT_INTERVAL = [7000, 15000];      // ms
 
 export function randomBetween(range) { return range[0] + Math.random() * (range[1] - range[0]); }
 
@@ -72,9 +72,9 @@ export function randomBetween(range) { return range[0] + Math.random() * (range[
  * aircraft leaves one from TRAIL_BACK behind its middle, from engines
  * TRAIL_SPREAD apart, by aircraft type, in world units, sinking
  * TRAIL_SINK world units a second. */
-var TRAIL_BACK = [7, 8, 9, 10, 11, 13];
-var TRAIL_SPREAD = [5, 6, 7, 8, 10, 4];
-var TRAIL_SINK = 0.4;
+const TRAIL_BACK = [7, 8, 9, 10, 11, 13];
+const TRAIL_SPREAD = [5, 6, 7, 8, 10, 4];
+const TRAIL_SINK = 0.4;
 
 /* Every flight is an arrival at the City Airport (airport.js): it comes
  * in at cruising height, leaving a contrail, and is sequenced onto the
@@ -98,14 +98,14 @@ var TRAIL_SINK = 0.4;
  * too, is its mirror); TOUCHDOWN from the airport's north corner, which
  * is airport_movement.h _airport_moving_data_city's 14,
  * and the runway runs towards -x. */
-var TOUCHDOWN = [89, 87];
-var SIDE = 1;
-var MERGE = 112;
-var SEQUENCE = [[-60, 176], [60, 176], [150, 86], [150, 64]];
-var SEQUENCE_LEVEL = 72;             // world units above the runway
-var SEPARATION = 320;                // world units of flight
-var GLIDE_SLOPE = 0.75;
-var FLARE = 48;
+const TOUCHDOWN = [89, 87];
+const SIDE = 1;
+const MERGE = 112;
+const SEQUENCE = [[-60, 176], [60, 176], [150, 86], [150, 64]];
+const SEQUENCE_LEVEL = 72;             // world units above the runway
+const SEPARATION = 320;                // world units of flight
+const GLIDE_SLOPE = 0.75;
+const FLARE = 48;
 /* Flying: world units per second sequencing, turning in for the merge,
  * and over the runway's end; how fast it changes speed (per second), how
  * fast it turns (radians a second), and how fast it comes down (world
@@ -115,23 +115,23 @@ var FLARE = 48;
  * FINAL_LOCK of touchdown it is on the centreline. An aircraft not
  * cleared to turn in by the end of its sequencing leg holds there
  * (HOLD_LEG) and tries again. */
-var ARC_SPEED = 52, MERGE_SPEED = 46, TOUCHDOWN_SPEED = 40;
-var ACCELERATION = 10;
-var TURN_RATE = 2.0;
-var DESCENT_RATE = 40;
-var TRACK_GAIN = 1 / 40, TRACK_MAX = 0.3;
-var FINAL_LOCK = 48;
+const ARC_SPEED = 52, MERGE_SPEED = 46, TOUCHDOWN_SPEED = 40;
+const ACCELERATION = 10;
+const TURN_RATE = 2.0;
+const DESCENT_RATE = 40;
+const TRACK_GAIN = 1 / 40, TRACK_MAX = 0.3;
+const FINAL_LOCK = 48;
 /* An aircraft on final within DECISION of touchdown while another is
  * still on the runway (on its row of tiles, RUNWAY_ROW world units from
  * the airport's north corner) goes around: it climbs back up at
  * CLIMB_RATE world units a second, straight ahead to MISSED past the
  * airport's far end, square out to its sequencing leg's line and back
  * along it to its fix, and is sequenced again from there. */
-var DECISION = 40;
-var RUNWAY_ROW = 80;
-var MISSED = 48;
-var CLIMB_RATE = 20;
-var OCTANT = Math.PI / 4;
+const DECISION = 40;
+const RUNWAY_ROW = 80;
+const MISSED = 48;
+const CLIMB_RATE = 20;
+const OCTANT = Math.PI / 4;
 /* Holding, as published on the approach chart: an aircraft not cleared
  * to turn in by its sequencing leg's end holds there, at the holding fix
  * HOLD_NAME. At the fix it turns, the hold's way, onto the outbound leg,
@@ -150,7 +150,7 @@ var OCTANT = Math.PI / 4;
  * the merge point from its fix (mergeRoute()); where none does, the one
  * that keeps farthest off them. The leg, as flown, ends at the hold's
  * fix. */
-var HOLD_LEG = 64, HOLD_STACK = 16, HOLD_NAME = "PURRS", HOLD_TOWN_GAP = 2, HOLD_FACTORY_GAP = 2, HOLD_FINAL_GAP = 40;
+const HOLD_LEG = 64, HOLD_STACK = 16, HOLD_NAME = "PURRS", HOLD_TOWN_GAP = 2, HOLD_FACTORY_GAP = 2, HOLD_FINAL_GAP = 40;
 /* What air traffic control tells an arrival, under its CALLSIGN and a
  * number from CALLSIGN_NUMBERS, rises above it in grey like the money
  * text (money.js), as controllers say it: its fix and level as it sets
@@ -167,13 +167,13 @@ var HOLD_LEG = 64, HOLD_STACK = 16, HOLD_NAME = "PURRS", HOLD_TOWN_GAP = 2, HOLD
  * It starts CALL_RISE world units above the aircraft, which must be
  * CALL_MARGIN sprite pixels in from the screen's sides, and the text's
  * height and rise in from its top, so all of it is seen. */
-var CALLSIGN = "OTD", CALLSIGN_NUMBERS = [10, 99];
-var TEXT_ATC = "#a8a8a8";
-var CALL_WAIT = 2, CALL_RISE = 10, CALL_MARGIN = 80;
-var FEET_SEQUENCE = 4000, FEET_STEP = 16, FEET_STEP_FEET = 1000;
-var RUNWAY = "05", WIND_FROM = [2, 8], WIND_KNOTS = [3, 14];
+const CALLSIGN = "OTD", CALLSIGN_NUMBERS = [10, 99];
+const TEXT_ATC = "#a8a8a8";
+const CALL_WAIT = 2, CALL_RISE = 10, CALL_MARGIN = 80;
+const FEET_SEQUENCE = 4000, FEET_STEP = 16, FEET_STEP_FEET = 1000;
+const RUNWAY = "05", WIND_FROM = [2, 8], WIND_KNOTS = [3, 14];
 /* At most this many aircraft are in the air for the airport at once. */
-var MAX_ARRIVALS = 4;
+const MAX_ARRIVALS = 4;
 /* After touchdown, along _airport_moving_data_city: brake to EXIT_SPEED
  * towards the runway's near end (15) and, without stopping, as an
  * airliner rolls off a runway, turn off it in a curve (15a, 15b, each
@@ -186,8 +186,8 @@ var MAX_ARRIVALS = 4;
  * airport's north corner. It waits STOP_TIME seconds wherever it stops,
  * and rolls off again from CREEP world units per second. On the ground
  * it turns a Direction step every TURN_TIME seconds. */
-var EXIT_SPEED = 12;
-var LANDING_PATH = [[30, 87, EXIT_SPEED, 15], [27, 84, EXIT_SPEED, "15a"], [27, 79, EXIT_SPEED, "15b"], [36, 71, 16, 17], [44, 63, 16, 7], [80, 27, 16, 6], [85, 22, 16, 1], [85, 3, 8, 0]];
+const EXIT_SPEED = 12;
+const LANDING_PATH = [[30, 87, EXIT_SPEED, 15], [27, 84, EXIT_SPEED, "15a"], [27, 79, EXIT_SPEED, "15b"], [36, 71, 16, 17], [44, 63, 16, 7], [80, 27, 16, 6], [85, 22, 16, 1], [85, 3, 8, 0]];
 /* From the centre (7) to each terminal's stand and away again, as
  * _airport_fta_city goes: terminal 1 (2) and back by the centre;
  * terminal 2 (3) by the taxiway (6); then on along LANDING_PATH from
@@ -196,8 +196,8 @@ var LANDING_PATH = [[30, 87, EXIT_SPEED, 15], [27, 84, EXIT_SPEED, "15a"], [27, 
  * (Direction SW or SE, as there), and stands for GATE_TIME seconds. One
  * aircraft to a terminal: it holds it until it rejoins, so no two
  * aircraft ever meet head on, on a way in and out of a terminal. */
-var TAXI_SPEED = 16, SW = 5, SE = 3;
-var GATE_PATHS = [
+const TAXI_SPEED = 16, SW = 5, SE = 3;
+const GATE_PATHS = [
   { to: [], stand: [26, 41, SW, 2], away: [[44, 63, 7]], rejoin: 6 },
   { to: [[80, 27, 6]], stand: [56, 22, SE, 3], away: [[80, 27, 6]], rejoin: 1 },
 ];
@@ -207,21 +207,21 @@ var GATE_PATHS = [
  * brakes to a stop before one it cannot go on from. Positions too close
  * together for two aircraft share a block (BLOCK): the crossing (17) the
  * centre's, and outside the hangar (1) the taxiway's (6). */
-var HANGAR = 0, CENTRE = 7, BLOCK = { 17: 7, 1: 6 };
+const HANGAR = 0, CENTRE = 7, BLOCK = { 17: 7, 1: 6 };
 /* An aircraft keeps the position it leaves until CLEAR world units from
  * it. A stretch longer than HOLD_SHORT_AFTER gets a position of its own
  * HOLD_SHORT before its end, where an aircraft waits to go on, so it
  * does not keep the end for the whole way there. */
-var CLEAR = 16, HOLD_SHORT_AFTER = 40, HOLD_SHORT = 20;
+const CLEAR = 16, HOLD_SHORT_AFTER = 40, HOLD_SHORT = 20;
 /* A landing aircraft that rolls up to a position it cannot take yet,
  * the runway's end still held by the one before it turning off, brakes
  * to a stop BRAKE_SHORT before it, clear of that one's way off. */
-var BRAKE_SHORT = 32;
+const BRAKE_SHORT = 32;
 function blockOf(node) { return node in BLOCK ? BLOCK[node] : node; }
-var GATE_TIME = [8, 14];
-var HANGAR_TILE = [5, 0];
-var TURN_TIME = 0.12;
-var STOP_TIME = 0.6, CREEP = 2;
+const GATE_TIME = [8, 14];
+const HANGAR_TILE = [5, 0];
+const TURN_TIME = 0.12;
+const STOP_TIME = 0.6, CREEP = 2;
 /* Departures: DEPART_SHARE of the aircraft that stand at terminal 1
  * (DEPART_GATE) take off again rather than go to the hangar; not from
  * terminal 2, whose way out to the centre is the hangar's way in, so they
@@ -241,24 +241,24 @@ var STOP_TIME = 0.6, CREEP = 2;
  * FLIGHT_ALTITUDE, straight on for DEPART_STRAIGHT, then turn onto their
  * way out, one of DEPART_HEADINGS, and are gone DEPART_GONE world units
  * from the airport. */
-var DEPART_SHARE = 0.7, DEPART_GATE = 0;
-var DEPART_PATH = [[44, 59, 7], [56, 71, 8], [70, 85, 9], [89, 85, 10]], TAKEOFF_END = [3, 85, 11];
-var HOLDING_POINT = 8, LINE_UP = 9;
+const DEPART_SHARE = 0.7, DEPART_GATE = 0;
+const DEPART_PATH = [[44, 59, 7], [56, 71, 8], [70, 85, 9], [89, 85, 10]], TAKEOFF_END = [3, 85, 11];
+const HOLDING_POINT = 8, LINE_UP = 9;
 /* departLeft() reckons the taxi to the runway's start at DEPART_TAXI
  * world units a second, setting off from a standstill; arrivals and
  * departures keep DEPART_MARGIN seconds clear of each other. */
-var DEPART_TAXI = 10, DEPART_MARGIN = 2;
-var TAKEOFF_ACCEL = 12, LIFTOFF_SPEED = 40, CLIMB_OUT = 22, DEPART_STRAIGHT = 96, DEPART_GONE = 1600;
-var DEPART_HEADINGS = [Math.PI, 3 * Math.PI / 4, -3 * Math.PI / 4, -Math.PI / 2];
+const DEPART_TAXI = 10, DEPART_MARGIN = 2;
+const TAKEOFF_ACCEL = 12, LIFTOFF_SPEED = 40, CLIMB_OUT = 22, DEPART_STRAIGHT = 96, DEPART_GONE = 1600;
+const DEPART_HEADINGS = [Math.PI, 3 * Math.PI / 4, -3 * Math.PI / 4, -Math.PI / 2];
 /* So no two fly out alike: each departure goes straight on for
  * DEPART_STRAIGHT to DEPART_STRAIGHT_MAX before it turns. Its way out is
  * one of the eight headings, as every leg is, so it is drawn facing the
  * way it flies, not sliding sideways. */
-var DEPART_STRAIGHT_MAX = 220;
+const DEPART_STRAIGHT_MAX = 220;
 /* And no two fly in alike: each arrival is turned in no sooner than a
  * random distance, up to VECTOR_LATE, along its sequencing leg, as ATC
  * vectors some in sooner than others. */
-var VECTOR_LATE = 200;
+const VECTOR_LATE = 200;
 
 /* --- Flights --------------------------------------------------------- */
 
@@ -267,10 +267,10 @@ aircraftMethods.attachAircraft = function (sprites) {
   /* Shadows: OpenTTD draws them with PALETTE_TO_TRANSPARENT, which the 32bpp
    * blitters render by darkening what is below to 3/4. Use black silhouettes
    * at 25% opacity for the same effect. */
-  var sil = document.createElement("canvas");
+  const sil = document.createElement("canvas");
   sil.width = sprites.width;
   sil.height = sprites.height;
-  var c = sil.getContext("2d");
+  const c = sil.getContext("2d");
   c.drawImage(sprites, 0, 0);
   c.globalCompositeOperation = "source-in";
   c.fillStyle = "#000";
@@ -282,21 +282,19 @@ aircraftMethods.attachAircraft = function (sprites) {
   this.sky = document.createElement("canvas");
   this.sky.id = "sky";
   this.sky.setAttribute("aria-hidden", "true");
-  var clouds = document.getElementById("clouds");
+  const clouds = document.getElementById("clouds");
   this.canvas.parentNode.insertBefore(this.sky, (clouds || this.canvas).nextSibling);
   /* Where each view's wingtip lights go (lights.js). */
-  var pix = this.planePixels = sheetPixels(sprites);
-  this.planeTips = AIRCRAFT_VIEWS.map(function (views, type) {
-    return views.map(function (v, dir) { return wingtips(pix, dir * AIRCRAFT_CELL_W, type * AIRCRAFT_CELL_H, v[0], v[1], dir); });
-  });
+  const pix = this.planePixels = sheetPixels(sprites);
+  this.planeTips = AIRCRAFT_VIEWS.map((views, type) => views.map((v, dir) => wingtips(pix, dir * AIRCRAFT_CELL_W, type * AIRCRAFT_CELL_H, v[0], v[1], dir)));
 };
 
 /* The airport's north corner in world units, at its copy nearest the
  * camera, and its ground's height; null without one. */
 aircraftMethods.airportCorner = function () {
-  var site = this.world.airport;
+  const site = this.world.airport;
   if (!site) return null;
-  var c = this.nearCamera(site.x * 16, site.y * 16);
+  const c = this.nearCamera(site.x * 16, site.y * 16);
   return [c[0], c[1], site.level * 8];
 };
 
@@ -306,31 +304,31 @@ aircraftMethods.airportCorner = function () {
  * inboundHeadings() allows passes nearest a random point near the
  * screen's middle. With no airport on the map, no aircraft fly. */
 aircraftMethods.launchAircraft = function () {
-  var corner = this.airportCorner();
-  if (!corner || this.aircraft.filter(function (a) { return !a.route && a.phase !== "climb"; }).length >= MAX_ARRIVALS) return;
-  var z = FLIGHT_ALTITUDE + Math.random() * 60;
-  var halfW = this.canvas.width / this.scale / 2, halfH = this.canvas.height / this.scale / 2;
-  var su = this.cu + (Math.random() - 0.5) * halfW, sv = this.cv + (Math.random() - 0.5) * halfH;
+  const corner = this.airportCorner();
+  if (!corner || this.aircraft.filter((a) => !a.route && a.phase !== "climb").length >= MAX_ARRIVALS) return;
+  const z = FLIGHT_ALTITUDE + Math.random() * 60;
+  const halfW = this.canvas.width / this.scale / 2, halfH = this.canvas.height / this.scale / 2;
+  const su = this.cu + (Math.random() - 0.5) * halfW, sv = this.cv + (Math.random() - 0.5) * halfH;
   /* Inverse of RemapCoords() at height z, at the airport's copy. */
-  var cx = (sv + z - su / 2) / 2, cy = (sv + z + su / 2) / 2;
-  var geo = this.approachFor(corner), side = SIDE;
+  const cx = (sv + z - su / 2) / 2, cy = (sv + z + su / 2) / 2;
+  const geo = this.approachFor(corner), side = SIDE;
   /* Back from that point until off screen: a world unit moves the
    * aircraft at least 2 screen pixels, past the screen's half diagonal
    * and the sprite's size. */
-  var start = inboundStart(geo, side, cx, cy, (Math.sqrt(halfW * halfW + halfH * halfH) + 80) / 2);
-  var x = start[0], y = start[1], ux = Math.cos(start[2]), uy = Math.sin(start[2]);
-  var type = Math.floor(Math.random() * AIRCRAFT_VIEWS.length), back = TRAIL_BACK[type];
-  var a = newArrival(geo, type, x, y, z, side, null);
+  const start = inboundStart(geo, side, cx, cy, (Math.sqrt(halfW * halfW + halfH * halfH) + 80) / 2);
+  const x = start[0], y = start[1], ux = Math.cos(start[2]), uy = Math.sin(start[2]);
+  const type = Math.floor(Math.random() * AIRCRAFT_VIEWS.length), back = TRAIL_BACK[type];
+  const a = newArrival(geo, type, x, y, z, side, null);
   /* Where the engines are as the flight starts, when, and how they move:
    * on at its speed, until it slows (updateAircraft()). */
-  var trail = a.trail = {
-    type: type, seed: Math.random(), start: this.skyTime, end: null,
-    x: x - ux * back, y: y - uy * back, z: z, vx: ux * a.v, vy: uy * a.v,
+  const trail = a.trail = {
+    type, seed: Math.random(), start: this.skyTime, end: null,
+    x: x - ux * back, y: y - uy * back, z, vx: ux * a.v, vy: uy * a.v,
   };
   this.contrails.push(trail);
   a.blink = Math.random();
   a.callsign = CALLSIGN + Math.round(randomBetween(CALLSIGN_NUMBERS));
-  say(a, "DIRECT " + FIX_NAMES[side] + ", DESCEND " + feet(SEQUENCE_LEVEL));
+  say(a, `DIRECT ${FIX_NAMES[side]}, DESCEND ${feet(SEQUENCE_LEVEL)}`);
   this.aircraft.push(a);
   this.updateMode();
 };
@@ -339,9 +337,9 @@ aircraftMethods.launchAircraft = function () {
  * corner[0], corner[1] and its ground at corner[2]; with `world`, its
  * hold laid out off the towns (chooseHold()). */
 export function approachGeometry(corner, world) {
-  var tx = corner[0] + TOUCHDOWN[0], ty = corner[1] + TOUCHDOWN[1];
-  var g = {
-    ax: corner[0], ay: corner[1], ground: corner[2], tx: tx, ty: ty, mx: tx + MERGE, my: ty,
+  const tx = corner[0] + TOUCHDOWN[0], ty = corner[1] + TOUCHDOWN[1];
+  const g = {
+    ax: corner[0], ay: corner[1], ground: corner[2], tx, ty, mx: tx + MERGE, my: ty,
     hangar: [corner[0] + HANGAR_TILE[0] * 16, corner[1] + HANGAR_TILE[1] * 16],
   };
   if (world) {
@@ -355,19 +353,19 @@ export function approachGeometry(corner, world) {
  * where, the inbound course, which way it turns, +1 or -1 radians a
  * radian, and the sequencing leg as flown, which ends at the fix. */
 export function holdingFix(g, side) {
-  if (g.holds && g.holds[side]) return g.holds[side];
-  var legs = sequencePath(g, side), fix = legs[legs.length - 1];
-  return { fix: fix, inbound: headingOf(legs[legs.length - 2], fix), turn: side, leg: legs };
+  if (g.holds?.[side]) return g.holds[side];
+  const legs = sequencePath(g, side), fix = legs[legs.length - 1];
+  return { fix, inbound: headingOf(legs[legs.length - 2], fix), turn: side, leg: legs };
 }
 
 /* Hold `hold` as flown, the world points round it every `steps`th of a
  * turn or a leg, from the fix. */
 export function holdTrack(hold, steps) {
-  var p = hold.fix.slice(), h = hold.inbound, track = [p.slice()], r = ARC_SPEED / TURN_RATE;
-  [Math.PI, HOLD_LEG, Math.PI, HOLD_LEG].forEach(function (piece, k) {
-    for (var n = 0; n < steps; n++) {
+  let p = hold.fix.slice(), h = hold.inbound, track = [p.slice()], r = ARC_SPEED / TURN_RATE;
+  [Math.PI, HOLD_LEG, Math.PI, HOLD_LEG].forEach((piece, k) => {
+    for (let n = 0; n < steps; n++) {
       if (k % 2 === 0) {
-        var dh = hold.turn * piece / steps, chord = 2 * r * Math.sin(Math.abs(dh) / 2);
+        const dh = hold.turn * piece / steps, chord = 2 * r * Math.sin(Math.abs(dh) / 2);
         p = [p[0] + Math.cos(h + dh / 2) * chord, p[1] + Math.sin(h + dh / 2) * chord];
         h += dh;
       } else p = [p[0] + Math.cos(h) * piece / steps, p[1] + Math.sin(h) * piece / steps];
@@ -384,43 +382,43 @@ export function holdTrack(hold, steps) {
  * leg's end or up to HOLD_BACK of the leg back from it, every tile,
  * the leg then ending there; its course turned by octants from the leg's
  * there, and round either way. */
-var HOLD_BACK = 0.8;
+const HOLD_BACK = 0.8;
 export function chooseHold(g, side, world) {
-  var usual = holdingFix(g, side), legs = usual.leg, P = (world.size - 1) * 16, options = [];
-  var pieces = [], total = 0;
-  for (var j = 1; j < legs.length; j++) {
-    var length = Math.hypot(legs[j][0] - legs[j - 1][0], legs[j][1] - legs[j - 1][1]);
-    pieces.push({ from: legs[j - 1], to: legs[j], length: length, index: j });
+  const usual = holdingFix(g, side), legs = usual.leg, P = (world.size - 1) * 16, options = [];
+  let pieces = [], total = 0;
+  for (let j = 1; j < legs.length; j++) {
+    const length = Math.hypot(legs[j][0] - legs[j - 1][0], legs[j][1] - legs[j - 1][1]);
+    pieces.push({ from: legs[j - 1], to: legs[j], length, index: j });
     total += length;
   }
-  for (var back = 0; back <= total * HOLD_BACK; back += 16) {
+  for (let back = 0; back <= total * HOLD_BACK; back += 16) {
     /* The point `back` along the leg from its end, and the leg up to it. */
-    var left = back, at = pieces.length - 1;
+    let left = back, at = pieces.length - 1;
     while (at > 0 && left > pieces[at].length) left -= pieces[at--].length;
-    var piece = pieces[at], f = 1 - left / piece.length, course = headingOf(piece.from, piece.to);
-    var fix = [piece.from[0] + (piece.to[0] - piece.from[0]) * f, piece.from[1] + (piece.to[1] - piece.from[1]) * f];
-    var leg = legs.slice(0, piece.index).concat([fix]);
-    for (var k = 0; k < 8; k++) {
-      [side, -side].forEach(function (turn, i) {
-        var inbound = course + k * OCTANT;
-        options.push({ fix: fix, inbound: inbound, turn: turn, leg: leg, off: back / 16 + Math.abs(angleDiff(inbound, course)) * 2 + i });
+    const piece = pieces[at], f = 1 - left / piece.length, course = headingOf(piece.from, piece.to);
+    const fix = [piece.from[0] + (piece.to[0] - piece.from[0]) * f, piece.from[1] + (piece.to[1] - piece.from[1]) * f];
+    const leg = legs.slice(0, piece.index).concat([fix]);
+    for (let k = 0; k < 8; k++) {
+      [side, -side].forEach((turn, i) => {
+        const inbound = course + k * OCTANT;
+        options.push({ fix, inbound, turn, leg, off: back / 16 + Math.abs(angleDiff(inbound, course)) * 2 + i });
       });
     }
   }
-  options.sort(function (a, b) { return a.off - b.off; });
+  options.sort((a, b) => a.off - b.off);
   /* How far point p is, in tiles, from the edge of the nearest town less
    * HOLD_TOWN_GAP, or from the nearest factory or power station's tile
    * less HOLD_FACTORY_GAP; -Infinity over the airport or the final. */
-  var n = world.size - 1;
+  const n = world.size - 1;
   function factoryRoom(p) {
     if (!world.factoryTile) return Infinity;
-    var tx = Math.floor(p[0] / 16), ty = Math.floor(p[1] / 16), reach = HOLD_FACTORY_GAP + 1, least = Infinity;
-    for (var dy = -reach; dy <= reach; dy++) {
-      for (var dx = -reach; dx <= reach; dx++) {
-        var x = ((tx + dx) % n + n) % n, y = ((ty + dy) % n + n) % n;
+    let tx = Math.floor(p[0] / 16), ty = Math.floor(p[1] / 16), reach = HOLD_FACTORY_GAP + 1, least = Infinity;
+    for (let dy = -reach; dy <= reach; dy++) {
+      for (let dx = -reach; dx <= reach; dx++) {
+        const x = ((tx + dx) % n + n) % n, y = ((ty + dy) % n + n) % n;
         if (world.factoryTile[x + y * world.size] < 0) continue;
         /* From p to the nearest point of that tile, in tiles. */
-        var ex = Math.max((tx + dx) * 16 - p[0], 0, p[0] - (tx + dx + 1) * 16), ey = Math.max((ty + dy) * 16 - p[1], 0, p[1] - (ty + dy + 1) * 16);
+        const ex = Math.max((tx + dx) * 16 - p[0], 0, p[0] - (tx + dx + 1) * 16), ey = Math.max((ty + dy) * 16 - p[1], 0, p[1] - (ty + dy + 1) * 16);
         least = Math.min(least, Math.hypot(ex, ey) / 16 - HOLD_FACTORY_GAP);
       }
     }
@@ -429,25 +427,25 @@ export function chooseHold(g, side, world) {
   function room(p) {
     if (p[0] > g.ax - HOLD_FINAL_GAP && p[0] < g.mx + HOLD_FINAL_GAP && Math.abs(p[1] - g.ty) < HOLD_FINAL_GAP) return -Infinity;
     if (p[0] > g.ax - HOLD_FINAL_GAP && p[0] < g.ax + AIRPORT_EXTENT + HOLD_FINAL_GAP && p[1] > g.ay - HOLD_FINAL_GAP && p[1] < g.ay + AIRPORT_EXTENT + HOLD_FINAL_GAP) return -Infinity;
-    return (world.towns || []).reduce(function (least, town) {
-      var dx = p[0] - (town.x * 16 + 8), dy = p[1] - (town.y * 16 + 8);
+    return (world.towns || []).reduce((least, town) => {
+      let dx = p[0] - (town.x * 16 + 8), dy = p[1] - (town.y * 16 + 8);
       dx -= Math.round(dx / P) * P;
       dy -= Math.round(dy / P) * P;
       return Math.min(least, Math.hypot(dx, dy) / 16 - Math.sqrt(town.radii[0]) - HOLD_TOWN_GAP);
     }, factoryRoom(p));
   }
   /* The first clear of them all; or, if none is, the one that keeps farthest off. */
-  var best = null;
-  for (var i = 0; i < options.length; i++) {
+  let best = null;
+  for (const option of options) {
     /* From its fix, on its inbound course, a way in for the merge point. */
-    if (!mergeRoute(g, options[i].fix[0], options[i].fix[1], options[i].inbound, ARC_SPEED)) continue;
-    var track = holdTrack(options[i], 8), mid = track[Math.floor(track.length / 2)];
+    if (!mergeRoute(g, option.fix[0], option.fix[1], option.inbound, ARC_SPEED)) continue;
+    const track = holdTrack(option, 8), mid = track[Math.floor(track.length / 2)];
     /* The middle of the oval too, so no town sits inside it. */
-    var inside = [(options[i].fix[0] + mid[0]) / 2, (options[i].fix[1] + mid[1]) / 2];
-    var least = track.concat([inside]).reduce(function (m, p) { return Math.min(m, room(p)); }, Infinity);
-    var hold = { fix: options[i].fix, inbound: options[i].inbound, turn: options[i].turn, leg: options[i].leg };
+    const inside = [(option.fix[0] + mid[0]) / 2, (option.fix[1] + mid[1]) / 2];
+    const least = track.concat([inside]).reduce((m, p) => Math.min(m, room(p)), Infinity);
+    const hold = { fix: option.fix, inbound: option.inbound, turn: option.turn, leg: option.leg };
     if (least >= 0) return hold;
-    if (!best || least > best.least) best = { hold: hold, least: least };
+    if (!best || least > best.least) best = { hold, least };
   }
   return best ? best.hold : usual;
 }
@@ -455,21 +453,21 @@ export function chooseHold(g, side, world) {
 /* The approach to the airport at `corner` (approachGeometry()), with its
  * hold laid out for this map, worked out once for each place it is. */
 aircraftMethods.approachFor = function (corner) {
-  var key = corner.join(), held = this.approaches || (this.approaches = {});
+  const key = corner.join(), held = this.approaches || (this.approaches = {});
   return held[key] || (held[key] = approachGeometry(corner, this.world));
 };
 
 /* The sequencing leg of `side` (+1 towards +y), its fix first. */
 export function sequencePath(geo, side) {
-  return SEQUENCE.map(function (p) { return [geo.mx + p[0], geo.my + side * p[1]]; });
+  return SEQUENCE.map((p) => [geo.mx + p[0], geo.my + side * p[1]]);
 }
 
 /* The headings an arrival may fly in on to the fix of `side`: the eight,
  * less those that would have it turn back on itself or cross the
  * centreline to its fix. */
 export function inboundHeadings(side) {
-  var all = [];
-  for (var k = -2; k <= 2; k++) if (side * k <= 1) all.push(side * k * OCTANT);
+  const all = [];
+  for (let k = -2; k <= 2; k++) if (side * k <= 1) all.push(side * k * OCTANT);
   return all;
 }
 
@@ -479,13 +477,13 @@ export function inboundHeadings(side) {
  * fix; when none passes it before the fix, `reach` back from the fix on
  * the heading that comes nearest to. */
 export function inboundStart(geo, side, cx, cy, reach) {
-  var fix = sequencePath(geo, side)[0], best = null;
-  inboundHeadings(side).forEach(function (h) {
-    var ux = Math.cos(h), uy = Math.sin(h), dx = fix[0] - cx, dy = fix[1] - cy;
-    var before = dx * ux + dy * uy, off = before >= 0 ? Math.abs(dx * uy - dy * ux) : Infinity;
-    if (!best || off < best.off || (off === Infinity && best.off === Infinity && before > best.before)) best = { h: h, before: before, off: off };
+  let fix = sequencePath(geo, side)[0], best = null;
+  inboundHeadings(side).forEach((h) => {
+    const ux = Math.cos(h), uy = Math.sin(h), dx = fix[0] - cx, dy = fix[1] - cy;
+    const before = dx * ux + dy * uy, off = before >= 0 ? Math.abs(dx * uy - dy * ux) : Infinity;
+    if (!best || off < best.off || (off === Infinity && best.off === Infinity && before > best.before)) best = { h, before, off };
   });
-  var back = Math.max(best.before, 0) + reach;
+  const back = Math.max(best.before, 0) + reach;
   return [fix[0] - Math.cos(best.h) * back, fix[1] - Math.sin(best.h) * back, best.h];
 }
 
@@ -495,16 +493,16 @@ export function inboundStart(geo, side, cx, cy, reach) {
 /* Arrivals land first come, first served: each gets the next place in
  * the queue (queued), and is cleared to merge only after every one ahead
  * of it is (cleared()); one that goes around joins the back of it. */
-var queued = 0;
+let queued = 0;
 
 export function newArrival(geo, type, x, y, z, side, trail) {
-  var path = holdingFix(geo, side).leg, fix = path[0], heading = Math.atan2(fix[1] - y, fix[0] - x);
-  var lead = Math.min(turnLead(FLIGHT_SPEED, angleDiff(headingOf(fix, path[1]), heading)), Math.hypot(fix[0] - x, fix[1] - y));
-  var join = [fix[0] - Math.cos(heading) * lead, fix[1] - Math.sin(heading) * lead];
+  const path = holdingFix(geo, side).leg, fix = path[0], heading = Math.atan2(fix[1] - y, fix[0] - x);
+  const lead = Math.min(turnLead(FLIGHT_SPEED, angleDiff(headingOf(fix, path[1]), heading)), Math.hypot(fix[0] - x, fix[1] - y));
+  const join = [fix[0] - Math.cos(heading) * lead, fix[1] - Math.sin(heading) * lead];
   return {
-    type: type, x: x, y: y, z: z, v: inboundSpeed(type, Math.hypot(join[0] - x, join[1] - y)), heading: heading,
-    dir: directionOf(Math.cos(heading), Math.sin(heading)), turn: 0, geo: geo, ground: geo.ground,
-    hangar: geo.hangar, side: side, fix: fix, join: join,
+    type, x, y, z, v: inboundSpeed(type, Math.hypot(join[0] - x, join[1] - y)), heading,
+    dir: directionOf(Math.cos(heading), Math.sin(heading)), turn: 0, geo, ground: geo.ground,
+    hangar: geo.hangar, side, fix, join,
     prev: fix, path: path.slice(1), phase: "inbound", trail: trail || null, place: ++queued,
     onLeg: 0, vectorAfter: Math.random() * VECTOR_LATE,
   };
@@ -529,16 +527,16 @@ function turnLead(v, dh) { return v / TURN_RATE * Math.tan(Math.min(Math.abs(dh)
  * the smaller. Null when the legs are too short for their turns or the
  * second would meet the centreline at more than 45 degrees. */
 export function mergeRoute(geo, x, y, h, v) {
-  var m = [geo.mx, geo.my], bearing = Math.atan2(m[1] - y, m[0] - x);
-  var lo = Math.floor(bearing / OCTANT) * OCTANT, hi = lo + OCTANT;
-  var first = Math.abs(angleDiff(lo, h)) <= Math.abs(angleDiff(hi, h)) ? lo : hi, second = first === lo ? hi : lo;
-  var l0 = turnLead(v, angleDiff(first, h)), c = [x + Math.cos(h) * l0, y + Math.sin(h) * l0];
+  const m = [geo.mx, geo.my], bearing = Math.atan2(m[1] - y, m[0] - x);
+  const lo = Math.floor(bearing / OCTANT) * OCTANT, hi = lo + OCTANT;
+  const first = Math.abs(angleDiff(lo, h)) <= Math.abs(angleDiff(hi, h)) ? lo : hi, second = first === lo ? hi : lo;
+  const l0 = turnLead(v, angleDiff(first, h)), c = [x + Math.cos(h) * l0, y + Math.sin(h) * l0];
   /* m - c = a (first) + b (second). */
-  var dx = m[0] - c[0], dy = m[1] - c[1], det = Math.cos(first) * Math.sin(second) - Math.sin(first) * Math.cos(second);
-  var a = (dx * Math.sin(second) - dy * Math.cos(second)) / det, b = (Math.cos(first) * dy - Math.sin(first) * dx) / det;
-  var l1 = turnLead(v, angleDiff(second, first)), l2 = turnLead(v, angleDiff(Math.PI, second));
+  const dx = m[0] - c[0], dy = m[1] - c[1], det = Math.cos(first) * Math.sin(second) - Math.sin(first) * Math.cos(second);
+  const a = (dx * Math.sin(second) - dy * Math.cos(second)) / det, b = (Math.cos(first) * dy - Math.sin(first) * dx) / det;
+  const l1 = turnLead(v, angleDiff(second, first)), l2 = turnLead(v, angleDiff(Math.PI, second));
   if (Math.abs(angleDiff(Math.PI, second)) > OCTANT + 1e-9 || a < l0 + l1 || b < l1 + l2) return null;
-  var corner = [c[0] + Math.cos(first) * a, c[1] + Math.sin(first) * a];
+  const corner = [c[0] + Math.cos(first) * a, c[1] + Math.sin(first) * a];
   return { path: [c, corner, m, [geo.tx, geo.ty]], length: l0 + a + b + MERGE };
 }
 
@@ -546,13 +544,13 @@ export function mergeRoute(geo, x, y, h, v) {
  * the merge point, or that would be if it turned in now (Infinity when
  * it cannot). */
 export function toTouchdown(a) {
-  var g = a.geo;
+  const g = a.geo;
   if (a.phase !== "merge") {
-    var r = mergeRoute(g, a.x, a.y, a.heading, a.v);
+    const r = mergeRoute(g, a.x, a.y, a.heading, a.v);
     return r ? r.length : Infinity;
   }
-  var d = 0, p = [a.x, a.y];
-  a.path.forEach(function (q) { d += Math.hypot(q[0] - p[0], q[1] - p[1]); p = q; });
+  let d = 0, p = [a.x, a.y];
+  a.path.forEach((q) => { d += Math.hypot(q[0] - p[0], q[1] - p[1]); p = q; });
   return d;
 }
 
@@ -561,7 +559,7 @@ export function toTouchdown(a) {
  * SEPARATION ahead of or behind it, counting one still on the runway as
  * at touchdown? */
 function cleared(a, length, all) {
-  return all.every(function (b) {
+  return all.every((b) => {
     if (b === a) return true;
     if (b.departing && b.ready) return departureAllows(b, a, length, all);
     /* Ahead in the queue and not on final yet. */
@@ -580,9 +578,9 @@ function cleared(a, length, all) {
  * no sooner than it has lifted off. */
 function departureAllows(b, a, length, all) {
   if (!b.route || !b.ready) return true;
-  var g = b.geo, wait = 0, onRunway = b.at === LINE_UP || b.next === LINE_UP || b.at === DEPART_PATH[2][2] || b.next === DEPART_PATH[2][2] || b.route[0].takeoff;
+  let g = b.geo, wait = 0, onRunway = b.at === LINE_UP || b.next === LINE_UP || b.at === DEPART_PATH[2][2] || b.next === DEPART_PATH[2][2] || b.route[0].takeoff;
   if (!onRunway) {
-    all.forEach(function (c) {
+    all.forEach((c) => {
       if (c === a || c === b) return;
       if (c.phase === "merge") wait = Math.max(wait, toTouchdown(c) / TOUCHDOWN_SPEED + RUNWAY_CLEAR);
       else if (c.route && !c.ready && c.y >= g.ay + RUNWAY_ROW) wait = Math.max(wait, runwayLeft(c, all));
@@ -600,15 +598,15 @@ function departureAllows(b, a, length, all) {
  * it has left of that (runwayLeft()). And it is still MIN_SPACING behind
  * the one ahead in the air. The queue is kept, and those behind it as
  * cleared() has them. */
-var LIKELY_MARGIN = 1, MIN_SPACING = 160;
+const LIKELY_MARGIN = 1, MIN_SPACING = 160;
 export function likelyClear(a, length, all) {
-  var arrives = (length - DECISION) / MERGE_SPEED;
-  return all.every(function (b) {
+  const arrives = (length - DECISION) / MERGE_SPEED;
+  return all.every((b) => {
     if (b === a) return true;
     if (b.departing && b.ready) return departureAllows(b, a, length, all);
     if (!b.route && b.phase !== "merge" && b.place < a.place) return false;
     if (b.phase === "merge") {
-      var ahead = toTouchdown(b);
+      const ahead = toTouchdown(b);
       if (ahead > length) return ahead - length >= SEPARATION;
       return length - ahead >= MIN_SPACING && arrives >= ahead / TOUCHDOWN_SPEED + RUNWAY_CLEAR + LIKELY_MARGIN;
     }
@@ -625,9 +623,7 @@ export function runwayLeft(b, all) {
   if (b.departing && b.ready) return departLeft(b);
   all = all || [];
   if (!b.route || !b.route.length) return 0;
-  return (b.hold > 0 ? b.hold : 0) + offRunway(b.x, b.y, b.v, b.dir, b.route, b.geo.ay + RUNWAY_ROW, function (q) {
-    return q.node === b.next || q.node === b.at ? 0 : freeIn(b, q.node, all);
-  });
+  return (b.hold > 0 ? b.hold : 0) + offRunway(b.x, b.y, b.v, b.dir, b.route, b.geo.ay + RUNWAY_ROW, (q) => q.node === b.next || q.node === b.at ? 0 : freeIn(b, q.node, all));
 }
 
 /* How long an aircraft at (x, y), rolling at v facing Direction dir, takes
@@ -636,15 +632,15 @@ export function runwayLeft(b, all) {
  * for, turning standing where it is more than a Direction step off, and
  * standing where it stops; plus wait(q) before going on to each point q. */
 function offRunway(x, y, v, dir, route, row, wait) {
-  var t = 0;
-  for (var i = 0; i < route.length && y >= row; i++) {
-    var q = route[i], len = Math.hypot(q.x - x, q.y - y), d = len > 0 ? directionOf(q.x - x, q.y - y) : dir;
+  let t = 0;
+  for (let i = 0; i < route.length && y >= row; i++) {
+    const q = route[i], len = Math.hypot(q.x - x, q.y - y), d = len > 0 ? directionOf(q.x - x, q.y - y) : dir;
     t += wait(q);
     if (dirSteps(dir, d) > 1) {
       t += dirSteps(dir, d) * TURN_TIME;
       v = 0;
     }
-    var to = Math.max(q.v, CREEP), time = 2 * len / Math.max(v + to, CREEP);
+    let to = Math.max(q.v, CREEP), time = 2 * len / Math.max(v + to, CREEP);
     /* Off the runway part of the way along. */
     if (q.y < row) time *= (y - row) / (y - q.y);
     t += time;
@@ -659,22 +655,20 @@ function offRunway(x, y, v, dir, route, row, wait) {
 
 /* How long a landing is on the runway after touching down, at
  * TOUCHDOWN_SPEED, with nothing in its way. */
-var RUNWAY_CLEAR = offRunway(TOUCHDOWN[0], TOUCHDOWN[1], TOUCHDOWN_SPEED, directionOf(-1, 0), LANDING_PATH.map(function (p) {
-  return { x: p[0], y: p[1], v: p[2] };
-}), RUNWAY_ROW, function () { return 0; });
+const RUNWAY_CLEAR = offRunway(TOUCHDOWN[0], TOUCHDOWN[1], TOUCHDOWN_SPEED, directionOf(-1, 0), LANDING_PATH.map((p) => ({ x: p[0], y: p[1], v: p[2] })), RUNWAY_ROW, () => 0);
 
 /* How long until position `node` is free for aircraft b (nodeFree()):
  * until each other aircraft holding its block has passed on through it
  * and CLEAR beyond, at EST_TAXI world units a second, stopping where it
  * stops; Infinity if one stands waiting itself. */
-var EST_TAXI = 12;
+const EST_TAXI = 12;
 function freeIn(b, node, all) {
   if (nodeFree(b, node, all)) return 0;
-  var k = blockOf(node), most = 0;
-  all.forEach(function (h) {
+  let k = blockOf(node), most = 0;
+  all.forEach((h) => {
     if (h === b || !h.route || !h.route.length) return;
-    var into = [h.at, h.next].some(function (n) { return n !== null && n !== undefined && blockOf(n) === k; });
-    var gone = h.left ? Math.hypot(h.x - h.left.x, h.y - h.left.y) : Infinity;
+    const into = [h.at, h.next].some((n) => n !== null && n !== undefined && blockOf(n) === k);
+    const gone = h.left ? Math.hypot(h.x - h.left.x, h.y - h.left.y) : Infinity;
     if (!into && !(h.left && blockOf(h.left.node) === k && gone < CLEAR)) return;
     if (!into) {
       most = Math.max(most, (CLEAR - gone) / EST_TAXI);
@@ -684,9 +678,9 @@ function freeIn(b, node, all) {
       most = Infinity;
       return;
     }
-    var t = h.hold > 0 ? h.hold : 0, x = h.x, y = h.y;
-    for (var i = 0; i < h.route.length; i++) {
-      var q = h.route[i], d = Math.hypot(q.x - x, q.y - y);
+    let t = h.hold > 0 ? h.hold : 0, x = h.x, y = h.y;
+    for (let i = 0; i < h.route.length; i++) {
+      const q = h.route[i], d = Math.hypot(q.x - x, q.y - y);
       if (blockOf(q.node) !== k) {
         t += Math.min(d, CLEAR) / EST_TAXI;
         break;
@@ -707,12 +701,12 @@ function turnIn(a, way) {
   a.path = way.path;
   a.holding = null;
   a.level = SEQUENCE_LEVEL;
-  say(a, "TURN " + (angleDiff(headingOf(way.path[0], way.path[1]), a.heading) > 0 ? "LEFT" : "RIGHT") + " DIRECT MERGE");
+  say(a, `TURN ${angleDiff(headingOf(way.path[0], way.path[1]), a.heading) > 0 ? "LEFT" : "RIGHT"} DIRECT MERGE`);
 }
 
 /* Turn aircraft a towards heading h, at most TURN_RATE * dt. */
 function turnTowards(a, h, dt) {
-  var d = angleDiff(h, a.heading), max = TURN_RATE * dt;
+  const d = angleDiff(h, a.heading), max = TURN_RATE * dt;
   a.heading += Math.max(-max, Math.min(max, d));
 }
 
@@ -720,16 +714,16 @@ function turnTowards(a, h, dt) {
  * seconds: onto the next leg as it nears their corner, back onto its leg
  * when off it. Returns false past the end of the last leg. */
 function followLegs(a, dt) {
-  var h = headingOf(a.prev, a.path[0]);
+  let h = headingOf(a.prev, a.path[0]);
   while (a.path.length > 1) {
-    var next = headingOf(a.path[0], a.path[1]);
-    var left = (a.path[0][0] - a.x) * Math.cos(h) + (a.path[0][1] - a.y) * Math.sin(h);
+    const next = headingOf(a.path[0], a.path[1]);
+    const left = (a.path[0][0] - a.x) * Math.cos(h) + (a.path[0][1] - a.y) * Math.sin(h);
     if (left > turnLead(a.v, angleDiff(next, h))) break;
     a.prev = a.path.shift();
     a.turning = true;
     h = next;
   }
-  var off = (a.y - a.prev[1]) * Math.cos(h) - (a.x - a.prev[0]) * Math.sin(h);
+  const off = (a.y - a.prev[1]) * Math.cos(h) - (a.x - a.prev[0]) * Math.sin(h);
   if (a.turning && Math.abs(angleDiff(h, a.heading)) < 0.05) a.turning = false;
   turnTowards(a, a.turning ? h : h - Math.max(-TRACK_MAX, Math.min(TRACK_MAX, off * TRACK_GAIN)), dt);
   return (a.path[0][0] - a.x) * Math.cos(h) + (a.path[0][1] - a.y) * Math.sin(h) > 0 || a.path.length > 1;
@@ -737,15 +731,15 @@ function followLegs(a, dt) {
 
 /* Have air traffic control tell aircraft a `text`, after its callsign. */
 function say(a, text) {
-  a.call = { text: (a.callsign ? a.callsign + " " : "") + text, age: 0 };
+  a.call = { text: (a.callsign ? `${a.callsign} ` : "") + text, age: 0 };
 }
 
 /* Whether aircraft a, on final, must go around: another will still be
  * on the runway (runwayLeft()) when a touches down. Should it be on it
  * longer after all, a brakes short of it and waits (flyLanding()). */
 function mustGoAround(a, all) {
-  var g = a.geo, arrives = Math.max(a.x - g.tx, 0) / Math.max(a.v, TOUCHDOWN_SPEED);
-  return all.some(function (b) {
+  const g = a.geo, arrives = Math.max(a.x - g.tx, 0) / Math.max(a.v, TOUCHDOWN_SPEED);
+  return all.some((b) => {
     if (b === a || !b.route || b.y < g.ay + RUNWAY_ROW) return false;
     return runwayLeft(b, all) > arrives;
   });
@@ -762,10 +756,11 @@ function feet(level) {
 function enterHold(a, all) {
   a.phase = "hold";
   a.holding = { stage: 0, done: 0 };
-  var taken = all.filter(function (b) { return b !== a && b.phase === "hold" && b.side === a.side; }).map(function (b) { return b.level; });
-  for (var level = SEQUENCE_LEVEL; taken.indexOf(level) >= 0; level += HOLD_STACK);
+  const taken = all.filter((b) => b !== a && b.phase === "hold" && b.side === a.side).map((b) => b.level);
+  let level = SEQUENCE_LEVEL;
+  while (taken.includes(level)) level += HOLD_STACK;
   a.level = level;
-  say(a, "HOLD AT " + HOLD_NAME + (level > SEQUENCE_LEVEL ? ", MAINTAIN " + feet(level) : " AS PUBLISHED"));
+  say(a, `HOLD AT ${HOLD_NAME}${level > SEQUENCE_LEVEL ? `, MAINTAIN ${feet(level)}` : " AS PUBLISHED"}`);
 }
 
 /* Fly aircraft a round its hold (HOLD_LEG) for dt seconds, among all
@@ -773,14 +768,14 @@ function enterHold(a, all) {
  * way it comes, 1 the outbound leg, 2 the turn inbound, 3 the inbound
  * leg to the fix. */
 function flyHold(a, dt, all) {
-  var h = a.holding, hold = holdingFix(a.geo, a.side), way;
+  let h = a.holding, hold = holdingFix(a.geo, a.side), way;
   if (h.stage === 0 || h.stage === 2) {
     /* The hold's way round, as far as onto the leg's course. */
     if (h.need === undefined) {
-      var want = hold.inbound + (h.stage === 0 ? Math.PI : 0);
+      const want = hold.inbound + (h.stage === 0 ? Math.PI : 0);
       h.need = ((hold.turn * (want - a.heading)) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
     }
-    var turn = Math.min(TURN_RATE * dt, h.need - h.done);
+    const turn = Math.min(TURN_RATE * dt, h.need - h.done);
     a.heading += hold.turn * turn;
     h.done += turn;
     if (h.done < h.need) return;
@@ -812,14 +807,14 @@ function flyHold(a, dt, all) {
 /* The tower's calls to aircraft a on its way in: cleared for the ILS
  * approach once it heads for the merge point, to land once past it. */
 function callFinal(a) {
-  var calls = a.towerCalls || (a.towerCalls = {});
+  const calls = a.towerCalls || (a.towerCalls = {});
   if (!calls.ils && a.path.length <= 2) {
     calls.ils = true;
-    say(a, "CLEARED ILS " + RUNWAY);
+    say(a, `CLEARED ILS ${RUNWAY}`);
   } else if (!calls.land && a.path.length <= 1) {
     calls.land = true;
-    var from = Math.round(randomBetween(WIND_FROM)) * 10, knots = Math.round(randomBetween(WIND_KNOTS));
-    say(a, "RUNWAY " + RUNWAY + " CLEARED TO LAND, WIND " + String(from).padStart(3, "0") + " " + knots);
+    const from = Math.round(randomBetween(WIND_FROM)) * 10, knots = Math.round(randomBetween(WIND_KNOTS));
+    say(a, `RUNWAY ${RUNWAY} CLEARED TO LAND, WIND ${String(from).padStart(3, "0")} ${knots}`);
   }
 }
 
@@ -827,10 +822,10 @@ function callFinal(a) {
  * centreline to MISSED past the airport, square out to the line of the
  * sequencing leg of its side, and back along it to the fix. */
 function goAround(a) {
-  var g = a.geo, x = g.ax - MISSED, y = g.ty + a.side * SEQUENCE[0][1];
+  const g = a.geo, x = g.ax - MISSED, y = g.ty + a.side * SEQUENCE[0][1];
   a.phase = "goaround";
   a.place = ++queued;
-  say(a, "GO AROUND, CLIMB " + feet(SEQUENCE_LEVEL));
+  say(a, `GO AROUND, CLIMB ${feet(SEQUENCE_LEVEL)}`);
   a.level = SEQUENCE_LEVEL;
   a.towerCalls = null;
   a.onLeg = 0;
@@ -845,9 +840,9 @@ function goAround(a) {
 export function flyArrival(a, dt, all) {
   if (a.phase === "climb") return flyDeparture(a, dt);
   if (a.route) return flyLanding(a, dt, all);
-  var g = a.geo, step;
+  let g = a.geo, step;
   if (a.phase === "inbound") {
-    var ex = a.join[0] - a.x, ey = a.join[1] - a.y, left = Math.hypot(ex, ey);
+    const ex = a.join[0] - a.x, ey = a.join[1] - a.y, left = Math.hypot(ex, ey);
     /* At its cruising speed, slowing down to FLIGHT_SPEED by the join. */
     a.v = inboundSpeed(a.type, left);
     step = a.v * dt;
@@ -864,7 +859,7 @@ export function flyArrival(a, dt, all) {
   }
   if (a.phase === "goaround" && a.prev === a.fix) a.phase = "arc";
   if (a.phase === "arc") {
-    var way = mergeRoute(g, a.x, a.y, a.heading, a.v);
+    const way = mergeRoute(g, a.x, a.y, a.heading, a.v);
     a.onLeg = (a.onLeg || 0) + a.v * dt;
     if (way && !a.turning && a.onLeg >= (a.vectorAfter || 0) && cleared(a, way.length, all)) turnIn(a, way);
     else if (!followLegs(a, dt)) {
@@ -875,13 +870,13 @@ export function flyArrival(a, dt, all) {
   } else if (a.phase === "hold") flyHold(a, dt, all);
   if (a.phase === "merge") callFinal(a);
   if (a.phase === "merge" && a.x - g.tx <= DECISION && mustGoAround(a, all)) goAround(a);
-  var along = a.x - g.tx, target = a.phase !== "merge" ? ARC_SPEED
+  let along = a.x - g.tx, target = a.phase !== "merge" ? ARC_SPEED
     : along < MERGE ? TOUCHDOWN_SPEED + (MERGE_SPEED - TOUCHDOWN_SPEED) * Math.max(along, 0) / MERGE : MERGE_SPEED;
   a.v += Math.max(-ACCELERATION * dt, Math.min(ACCELERATION * dt, target - a.v));
   step = a.v * dt;
   if (a.phase === "merge" && along <= FINAL_LOCK) {
     /* On the centreline: what is left off it closes by touchdown. */
-    var next = Math.max(along - step, 0);
+    const next = Math.max(along - step, 0);
     a.y = g.ty + (a.y - g.ty) * (along > 0 ? next / along : 0);
     a.x = g.tx + next;
     a.heading = Math.PI;
@@ -892,7 +887,7 @@ export function flyArrival(a, dt, all) {
   }
   a.dir = directionOf(Math.cos(a.heading), Math.sin(a.heading));
   along = a.x - g.tx;
-  var level = g.ground + (a.phase === "merge" ? Math.min(SEQUENCE_LEVEL, glideHeight(Math.max(along, 0))) : a.level || SEQUENCE_LEVEL);
+  const level = g.ground + (a.phase === "merge" ? Math.min(SEQUENCE_LEVEL, glideHeight(Math.max(along, 0))) : a.level || SEQUENCE_LEVEL);
   a.z = a.z > level ? Math.max(level, a.z - DESCENT_RATE * dt) : Math.min(level, a.z + CLIMB_RATE * dt);
   if (a.phase === "merge" && along <= 0) {
     /* Touchdown. */
@@ -901,7 +896,7 @@ export function flyArrival(a, dt, all) {
     a.y = g.ty;
     a.z = g.ground;
     a.heading = Math.PI;
-    var gate = freeGate(a, all);
+    const gate = freeGate(a, all);
     /* Whether it takes off again: as set (a.departs), else by chance. */
     a.departing = gate === DEPART_GATE && (a.departs !== undefined ? a.departs : Math.random() < DEPART_SHARE);
     a.route = landingRoute(g, gate, a.departing);
@@ -914,9 +909,7 @@ export function flyArrival(a, dt, all) {
 
 /* A terminal no other aircraft holds, picked at random, or null. */
 function freeGate(a, all) {
-  var free = GATE_PATHS.map(function (_, k) { return k; }).filter(function (k) {
-    return (all || []).every(function (b) { return b === a || b.gate !== k; });
-  });
+  const free = GATE_PATHS.map((_, k) => k).filter((k) => (all || []).every((b) => b === a || b.gate !== k));
   if (!free.length) return null;
   a.gate = free[Math.floor(Math.random() * free.length)];
   return a.gate;
@@ -926,32 +919,32 @@ function freeGate(a, all) {
  * terminal `gate` (GATE_PATHS) or, with none free, straight there; as
  * points { x, y, v }, a stand's also { face, hold, gate }. */
 export function landingRoute(g, gate, depart) {
-  function at(p, v, node) { return { x: g.ax + p[0], y: g.ay + p[1], v: v, node: node }; }
+  function at(p, v, node) { return { x: g.ax + p[0], y: g.ay + p[1], v, node }; }
   function taxi(p) { return at(p, TAXI_SPEED, p[2]); }
-  var land = LANDING_PATH.map(function (p) { return at(p, p[2], p[3]); });
-  function upTo(node) { return land.findIndex(function (q) { return q.node === node; }); }
+  const land = LANDING_PATH.map((p) => at(p, p[2], p[3]));
+  function upTo(node) { return land.findIndex((q) => q.node === node); }
   if (gate === null || gate === undefined) return holdShort(land);
-  var way = GATE_PATHS[gate], stand = at(way.stand, 0, way.stand[3]);
+  const way = GATE_PATHS[gate], stand = at(way.stand, 0, way.stand[3]);
   stand.face = way.stand[2];
   stand.hold = randomBetween(GATE_TIME);
-  var rest = land.slice(upTo(way.rejoin));
-  var away = way.away;
+  let rest = land.slice(upTo(way.rejoin));
+  let away = way.away;
   if (depart) {
     /* Straight from the stand, by the centre, to the runway's start. */
     away = [];
     rest = DEPART_PATH.map(taxi);
-    var start = rest[rest.length - 1];
+    const start = rest[rest.length - 1];
     start.v = 0;
     start.face = directionOf(-1, 0);
     rest[rest.length - 2].lineUp = true;
   }
   rest[0].release = true;
   /* Off the runway to the airport's centre (7), then to the stand. */
-  var route = holdShort(land.slice(0, upTo(CENTRE) + 1).concat(way.to.map(taxi), [stand], away.map(taxi), rest));
+  const route = holdShort(land.slice(0, upTo(CENTRE) + 1).concat(way.to.map(taxi), [stand], away.map(taxi), rest));
   if (depart) {
     /* By the centre again, after the stand. */
-    var after = route.indexOf(stand);
-    route.forEach(function (q, i) { if (i > after && q.node === CENTRE) q.thenFree = HOLDING_POINT; });
+    const after = route.indexOf(stand);
+    route.forEach((q, i) => { if (i > after && q.node === CENTRE) q.thenFree = HOLDING_POINT; });
     route.push({ x: g.ax + TAKEOFF_END[0], y: g.ay + TAKEOFF_END[1], v: LIFTOFF_SPEED, node: TAKEOFF_END[2], takeoff: true });
   }
   return route;
@@ -959,12 +952,12 @@ export function landingRoute(g, gate, depart) {
 
 /* route with a hold-short position (HOLD_SHORT_AFTER) in each long stretch. */
 function holdShort(route) {
-  var out = [route[0]];
-  for (var i = 1; i < route.length; i++) {
-    var a = route[i - 1], b = route[i], len = Math.hypot(b.x - a.x, b.y - a.y);
+  const out = [route[0]];
+  for (let i = 1; i < route.length; i++) {
+    const a = route[i - 1], b = route[i], len = Math.hypot(b.x - a.x, b.y - a.y);
     if (len > HOLD_SHORT_AFTER) {
-      var f = HOLD_SHORT / len;
-      out.push({ x: b.x + (a.x - b.x) * f, y: b.y + (a.y - b.y) * f, v: TAXI_SPEED, node: a.node + ">" + b.node });
+      const f = HOLD_SHORT / len;
+      out.push({ x: b.x + (a.x - b.x) * f, y: b.y + (a.y - b.y) * f, v: TAXI_SPEED, node: `${a.node}>${b.node}` });
     }
     out.push(b);
   }
@@ -973,11 +966,11 @@ function holdShort(route) {
 
 /* Whether aircraft a may go on to position `node`, among all aircraft `all`. */
 function nodeFree(a, node, all) {
-  var k = blockOf(node);
+  const k = blockOf(node);
   function holds(b, n) { return n !== null && n !== undefined && blockOf(n) === k; }
-  return node === HANGAR || all.every(function (b) {
+  return node === HANGAR || all.every((b) => {
     if (b === a || !b.route) return true;
-    var leaving = b.left && holds(b, b.left.node) && Math.hypot(b.x - b.left.x, b.y - b.left.y) < CLEAR;
+    const leaving = b.left && holds(b, b.left.node) && Math.hypot(b.x - b.left.x, b.y - b.left.y) < CLEAR;
     return !holds(b, b.at) && !holds(b, b.next) && !leaving;
   });
 }
@@ -996,8 +989,8 @@ function mayEnter(a, p, all) {
  * point touches down no sooner than a has lifted off (departLeft()),
  * with DEPART_MARGIN to spare. */
 export function takeoffClear(a, all) {
-  var g = a.geo, need = departLeft(a) + DEPART_MARGIN;
-  return all.every(function (b) {
+  const g = a.geo, need = departLeft(a) + DEPART_MARGIN;
+  return all.every((b) => {
     if (b === a) return true;
     if (b.route && b.y >= g.ay + RUNWAY_ROW) return false;
     return b.phase !== "merge" || toTouchdown(b) / Math.max(b.v, TOUCHDOWN_SPEED) >= need;
@@ -1008,12 +1001,12 @@ export function takeoffClear(a, all) {
  * the runway's start, along its route at about DEPART_TAXI, turning and
  * standing STOP_TIME there, and its roll; or what is left of its roll. */
 export function departLeft(b) {
-  var roll = function (v) { return Math.max(0, LIFTOFF_SPEED - v) / TAKEOFF_ACCEL; };
+  const roll = function (v) { return Math.max(0, LIFTOFF_SPEED - v) / TAKEOFF_ACCEL; };
   if (!b.route || !b.route.length) return 0;
   if (b.route[0].takeoff) return roll(b.v);
-  var t = b.hold > 0 ? b.hold : 0, x = b.x, y = b.y;
-  for (var i = 0; i < b.route.length && !b.route[i].takeoff; i++) {
-    var q = b.route[i];
+  let t = b.hold > 0 ? b.hold : 0, x = b.x, y = b.y;
+  for (let i = 0; i < b.route.length && !b.route[i].takeoff; i++) {
+    const q = b.route[i];
     t += Math.hypot(q.x - x, q.y - y) / DEPART_TAXI;
     x = q.x;
     y = q.y;
@@ -1045,14 +1038,14 @@ function takeoffRoll(a, dt) {
  * goes; else null. */
 export function departureTrail(a, now) {
   if (a.z < FLIGHT_ALTITUDE || a.v < cruiseSpeed(a.type) || a.climbed <= (a.straight || DEPART_STRAIGHT) || Math.abs(angleDiff(a.outbound, a.heading)) > 1e-6) return null;
-  var ux = Math.cos(a.heading), uy = Math.sin(a.heading), back = TRAIL_BACK[a.type];
+  const ux = Math.cos(a.heading), uy = Math.sin(a.heading), back = TRAIL_BACK[a.type];
   return { type: a.type, seed: Math.random(), start: now, end: null, x: a.x - ux * back, y: a.y - uy * back, z: a.z, vx: ux * a.v, vy: uy * a.v };
 }
 
 /* Departure a climbing out for dt seconds (DEPART_PATH); false once gone. */
 function flyDeparture(a, dt) {
   /* Up and on its way out, at its cruising speed. */
-  var out = a.z >= FLIGHT_ALTITUDE && a.climbed > (a.straight || DEPART_STRAIGHT) && Math.abs(angleDiff(a.outbound, a.heading)) < 1e-6;
+  const out = a.z >= FLIGHT_ALTITUDE && a.climbed > (a.straight || DEPART_STRAIGHT) && Math.abs(angleDiff(a.outbound, a.heading)) < 1e-6;
   a.v = Math.min(out ? cruiseSpeed(a.type) : FLIGHT_SPEED, a.v + ACCELERATION * dt);
   a.climbed += a.v * dt;
   if (a.climbed > (a.straight || DEPART_STRAIGHT)) turnTowards(a, a.outbound, dt);
@@ -1066,8 +1059,8 @@ function flyDeparture(a, dt) {
 /* Ground's call to landed aircraft a setting off from the runway's end
  * for route point p: the side it turns off to and where it taxis. */
 function callVacate(a, p) {
-  var side = angleDiff(headingOf([a.x, a.y], [p.x, p.y]), Math.PI) > 0 ? "LEFT" : "RIGHT";
-  say(a, "VACATE " + side + ", TAXI TO " + (a.gate === null || a.gate === undefined ? "HANGAR" : "STAND " + (a.gate + 1)));
+  const side = angleDiff(headingOf([a.x, a.y], [p.x, p.y]), Math.PI) > 0 ? "LEFT" : "RIGHT";
+  say(a, `VACATE ${side}, TAXI TO ${a.gate === null || a.gate === undefined ? "HANGAR" : `STAND ${a.gate + 1}`}`);
 }
 
 /* Move landed aircraft a by dt seconds along its route, its speed
@@ -1077,11 +1070,11 @@ function callVacate(a, p) {
  * the end asks for 0 it stops and waits STOP_TIME, or at a stand its
  * hold, before turning. Returns false once it is in the hangar. */
 export function flyLanding(a, dt, all) {
-  var left = dt;
+  let left = dt;
   all = all || [];
   while (left > 0 && a.route.length) {
     if (a.hold > 0) {
-      var wait = Math.min(a.hold, left);
+      const wait = Math.min(a.hold, left);
       /* At a stand, turning to face the terminal. */
       if (a.face !== undefined) steer(a, a.face, wait);
       a.hold -= wait;
@@ -1089,19 +1082,19 @@ export function flyLanding(a, dt, all) {
       if (a.hold <= 0) a.face = undefined;
       continue;
     }
-    var p = a.route[0], dx = p.x - a.x, dy = p.y - a.y, dist = Math.hypot(dx, dy);
+    const p = a.route[0], dx = p.x - a.x, dy = p.y - a.y, dist = Math.hypot(dx, dy);
     if (a.next !== p.node) {
       /* Wait for the way on to clear. */
       if (!mayEnter(a, p, all)) {
         if (p.lineUp && !a.toldToHold) {
           a.toldToHold = true;
-          say(a, "HOLD SHORT RUNWAY " + RUNWAY);
+          say(a, `HOLD SHORT RUNWAY ${RUNWAY}`);
         }
         /* Rolling, as after touchdown: brake to a stop BRAKE_SHORT of it. */
-        var room = dist - BRAKE_SHORT;
+        const room = dist - BRAKE_SHORT;
         if (a.v > 0 && room > 0) {
           a.v = Math.max(0, a.v - a.v * a.v / (2 * room) * left);
-          var roll = Math.min(a.v * left, room);
+          const roll = Math.min(a.v * left, room);
           a.x += dx / dist * roll;
           a.y += dy / dist * roll;
         } else a.v = 0;
@@ -1116,7 +1109,7 @@ export function flyLanding(a, dt, all) {
         a.ready = true;
         a.place = ++queued;
       }
-      if (p.lineUp) say(a, "RUNWAY " + RUNWAY + " CLEARED FOR TAKEOFF");
+      if (p.lineUp) say(a, `RUNWAY ${RUNWAY} CLEARED FOR TAKEOFF`);
       if (a.at !== null && a.at !== undefined) a.left = { node: a.at, x: a.x, y: a.y };
       a.at = null;
     }
@@ -1125,7 +1118,7 @@ export function flyLanding(a, dt, all) {
       break;
     }
     /* Brake to a stop there if it cannot go on from there. */
-    var after = a.route[1], end = after && !mayEnter(a, after, all) ? 0 : p.v;
+    const after = a.route[1], end = after && !mayEnter(a, after, all) ? 0 : p.v;
     if (end !== a.end) {
       a.end = end;
       if (a.from !== undefined) {
@@ -1145,9 +1138,9 @@ export function flyLanding(a, dt, all) {
       a.from = a.v;
       a.len = dist;
     }
-    var f = a.len > 0 ? dist / a.len : 0;
-    var v = Math.max(CREEP, Math.sqrt(end * end + (a.from * a.from - end * end) * f));
-    var move = v * left;
+    const f = a.len > 0 ? dist / a.len : 0;
+    const v = Math.max(CREEP, Math.sqrt(end * end + (a.from * a.from - end * end) * f));
+    const move = v * left;
     if (move < dist) {
       a.x += dx / dist * move;
       a.y += dy / dist * move;
@@ -1178,7 +1171,7 @@ export function flyLanding(a, dt, all) {
 
 /* How many Direction steps apart Directions a and b are. */
 function dirSteps(a, b) {
-  var d = (b - a + 8) % 8;
+  const d = (b - a + 8) % 8;
   return Math.min(d, 8 - d);
 }
 
@@ -1193,12 +1186,11 @@ function steer(a, to, dt) {
 }
 
 aircraftMethods.updateAircraft = function (dt) {
-  var now = this.skyTime += dt, all = this.aircraft;
-  var self = this;
-  this.aircraft = all.filter(function (a) {
-    var on = flyArrival(a, dt, all);
+  const now = this.skyTime += dt, all = this.aircraft;
+  this.aircraft = all.filter((a) => {
+    const on = flyArrival(a, dt, all);
     noteBoom(a, now);
-    if (a.route && !a.gone && inHangar(a)) self.dissolve(a);
+    if (a.route && !a.gone && inHangar(a)) this.dissolve(a);
     /* The contrail stops where the descent starts, or the aircraft slows
      * down, so it never runs on ahead of it. */
     if (a.trail && a.trail.end === null && ((a.phase !== "inbound" && a.phase !== "climb") || a.v < Math.hypot(a.trail.vx, a.trail.vy) - 1e-6)) a.trail.end = now;
@@ -1206,16 +1198,16 @@ aircraftMethods.updateAircraft = function (dt) {
     if (a.phase === "climb") {
       if (!a.outTrail && (a.outTrail = departureTrail(a, now))) {
         a.trail = a.outTrail;
-        self.contrails.push(a.trail);
+        this.contrails.push(a.trail);
       }
       if (!on && a.outTrail && a.outTrail.end === null) a.outTrail.end = now;
     }
-    if (a.call) self.passCall(a, dt);
+    if (a.call) this.passCall(a, dt);
     return on;
   });
   /* A contrail goes once the last of it has faded. */
-  this.contrails = this.contrails.filter(function (c) { return c.end === null || now - c.end < TRAIL_LIFE; });
-  this.dissolves = (this.dissolves || []).filter(function (d) {
+  this.contrails = this.contrails.filter((c) => c.end === null || now - c.end < TRAIL_LIFE);
+  this.dissolves = (this.dissolves || []).filter((d) => {
     d.t += dt;
     return d.t < DISSOLVE_LIFE[1];
   });
@@ -1223,11 +1215,11 @@ aircraftMethods.updateAircraft = function (dt) {
 
 /* Show aircraft a's call above it once it is on screen, or let it lapse (see CALL_WAIT). */
 aircraftMethods.passCall = function (a, dt) {
-  var c = a.call, s = this.scale, o = this.originAt(a.x, a.y);
+  const c = a.call, s = this.scale, o = this.originAt(a.x, a.y);
   c.age += dt;
-  var u = (a.y - a.x) * 2, v = a.x + a.y - a.z - CALL_RISE - TEXT_HEIGHT;
-  var px = o[0] + u * s, py = o[1] + v * s;
-  var side = CALL_MARGIN * s, top = (TEXT_RISE + TEXT_HEIGHT) * s;
+  const u = (a.y - a.x) * 2, v = a.x + a.y - a.z - CALL_RISE - TEXT_HEIGHT;
+  const px = o[0] + u * s, py = o[1] + v * s;
+  const side = CALL_MARGIN * s, top = (TEXT_RISE + TEXT_HEIGHT) * s;
   if (isOn(SHOW_AIRCRAFT) && px >= side && py >= top && px < this.canvas.width - side && py < this.canvas.height - side) {
     this.addTextAt([u, v], c.text, TEXT_ATC, -1);
     a.call = null;
@@ -1238,21 +1230,21 @@ aircraftMethods.passCall = function (a, dt) {
  * (see MAX_TRAILS in clouds.js), at the copy of the map nearest the
  * camera; none while aircraft are hidden. */
 aircraftMethods.contrailUniforms = function () {
-  var now = this.skyTime, list = isOn(SHOW_AIRCRAFT) ? this.contrails.slice(-MAX_TRAILS) : [];
-  var data = this.trailData || (this.trailData = new Float32Array(MAX_TRAILS * 12));
-  list.forEach(function (c, i) {
-    var n = Math.hypot(c.vx, c.vy), t = now - c.start;
+  const now = this.skyTime, list = isOn(SHOW_AIRCRAFT) ? this.contrails.slice(-MAX_TRAILS) : [];
+  const data = this.trailData || (this.trailData = new Float32Array(MAX_TRAILS * 12));
+  list.forEach((c, i) => {
+    const n = Math.hypot(c.vx, c.vy), t = now - c.start;
     /* Where the engines would be now; and how a part of the trail a
      * second older lies from there: back along the flight, and sunk. */
-    var ex = c.x + c.vx * t, ey = c.y + c.vy * t;
-    var vx = -c.vx, vy = -c.vy;
-    var young = c.end === null ? 0 : now - c.end, old = Math.min(t, TRAIL_LIFE);
-    var mid = (young + old) / 2, near = this.nearCamera(ex + vx * mid, ey + vy * mid);
+    let ex = c.x + c.vx * t, ey = c.y + c.vy * t;
+    const vx = -c.vx, vy = -c.vy;
+    const young = c.end === null ? 0 : now - c.end, old = Math.min(t, TRAIL_LIFE);
+    const mid = (young + old) / 2, near = this.nearCamera(ex + vx * mid, ey + vy * mid);
     ex += near[0] - (ex + vx * mid);
     ey += near[1] - (ey + vy * mid);
     data.set([ex, ey, c.z, young, vx, vy, -TRAIL_SINK, old, -c.vy / n, c.vx / n, TRAIL_SPREAD[c.type] / 2, c.seed], i * 12);
-  }, this);
-  return { data: data, count: list.length };
+  });
+  return { data, count: list.length };
 };
 
 /* Aircraft a's sprite from `img` (the planes or their shadows) at world
@@ -1262,9 +1254,9 @@ aircraftMethods.contrailUniforms = function () {
  * enough that whole sprite pixels make them judder on a sharp screen;
  * their shadows go on the ground's layer, a sprite pixel a pixel. */
 aircraftMethods.aircraftSprite = function (img, a, x, y, z, fine) {
-  var v = AIRCRAFT_VIEWS[a.type][a.dir], o = this.originAt(a.x, a.y), s = this.scale;
-  var dx = o[0] + (fine ? Math.round(((y - x) * 2 + v[2]) * s) : Math.round((y - x) * 2 + v[2]) * s);
-  var dy = o[1] + (fine ? Math.round((x + y - z + v[3]) * s) : Math.round(x + y - z + v[3]) * s);
+  const v = AIRCRAFT_VIEWS[a.type][a.dir], o = this.originAt(a.x, a.y), s = this.scale;
+  const dx = o[0] + (fine ? Math.round(((y - x) * 2 + v[2]) * s) : Math.round((y - x) * 2 + v[2]) * s);
+  const dy = o[1] + (fine ? Math.round((x + y - z + v[3]) * s) : Math.round(x + y - z + v[3]) * s);
   if (dx + v[0] * s < 0 || dx > this.canvas.width || dy + v[1] * s < 0 || dy > this.canvas.height) return null;
   return [img, a.dir * AIRCRAFT_CELL_W, a.type * AIRCRAFT_CELL_H, v[0], v[1], dx, dy, v[0] * s, v[1] * s];
 };
@@ -1274,13 +1266,13 @@ aircraftMethods.aircraftSprite = function (img, a, x, y, z, fine) {
  * in SetAircraftPosition(). */
 aircraftMethods.aircraftShadowSprites = function () {
   if (!this.shadows || !isOn(SHOW_AIRCRAFT)) return [];
-  var w = this.world, out = [];
-  this.aircraft.forEach(function (a) {
+  const w = this.world, out = [];
+  this.aircraft.forEach((a) => {
     if (a.z <= a.ground) return;
-    var gy = a.y - ((a.z - w.pixelZ(a.x, a.y)) / 8);
-    var e = this.aircraftSprite(this.shadows, a, a.x, gy, w.pixelZ(a.x, gy));
-    if (e) out.push({ e: e, shadow: true });
-  }, this);
+    const gy = a.y - ((a.z - w.pixelZ(a.x, a.y)) / 8);
+    const e = this.aircraftSprite(this.shadows, a, a.x, gy, w.pixelZ(a.x, gy));
+    if (e) out.push({ e, shadow: true });
+  });
   return out;
 };
 
@@ -1288,7 +1280,7 @@ aircraftMethods.aircraftShadowSprites = function () {
  * Hidden aircraft fly on unseen, so they come back mid-flight. */
 aircraftMethods.aircraftSprites = function () {
   if (!this.planes || !isOn(SHOW_AIRCRAFT)) return [];
-  return this.aircraft.filter(aboveClouds).map(function (a) { return this.aircraftSprite(this.planes, a, a.x, a.y, a.z, true); }, this).filter(Boolean);
+  return this.aircraft.filter(aboveClouds).map((a) => this.aircraftSprite(this.planes, a, a.x, a.y, a.z, true)).filter(Boolean);
 };
 
 function aboveClouds(a) { return a.z > CLOUD_MIDDLE; }
@@ -1305,22 +1297,22 @@ aircraftMethods.skySprites = function () {
  * blink on. */
 aircraftMethods.aircraftLights = function (over) {
   if (!this.planes || !this.planeTips || !isOn(SHOW_AIRCRAFT)) return [];
-  var out = [];
-  this.aircraft.forEach(function (a) {
+  let out = [];
+  this.aircraft.forEach((a) => {
     /* Those among the trees and buildings come with their aircraft (landingSprites()). */
     if (aboveClouds(a) !== over || a.gone || (!over && amongBuildings(a))) return;
-    var e = this.aircraftSprite(this.planes, a, a.x, a.y, a.z, true);
+    const e = this.aircraftSprite(this.planes, a, a.x, a.y, a.z, true);
     if (e) out = out.concat(this.wingtipLights(a, e));
-  }, this);
+  });
   return out;
 };
 
 /* Aircraft a's wingtip lights, red on the left, green on the right, by
  * its sprite e, while they blink on. */
 aircraftMethods.wingtipLights = function (a, e) {
-  var s = this.scale;
+  const s = this.scale;
   if (!blinkOn(a.blink)) return [];
-  return this.planeTips[a.type][a.dir].map(function (p, i) { return lightSprite(p, e[5], e[6], s, i ? NAV_GREEN : null); });
+  return this.planeTips[a.type][a.dir].map((p, i) => lightSprite(p, e[5], e[6], s, i ? NAV_GREEN : null));
 };
 
 /* The supersonic one (SUPERSONIC) speeding up to its cruise: the moment it
@@ -1336,12 +1328,12 @@ function noteBoom(a, seconds) {
 /* How strong aircraft a's Mach cone is at `seconds`, 0 to 1 (CONE_GLSL in
  * clouds.js): only as it breaks through (noteBoom()), there in BOOM_RISE
  * seconds and gone again BOOM_FADE seconds after it. */
-var BOOM_RISE = 0.15, BOOM_HOLD = 0.35, BOOM_FADE = 1.5;
+const BOOM_RISE = 0.15, BOOM_HOLD = 0.35, BOOM_FADE = 1.5;
 export function machCone(a, seconds) {
   if (a.boomAt === undefined) return 0;
-  var t = seconds - a.boomAt;
+  const t = seconds - a.boomAt;
   if (t < 0 || t >= BOOM_FADE) return 0;
-  var rise = Math.min(1, t / BOOM_RISE), fade = t <= BOOM_HOLD ? 1 : 1 - (t - BOOM_HOLD) / (BOOM_FADE - BOOM_HOLD);
+  const rise = Math.min(1, t / BOOM_RISE), fade = t <= BOOM_HOLD ? 1 : 1 - (t - BOOM_HOLD) / (BOOM_FADE - BOOM_HOLD);
   return rise * fade * fade;
 }
 
@@ -1350,22 +1342,22 @@ export function machCone(a, seconds) {
  * nose in canvas pixels, placed as its sprite is (aircraftSprite()), the
  * way back from it on the screen, its strength (machCone()) and the
  * scale; none while aircraft are hidden. */
-var NOSE_AHEAD = 13;
+const NOSE_AHEAD = 13;
 aircraftMethods.coneUniforms = function () {
-  var data = this.coneData || (this.coneData = new Float32Array(MAX_CONES * 8)), count = 0, s = this.scale;
-  if (!isOn(SHOW_AIRCRAFT)) return { data: data, count: 0 };
-  this.aircraft.forEach(function (a) {
-    var strength = machCone(a, this.skyTime || 0);
+  let data = this.coneData || (this.coneData = new Float32Array(MAX_CONES * 8)), count = 0, s = this.scale;
+  if (!isOn(SHOW_AIRCRAFT)) return { data, count: 0 };
+  this.aircraft.forEach((a) => {
+    const strength = machCone(a, this.skyTime || 0);
     if (!strength || count >= MAX_CONES) return;
-    var v = AIRCRAFT_VIEWS[a.type][a.dir], o = this.originAt(a.x, a.y), ux = Math.cos(a.heading), uy = Math.sin(a.heading);
-    var nx = a.x + ux * NOSE_AHEAD, ny = a.y + uy * NOSE_AHEAD;
+    const v = AIRCRAFT_VIEWS[a.type][a.dir], o = this.originAt(a.x, a.y), ux = Math.cos(a.heading), uy = Math.sin(a.heading);
+    const nx = a.x + ux * NOSE_AHEAD, ny = a.y + uy * NOSE_AHEAD;
     /* The middle of its sprite, as aircraftSprite() places it, moved to the nose. */
-    var px = o[0] + ((ny - nx) * 2 + v[2] + v[0] / 2) * s, py = o[1] + (nx + ny - a.z + v[3] + v[1] / 2) * s;
-    var bx = -(uy - ux) * 2, by = -(ux + uy), n = Math.hypot(bx, by);
+    const px = o[0] + ((ny - nx) * 2 + v[2] + v[0] / 2) * s, py = o[1] + (nx + ny - a.z + v[3] + v[1] / 2) * s;
+    const bx = -(uy - ux) * 2, by = -(ux + uy), n = Math.hypot(bx, by);
     data.set([px, py, bx / n, by / n, strength, s, 0, 0], count * 8);
     count++;
-  }, this);
-  return { data: data, count: count };
+  });
+  return { data, count };
 };
 
 /* Whether aircraft a, under the clouds, is drawn among the trees and
@@ -1381,33 +1373,33 @@ function amongBuildings(a) {
  * the points of those that went into the hangar (dissolveSprites()). */
 aircraftMethods.landingSprites = function () {
   if (!this.planes || !isOn(SHOW_AIRCRAFT)) return [];
-  var out = [];
-  this.aircraft.forEach(function (a) {
+  const out = [];
+  this.aircraft.forEach((a) => {
     if (aboveClouds(a) || a.gone) return;
     /* To the screen pixel, so it glides (SMOOTH_VEHICLE_SHADER in land.js). */
-    var e = this.aircraftSprite(this.planes, a, a.x, a.y, a.z, true);
+    const e = this.aircraftSprite(this.planes, a, a.x, a.y, a.z, true);
     if (!e) return;
-    var p = this.nearCamera(a.x, a.y), tx = Math.floor(p[0] / 16), ty = Math.floor(p[1] / 16);
+    const p = this.nearCamera(a.x, a.y), tx = Math.floor(p[0] / 16), ty = Math.floor(p[1] / 16);
     /* Low over the runway or the LOW_REACH before it, or on the ground,
      * among the trees and buildings, so those nearer the viewer cover it,
      * and its wingtip lights, which come right after it, as bright as
      * lamps (lit); elsewhere over everything on the ground. */
     if (!amongBuildings(a)) {
-      out.push({ e: e, over: true });
+      out.push({ e, over: true });
       return;
     }
-    out.push({ e: e, tx: tx, ty: ty, depth: p[0] + p[1], aircraft: a.z <= a.ground });
-    this.wingtipLights(a, e).forEach(function (l) { out.push({ e: l, lit: true, tx: tx, ty: ty, depth: p[0] + p[1] }); });
-  }, this);
+    out.push({ e, tx, ty, depth: p[0] + p[1], aircraft: a.z <= a.ground });
+    this.wingtipLights(a, e).forEach((l) => { out.push({ e: l, lit: true, tx, ty, depth: p[0] + p[1] }); });
+  });
   return out.concat(this.dissolveSprites());
 };
 
 /* Whether aircraft a flies over the runway's row of tiles, from its far
  * end to LOW_REACH before its near one (the approach the airport keeps
  * clear, APPROACH in airport.js). */
-var RUNWAY_LENGTH = 96, LOW_REACH = 32;
+const RUNWAY_LENGTH = 96, LOW_REACH = 32;
 export function lowOverRunway(a) {
-  var g = a.geo;
+  const g = a.geo;
   return a.x >= g.ax && a.x < g.ax + RUNWAY_LENGTH + LOW_REACH && Math.floor((a.y - g.ay) / 16) === Math.floor(RUNWAY_ROW / 16);
 }
 
@@ -1416,7 +1408,7 @@ export function lowOverRunway(a) {
  * each sets off from where it was at DISSOLVE_SPEED sprite pixels a
  * second, away from the sprite's middle and DISSOLVE_RISE upwards, slows
  * down at DISSOLVE_DRAG and goes after DISSOLVE_LIFE seconds. */
-var DISSOLVE_SPEED = [8, 30], DISSOLVE_RISE = [4, 16], DISSOLVE_DRAG = 2.5, DISSOLVE_LIFE = [0.3, 1.1];
+const DISSOLVE_SPEED = [8, 30], DISSOLVE_RISE = [4, 16], DISSOLVE_DRAG = 2.5, DISSOLVE_LIFE = [0.3, 1.1];
 
 /* Whether aircraft a is in the hangar's tile, through its door. */
 function inHangar(a) {
@@ -1428,14 +1420,14 @@ function inHangar(a) {
  * vy, life }: where each was in the cell, its speed, and when it goes;
  * random numbers from random(). */
 export function dissolvePoints(pix, sx, sy, w, h, random) {
-  var out = [], cx = w / 2, cy = h / 2;
-  for (var y = 0; y < h; y++) {
-    for (var x = 0; x < w; x++) {
+  const out = [], cx = w / 2, cy = h / 2;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
       if (pix.data[((sy + y) * pix.width + sx + x) * 4 + 3] <= 128) continue;
-      var dx = x + 0.5 - cx, dy = y + 0.5 - cy, n = Math.hypot(dx, dy) || 1, angle = (random() - 0.5) * 0.8;
-      var speed = between(DISSOLVE_SPEED), c = Math.cos(angle), s = Math.sin(angle);
+      const dx = x + 0.5 - cx, dy = y + 0.5 - cy, n = Math.hypot(dx, dy) || 1, angle = (random() - 0.5) * 0.8;
+      const speed = between(DISSOLVE_SPEED), c = Math.cos(angle), s = Math.sin(angle);
       out.push({
-        x: x, y: y, life: between(DISSOLVE_LIFE),
+        x, y, life: between(DISSOLVE_LIFE),
         vx: (dx * c - dy * s) / n * speed, vy: (dx * s + dy * c) / n * speed - between(DISSOLVE_RISE),
       });
     }
@@ -1448,14 +1440,14 @@ export function dissolvePoints(pix, sx, sy, w, h, random) {
  * its cell, or null once it has gone. */
 export function dissolveAt(p, t) {
   if (t >= p.life) return null;
-  var f = (1 - Math.exp(-DISSOLVE_DRAG * t)) / DISSOLVE_DRAG;
+  const f = (1 - Math.exp(-DISSOLVE_DRAG * t)) / DISSOLVE_DRAG;
   return [Math.round(p.x + p.vx * f), Math.round(p.y + p.vy * f)];
 }
 
 /* Aircraft a vanishing at the hangar's door: its points, set off now. */
 aircraftMethods.dissolve = function (a) {
   a.gone = true;
-  var e = this.planes && this.planePixels && this.aircraftSprite(this.planes, a, a.x, a.y, a.z, false);
+  const e = this.planes && this.planePixels && this.aircraftSprite(this.planes, a, a.x, a.y, a.z, false);
   if (!e) return;
   this.dissolves = (this.dissolves || []).concat({
     plane: { type: a.type, dir: a.dir, x: a.x, y: a.y, z: a.z }, t: 0,
@@ -1467,15 +1459,15 @@ aircraftMethods.dissolve = function (a) {
  * like vehicleSprites()' in viewport.js, over everything on the ground:
  * each its pixel of the aircraft's sprite. */
 aircraftMethods.dissolveSprites = function () {
-  var out = [], s = this.scale;
-  (this.dissolves || []).forEach(function (d) {
-    var a = d.plane, e = this.aircraftSprite(this.planes, a, a.x, a.y, a.z, false);
+  const out = [], s = this.scale;
+  (this.dissolves || []).forEach((d) => {
+    const a = d.plane, e = this.aircraftSprite(this.planes, a, a.x, a.y, a.z, false);
     if (!e) return;
-    d.points.forEach(function (p) {
-      var at = dissolveAt(p, d.t);
+    d.points.forEach((p) => {
+      const at = dissolveAt(p, d.t);
       if (at) out.push({ e: [e[0], e[1] + p.x, e[2] + p.y, 1, 1, e[5] + at[0] * s, e[6] + at[1] * s, s, s], over: true });
     });
-  }, this);
+  });
   return out;
 };
 
@@ -1483,21 +1475,21 @@ aircraftMethods.dissolveSprites = function () {
  * them instead, brighter than white (watergpu.js), leave it empty. Only
  * where they were drawn last time is cleared, not the whole canvas. */
 aircraftMethods.drawAircraft = function () {
-  var sky = this.sky;
+  const sky = this.sky;
   if (!sky) return;
   if (sky.width !== this.canvas.width || sky.height !== this.canvas.height) {
     sky.width = this.canvas.width;
     sky.height = this.canvas.height;
     this.skyDrawn = [];
   }
-  var ctx = sky.getContext("2d");
-  (this.skyDrawn || []).forEach(function (r) { ctx.clearRect(r[0] - 1, r[1] - 1, r[2] + 2, r[3] + 2); });
-  var drawn = this.skyDrawn = [];
+  const ctx = sky.getContext("2d");
+  (this.skyDrawn || []).forEach((r) => { ctx.clearRect(r[0] - 1, r[1] - 1, r[2] + 2, r[3] + 2); });
+  const drawn = this.skyDrawn = [];
   /* The GPU draws them where it draws the ground (makePlanes() in water.js, watergpu.js). */
-  if ((this.gpuWater && this.gpuWater.active) || (this.water && this.water.planesDrawn)) return;
+  if (this.gpuWater?.active || this.water?.planesDrawn) return;
   ctx.imageSmoothingEnabled = false;
-  this.aircraftSprites().forEach(function (e) {
-    ctx.drawImage.apply(ctx, e);
+  this.aircraftSprites().forEach((e) => {
+    ctx.drawImage(...e);
     drawn.push(e.slice(5));
   });
   /* At night, under the moon as the GPU shows the rest (NIGHT_GLSL);
@@ -1506,11 +1498,11 @@ aircraftMethods.drawAircraft = function () {
     ctx.save();
     ctx.globalCompositeOperation = "source-atop";
     ctx.fillStyle = NIGHT_VEIL;
-    drawn.forEach(function (r) { ctx.fillRect(r[0], r[1], r[2], r[3]); });
+    drawn.forEach((r) => { ctx.fillRect(r[0], r[1], r[2], r[3]); });
     ctx.restore();
   }
-  this.aircraftLights(true).forEach(function (e) {
-    ctx.drawImage.apply(ctx, e);
+  this.aircraftLights(true).forEach((e) => {
+    ctx.drawImage(...e);
     drawn.push(e.slice(5));
   });
 };
@@ -1526,11 +1518,11 @@ aircraftMethods.drawAircraft = function () {
  * centreline before it along it, at the heights flown (flown()); and the
  * final approach glides from there down onto the runway, over its track
  * on the ground. */
-var AIRPORT_EXTENT = 6 * 16;
-var CHART_LINE = "rgba(252, 252, 252, 0.95)", CHART_FAINT = "rgba(252, 252, 252, 0.6)", CHART_SHADOW = "rgba(0, 0, 0, 0.6)";
-var CHART_FAN = 4, CHART_STEP = 2, CHEVRON = 4, CHART_HOLD_STEPS = 16;
-var FIX_NAMES = { "-1": "ZOOMY", "1": "NAPPY" };
-var CHART_FONT = '"OpenTTD Small"', CHART_TEXT = 12;
+const AIRPORT_EXTENT = 6 * 16;
+const CHART_LINE = "rgba(252, 252, 252, 0.95)", CHART_FAINT = "rgba(252, 252, 252, 0.6)", CHART_SHADOW = "rgba(0, 0, 0, 0.6)";
+const CHART_FAN = 4, CHART_STEP = 2, CHEVRON = 4, CHART_HOLD_STEPS = 16;
+const FIX_NAMES = { "-1": "ZOOMY", "1": "NAPPY" };
+const CHART_FONT = '"OpenTTD Small"', CHART_TEXT = 12;
 
 aircraftMethods.toggleApproachChart = function () {
   this.approachChart = !this.approachChart;
@@ -1538,37 +1530,37 @@ aircraftMethods.toggleApproachChart = function () {
 
 /* Whether canvas pixel (px, py) is on the airport's ground. */
 aircraftMethods.hitsAirport = function (px, py) {
-  var c = this.airportCorner();
+  const c = this.airportCorner();
   if (!c) return false;
-  var s = this.scale, o = this.originAt(c[0], c[1]);
-  var u = (px - o[0]) / (2 * s), v = (py - o[1]) / s + c[2];
-  var x = (v - u) / 2 - c[0], y = (v + u) / 2 - c[1];
+  const s = this.scale, o = this.originAt(c[0], c[1]);
+  const u = (px - o[0]) / (2 * s), v = (py - o[1]) / s + c[2];
+  const x = (v - u) / 2 - c[0], y = (v + u) / 2 - c[1];
   return x >= 0 && y >= 0 && x < AIRPORT_EXTENT && y < AIRPORT_EXTENT;
 };
 
 /* What the chart looks like on screen, for drawOverlay() to tell when to draw it again. */
 aircraftMethods.approachChartKey = function () {
-  var c = this.approachChart && this.airportCorner();
+  const c = this.approachChart && this.airportCorner();
   return c ? this.originAt(c[0], c[1]).concat(c).join() : "";
 };
 
 aircraftMethods.drawApproachChart = function () {
-  var c = this.approachChart && this.airportCorner();
+  const c = this.approachChart && this.airportCorner();
   if (!c) return;
-  var geo = this.approachFor(c), ctx = this.ctx, s = this.scale, o = this.originAt(c[0], c[1]);
-  var top = geo.ground + SEQUENCE_LEVEL, mz = geo.ground + Math.min(SEQUENCE_LEVEL, glideHeight(MERGE));
+  const geo = this.approachFor(c), ctx = this.ctx, s = this.scale, o = this.originAt(c[0], c[1]);
+  const top = geo.ground + SEQUENCE_LEVEL, mz = geo.ground + Math.min(SEQUENCE_LEVEL, glideHeight(MERGE));
   function at(p) { return [o[0] + (p[1] - p[0]) * 2 * s, o[1] + (p[0] + p[1] - p[2]) * s]; }
   function line(points, colour, dash) {
     ctx.strokeStyle = colour;
     ctx.setLineDash(dash);
     ctx.beginPath();
-    points.forEach(function (p, i) { var q = at(p); if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); });
+    points.forEach((p, i) => { const q = at(p); if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); });
     ctx.stroke();
   }
   /* An arrowhead at world point p on the line from world point from,
    * pointing along it as drawn, CHEVRON sprite pixels long. */
   function chevron(from, p) {
-    var q = at(p), f = at(from), dx = q[0] - f[0], dy = q[1] - f[1], n = Math.hypot(dx, dy) || 1;
+    let q = at(p), f = at(from), dx = q[0] - f[0], dy = q[1] - f[1], n = Math.hypot(dx, dy) || 1;
     dx *= CHEVRON * s / n;
     dy *= CHEVRON * s / n;
     ctx.setLineDash([]);
@@ -1580,11 +1572,11 @@ aircraftMethods.drawApproachChart = function () {
     ctx.stroke();
   }
   function label(p, text, below) {
-    var q = at(p);
+    const q = at(p);
     ctx.fillText(text, Math.round(q[0]), Math.round(q[1] + (below ? 1 : -1) * CHART_TEXT * s));
   }
   function marker(p) {
-    var q = at(p), r = 2.5 * s;
+    const q = at(p), r = 2.5 * s;
     ctx.setLineDash([]);
     ctx.strokeStyle = CHART_LINE;
     ctx.beginPath();
@@ -1599,64 +1591,64 @@ aircraftMethods.drawApproachChart = function () {
   ctx.lineJoin = "round";
   ctx.shadowColor = CHART_SHADOW;
   ctx.shadowOffsetX = ctx.shadowOffsetY = Math.max(1, Math.round(s));
-  ctx.font = Math.round(CHART_TEXT * s) + "px " + CHART_FONT;
+  ctx.font = `${Math.round(CHART_TEXT * s)}px ${CHART_FONT}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillStyle = CHART_LINE;
-  var merge = [geo.mx, geo.my, mz];
+  const merge = [geo.mx, geo.my, mz];
   function up(p) { return [p[0], p[1], top]; }
   /* A way in, as world points, at the height an aircraft flies it, every
    * CHART_STEP along it: level until the glide down takes over
    * (flyArrival()), so every way in ends on the same line into the merge
    * point. */
   function flown(points) {
-    var out = [];
-    points.forEach(function (q, i) {
-      var from = i ? points[i - 1] : q, n = Math.max(1, Math.ceil(Math.hypot(q[0] - from[0], q[1] - from[1]) / CHART_STEP));
-      for (var j = i ? 1 : 0; j <= n; j++) {
-        var x = from[0] + (q[0] - from[0]) * j / n, y = from[1] + (q[1] - from[1]) * j / n;
+    const out = [];
+    points.forEach((q, i) => {
+      const from = i ? points[i - 1] : q, n = Math.max(1, Math.ceil(Math.hypot(q[0] - from[0], q[1] - from[1]) / CHART_STEP));
+      for (let j = i ? 1 : 0; j <= n; j++) {
+        const x = from[0] + (q[0] - from[0]) * j / n, y = from[1] + (q[1] - from[1]) * j / n;
         out.push([x, y, geo.ground + Math.min(SEQUENCE_LEVEL, glideHeight(Math.max(x - geo.tx, 0)))]);
       }
     });
     return out;
   }
-  [SIDE].forEach(function (side) {
-    var legs = holdingFix(geo, side).leg, ways = [];
+  [SIDE].forEach((side) => {
+    const legs = holdingFix(geo, side).leg, ways = [];
     /* Every point CHART_STEP apart along the legs a way in starts from. */
-    for (var i = 1; i < legs.length; i++) {
-      var p = legs[i - 1], q = legs[i], h = headingOf(p, q), n = Math.hypot(q[0] - p[0], q[1] - p[1]);
-      for (var d = 0; d < n; d += CHART_STEP) {
-        var x = p[0] + Math.cos(h) * d, y = p[1] + Math.sin(h) * d, way = mergeRoute(geo, x, y, h, ARC_SPEED);
+    for (let i = 1; i < legs.length; i++) {
+      const p = legs[i - 1], q = legs[i], h = headingOf(p, q), n = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      for (let d = 0; d < n; d += CHART_STEP) {
+        const x = p[0] + Math.cos(h) * d, y = p[1] + Math.sin(h) * d, way = mergeRoute(geo, x, y, h, ARC_SPEED);
         if (way) ways.push([[x, y]].concat(way.path.slice(0, 2)));
       }
     }
-    for (var k = 0; k < CHART_FAN && ways.length; k++) {
+    for (let k = 0; k < CHART_FAN && ways.length; k++) {
       line(flown(ways[Math.round(k * (ways.length - 1) / (CHART_FAN - 1))].concat([[geo.mx, geo.my]])), CHART_FAINT, [2 * s, 2 * s]);
     }
     line(legs.map(up), CHART_LINE, []);
-    for (i = 1; i < legs.length; i++) {
-      var from = legs[i - 1], to = legs[i];
+    for (let i = 1; i < legs.length; i++) {
+      const from = legs[i - 1], to = legs[i];
       chevron(up(from), up([(from[0] + to[0]) / 2, (from[1] + to[1]) / 2]));
     }
     marker(up(legs[0]));
     label(up(legs[0]), FIX_NAMES[side], false);
     /* The hold at the leg's end, as flown (flyHold()), and its fix. */
-    var hold = holdingFix(geo, side), track = holdTrack(hold, CHART_HOLD_STEPS).map(up);
+    const hold = holdingFix(geo, side), track = holdTrack(hold, CHART_HOLD_STEPS).map(up);
     line(track, CHART_LINE, []);
-    var mid = CHART_HOLD_STEPS + CHART_HOLD_STEPS / 2;
+    const mid = CHART_HOLD_STEPS + CHART_HOLD_STEPS / 2;
     chevron(track[mid - 1], track[mid]);
     marker(up(hold.fix));
     label(up(hold.fix), HOLD_NAME, true);
   });
-  var glide = [], ground = [];
-  for (var d = MERGE; d >= 0; d -= 4) {
+  const glide = [], ground = [];
+  for (let d = MERGE; d >= 0; d -= 4) {
     glide.push([geo.tx + d, geo.ty, geo.ground + Math.min(SEQUENCE_LEVEL, glideHeight(d))]);
     ground.push([geo.tx + d, geo.ty, geo.ground]);
   }
   line(ground, CHART_FAINT, [2 * s, 2 * s]);
   line([merge, [geo.mx, geo.my, geo.ground]], CHART_FAINT, [s, 2 * s]);
   line(glide, CHART_LINE, []);
-  var half = Math.floor(glide.length / 2);
+  const half = Math.floor(glide.length / 2);
   chevron(glide[half - 1], glide[half]);
   marker(merge);
   label(merge, "MERGE", false);

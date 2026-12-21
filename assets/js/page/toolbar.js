@@ -10,21 +10,21 @@ import { longDate } from "./date.js";
  * (PauseControl), which announces changes with a "pausechange" event;
  * clicking the panel shows the last news (news.js). */
 function attachStatusBar() {
-  var PAUSED_TEXT = "*  *  PAUSED  *  *";
+  const PAUSED_TEXT = "*  *  PAUSED  *  *";
 
-  var date = document.getElementById("statusbar-date");
+  const date = document.getElementById("statusbar-date");
   if (date) {
     (function update() {
-      var now = new Date();
+      const now = new Date();
       date.textContent = longDate(now);
-      var midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
       window.setTimeout(update, midnight - now + 1000);
     })();
   }
 
-  var news = document.getElementById("statusbar-news");
+  const news = document.getElementById("statusbar-news");
   if (news) {
-    document.addEventListener("pausechange", function (e) {
+    document.addEventListener("pausechange", (e) => {
       news.textContent = e.detail.paused ? PAUSED_TEXT : "";
     });
   }
@@ -36,11 +36,11 @@ function attachStatusBar() {
  * control that brings it back, and a "managerchange" event on document
  * tells the map (main.js), so the cat can sit where the window was. */
 function attachManagerWindow(closed) {
-  var WINDOW_OPEN = "open", WINDOW_CLOSED = "closed";
-  var win = document.getElementById("holster");
-  var closeBox = win && win.querySelector(".closebox"), opener = document.getElementById("manager-button");
+  const WINDOW_OPEN = "open", WINDOW_CLOSED = "closed";
+  const win = document.getElementById("holster");
+  const closeBox = win && win.querySelector(".closebox"), opener = document.getElementById("manager-button");
   if (!win) return;
-  var state = WINDOW_OPEN;
+  let state = WINDOW_OPEN;
   function set(next) {
     if (next === state) return;
     state = next;
@@ -48,12 +48,12 @@ function attachManagerWindow(closed) {
     /* As the page started with it (index.html), no longer. */
     document.documentElement.classList.remove("manager-closed");
     if (opener) opener.setAttribute("aria-expanded", String(state === WINDOW_OPEN));
-    var focus = state === WINDOW_OPEN ? closeBox : opener;
+    const focus = state === WINDOW_OPEN ? closeBox : opener;
     if (focus) focus.focus();
     document.dispatchEvent(new CustomEvent("managerchange", { detail: { open: state === WINDOW_OPEN } }));
   }
-  if (closeBox) closeBox.addEventListener("click", function () { set(WINDOW_CLOSED); });
-  if (opener) opener.addEventListener("click", function () { set(WINDOW_OPEN); });
+  if (closeBox) closeBox.addEventListener("click", () => { set(WINDOW_CLOSED); });
+  if (opener) opener.addEventListener("click", () => { set(WINDOW_OPEN); });
   /* Closed on the last map (keep.js): closed from the start, focus left alone. */
   if (closed) {
     state = WINDOW_CLOSED;
@@ -71,39 +71,39 @@ function attachManagerWindow(closed) {
  * screen and the status bar, also when the browser window is resized; a
  * window too big to fit is pinned to the top left. */
 function attachWindowDrag() {
-  var DRAG_IDLE = "idle", DRAG_MOVING = "moving";
-  var win = document.getElementById("holster");
-  var caption = win && win.querySelector(".caption");
+  const DRAG_IDLE = "idle", DRAG_MOVING = "moving";
+  const win = document.getElementById("holster");
+  const caption = win && win.querySelector(".caption");
   if (!caption) return;
-  var statusbar = document.getElementById("statusbar");
-  var drag = { state: DRAG_IDLE, id: null, dx: 0, dy: 0 };
+  const statusbar = document.getElementById("statusbar");
+  let drag = { state: DRAG_IDLE, id: null, dx: 0, dy: 0 };
 
   function moveTo(left, top) {
-    var maxLeft = window.innerWidth - win.offsetWidth;
-    var maxTop = window.innerHeight - (statusbar ? statusbar.offsetHeight : 0) - win.offsetHeight;
+    const maxLeft = window.innerWidth - win.offsetWidth;
+    const maxTop = window.innerHeight - (statusbar ? statusbar.offsetHeight : 0) - win.offsetHeight;
     left = Math.max(Math.min(left, maxLeft), 0);
     top = Math.max(Math.min(top, maxTop), 0);
-    win.style.left = Math.round(left) + "px";
-    win.style.top = Math.round(top) + "px";
+    win.style.left = `${Math.round(left)}px`;
+    win.style.top = `${Math.round(top)}px`;
   }
 
   function float() {
     if (win.classList.contains("floating")) return;
-    var r = win.getBoundingClientRect();
-    win.style.width = r.width + "px";
+    const r = win.getBoundingClientRect();
+    win.style.width = `${r.width}px`;
     win.classList.add("floating");
     moveTo(r.left, r.top);
   }
 
-  caption.addEventListener("pointerdown", function (e) {
+  caption.addEventListener("pointerdown", (e) => {
     if (drag.state !== DRAG_IDLE || e.button !== 0) return;
     float();
-    var r = win.getBoundingClientRect();
+    const r = win.getBoundingClientRect();
     drag = { state: DRAG_MOVING, id: e.pointerId, dx: e.clientX - r.left, dy: e.clientY - r.top };
     caption.setPointerCapture(e.pointerId);
     e.preventDefault();
   });
-  caption.addEventListener("pointermove", function (e) {
+  caption.addEventListener("pointermove", (e) => {
     if (drag.state !== DRAG_MOVING || e.pointerId !== drag.id) return;
     moveTo(e.clientX - drag.dx, e.clientY - drag.dy);
   });
@@ -113,7 +113,7 @@ function attachWindowDrag() {
   }
   caption.addEventListener("pointerup", end);
   caption.addEventListener("pointercancel", end);
-  window.addEventListener("resize", function () {
+  window.addEventListener("resize", () => {
     if (win.classList.contains("floating")) moveTo(win.offsetLeft, win.offsetTop);
   });
 }
@@ -121,12 +121,12 @@ function attachWindowDrag() {
 /* Close the toolbar's help menu (a <details> dropdown) on a click outside it
  * or on Escape, like OpenTTD's dropdown menus. */
 function attachHelpMenu() {
-  var menu = document.getElementById("help-menu");
+  const menu = document.getElementById("help-menu");
   if (!menu) return;
-  document.addEventListener("click", function (e) {
+  document.addEventListener("click", (e) => {
     if (menu.open && !menu.contains(e.target)) menu.open = false;
   });
-  document.addEventListener("keydown", function (e) {
+  document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || !menu.open) return;
     menu.open = false;
     menu.querySelector("summary").focus();

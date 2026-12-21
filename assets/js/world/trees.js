@@ -11,25 +11,25 @@
  */
 import { ATLAS_TREES, GROUND_GRASS, GROUND_ROCKS, GROUND_ROUGH, GROUND_SEA, GROUND_SHORE, MAP_HEIGHT_LIMIT, MAP_LOG, SLOPE_E, SLOPE_FLAT, SLOPE_N, SLOPE_S, SLOPE_STEEP, SLOPE_W, scaleBySize } from "./map.js";
 
-export var treeMethods = {};
+export const treeMethods = {};
 
-export var NO_TREE = 255;
-var TREE_COUNT_TEMPERATE = 12;
-var TREE_GROWN = 3, TREE_DEAD = 6;
-var DEFAULT_TREE_STEPS = 1000;
-var GROVE_SEGMENTS = 16, GROVE_RADIUS = 16;
-var MAP_HEIGHT_LIMIT_ORIGINAL = 15;
+export const NO_TREE = 255;
+const TREE_COUNT_TEMPERATE = 12;
+const TREE_GROWN = 3, TREE_DEAD = 6;
+const DEFAULT_TREE_STEPS = 1000;
+const GROVE_SEGMENTS = 16, GROVE_RADIUS = 16;
+const MAP_HEIGHT_LIMIT_ORIGINAL = 15;
 
 /* CanPlantTreesOnTile(): clear land without rocks, or coast that is not a
  * single raised corner. */
 treeMethods.canPlantTree = function (x, y) {
   if (!this.isInner(x, y)) return false;
-  var t = x + y * this.size;
-  if (this.treeType[t] !== NO_TREE || this.road[t] || this.house[t] >= 0 || (this.lawn && this.lawn[t]) || this.rail[t] || this.isAirport(t) || this.isApproach(t) || this.isFactory(t)) return false;
+  const t = x + y * this.size;
+  if (this.treeType[t] !== NO_TREE || this.road[t] || this.house[t] >= 0 || this.lawn?.[t] || this.rail[t] || this.isAirport(t) || this.isApproach(t) || this.isFactory(t)) return false;
   switch (this.ground[t]) {
     case GROUND_ROCKS: case GROUND_SEA: return false;
     case GROUND_SHORE:
-      var slope = this.slope(x, y)[0];
+      const slope = this.slope(x, y)[0];
       return slope !== SLOPE_N && slope !== SLOPE_E && slope !== SLOPE_S && slope !== SLOPE_W;
     default: return true;
   }
@@ -37,7 +37,7 @@ treeMethods.canPlantTree = function (x, y) {
 
 /* PlaceTree(): type, count and growth come from the random bits. */
 treeMethods.placeTree = function (x, y, r) {
-  var t = x + y * this.size;
+  const t = x + y * this.size;
   this.treeType[t] = ((r >>> 24) & 0xFF) * TREE_COUNT_TEMPERATE >> 8;
   this.treeCount[t] = ((r >>> 22) & 3) + 1;
   this.treeGrowth[t] = Math.min((r >>> 16) & 7, TREE_DEAD);
@@ -47,20 +47,20 @@ treeMethods.placeTree = function (x, y, r) {
 
 /* CreateRandomStarShapedPolygon(): the outline of a tree group. */
 function randomGrove(rnd) {
-  var PHASE_DIVISOR = 2147483647 / Math.PI * 2;
-  var harmonics = [
+  const PHASE_DIVISOR = 2147483647 / Math.PI * 2;
+  const harmonics = [
     [GROVE_RADIUS / 2, rnd.next() / PHASE_DIVISOR, 1],
     [GROVE_RADIUS / 4, rnd.next() / PHASE_DIVISOR, 2],
     [GROVE_RADIUS / 8, rnd.next() / PHASE_DIVISOR, 3],
     [GROVE_RADIUS / 16, rnd.next() / PHASE_DIVISOR, 4],
   ];
-  var shape = [], theta = 0, step = Math.PI * 2 / GROVE_SEGMENTS;
-  for (var i = 0; i < GROVE_SEGMENTS; i++) {
-    var deviation = 0;
-    for (var k = 0; k < harmonics.length; k++) {
-      deviation += Math.sin((theta + harmonics[k][1]) * harmonics[k][2]) * harmonics[k][0];
+  let shape = [], theta = 0, step = Math.PI * 2 / GROVE_SEGMENTS;
+  for (let i = 0; i < GROVE_SEGMENTS; i++) {
+    let deviation = 0;
+    for (const harmonic of harmonics) {
+      deviation += Math.sin((theta + harmonic[1]) * harmonic[2]) * harmonic[0];
     }
-    var radius = GROVE_RADIUS / 2 + deviation / 2;
+    const radius = GROVE_RADIUS / 2 + deviation / 2;
     shape.push([Math.trunc(Math.cos(theta) * radius), Math.trunc(Math.sin(theta) * radius)]);
     theta += step;
   }
@@ -69,16 +69,16 @@ function randomGrove(rnd) {
 
 /* IsPointInTriangle() */
 function inTriangle(x, y, v1, v2, v3) {
-  var s = (v1[0] - v3[0]) * (y - v3[1]) - (v1[1] - v3[1]) * (x - v3[0]);
-  var t = (v2[0] - v1[0]) * (y - v1[1]) - (v2[1] - v1[1]) * (x - v1[0]);
+  const s = (v1[0] - v3[0]) * (y - v3[1]) - (v1[1] - v3[1]) * (x - v3[0]);
+  const t = (v2[0] - v1[0]) * (y - v1[1]) - (v2[1] - v1[1]) * (x - v1[0]);
   if ((s < 0) !== (t < 0) && s !== 0 && t !== 0) return false;
-  var d = (v3[0] - v2[0]) * (y - v2[1]) - (v3[1] - v2[1]) * (x - v2[0]);
+  const d = (v3[0] - v2[0]) * (y - v2[1]) - (v3[1] - v2[1]) * (x - v2[0]);
   return (d < 0) === (s + t <= 0);
 }
 
 /* IsPointInStarShapedPolygon() */
 function inGrove(x, y, shape) {
-  for (var i = 0; i < shape.length; i++) {
+  for (let i = 0; i < shape.length; i++) {
     if (inTriangle(x, y, shape[i], shape[(i + 1) % shape.length], [0, 0])) return true;
   }
   return false;
@@ -87,14 +87,14 @@ function inGrove(x, y, shape) {
 /* PlaceTreeGroups() */
 treeMethods.placeTreeGroups = function (rnd, groups) {
   /* On the island, not out at sea. */
-  var mask = this.island.size - 1, o = this.island.x;
+  const mask = this.island.size - 1, o = this.island.x;
   do {
-    var c = rnd.next();
-    var cx = o + (c & mask), cy = o + ((c >>> MAP_LOG) & mask);
-    var grove = randomGrove(rnd);
-    for (var i = 0; i < DEFAULT_TREE_STEPS; i++) {
-      var r = rnd.next();
-      var dx = (r & 31) - GROVE_RADIUS, dy = ((r >>> 8) & 31) - GROVE_RADIUS;
+    const c = rnd.next();
+    const cx = o + (c & mask), cy = o + ((c >>> MAP_LOG) & mask);
+    const grove = randomGrove(rnd);
+    for (let i = 0; i < DEFAULT_TREE_STEPS; i++) {
+      const r = rnd.next();
+      const dx = (r & 31) - GROVE_RADIUS, dy = ((r >>> 8) & 31) - GROVE_RADIUS;
       if (!this.canPlantTree(cx + dx, cy + dy) || !inGrove(dx, dy, grove)) continue;
       this.placeTree(cx + dx, cy + dy, r);
     }
@@ -103,9 +103,9 @@ treeMethods.placeTreeGroups = function (rnd, groups) {
 
 /* PlaceTreeAtSameHeight() */
 treeMethods.placeTreeAtSameHeight = function (rnd, x, y, height) {
-  for (var i = 0; i < DEFAULT_TREE_STEPS; i++) {
-    var r = rnd.next();
-    var dx = (r & 31) - 16, dy = ((r >>> 8) & 31) - 16;
+  for (let i = 0; i < DEFAULT_TREE_STEPS; i++) {
+    const r = rnd.next();
+    const dx = (r & 31) - 16, dy = ((r >>> 8) & 31) - 16;
     if (Math.abs(dx) + Math.abs(dy) > 16) continue;
     if (!this.canPlantTree(x + dx, y + dy)) continue;
     if (Math.abs(this.slope(x + dx, y + dy)[1] - height) > 2) continue;
@@ -116,31 +116,31 @@ treeMethods.placeTreeAtSameHeight = function (rnd, x, y, height) {
 
 /* PlaceTreesRandomly() with the "Improved" tree placer. */
 treeMethods.placeTreesRandomly = function (rnd) {
-  var mask = this.island.size - 1, o = this.island.x;
-  var i = scaleBySize(DEFAULT_TREE_STEPS);
+  const mask = this.island.size - 1, o = this.island.x;
+  let i = scaleBySize(DEFAULT_TREE_STEPS);
   do {
-    var r = rnd.next();
-    var x = o + (r & mask), y = o + ((r >>> MAP_LOG) & mask);
+    const r = rnd.next();
+    const x = o + (r & mask), y = o + ((r >>> MAP_LOG) & mask);
     if (!this.canPlantTree(x, y)) continue;
     this.placeTree(x, y, r);
-    var ht = this.slope(x, y)[1];
-    var j = Math.trunc(ht * 2 * MAP_HEIGHT_LIMIT_ORIGINAL / MAP_HEIGHT_LIMIT);
+    const ht = this.slope(x, y)[1];
+    let j = Math.trunc(ht * 2 * MAP_HEIGHT_LIMIT_ORIGINAL / MAP_HEIGHT_LIMIT);
     while (j--) this.placeTreeAtSameHeight(rnd, x, y, ht);
   } while (--i);
 };
 
 /* GenerateTrees() for a temperate map with the "Improved" tree placer. */
 treeMethods.generateTrees = function (rnd) {
-  var n = this.size * this.size;
+  const n = this.size * this.size;
   this.treeType = new Uint8Array(n).fill(NO_TREE);
   this.treeCount = new Uint8Array(n);
   this.treeGrowth = new Uint8Array(n);
   this.placeTreeGroups(rnd, scaleBySize((rnd.next() & 31) + 25));
-  for (var i = 2; i; i--) this.placeTreesRandomly(rnd);
+  for (let i = 2; i; i--) this.placeTreesRandomly(rnd);
 };
 
 /* tree_land.h _tree_layout_xy */
-var TREE_LAYOUT_XY = [
+const TREE_LAYOUT_XY = [
   [[9, 3], [1, 8], [0, 0], [8, 9]],
   [[4, 4], [9, 1], [6, 9], [0, 9]],
   [[9, 1], [0, 9], [6, 6], [3, 0]],
@@ -149,7 +149,7 @@ var TREE_LAYOUT_XY = [
 
 /* tree_land.h _tree_layout_sprite for the temperate tree types, as rows of
  * the tree atlas (sprite 1576 + 7 * row). */
-var TREE_LAYOUT_SPRITE = [
+const TREE_LAYOUT_SPRITE = [
   [6,7,8,9], [6,9,10,11], [6,10,7,11], [6,6,8,10],
   [8,9,7,6], [8,11,8,8], [8,6,6,10], [8,11,9,7],
   [11,8,11,11], [11,7,6,6], [11,10,6,6], [11,9,7,9],
@@ -166,11 +166,11 @@ var TREE_LAYOUT_SPRITE = [
 
 /* Per tree atlas row, the OpenGFX sprite [w, h, xoffs, yoffs]; printed by
  * tools/build_opengfx_trees.py. */
-var TREE_VIEWS = [[45,80,-24,-73],[45,80,-24,-73],[45,80,-24,-73],[35,80,-19,-73],[45,80,-24,-73],[35,80,-19,-73],[45,80,-24,-73],[35,80,-19,-73],[35,80,-19,-73],[35,80,-19,-73],[45,80,-24,-73],[45,80,-24,-73],[45,80,-24,-73],[35,80,-19,-73],[45,80,-24,-73],[45,80,-24,-73],[45,80,-24,-73],[45,80,-24,-73],[45,80,-24,-73]];
-var TREE_CELL_W = 48, TREE_CELL_H = 80;
+const TREE_VIEWS = [[45,80,-24,-73],[45,80,-24,-73],[45,80,-24,-73],[35,80,-19,-73],[45,80,-24,-73],[35,80,-19,-73],[45,80,-24,-73],[35,80,-19,-73],[35,80,-19,-73],[35,80,-19,-73],[45,80,-24,-73],[45,80,-24,-73],[45,80,-24,-73],[35,80,-19,-73],[45,80,-24,-73],[45,80,-24,-73],[45,80,-24,-73],[45,80,-24,-73],[45,80,-24,-73]];
+const TREE_CELL_W = 48, TREE_CELL_H = 80;
 
 function countBits(v) {
-  var n = 0;
+  let n = 0;
   for (; v; v &= v - 1) n++;
   return n;
 }
@@ -178,25 +178,25 @@ function countBits(v) {
 /* DrawTile_Trees(): the tree sprites on a tile, back to front, as
  * sprite entries (see treeMethods.groundSprite). */
 treeMethods.treeSprites = function (x, y, slope, z) {
-  var t = x + y * this.size;
+  const t = x + y * this.size;
   if (this.treeType[t] === NO_TREE) return [];
-  var tmp = countBits((y << MAP_LOG | x) + x * 16 + y * 16);
-  var s = TREE_LAYOUT_SPRITE[(tmp & 3) + (this.treeType[t] << 2)];
-  var d = TREE_LAYOUT_XY[(tmp >> 2) & 3];
-  var trees = this.treeCount[t], list = [], i;
+  const tmp = countBits((y << MAP_LOG | x) + x * 16 + y * 16);
+  const s = TREE_LAYOUT_SPRITE[(tmp & 3) + (this.treeType[t] << 2)];
+  const d = TREE_LAYOUT_XY[(tmp >> 2) & 3];
+  let trees = this.treeCount[t], list = [], i;
   for (i = 0; i < trees; i++) {
     list.push({ row: s[i], growth: i === trees - 1 ? this.treeGrowth[t] : TREE_GROWN, x: d[i][0], y: d[i][1] });
   }
   /* GetSlopeMaxPixelZ() / 2 */
-  var pz = z * 8 + (slope === SLOPE_FLAT ? 0 : slope & SLOPE_STEEP ? 16 : 8) / 2;
-  var out = [];
+  const pz = z * 8 + (slope === SLOPE_FLAT ? 0 : slope & SLOPE_STEEP ? 16 : 8) / 2;
+  const out = [];
   for (; trees > 0; trees--) {
-    var mi = 0;
+    let mi = 0;
     for (i = 1; i < trees; i++) {
       if (list[i].x + list[i].y < list[mi].x + list[mi].y) mi = i;
     }
-    var e = list[mi], v = TREE_VIEWS[e.row];
-    var wx = x * 16 + e.x, wy = y * 16 + e.y;
+    const e = list[mi], v = TREE_VIEWS[e.row];
+    const wx = x * 16 + e.x, wy = y * 16 + e.y;
     out.push([ATLAS_TREES, e.growth * TREE_CELL_W, e.row * TREE_CELL_H, v[0], v[1], (wy - wx) * 2 + v[2], wx + wy - pz + v[3]]);
     list[mi] = list[trees - 1];
   }

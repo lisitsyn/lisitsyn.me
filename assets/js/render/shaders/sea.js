@@ -19,25 +19,25 @@ import { CASCADES, DRAWN_SLOPE_VARIANCE, METRES_PER_TILE, WIND_ANGLE, unresolved
 
 /* How much the sea's tones above SEA_PIVOT are stretched toward white
  * (see the sea shader's end). */
-var SEA_HIGHLIGHTS = 1.8, SEA_PIVOT = 0.28;
+const SEA_HIGHLIGHTS = 1.8, SEA_PIVOT = 0.28;
 
 /* The swell (surfAt()): how far out it runs in parallel to the shore, in
  * tiles; how fast its phase grows out to sea, which puts crests about
  * half a tile apart at the shore and two tiles apart four tiles out; and
  * how steep and sharp its waves are. */
-var SWELL_TILES = 5;
-var SWELL_SLOPE = 0.16;
-var SWELL_SHARPNESS = 1.5;
+const SWELL_TILES = 5;
+const SWELL_SLOPE = 0.16;
+const SWELL_SHARPNESS = 1.5;
 
 /* How far from land the sea gets deep, in tiles. */
-export var DEPTH_TILES = 8;
+export const DEPTH_TILES = 8;
 
 /* See REFLECT_WOBBLE and SHIP_REFLECTANCE in the sea shader. Water at
  * this angle reflects only about 3% of light (Fresnel), which would
  * leave the ships' reflections all but invisible; they are made
  * stronger, as the eye expects them on a calm sea. */
-export var REFLECT_WOBBLE = 6;
-var SHIP_REFLECTANCE = 0.45;
+export const REFLECT_WOBBLE = 6;
+const SHIP_REFLECTANCE = 0.45;
 
 /* The sea shader. World x and y run down-right and down-left on screen, z up; the camera
  * looks along (-1, -1, -2), as screen y = x + y - z, about 55 degrees
@@ -58,7 +58,7 @@ var SHIP_REFLECTANCE = 0.45;
  *   - foam: surf breaking along the shore in lines that follow the coast,
  *     and whitecaps where crests meet in gusts. */
 function seaShader(slopes) {
-  var wind = [Math.cos(WIND_ANGLE), Math.sin(WIND_ANGLE)];
+  const wind = [Math.cos(WIND_ANGLE), Math.sin(WIND_ANGLE)];
   return glsl`#version 300 es
 precision highp float;
 ${glslConsts({ CLOUD_GLOSS, CLOUD_SHADE, SEA_HIGHLIGHTS, SEA_PIVOT, SWELL_SHARPNESS, SWELL_SLOPE, SWELL_TILES }, { EFFECT_REFLECTIONS, EFFECT_WAVES })}
@@ -307,11 +307,11 @@ ${cascadeSlopes()}
 
 /* The sea shader's lines adding up the cascades' slopes. */
 function cascadeSlopes() {
-  return CASCADES.map(function (c, i) {
-    var r = glslFloat(c.repeats), args = "wavesAt * " + r + ", dx * " + r + ", dy * " + r;
-    return "  slope += mix(textureGrad(uWaves[" + i + "], " + args + ").xy, textureGrad(uWavesNext[" + i + "], " + args + ").xy, uWaveBlend);";
+  return CASCADES.map((c, i) => {
+    const r = glslFloat(c.repeats), args = `wavesAt * ${r}, dx * ${r}, dy * ${r}`;
+    return `  slope += mix(textureGrad(uWaves[${i}], ${args}).xy, textureGrad(uWavesNext[${i}], ${args}).xy, uWaveBlend);`;
   }).join("\n");
 }
 
 /* The sea shader, for the waves drawn now. */
-export var SEA_SHADER = seaShader(unresolvedSlopes());
+export const SEA_SHADER = seaShader(unresolvedSlopes());

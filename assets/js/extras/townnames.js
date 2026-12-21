@@ -18,9 +18,9 @@ import { signCanvas } from "./money.js";
 import { makeRandom } from "../world/random.js";
 import { MODE_NIGHT, isOn } from "../page/settings.js";
 
-export var townNameMethods = {};
+export const townNameMethods = {};
 
-export var TOWN_NAMES = [
+export const TOWN_NAMES = [
   "Chipping Norton", "Saffron Walden", "Market Harborough", "Stow-on-the-Wold", "Moreton-in-Marsh", "Bourton-on-the-Water",
   "Long Melford", "Much Hadham", "Kirkby Lonsdale", "Bury St Edmunds", "Ottery St Mary", "Budleigh Salterton",
   "Chipping Sodbury", "Newton Abbot", "Kings Lynn", "Lower Slaughter", "Upton upon Severn", "Ashby Parva",
@@ -28,12 +28,12 @@ export var TOWN_NAMES = [
 ];
 /* Screen pixels at 1x from the town's middle tile's top up to the label's
  * bottom, 24 as Town::UpdateVirtCoord() puts it. */
-var LABEL_LIFT = 24;
+const LABEL_LIFT = 24;
 
 /* Names for `count` towns, different while the pool lasts, dealt by `seed`. */
 export function nameTowns(count, seed) {
-  var rnd = makeRandom(seed ^ 0x7A11), pool = TOWN_NAMES.slice(), out = [];
-  for (var i = 0; i < count; i++) {
+  let rnd = makeRandom(seed ^ 0x7A11), pool = TOWN_NAMES.slice(), out = [];
+  for (let i = 0; i < count; i++) {
     if (!pool.length) pool = TOWN_NAMES.slice();
     out.push(pool.splice(rnd.range(pool.length), 1)[0]);
   }
@@ -42,9 +42,9 @@ export function nameTowns(count, seed) {
 
 /* Name the towns and draw their labels, once the small font has loaded. */
 townNameMethods.attachTownNames = function () {
-  var w = this.world;
+  const w = this.world;
   this.townNames = nameTowns(w.towns.length, w.seed);
-  this.townLabels = this.townNames.map(function (name) { return signCanvas(name, null); });
+  this.townLabels = this.townNames.map((name) => signCanvas(name, null));
   this.requestFrame();
 };
 
@@ -53,13 +53,13 @@ townNameMethods.attachTownNames = function () {
  * out of the night (MODE_NIGHT in settings.js). */
 townNameMethods.townLabelSprites = function () {
   if (!this.townLabels) return [];
-  var w = this.world, s = this.scale, W = this.canvas.width, H = this.canvas.height, out = [], night = isOn(MODE_NIGHT);
-  w.towns.forEach(function (t, i) {
-    var c = this.townLabels[i], u = (t.y - t.x) * 32, v = (t.x + t.y) * 16 - w.tileHeight(t.x, t.y) * 8;
-    var o = this.originAtScreen(u, v), dw = c.width * s, dh = c.height * s;
-    var x = Math.round(o[0] + u * s - dw / 2), y = Math.round(o[1] + (v - LABEL_LIFT) * s - dh);
+  const w = this.world, s = this.scale, W = this.canvas.width, H = this.canvas.height, out = [], night = isOn(MODE_NIGHT);
+  w.towns.forEach((t, i) => {
+    const c = this.townLabels[i], u = (t.y - t.x) * 32, v = (t.x + t.y) * 16 - w.tileHeight(t.x, t.y) * 8;
+    const o = this.originAtScreen(u, v), dw = c.width * s, dh = c.height * s;
+    const x = Math.round(o[0] + u * s - dw / 2), y = Math.round(o[1] + (v - LABEL_LIFT) * s - dh);
     if (x + dw < 0 || x > W || y + dh < 0 || y > H) return;
     out.push({ e: [c, 0, 0, c.width, c.height, x, y, dw, dh], over: true, glow: night });
-  }, this);
+  });
   return out;
 };

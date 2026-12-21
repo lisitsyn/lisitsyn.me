@@ -12,7 +12,7 @@
 import { DIR_DELTA } from "../world/map.js";
 import { lightSprite, sheetPixels, topmost } from "./lights.js";
 
-export var helicopterMethods = {};
+export const helicopterMethods = {};
 
 /* The Tricario Helicopter, the one OpenTTD sells in 1985, flies in from
  * off screen, hovers down over the cat and hooks it on a rope, carries it
@@ -22,42 +22,42 @@ export var helicopterMethods = {};
  * three frames (aircraft_cmd.cpp HelicopterTickHandler()).
  * The OpenGFX views for Direction N..NW and the rotor frames as [w, h,
  * xoffs, yoffs]; printed by tools/build_opengfx_helicopter.py. */
-var HELICOPTER_VIEWS = [[12,16,-7,-8],[24,14,-14,-5],[33,10,-21,-4],[28,18,-17,-9],[12,22,-6,-13],[25,19,-9,-11],[33,13,-16,-6],[28,14,-14,-7]];
-var ROTOR_VIEWS = [[22,10,-10,-3],[30,14,-14,-5],[30,14,-14,-5],[30,14,-14,-5]];
-var HELICOPTER_CELL_W = 40, HELICOPTER_CELL_H = 32;
-var ROTOR_Z_OFFSET = 5;            // aircraft.h
-var ROTOR_FRAME_TIME = 0.05;       // seconds per rotor frame
-var CRUISE_HEIGHT = 120;           // world units above the ground
+const HELICOPTER_VIEWS = [[12,16,-7,-8],[24,14,-14,-5],[33,10,-21,-4],[28,18,-17,-9],[12,22,-6,-13],[25,19,-9,-11],[33,13,-16,-6],[28,14,-14,-7]];
+const ROTOR_VIEWS = [[22,10,-10,-3],[30,14,-14,-5],[30,14,-14,-5],[30,14,-14,-5]];
+const HELICOPTER_CELL_W = 40, HELICOPTER_CELL_H = 32;
+const ROTOR_Z_OFFSET = 5;            // aircraft.h
+const ROTOR_FRAME_TIME = 0.05;       // seconds per rotor frame
+const CRUISE_HEIGHT = 120;           // world units above the ground
 /* World units between the ground and the paws of a cat on the rope, so
  * the cat, nearly as tall as the rope is long, clears the ground and its
  * shadow shows (catShadowSprite() in cat.js). */
-var CARRY_CLEARANCE = 48;
-var ROPE = 24;                     // world units from the helicopter to the cat
-var FLY_SPEED = 64;                // world units per second
-var CLIMB_SPEED = 32;              // world units per second
-var MIN_HOP = 96;                  // world units, six tiles: the shortest move
-var SHORT_HOP = 32;                 // world units, two tiles: the shortest on a small screen
-export var CAT_MOVE_INTERVAL = [10000, 20000];   // ms between visits
-export var FIRST_CAT_MOVE_DELAY = 1000;          // ms, and between retries
-var NEAR_START = 48;               // world units from the cat on the first visit
+const CARRY_CLEARANCE = 48;
+const ROPE = 24;                     // world units from the helicopter to the cat
+const FLY_SPEED = 64;                // world units per second
+const CLIMB_SPEED = 32;              // world units per second
+const MIN_HOP = 96;                  // world units, six tiles: the shortest move
+const SHORT_HOP = 32;                 // world units, two tiles: the shortest on a small screen
+export const CAT_MOVE_INTERVAL = [10000, 20000];   // ms between visits
+export const FIRST_CAT_MOVE_DELAY = 1000;          // ms, and between retries
+const NEAR_START = 48;               // world units from the cat on the first visit
 /* Flown by the visitor (pilotMethods below): world units per second, how
  * fast the camera closes on the helicopter (per second, exponential), and
  * canvas pixels around its body that still count as a click on it. */
-var PILOT_SPEED = 96;
-var CAMERA_FOLLOW = 6;
-var HIT_SLOP = 8;
+const PILOT_SPEED = 96;
+const CAMERA_FOLLOW = 6;
+const HIT_SLOP = 8;
 /* World units: flying this near over the cat hooks it on; after setting
  * it down, the helicopter must first get this far away again; and it
  * sets the cat down on a free spot at most this far away. */
-var PICKUP_REACH = 12;
-var REARM_REACH = 32;
-var DROP_REACH = 64;
+const PICKUP_REACH = 12;
+const REARM_REACH = 32;
+const DROP_REACH = 64;
 
 /* The Direction (N..NW) closest to world movement (dx, dy). */
 export function directionOf(dx, dy) {
-  var best = 0, bestDot = -Infinity;
-  DIR_DELTA.forEach(function (d, i) {
-    var dot = (d[0] * dx + d[1] * dy) / Math.sqrt(d[0] * d[0] + d[1] * d[1]);
+  let best = 0, bestDot = -Infinity;
+  DIR_DELTA.forEach((d, i) => {
+    const dot = (d[0] * dx + d[1] * dy) / Math.sqrt(d[0] * d[0] + d[1] * d[1]);
     if (dot > bestDot) { bestDot = dot; best = i; }
   });
   return best;
@@ -66,34 +66,34 @@ export function directionOf(dx, dy) {
 helicopterMethods.attachHelicopter = function (sprites) {
   this.helicopterSprites = sprites;
   /* A black silhouette for the shadow, as in aircraftMethods.attachAircraft(). */
-  var sil = document.createElement("canvas");
+  const sil = document.createElement("canvas");
   sil.width = sprites.width;
   sil.height = sprites.height;
-  var c = sil.getContext("2d");
+  const c = sil.getContext("2d");
   c.drawImage(sprites, 0, 0);
   c.globalCompositeOperation = "source-in";
   c.fillStyle = "#000";
   c.fillRect(0, 0, sil.width, sil.height);
   this.helicopterShadow = sil;
   /* Where its beacon goes in each view: on top of its body (lights.js). */
-  var pix = sheetPixels(sprites);
-  this.helicopterBeacons = HELICOPTER_VIEWS.map(function (v, dir) { return topmost(pix, dir * HELICOPTER_CELL_W, 0, v[0], v[1]); });
+  const pix = sheetPixels(sprites);
+  this.helicopterBeacons = HELICOPTER_VIEWS.map((v, dir) => topmost(pix, dir * HELICOPTER_CELL_W, 0, v[0], v[1]));
 };
 
 /* The red anti-collision beacon on top of the helicopter's body, day and night,
  * flashing BEACON_ON of every BEACON_PERIOD seconds, as drawImage()'s
  * arguments marked glow (lightSprite() in lights.js). */
-var BEACON_PERIOD = 1, BEACON_ON = 0.15;
+const BEACON_PERIOD = 1, BEACON_ON = 0.15;
 helicopterMethods.helicopterLights = function () {
-  var h = this.helicopter;
+  const h = this.helicopter;
   if (!h || !this.helicopterBeacons) return [];
-  var p = this.helicopterBeacons[h.dir];
+  const p = this.helicopterBeacons[h.dir];
   if (!p || !beaconOn()) return [];
-  var e = this.helicopterSprite(this.helicopterSprites, 0, h.dir, h.x, h.y, h.z);
+  const e = this.helicopterSprite(this.helicopterSprites, 0, h.dir, h.x, h.y, h.z);
   return [lightSprite(p, e[5], e[6], this.scale)];
 };
 function beaconOn() {
-  var t = (typeof performance !== "undefined" ? performance.now() : Date.now()) / 1000;
+  const t = (typeof performance !== "undefined" ? performance.now() : Date.now()) / 1000;
   return t / BEACON_PERIOD % 1 < BEACON_ON;
 }
 
@@ -103,11 +103,11 @@ function beaconOn() {
  * page opening; if it is still flying off after the last visit, it turns
  * back. Returns whether it went. */
 helicopterMethods.launchHelicopter = function (nearby) {
-  var cat = this.cat, h = this.helicopter;
+  const cat = this.cat, h = this.helicopter;
   if (!cat || cat.z !== null || !this.helicopterSprites) return false;
   if (h && (h.piloted || h.carrying || h.steps.length > 1)) return false;
   /* Fly within the copy of the map in view (Viewport.prototype.period()). */
-  var near = this.nearCamera(cat.x, cat.y);
+  let near = this.nearCamera(cat.x, cat.y);
   cat.x = near[0];
   cat.y = near[1];
   if (h) {
@@ -116,17 +116,17 @@ helicopterMethods.launchHelicopter = function (nearby) {
     h.y = near[1];
   }
   /* On a small screen every spot may be nearer than MIN_HOP: then the farthest, if past SHORT_HOP. */
-  var all = this.catSpots(), gap = function (p) { return Math.hypot(p[0] - cat.x, p[1] - cat.y); };
-  var spots = all.filter(function (p) { return gap(p) >= MIN_HOP; });
-  if (!spots.length) spots = all.filter(function (p) { return gap(p) >= SHORT_HOP; }).sort(function (a, b) { return gap(b) - gap(a); }).slice(0, 1);
+  const all = this.catSpots(), gap = function (p) { return Math.hypot(p[0] - cat.x, p[1] - cat.y); };
+  let spots = all.filter((p) => gap(p) >= MIN_HOP);
+  if (!spots.length) spots = all.filter((p) => gap(p) >= SHORT_HOP).sort((a, b) => gap(b) - gap(a)).slice(0, 1);
   if (!spots.length) return false;
-  var to = spots[Math.floor(Math.random() * spots.length)];
-  var reach = this.offScreenReach(), start = nearby ? NEAR_START : reach;
-  var away = DIR_DELTA[Math.floor(Math.random() * 8)], len = Math.hypot(away[0], away[1]);
-  var from = h ? [h.x, h.y] : [cat.x + away[0] / len * start, cat.y + away[1] / len * start];
-  var dx = to[0] - cat.x, dy = to[1] - cat.y, hop = Math.hypot(dx, dy);
-  var exit = [to[0] + dx / hop * reach, to[1] + dy / hop * reach];
-  var hookZ = this.hookZ.bind(this);
+  const to = spots[Math.floor(Math.random() * spots.length)];
+  const reach = this.offScreenReach(), start = nearby ? NEAR_START : reach;
+  const away = DIR_DELTA[Math.floor(Math.random() * 8)], len = Math.hypot(away[0], away[1]);
+  const from = h ? [h.x, h.y] : [cat.x + away[0] / len * start, cat.y + away[1] / len * start];
+  const dx = to[0] - cat.x, dy = to[1] - cat.y, hop = Math.hypot(dx, dy);
+  const exit = [to[0] + dx / hop * reach, to[1] + dy / hop * reach];
+  const hookZ = this.hookZ.bind(this);
   this.helicopter = {
     x: from[0], y: from[1], z: h ? h.z : this.world.pixelZ(from[0], from[1]) + CRUISE_HEIGHT,
     dir: directionOf(cat.x - from[0], cat.y - from[1]), time: h ? h.time : 0, home: [cat.x, cat.y],
@@ -154,7 +154,7 @@ helicopterMethods.hookZ = function (p) {
 /* The height the helicopter flies at over its spot: CRUISE_HEIGHT, or
  * high enough to keep a cat on the rope CARRY_CLEARANCE off the ground. */
 helicopterMethods.cruiseZ = function () {
-  var h = this.helicopter, ground = this.world.pixelZ(h.x, h.y);
+  const h = this.helicopter, ground = this.world.pixelZ(h.x, h.y);
   return ground + (h.carrying ? Math.max(CRUISE_HEIGHT, CARRY_CLEARANCE + this.catHeight() + ROPE) : CRUISE_HEIGHT);
 };
 
@@ -162,35 +162,35 @@ helicopterMethods.cruiseZ = function () {
  * world unit moves at least 2 screen pixels, and the helicopter flies
  * CRUISE_HEIGHT pixels above its ground spot. */
 helicopterMethods.offScreenReach = function () {
-  var halfW = this.canvas.width / this.scale / 2, halfH = this.canvas.height / this.scale / 2;
+  const halfW = this.canvas.width / this.scale / 2, halfH = this.canvas.height / this.scale / 2;
   return Math.sqrt(halfW * halfW + halfH * halfH) / 2 + CRUISE_HEIGHT;
 };
 
 helicopterMethods.updateHelicopter = function (dt) {
-  var h = this.helicopter, w = this.world;
+  let h = this.helicopter, w = this.world;
   if (!h) return;
   h.time += dt;
   /* Flown by the visitor, it follows h.steps only while it hooks or
    * sets down the cat, and is steered between. */
   if (h.piloted && !h.steps.length) this.flyPiloted(dt);
-  var left = dt;
+  let left = dt;
   while (h && left > 0 && h.steps.length) {
-    var step = h.steps[0], cruise = this.cruiseZ();
+    const step = h.steps[0], cruise = this.cruiseZ();
     if (step.fly) {
-      var dx = step.fly[0] - h.x, dy = step.fly[1] - h.y, dist = Math.hypot(dx, dy);
-      var move = Math.min(dist, FLY_SPEED * left);
+      const dx = step.fly[0] - h.x, dy = step.fly[1] - h.y, dist = Math.hypot(dx, dy);
+      const move = Math.min(dist, FLY_SPEED * left);
       if (dist > 0) {
         h.dir = directionOf(dx, dy);
         h.x += dx / dist * move;
         h.y += dy / dist * move;
       }
       /* Follow the lie of the land at cruise height. */
-      var dz = this.cruiseZ() - h.z;
+      const dz = this.cruiseZ() - h.z;
       h.z += Math.sign(dz) * Math.min(Math.abs(dz), CLIMB_SPEED * left);
       left -= move / FLY_SPEED;
       if (move < dist) break;
     } else if (step.down !== undefined || step.up) {
-      var target = step.up ? cruise : step.down, gap = target - h.z, climb = Math.min(Math.abs(gap), CLIMB_SPEED * left);
+      const target = step.up ? cruise : step.down, gap = target - h.z, climb = Math.min(Math.abs(gap), CLIMB_SPEED * left);
       h.z += Math.sign(gap) * climb;
       left -= climb / CLIMB_SPEED;
       if (climb < Math.abs(gap)) break;
@@ -209,32 +209,32 @@ helicopterMethods.updateHelicopter = function (dt) {
     if (!h.steps.length && !h.piloted) this.helicopter = h = null;
     else if (!h.steps.length) this.notifyPilot();
   }
-  if (h && h.carrying) {
+  if (h?.carrying) {
     this.cat.x = h.x;
     this.cat.y = h.y;
     this.cat.z = h.z - ROPE - this.catHeight();
   }
-  if (h && h.piloted) this.followHelicopter(dt);
+  if (h?.piloted) this.followHelicopter(dt);
 };
 
 /* A helicopter sprite or its shadow, as drawImage()'s arguments: row 0
  * the body in view `col`, row 1 the rotor in frame `col`, at world
  * (x, y, z). */
 helicopterMethods.helicopterSprite = function (img, row, col, x, y, z) {
-  var v = (row ? ROTOR_VIEWS : HELICOPTER_VIEWS)[col], s = this.scale, o = this.originAt(this.helicopter.x, this.helicopter.y);
+  const v = (row ? ROTOR_VIEWS : HELICOPTER_VIEWS)[col], s = this.scale, o = this.originAt(this.helicopter.x, this.helicopter.y);
   /* To the screen pixel, so it glides (SMOOTH_VEHICLE_SHADER in land.js). */
-  var dx = o[0] + Math.round(((y - x) * 2 + v[2]) * s);
-  var dy = o[1] + Math.round((x + y - z + v[3]) * s);
+  const dx = o[0] + Math.round(((y - x) * 2 + v[2]) * s);
+  const dy = o[1] + Math.round((x + y - z + v[3]) * s);
   return [img, col * HELICOPTER_CELL_W, row * HELICOPTER_CELL_H, v[0], v[1], dx, dy, v[0] * s, v[1] * s];
 };
 
 /* One pixel of the rope's colour, stretched along it. */
-var rope = null;
+let rope = null;
 function ropePixel() {
   if (!rope) {
     rope = document.createElement("canvas");
     rope.width = rope.height = 1;
-    var ctx = rope.getContext("2d");
+    const ctx = rope.getContext("2d");
     ctx.fillStyle = "#101010";
     ctx.fillRect(0, 0, 1, 1);
   }
@@ -247,20 +247,20 @@ function ropePixel() {
  * but aircraft (over: true), the cat it carries on a rope, its body and
  * its rotor. */
 helicopterMethods.helicopterSpriteList = function () {
-  var h = this.helicopter, w = this.world;
+  const h = this.helicopter, w = this.world;
   if (!h) return [];
   /* Shadow placement as in SetAircraftPosition(). */
-  var gy = h.y - (h.z - w.pixelZ(h.x, h.y)) / 8;
-  var out = [{ e: this.helicopterSprite(this.helicopterShadow, 0, h.dir, h.x, gy, w.pixelZ(h.x, gy)), shadow: true }];
-  var catShadow = h.carrying ? this.catShadowSprite() : null;
+  const gy = h.y - (h.z - w.pixelZ(h.x, h.y)) / 8;
+  const out = [{ e: this.helicopterSprite(this.helicopterShadow, 0, h.dir, h.x, gy, w.pixelZ(h.x, gy)), shadow: true }];
+  const catShadow = h.carrying ? this.catShadowSprite() : null;
   if (catShadow) out.push({ e: catShadow, shadow: true });
   if (h.carrying) {
-    var r = this.catRect(), s = this.scale, o = this.originAt(h.x, h.y);
-    var top = o[1] + Math.round((h.x + h.y - h.z) * s), cat = this.catSpriteAt();
+    const r = this.catRect(), s = this.scale, o = this.originAt(h.x, h.y);
+    const top = o[1] + Math.round((h.x + h.y - h.z) * s), cat = this.catSpriteAt();
     out.push({ e: [ropePixel(), 0, 0, 1, 1, Math.round(r[0] + r[2] / 2 - s / 2), top, s, r[1] - top], over: true });
     if (cat) out.push({ e: cat, over: true });
   }
-  var frame = 1 + Math.floor(h.time / ROTOR_FRAME_TIME) % 3;
+  const frame = 1 + Math.floor(h.time / ROTOR_FRAME_TIME) % 3;
   out.push({ e: this.helicopterSprite(this.helicopterSprites, 0, h.dir, h.x, h.y, h.z), over: true });
   out.push({ e: this.helicopterSprite(this.helicopterSprites, 1, frame, h.x, h.y, h.z + ROTOR_Z_OFFSET), over: true });
   return out;
@@ -270,15 +270,15 @@ helicopterMethods.helicopterSpriteList = function () {
  * vector (sx, sy) points, screen y running down: the inverse of
  * RemapCoords() (u = 2 (y - x), v = x + y). [0, 0] for no movement. */
 export function screenToWorld(sx, sy) {
-  var wx = (sy - sx / 2) / 2, wy = (sy + sx / 2) / 2, len = Math.hypot(wx, wy);
+  const wx = (sy - sx / 2) / 2, wy = (sy + sx / 2) / 2, len = Math.hypot(wx, wy);
   return len ? [wx / len, wy / len] : [0, 0];
 }
 
 /* Is canvas pixel (px, py) on the helicopter's body, give or take HIT_SLOP? */
 helicopterMethods.hitsHelicopter = function (px, py) {
-  var h = this.helicopter;
+  const h = this.helicopter;
   if (!h || !this.helicopterSprites) return false;
-  var e = this.helicopterSprite(this.helicopterSprites, 0, h.dir, h.x, h.y, h.z), pad = HIT_SLOP * this.scale;
+  const e = this.helicopterSprite(this.helicopterSprites, 0, h.dir, h.x, h.y, h.z), pad = HIT_SLOP * this.scale;
   return px >= e[5] - pad && py >= e[6] - pad && px < e[5] + e[7] + pad && py < e[6] + e[8] + pad;
 };
 
@@ -286,7 +286,7 @@ helicopterMethods.hitsHelicopter = function (px, py) {
  * hovers, the camera glides onto it and then follows it, and
  * steerHelicopter() flies it. A cat on the rope stays on it. */
 helicopterMethods.takeHelicopter = function () {
-  var h = this.helicopter;
+  const h = this.helicopter;
   if (!h) return false;
   h.piloted = true;
   h.steps = [];
@@ -305,17 +305,17 @@ helicopterMethods.notifyPilot = function () {
 /* Can the visitor set the cat down now: flying it, the cat on the rope,
  * and not busy hooking or unhooking? */
 helicopterMethods.canDropCat = function () {
-  var h = this.helicopter;
-  return !!(h && h.piloted && h.carrying && !h.steps.length);
+  const h = this.helicopter;
+  return !!(h?.piloted && h.carrying && !h.steps.length);
 };
 
 /* Set the cat down on the free spot nearest the helicopter, if one is
  * within DROP_REACH: fly there, hover down, unhook and climb back.
  * Returns whether there was room. */
 helicopterMethods.dropCat = function () {
-  var h = this.helicopter;
+  const h = this.helicopter;
   if (!this.canDropCat()) return false;
-  var best = this.freeSpotsNear(h.x, h.y, DROP_REACH)[0];
+  const best = this.freeSpotsNear(h.x, h.y, DROP_REACH)[0];
   if (!best) return false;
   h.steps = [{ fly: best }, { down: this.hookZ(best) }, { hook: false }, { up: true }];
   h.armed = false;
@@ -326,7 +326,7 @@ helicopterMethods.dropCat = function () {
 /* Screen vector (sx, sy), each in -1..1, screen y running down: the
  * direction to fly in, and how fast, as a share of PILOT_SPEED. */
 helicopterMethods.steerHelicopter = function (sx, sy) {
-  var h = this.helicopter;
+  const h = this.helicopter;
   if (!h || !h.piloted) return;
   h.steer = [sx, sy];
   this.touched();
@@ -335,14 +335,14 @@ helicopterMethods.steerHelicopter = function (sx, sy) {
 /* The visitor lets go: the helicopter sets down any cat it carries on the
  * free spot in view nearest it, as on an errand, and flies off. */
 helicopterMethods.releaseHelicopter = function () {
-  var h = this.helicopter;
+  const h = this.helicopter;
   if (!h || !h.piloted) return;
   h.piloted = false;
   this.notifyPilot();
-  var reach = this.offScreenReach(), away = DIR_DELTA[h.dir], len = Math.hypot(away[0], away[1]);
+  const reach = this.offScreenReach(), away = DIR_DELTA[h.dir], len = Math.hypot(away[0], away[1]);
   if (h.carrying) {
     /* With no free spot about as far as the screen reaches, the cat goes back where it was picked up. */
-    var to = this.freeSpotsNear(h.x, h.y, this.offScreenReach())[0] || this.nearCamera(h.home[0], h.home[1]);
+    const to = this.freeSpotsNear(h.x, h.y, this.offScreenReach())[0] || this.nearCamera(h.home[0], h.home[1]);
     h.steps = [{ fly: to }, { down: this.hookZ(to) }, { hook: false }, { up: true }, { fly: [to[0] + away[0] / len * reach, to[1] + away[1] / len * reach] }];
   } else {
     h.steps = [{ up: true }, { fly: [h.x + away[0] / len * reach, h.y + away[1] / len * reach] }];
@@ -353,19 +353,19 @@ helicopterMethods.releaseHelicopter = function () {
 /* A piloted helicopter: fly as steered at cruise height over the land,
  * and hook the cat on when flying over it. */
 helicopterMethods.flyPiloted = function (dt) {
-  var h = this.helicopter;
-  var len = Math.min(1, Math.hypot(h.steer[0], h.steer[1]));
+  const h = this.helicopter;
+  const len = Math.min(1, Math.hypot(h.steer[0], h.steer[1]));
   if (len > 0) {
-    var d = screenToWorld(h.steer[0], h.steer[1]);
+    const d = screenToWorld(h.steer[0], h.steer[1]);
     h.dir = directionOf(d[0], d[1]);
     h.x += d[0] * PILOT_SPEED * len * dt;
     h.y += d[1] * PILOT_SPEED * len * dt;
   }
-  var dz = this.cruiseZ() - h.z;
+  const dz = this.cruiseZ() - h.z;
   h.z += Math.sign(dz) * Math.min(Math.abs(dz), CLIMB_SPEED * dt);
-  var cat = this.cat;
+  const cat = this.cat;
   if (h.carrying || !cat || cat.z !== null) return;
-  var c = this.nearCamera(cat.x, cat.y), gap = Math.hypot(c[0] - h.x, c[1] - h.y);
+  const c = this.nearCamera(cat.x, cat.y), gap = Math.hypot(c[0] - h.x, c[1] - h.y);
   if (gap > REARM_REACH) h.armed = true;
   if (!h.armed || gap > PICKUP_REACH) return;
   h.steps = [{ fly: c }, { down: this.hookZ(c) }, { hook: true }, { up: true }];
@@ -374,10 +374,10 @@ helicopterMethods.flyPiloted = function (dt) {
 
 /* Keep the camera on a piloted helicopter. */
 helicopterMethods.followHelicopter = function (dt) {
-  var h = this.helicopter;
+  const h = this.helicopter;
   /* Glide the camera's centre onto the helicopter's screen point. */
-  var near = this.nearCamera(h.x, h.y), k = 1 - Math.exp(-CAMERA_FOLLOW * dt);
-  var du = (near[1] - near[0]) * 2 - this.cu, dv = near[0] + near[1] - h.z - this.cv;
+  const near = this.nearCamera(h.x, h.y), k = 1 - Math.exp(-CAMERA_FOLLOW * dt);
+  const du = (near[1] - near[0]) * 2 - this.cu, dv = near[0] + near[1] - h.z - this.cv;
   if (Math.abs(du) + Math.abs(dv) > 0.01) {
     this.cu += du * k;
     this.cv += dv * k;
@@ -385,11 +385,11 @@ helicopterMethods.followHelicopter = function (dt) {
     this.invalidate();
   }
   /* Keep it on the copy of the map in view, so it never drifts far. */
-  var k2 = this.nearestCopy(h.x, h.y), P = this.period();
+  const k2 = this.nearestCopy(h.x, h.y), P = this.period();
   if (!k2[0] && !k2[1]) return;
   h.x += k2[0] * P;
   h.y += k2[1] * P;
-  h.steps.forEach(function (step) { if (step.fly) step.fly = [step.fly[0] + k2[0] * P, step.fly[1] + k2[1] * P]; });
+  h.steps.forEach((step) => { if (step.fly) step.fly = [step.fly[0] + k2[0] * P, step.fly[1] + k2[1] * P]; });
   if (h.carrying) {
     this.cat.x = h.x;
     this.cat.y = h.y;
@@ -398,5 +398,5 @@ helicopterMethods.followHelicopter = function (dt) {
 
 /* Is the visitor flying the helicopter? */
 helicopterMethods.piloting = function () {
-  return !!(this.helicopter && this.helicopter.piloted);
+  return !!this.helicopter?.piloted;
 };

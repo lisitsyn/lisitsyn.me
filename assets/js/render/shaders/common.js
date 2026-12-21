@@ -14,12 +14,12 @@ import { mapCells } from "../../world/map.js";
 
 /* What water becomes in the terrain atlas (recolouredAtlas() in
  * water.js): MARK for the shader to find, a colour no OpenGFX sprite uses. */
-export var MARK = [255, 0, 200];
+export const MARK = [255, 0, 200];
 
 /* How fast the swell's phase grows out to sea (surfAt()), which puts
  * crests about half a tile apart at the shore and two tiles apart four
  * tiles out. */
-var SWELL_K = 13;
+const SWELL_K = 13;
 
 /* Noise: octaves of gradient noise computed in the shader, in x, y and
  * time, which focus light on the seabed (caustics) and tear the foam:
@@ -27,17 +27,17 @@ var SWELL_K = 13;
  * (how fast it changes). Whole numbers of cells, so the noise repeats
  * with the map and the loop. */
 /* Cells across the map (mapCells() in map.js), and a loop. */
-export var RIPPLE_OCTAVES = [[mapCells(256), 70], [mapCells(512), 110], [mapCells(1024), 170]];
+export const RIPPLE_OCTAVES = [[mapCells(256), 70], [mapCells(512), 110], [mapCells(1024), 170]];
 
 /* Is colour c (0 to 1) the MARK the ground is drawn with where water is? */
-export var MARK_TEST = glsl`bool isWater(vec3 c) {
-  return all(lessThan(abs(floor(c * 255.0 + 0.5) - vec3(${MARK.map(function (v) { return v.toFixed(1); }).join(", ")})), vec3(0.5)));
+export const MARK_TEST = glsl`bool isWater(vec3 c) {
+  return all(lessThan(abs(floor(c * 255.0 + 0.5) - vec3(${MARK.map((v) => v.toFixed(1)).join(", ")})), vec3(0.5)));
 }`;
 
 /* Gradient noise for the sea and the swash on the beaches: ripple(uv, o)
  * is octave o of the ripples at map point uv, moving with uLoop, which
  * the shader declares. */
-export var NOISE_GLSL = glsl`${glslConsts({ SWELL_K })}
+export const NOISE_GLSL = glsl`${glslConsts({ SWELL_K })}
 /* A random gradient for lattice point c, repeating every n cells. */
 vec3 gradientAt(vec3 c, vec3 n) {
   uvec3 v = uvec3(mod(c, n)) * 1664525u + 1013904223u;
@@ -85,7 +85,7 @@ float surfAt(float tiles, vec2 uv) {
  * scale), where grid is the map origin modulo the scale, so the blocks
  * line up with the sprites (lowGround() in the renderers). groundUV(q)
  * is where the ground texture has screen point q. */
-export var GROUND_GLSL = glsl`uniform vec4 uGroundGrid;
+export const GROUND_GLSL = glsl`uniform vec4 uGroundGrid;
 uniform vec2 uGroundSize;
 vec2 groundUV(vec2 q) { return (floor((q - uGroundGrid.xy) / uGroundGrid.z) + 1.5) / uGroundSize; }`;
 
@@ -95,7 +95,7 @@ vec2 groundUV(vec2 q) { return (floor((q - uGroundGrid.xy) / uGroundGrid.z) + 1.
  * and its light up to 1 + HDR_BOOST times as bright: ROLL_GLOW of that
  * everywhere, the rest growing with the square of its brightness, so
  * highlights shine most. */
-export var ROLL_MARK = 0.5, ROLL_VIVIDNESS = 1.3, ROLL_GLOW = 0.45;
+export const ROLL_MARK = 0.5, ROLL_VIVIDNESS = 1.3, ROLL_GLOW = 0.45;
 /* The money text, drawn with the vehicles (see VEHICLE_SHADER): GLOW in
  * its instances, of order OVER_ALL so nothing covers it, and alpha
  * TEXT_MARK in their layer, for the composite shader to show it as
@@ -104,17 +104,17 @@ export var ROLL_MARK = 0.5, ROLL_VIVIDNESS = 1.3, ROLL_GLOW = 0.45;
  * SHADOW_MARK in the layer: the composite and upscale shaders darken
  * the land and sea under them by SHADOW_DIM, as black at that alpha
  * would. */
-export var GLOW = 2, OVER_ALL = 65535, TEXT_MARK = 0.75, SHADOW = 3, SHADOW_MARK = 0.25, SHADOW_DIM = 0.25;
+export const GLOW = 2, OVER_ALL = 65535, TEXT_MARK = 0.75, SHADOW = 3, SHADOW_MARK = 0.25, SHADOW_DIM = 0.25;
 /* What stands tall or flies rather than runs on the ground (the cat,
  * and what goes over everything: the helicopter, low aircraft, signs)
  * is STANDING in its instances and alpha STANDING_MARK in the layer, so
  * the composite shader leaves it out of the headlights' beams, which
  * pass under it as under buildings. */
-export var STANDING = 4, STANDING_MARK = 0.93;
+export const STANDING = 4, STANDING_MARK = 0.93;
 
 /* A reflection sheet's pixel of alpha REFLECT_GLOW_ALPHA (of 255) is a lit
  * window's reflection (waterfront.js), its red how bright: REFLECTION_SHADER
  * adds it to the reflection layer as light alone, red over no alpha, which
  * no premultiplied colour is, so the sea shader tells it apart, and passes
  * it on in its own alpha for UPSCALE_SHADER to add after the night. */
-export var REFLECT_GLOW_ALPHA = 51;
+export const REFLECT_GLOW_ALPHA = 51;
