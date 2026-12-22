@@ -17,7 +17,7 @@ function compile(gl, type, source) {
   const shader = gl.createShader(type);
   gl.shaderSource(shader, source);
   gl.compileShader(shader);
-  return gl.getShaderParameter(shader, gl.COMPILE_STATUS) ? shader : null;
+  return shader;
 }
 
 /* Make a texture on texture unit `unit` and leave it bound there. */
@@ -33,14 +33,24 @@ export function makeTexture(gl, unit, filter, wrap) {
 /* A program of the vertex shader `vertex` (VERTEX_SHADER, one triangle
  * covering the target, by default) and fragment shader `fragment`, its
  * attributes at locations 0, 1, ... in the order of `attributes`. */
-export function program(gl, fragment, vertex, attributes) {
-  const vs = compile(gl, gl.VERTEX_SHADER, vertex || VERTEX_SHADER), fs = compile(gl, gl.FRAGMENT_SHADER, fragment);
-  if (!vs || !fs) return null;
+/* Programs are made in two steps: startProgram() hands the shaders to
+ * the driver, and finishProgram() asks whether they linked. Asking makes
+ * the page wait for the GPU process, so programs() starts every program
+ * before asking after any: the driver compiles them all meanwhile, at
+ * once where it can (KHR_parallel_shader_compile), rather than one at a
+ * time with a wait after each. A shader that does not compile fails the
+ * link, so only the link is asked about. */
+function startProgram(gl, fragment, vertex, attributes) {
   const p = gl.createProgram();
-  gl.attachShader(p, vs);
-  gl.attachShader(p, fs);
+  gl.attachShader(p, compile(gl, gl.VERTEX_SHADER, vertex || VERTEX_SHADER));
+  gl.attachShader(p, compile(gl, gl.FRAGMENT_SHADER, fragment));
   (attributes || ["aPos"]).forEach((name, i) => { gl.bindAttribLocation(p, i, name); });
   gl.linkProgram(p);
+  return p;
+}
+
+/* Program p, once linked, with its uniforms' locations as p.u; or null. */
+function finishProgram(gl, p) {
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return null;
   p.u = {};
   for (let i = 0, count = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < count; i++) {
@@ -48,6 +58,26 @@ export function program(gl, fragment, vertex, attributes) {
     p.u[name] = gl.getUniformLocation(p, name);
   }
   return p;
+}
+
+/* A program from a fragment shader, and a vertex shader (VERTEX_SHADER
+ * when none) with `attributes` (["aPos"] when none) at locations 0, 1,
+ * ...; null if it does not compile or link. */
+export function program(gl, fragment, vertex, attributes) {
+  return finishProgram(gl, startProgram(gl, fragment, vertex, attributes));
+}
+
+/* programs(gl, { name: [fragment, vertex, attributes], ... }): each as
+ * program() makes it, all compiled together; null if any fails. */
+export function programs(gl, sources) {
+  gl.getExtension("KHR_parallel_shader_compile");
+  const started = {}, out = {};
+  for (const name in sources) started[name] = startProgram(gl, ...sources[name]);
+  for (const name in sources) {
+    out[name] = finishProgram(gl, started[name]);
+    if (!out[name]) return null;
+  }
+  return out;
 }
 
 /* Wide colour: a WebGL 2 canvas whose drawing buffer is Display P3, on

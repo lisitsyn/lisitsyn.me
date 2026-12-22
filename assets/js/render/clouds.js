@@ -12,7 +12,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { makeTexture, program, useDisplayP3 } from "./gl.js";
+import { makeTexture, program, programs, useDisplayP3 } from "./gl.js";
 import { mipLevels } from "./gpu.js";
 import { mark } from "./profile.js";
 import { effectsOn } from "../page/settings.js";
@@ -63,8 +63,9 @@ export function cloudDrift(seconds) {
  * earlier on unit and the later on unit + 1, and returns how far between
  * them it is. Null where they cannot be made. */
 export function cloudKeys(gl, unit) {
-  const shape = program(gl, CLOUDS_GLSL.shape), light = program(gl, CLOUDS_GLSL.light);
-  if (!shape || !light) return null;
+  const made = programs(gl, { shape: [CLOUDS_GLSL.shape], light: [CLOUDS_GLSL.light] });
+  if (!made) return null;
+  const { shape, light } = made;
   const n = CLOUD_TEXELS, levels = mipLevels(n);
   function target(u) {
     makeTexture(gl, u, gl.LINEAR_MIPMAP_LINEAR, gl.REPEAT);

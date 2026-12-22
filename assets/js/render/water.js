@@ -24,7 +24,7 @@ import { coastShaders } from "./shaders/beach.js";
 import { markBeach } from "./beach.js";
 import { RIPPLE_REACH } from "./shaders/grass.js";
 import { grassWind, markGrass } from "./grass.js";
-import { makeTexture, program, useDisplayP3 } from "./gl.js";
+import { makeTexture, program, programs, useDisplayP3 } from "./gl.js";
 import { mipLevels } from "./gpu.js";
 import { cpu, mark, now as profileNow } from "./profile.js";
 import { EFFECT_REFLECTIONS, SHOW_SHIPS, effectsOn, isOn } from "../page/settings.js";
@@ -68,29 +68,49 @@ function recolouredAtlas(atlas, colour) {
 
 /* Distance from each sea tile's middle to the nearest middle of a tile
  * with land on it, the map wrapping round, as 0 (at land) to 255
- * (DEPTH_TILES or more), one byte per tile. */
+ * (DEPTH_TILES or more), one byte per tile. Made once a world: the WebGL
+ * and WebGPU renderers share it.
+ *
+ * Found in two passes, as a Euclidean distance transform is: first, along
+ * each row, how far the nearest land is (row, capped past DEPTH_TILES);
+ * then for each tile the nearest of those in the rows DEPTH_TILES above
+ * and below, dy² + row². Exact, and some 17 looks a tile rather than up
+ * to 200 for a search outwards. */
+const depthFields = new WeakMap();
 function depthField(world) {
-  const n = world.size - 1, R = DEPTH_TILES, offsets = [], out = new Uint8Array(n * n);
-  for (let dy = -R; dy <= R; dy++) {
-    for (let dx = -R; dx <= R; dx++) {
-      const d = Math.hypot(dx, dy);
-      if (d <= R) offsets.push([dx, dy, d]);
-    }
-  }
-  offsets.sort((a, b) => a[2] - b[2]);
-  function wrap(v) { return v - Math.floor(v / n) * n; }
+  if (depthFields.has(world)) return depthFields.get(world);
+  const n = world.size - 1, R = DEPTH_TILES, far = R + 1, out = new Uint8Array(n * n), row = new Uint8Array(n * n);
+  const sea = new Uint8Array(n * n);
   for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) sea[x + y * n] = world.isSea(x, y) ? 1 : 0;
+  }
+  for (let y = 0; y < n; y++) {
+    const o = y * n;
     for (let x = 0; x < n; x++) {
-      let best = 0;
-      if (world.isSea(x, y)) {
-        best = R;
-        for (const o of offsets) {
-          if (!world.isSea(wrap(x + o[0]), wrap(y + o[1]))) { best = o[2]; break; }
+      let d = 0;
+      if (sea[o + x]) {
+        for (d = 1; d <= R; d++) {
+          if (!sea[o + (x + d) % n] || !sea[o + (x - d + n) % n]) break;
         }
       }
-      out[x + y * n] = Math.round(best / R * 255);
+      row[o + x] = d;
     }
   }
+  /* The distance for each whole dy² + dx², rounded as it always was. */
+  const level = [];
+  for (let d2 = 0; d2 <= R * R; d2++) level.push(Math.round(Math.sqrt(d2) / R * 255));
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      if (!sea[x + y * n]) continue;
+      let best = R * R + 1;
+      for (let dy = -R; dy <= R; dy++) {
+        const d = row[x + ((y + dy + n) % n) * n];
+        if (d < far) best = Math.min(best, dy * dy + d * d);
+      }
+      out[x + y * n] = best > R * R ? 255 : level[best];
+    }
+  }
+  depthFields.set(world, out);
   return out;
 }
 
@@ -301,15 +321,16 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   const gl = canvas.getContext && canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: false });
   if (!gl || !gl.getExtension("EXT_color_buffer_float")) return null;
   const p3 = useDisplayP3(gl);
-  const sea = program(gl, SEA_SHADER), spectrum = program(gl, SPECTRUM_SHADER), fft = program(gl, FFT_SHADER);
-  const composite = program(gl, COMPOSITE_SHADER), upscale = program(gl, UPSCALE_SHADER), grass = program(gl, GRASS_SHADER);
-  const sprite = program(gl, SPRITE_SHADER, SPRITE_VERTEX_SHADER, ["aPos", "aSource", "aRect", "aDepth"]);
-  const vehicle = program(gl, VEHICLE_SHADER, VEHICLE_VERTEX_SHADER, ["aPos", "aFrom", "aTo", "aMeta"]);
-  const reflect = program(gl, REFLECTION_SHADER, VEHICLE_VERTEX_SHADER, ["aPos", "aFrom", "aTo", "aMeta"]);
-  const ball = program(gl, BALL_SHADER, BALL_VERTEX_SHADER, ["aPos", "aBall", "aTint"]);
-  const smooth = program(gl, SMOOTH_VEHICLE_SHADER, PLANE_VERTEX_SHADER, ["aPos", "aFrom", "aTo", "aMeta"]);
-  const coastSources = coastShaders(MARK_TEST), coastRows = program(gl, coastSources.rows), coastColumns = program(gl, coastSources.columns);
-  if (!sea || !spectrum || !fft || !composite || !upscale || !grass || !sprite || !vehicle || !smooth || !reflect || !ball || !coastRows || !coastColumns) return null;
+  const instanced = ["aPos", "aFrom", "aTo", "aMeta"], coastSources = coastShaders(MARK_TEST);
+  const made = programs(gl, {
+    sea: [SEA_SHADER], spectrum: [SPECTRUM_SHADER], fft: [FFT_SHADER], composite: [COMPOSITE_SHADER], upscale: [UPSCALE_SHADER], grass: [GRASS_SHADER],
+    sprite: [SPRITE_SHADER, SPRITE_VERTEX_SHADER, ["aPos", "aSource", "aRect", "aDepth"]],
+    vehicle: [VEHICLE_SHADER, VEHICLE_VERTEX_SHADER, instanced], reflect: [REFLECTION_SHADER, VEHICLE_VERTEX_SHADER, instanced],
+    ball: [BALL_SHADER, BALL_VERTEX_SHADER, ["aPos", "aBall", "aTint"]], smooth: [SMOOTH_VEHICLE_SHADER, PLANE_VERTEX_SHADER, instanced],
+    coastRows: [coastSources.rows], coastColumns: [coastSources.columns],
+  });
+  if (!made) return null;
+  const { sea, spectrum, fft, composite, upscale, grass, sprite, vehicle, reflect, ball, smooth, coastRows, coastColumns } = made;
   /* One triangle covering the whole target. */
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
