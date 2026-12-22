@@ -44,6 +44,7 @@ const STATION_CHOICES = 5;           // sites tried per town
 const STATION_TRIES = 12;            // pairs of sites tried per line
 const SITE_ESCAPE = 8;               // tiles track must get away from a site
 const SITE_ESCAPE_STATES = 4000;     // search states that may take
+const BACK_STATES = 3000;            // states the search back from the goal may take
 const EDGE_MARGIN = 2;
 const COST_STRAIGHT = 1, COST_DIAGONAL = 0.75, COST_HEADING = 1, COST_SLOPE = 1;
 const COST_LEVEL_CROSSING = 5, COST_RAIL_CROSSING = 4;
@@ -164,7 +165,7 @@ railMethods.generateRails = function () {
   if (!this.towns || this.towns.length < 2) return;
   this.labelRailLand();
   const states = n * 12;
-  this.railSearch = { cost: new Float64Array(states), from: new Int32Array(states), seen: new Int32Array(states), done: new Int32Array(states), round: 0 };
+  this.railSearch = { cost: new Float64Array(states), from: new Int32Array(states), seen: new Int32Array(states), done: new Int32Array(states), round: 0, back: new Int32Array(states), queue: new Int32Array(BACK_STATES) };
   this.railApart = new Map();
   const served = new Map(), pairs = this.railPairs();
   for (let i = 0; i < Math.min(FIRST_TRIES, pairs.length) && !served.size; i++) {
@@ -331,6 +332,87 @@ railMethods.trackCost = function (x, y, from, to) {
   return slope === SLOPE_FLAT && (have | piece) === (TRACK_X | TRACK_Y) ? cost + COST_RAIL_CROSSING : -1;
 };
 
+/* Can track get from state `start` (see findRailPath()) to the goal at
+ * all? Answered from the goal's side: the states from which a goal
+ * state follows, found backwards, each tile's piece checked as the
+ * forward search checks it. The goal is often boxed in, by houses, by
+ * water, or by the track having to arrive straight, so they are few, and
+ * a line that cannot be built is known in some hundreds of states where
+ * the forward search goes through all the thousands it can reach.
+ * Returns false when it cannot, true when it can or when more than
+ * BACK_STATES states can get to the goal, which says little. */
+railMethods.mayReach = function (start, goalTile, goalDir, join) {
+  const size = this.size, search = this.railSearch, back = search.back, queue = search.queue, round = search.round;
+  let count = 0;
+  function add(t, m, s) {
+    const k = (t * 4 + m) * 3 + s + 1;
+    if (back[k] === round) return true;
+    if (count === BACK_STATES) return false;
+    back[k] = round;
+    queue[count++] = k;
+    return true;
+  }
+  /* Goal states: about to lay the last piece before the goal tile, or
+   * standing on a trunk spot with a piece that joins it. */
+  if (join) {
+    for (const [t, spot] of join.spots) {
+      for (let m = 0; m < 4; m++) {
+        for (let s = -1; s <= 1; s++) {
+          for (let turn = -1; turn <= 1; turn++) {
+            if (!turnsAllowed(s, turn) || !this.joinsAt(spot, (m + 2) % 4, (m + turn + 4) % 4, turn)) continue;
+            if (!add(t, m, s)) return true;
+            break;
+          }
+        }
+      }
+    }
+  } else {
+    const gx = goalTile % size, tx = gx - ROAD_DIRS[goalDir][1], ty = (goalTile - gx) / size - ROAD_DIRS[goalDir][2];
+    for (let m = 0; m < 4; m++) {
+      const turn = turnOf(m, goalDir);
+      if (turn > 1 || this.trackCost(tx, ty, (m + 2) % 4, goalDir) < 0) continue;
+      for (let s = -1; s <= 1; s++) {
+        if (turnsAllowed(s, turn) && !add(tx + ty * size, m, s)) return true;
+      }
+    }
+  }
+  /* A state (t, m, s) is reached from the tile behind it, heading m - s,
+   * through a piece from there into t, after any turn s may follow. */
+  for (let q = 0; q < count; q++) {
+    const k = queue[q];
+    if (k === start) return true;
+    const s = k % 3 - 1, m = Math.floor(k / 3) % 4, t = Math.floor(k / 12), x = t % size;
+    const px = x - ROAD_DIRS[m][1], py = (t - x) / size - ROAD_DIRS[m][2], p = px + py * size, pm = (m - s + 4) % 4;
+    if (p === goalTile || this.trackCost(px, py, (pm + 2) % 4, m) < 0) continue;
+    for (let ps = -1; ps <= 1; ps++) {
+      if (turnsAllowed(ps, s) && !add(p, pm, ps)) return true;
+    }
+  }
+  return false;
+};
+
+/* Mark as seen every state the forward search would get to from
+ * `start` when it cannot reach the goal: all it can, as it goes through
+ * them all before giving up. For searchedTiles(), which keeps the tiles
+ * a failed search got to; without a queue by cost, it takes a fraction
+ * of the time. */
+railMethods.floodRailStates = function (start, goalTile) {
+  const size = this.size, search = this.railSearch, seen = search.seen, round = search.round, stack = [start];
+  seen[start] = round;
+  while (stack.length) {
+    const k = stack.pop(), s = k % 3 - 1, m = Math.floor(k / 3) % 4, t = Math.floor(k / 12), x = t % size, y = (t - x) / size;
+    for (let turn = -1; turn <= 1; turn++) {
+      if (!turnsAllowed(s, turn)) continue;
+      const e = (m + turn + 4) % 4;
+      if (this.trackCost(x, y, (m + 2) % 4, e) < 0) continue;
+      const nt = x + ROAD_DIRS[e][1] + (y + ROAD_DIRS[e][2]) * size, nk = (nt * 4 + e) * 3 + turn + 1;
+      if (nt === goalTile || seen[nk] === round) continue;
+      seen[nk] = round;
+      stack.push(nk);
+    }
+  }
+};
+
 /* A* over (tile, direction of travel into it, last turn): from the tile
  * past station a's exit to station b's exit tile, entering it towards b's
  * buffers. Returns the tiles crossed as [tile, entry edge, exit edge], or
@@ -350,6 +432,10 @@ railMethods.findRailPath = function (a, b, join) {
   let sx = aEnd[0] + ROAD_DIRS[a.out][1], sy = aEnd[1] + ROAD_DIRS[a.out][2], expanded = 0;
   function key(t, m, s) { return (t * 4 + m) * 3 + s + 1; }
   let heap = new Heap(), start = key(sx + sy * size, a.out, 0), goal = -1;
+  if (aim && !this.mayReach(start, goalTile, goalDir, join)) {
+    this.floodRailStates(start, goalTile);
+    return null;
+  }
   cost[start] = 0;
   seen[start] = round;
   heap.push(0, start);
