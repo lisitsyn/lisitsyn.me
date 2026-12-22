@@ -121,3 +121,29 @@ test("every view of a gull fits its cell, in one piece", () => {
     }
   }
 });
+
+test("now and then a gull in view calls, over it, in a gull's voice, once the font is in", () => {
+  const view = flying(), calls = [], shows = () => true;
+  const fromGull = (p) => view.gulls.some((k) => p[0] === (k.y - k.x) * 2 && p[1] < k.x + k.y - k.z);
+  Object.assign(view, { textPointShows: (p) => shows(p), addTextAt: (p, text, colour, tile) => { calls.push({ text, colour, tile, over: fromGull(p) }); } });
+  for (let i = 0; i < 60 * 30; i++) view.updateSeagulls(1 / 60);
+  assert.equal(calls.length, 0, "silent before the font has loaded");
+  view.gullsCall = true;
+  for (let i = 0; i < 60 * 120; i++) view.updateSeagulls(1 / 60);
+  /* A flock calls every 6 to 20 seconds. */
+  assert.ok(calls.length >= view.flocks.length * 5 && calls.length <= view.flocks.length * 21, `${calls.length} calls`);
+  const voices = new Set(calls.map((c) => c.text));
+  assert.ok(voices.has("MEW") && voices.has("KEE-OW"), [...voices].join());
+  assert.ok(![...voices].some((v) => /MEOW/.test(v)), "seagulls are not cats");
+  for (const c of calls) {
+    assert.equal(c.tile, -1);
+    assert.ok(c.over, "rising from just over a gull");
+  }
+});
+
+test("a gull out of view, or behind a window, does not call", () => {
+  const view = flying(), calls = [];
+  Object.assign(view, { gullsCall: true, textPointShows: () => false, addTextAt: () => { calls.push(1); } });
+  for (let i = 0; i < 60 * 60; i++) view.updateSeagulls(1 / 60);
+  assert.equal(calls.length, 0);
+});

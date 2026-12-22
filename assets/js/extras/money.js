@@ -92,7 +92,8 @@ export function textWidth(sheet, text) {
  * sign, over `fill` in a dark frame like a station sign in OpenTTD (the
  * mail truck's, trucks.js), or with no `fill` on its own (the town
  * names, townnames.js). */
-const SIGN_TEXT = "#fcfcfc", SIGN_EDGE = "#101010", SIGN_PAD = 3;
+export const SIGN_TEXT = "#fcfcfc";
+const SIGN_EDGE = "#101010", SIGN_PAD = 3;
 export function signCanvas(text, fill) {
   const sheet = glyphSheet(SIGN_TEXT), glyphs = sheet.canvas, frame = fill ? 1 + SIGN_PAD : 0;
   const c = document.createElement("canvas"), ctx = c.getContext("2d");
@@ -138,10 +139,10 @@ moneyMethods.tileTextPoint = function (t) {
   return [(wy - wx) * 2, wx + wy - w.tileHeight(x, y) * 8];
 };
 
-/* Pick a tile from the list that is on screen, not behind the manager
- * window or the factory's explainer, and without text rising from it
- * yet, or null. */
-moneyMethods.visibleTile = function (tiles) {
+/* Whether text rising from screen pixel p (from the map origin) is seen
+ * all the way: on screen, and neither behind the manager window or the
+ * factory's explainer nor the status bar. */
+moneyMethods.textPointShows = function (p) {
   const s = this.scale, W = this.canvas.width, H = this.canvas.height;
   const dpr = pixelRatio();
   const covers = ["holster", "factory"].map((id) => document.getElementById(id))
@@ -149,15 +150,18 @@ moneyMethods.visibleTile = function (tiles) {
     .map((el) => el.getBoundingClientRect());
   const statusbar = document.getElementById("statusbar");
   const floor = statusbar ? statusbar.getBoundingClientRect().top : Infinity;
+  const o = this.originAtScreen(p[0], p[1]), x = o[0] + p[0] * s, y = o[1] + p[1] * s;
+  if (x < 40 * s || x > W - 40 * s || y < TEXT_STEPS * s || y > H || y / dpr > floor - TEXT_HEIGHT) return false;
+  /* The text rises TEXT_STEPS px; it must not end up behind either. */
+  const rise = TEXT_STEPS * s / dpr;
+  return !covers.some((c) => x / dpr > c.left && x / dpr < c.right && y / dpr > c.top && y / dpr - rise < c.bottom);
+};
+
+/* Pick a tile from the list whose text shows (textPointShows()) and
+ * without text rising from it yet, or null. */
+moneyMethods.visibleTile = function (tiles) {
   const busy = this.texts.map((e) => e.tile);
-  const seen = tiles.filter((t) => {
-    const p = this.tileTextPoint(t), o = this.originAtScreen(p[0], p[1]), x = o[0] + p[0] * s, y = o[1] + p[1] * s;
-    if (x < 40 * s || x > W - 40 * s || y < TEXT_STEPS * s || y > H || y / dpr > floor - TEXT_HEIGHT) return false;
-    /* The text rises TEXT_STEPS px; it must not end up behind either. */
-    const rise = TEXT_STEPS * s / dpr;
-    if (covers.some((c) => x / dpr > c.left && x / dpr < c.right && y / dpr > c.top && y / dpr - rise < c.bottom)) return false;
-    return !busy.includes(t);
-  });
+  const seen = tiles.filter((t) => !busy.includes(t) && this.textPointShows(this.tileTextPoint(t)));
   return seen.length ? seen[Math.floor(Math.random() * seen.length)] : null;
 };
 

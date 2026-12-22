@@ -12,6 +12,7 @@
  */
 import { DIR_DELTA, GROUND_SHORE } from "../world/map.js";
 import { SHOW_GULLS, isOn } from "../page/settings.js";
+import { SIGN_TEXT, TEXT_HEIGHT } from "./money.js";
 import { spriteIn, spriteRect } from "../vehicles/sprites.js";
 
 export const gullMethods = {};
@@ -46,6 +47,13 @@ const FLAP_FRAME_TIME = 0.09, FLAP_FOR = [0.7, 2], GLIDE_FOR = [1.5, 5], HANG_FO
  * the wind, over the coast, end so. */
 const WIND_SPEED = 20, HANG_LEAN = 0.4, HANG_SWAY = 8, HANG_BOB = 1.5, HANG_LIFT = 3.1, HANG_EASE = 1.5;
 const HANG_CHANCE = 0.5, HANG_WITHIN = 1;
+
+/* Now and then, every CALL_EVERY seconds (from, to) a flock, one of its
+ * gulls in view calls, its call rising over it in white as the money
+ * does (money.js): the herring gull's long call, a drawn-out kee-ow and
+ * then laughing kyows; its soft mew, near enough a cat's meow to name
+ * the mew gull; or its ha-ha-ha alarm. */
+const CALL_EVERY = [6, 20], CALLS = ["KEE-OW", "KYOW KYOW KYOW", "KYOW KYOW", "MEW", "MEW", "HA-HA-HA"];
 
 /* The sheet: GULL_HEADINGS columns, from flying along the world's x axis
  * round towards its y axis, and a row for each of WINGS: how far the wings
@@ -133,7 +141,7 @@ gullMethods.attachSeagulls = function () {
     if (homes.every((h) => away(p, h[0], h[1]) >= FLOCK_GAP * 16)) homes.push(p);
   }
   homes.forEach(([x, y]) => {
-    const flock = { state: FLOCK_COAST, x, y, ship: null, left: between(STAY) }, turn = Math.random() < 0.5 ? 1 : -1;
+    const flock = { state: FLOCK_COAST, x, y, ship: null, left: between(STAY), call: between(CALL_EVERY) }, turn = Math.random() < 0.5 ? 1 : -1;
     this.flocks.push(flock);
     for (let n = Math.floor(between([FLOCK_SIZE[0], FLOCK_SIZE[1] + 1])); n > 0; n--) {
       const at = Math.random() * 2 * Math.PI, wheel = between(WHEEL), height = between(GULL_HEIGHT);
@@ -218,6 +226,24 @@ gullMethods.updateSeagulls = function (dt) {
   });
   const period = this.period(), [wx, wy] = DIR_DELTA[this.shipWind || 0], wind = Math.atan2(wy, wx);
   this.gulls.forEach((k) => { fly(this.world, k, dt, period, wind); });
+  if (this.gullsCall) this.flocks.forEach((flock) => { this.callFrom(flock, dt); });
+};
+
+/* After its time is up, one of `flock`'s gulls in view calls (CALL_EVERY).
+ * Calls start once the text's font has loaded (gullsCall, main.js). */
+gullMethods.callFrom = function (flock, dt) {
+  flock.call -= dt;
+  if (flock.call > 0) return;
+  flock.call = between(CALL_EVERY);
+  if (!isOn(SHOW_GULLS)) return;
+  const heard = this.gulls.filter((k) => k.flock === flock).map((k) => this.gullCallPoint(k)).filter((p) => this.textPointShows(p));
+  if (heard.length) this.addTextAt(pick(heard), pick(CALLS), SIGN_TEXT, -1);
+};
+
+/* The screen pixel (from the map origin) a call from gull k rises from:
+ * just over it. */
+gullMethods.gullCallPoint = function (k) {
+  return [(k.y - k.x) * 2, k.x + k.y - k.z - (GULL_CELL >> 1) - TEXT_HEIGHT];
 };
 
 /* The gulls in view, as entries like vehicleSprites()' in viewport.js:

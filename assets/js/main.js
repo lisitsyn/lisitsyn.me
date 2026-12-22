@@ -276,7 +276,7 @@ function start() {
     startTrucks(view);
     startShips(view);
     startTrains(view);
-    if (!prefersReducedMotion()) view.attachSeagulls();
+    if (!prefersReducedMotion()) startSeagulls(view);
     startCat(view, top, bottom);
     attachMinimap(document.getElementById("minimap"), document.getElementById("map-button"), view, !!kept && kept.minimap);
   });
@@ -290,6 +290,14 @@ function startMoney(view) {
       if (view.canSpawn()) view.showMoney();
     }, MONEY_INTERVAL);
   }
+  if (document.fonts?.load) document.fonts.load(TEXT_FONT).then(run, run);
+  else run();
+}
+
+/* The gulls' calls are drawn in TEXT_FONT, so they start once it has loaded. */
+function startSeagulls(view) {
+  view.attachSeagulls();
+  function run() { view.gullsCall = true; }
   if (document.fonts?.load) document.fonts.load(TEXT_FONT).then(run, run);
   else run();
 }
