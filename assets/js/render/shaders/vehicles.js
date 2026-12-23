@@ -123,7 +123,8 @@ void main() {
  * uHdrBoost times, as
  * the brightest cloud's, AIRCRAFT_GLOW of that everywhere and the rest
  * growing with the square of their brightness, so the white fuselages
- * shine most. */
+ * shine most; all of it times how sunlit each is (aMeta.y, sunlit() in
+ * aircraft.js), so one coming down dims as it nears the clouds. */
 export const AIRCRAFT_GLOW = 0.4;
 export const AIRCRAFT_SHADER = glsl`#version 300 es
 precision highp float;
@@ -147,7 +148,7 @@ void main() {
     return;
   }
   float peak = max(max(shown.r, shown.g), shown.b);
-  fragColor = vec4(night(p3Encode(p3Linear(shown) * (1.0 + uHdrBoost * (AIRCRAFT_GLOW + (1.0 - AIRCRAFT_GLOW) * peak * peak)))), 1.0);
+  fragColor = vec4(night(p3Encode(p3Linear(shown) * (1.0 + uHdrBoost * vMeta.y * (AIRCRAFT_GLOW + (1.0 - AIRCRAFT_GLOW) * peak * peak)))), 1.0);
 }`;
 
 /* The Swiss roll's balls (ballInstances() in swissroll.js), far ones

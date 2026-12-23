@@ -21,7 +21,7 @@ import { ATLAS_RAIL } from "../world/map.js";
 import { WATER_GLSL, WATER_SETUP } from "./water.js";
 import { effectsOn } from "../page/settings.js";
 import { GLOW } from "./shaders/common.js";
-import { cityGlow, groundTexels } from "./citylights.js";
+import { GROUND_TEXEL, cityGlow, groundTexels } from "./citylights.js";
 import { showsP3 } from "../page/browser.js";
 
 export const gpuWaterMethods = {};
@@ -119,10 +119,10 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
     const n = world.size - 1;
     const depth = gpuTexture(gpu, n, n, "r8unorm", "linear", "repeat");
     device.queue.writeTexture({ texture: depth.texture }, WATER_SETUP.depthField(world), { bytesPerRow: n }, [n, n]);
-    const heightTex = gpuTexture(gpu, n, n, "rg8unorm", "linear", "repeat");
+    const heightTex = gpuTexture(gpu, n, n, "rgba8unorm", "linear", "repeat");
     const glow = cityGlow(world), glowTex = gpuTexture(gpu, glow.n, glow.n, "r8unorm", "linear", "repeat");
     device.queue.writeTexture({ texture: glowTex.texture }, glow.data, { bytesPerRow: glow.n }, [glow.n, glow.n]);
-    device.queue.writeTexture({ texture: heightTex.texture }, groundTexels(world), { bytesPerRow: n * 2 }, [n, n]);
+    device.queue.writeTexture({ texture: heightTex.texture }, groundTexels(world), { bytesPerRow: n * GROUND_TEXEL }, [n, n]);
     const atlasTextures = atlases.map((image) => {
       const t = gpuTexture(gpu, image.width, image.height, "rgba8unorm", "nearest", "clamp");
       device.queue.copyExternalImageToTexture({ source: image }, { texture: t.texture }, [image.width, image.height]);
@@ -302,7 +302,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
         const tex = packed(planePack, list.map((e) => ({ e })));
         const ph = instances(planeHeld, list.length * VEHICLE_FIELDS);
         list.forEach((e, i) => {
-          ph.data.set([e[1], e[2] + planePack.y[planePack.images.indexOf(e[0])], e[3], e[4], e[5], e[6], e[7], e[8], e.glow ? GLOW : 0, 0], i * VEHICLE_FIELDS);
+          ph.data.set([e[1], e[2] + planePack.y[planePack.images.indexOf(e[0])], e[3], e[4], e[5], e[6], e[7], e[8], e.glow ? GLOW : 0, e.sunlit ?? 1], i * VEHICLE_FIELDS);
         });
         device.queue.writeBuffer(ph.buffer, 0, ph.data, 0, list.length * VEHICLE_FIELDS);
         aircraft.set("uSize", width, height);

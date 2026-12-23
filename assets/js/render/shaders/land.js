@@ -38,6 +38,9 @@ const MAX_LIGHT = 6;
  * TREE_PUSH times as far again as they pass; in all they lean at most
  * TREE_LEAN times TREE_SWAY. */
 const TREE_SWAY = 2, TREE_SWAYS = 90, TREE_SHIMMER = 0.12, TREE_PUSH = 2.5, TREE_LEAN = 2.5;
+/* The trees' shade on the ground deep in a forest, as a share of its
+ * light, and on their own crowns, as a share of that (COMPOSITE_SHADER). */
+const FOREST_SHADE = 0.45, FOREST_CANOPY = 0.5;
 
 /* Lit windows at night (citylights.js): WINDOW_LIT of the rooms, each
  * WINDOW_ROOM sprite pixels square, brightened WINDOW_GLOW of the way to
@@ -142,7 +145,7 @@ void main() {
  * beaches here, in time with the surf (see the sea shader). */
 export const COMPOSITE_SHADER = glsl`#version 300 es
 precision highp float;
-${glslConsts({ BEACH_REACH, MAX_LIGHT, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_DIM, SHADOW_MARK, TEXT_MARK, TREE_LEAN, TREE_PUSH, TREE_SHIMMER, TREE_SWAY, TREE_SWAYS, STANDING_MARK, WINDOW_ALPHA, WINDOW_GLOW, WINDOW_LIT, WINDOW_ROOM, LAMP_LIGHT, HEADLIGHT, HALO_HDR, HALO_LIGHT, HALO_STEP }, { EFFECT_TREES, EFFECT_WAVES, MODE_NIGHT, HALO_POINTS, HALO_RINGS })}
+${glslConsts({ FOREST_SHADE, FOREST_CANOPY, BEACH_REACH, MAX_LIGHT, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_DIM, SHADOW_MARK, TEXT_MARK, TREE_LEAN, TREE_PUSH, TREE_SHIMMER, TREE_SWAY, TREE_SWAYS, STANDING_MARK, WINDOW_ALPHA, WINDOW_GLOW, WINDOW_LIT, WINDOW_ROOM, LAMP_LIGHT, HEADLIGHT, HALO_HDR, HALO_LIGHT, HALO_STEP }, { EFFECT_TREES, EFFECT_WAVES, MODE_NIGHT, HALO_POINTS, HALO_RINGS })}
 uniform sampler2D uGround;
 uniform sampler2D uVehicleLayer;
 uniform vec2 uLowGrid;
@@ -325,6 +328,13 @@ void main() {
   else if (ground.a < 0.999) {
     if (!gKnown) g = groundPoint(at);
     c = grassMoving(c, g.xy, g.z, uLoop, uPeriod);
+  }
+  /* In the trees' shade (forestShade() in citylights.js): the ground
+   * FOREST_SHADE darker deep in a forest, the trees' crowns FOREST_CANOPY
+   * of that, the buildings not at all. */
+  if (leaf || !standing(src)) {
+    if (!gKnown) { g = groundPoint(at); gKnown = true; }
+    c *= 1.0 - FOREST_SHADE * texture(uHeight, (g.xy + 8.0) / uPeriod).b * (leaf ? FOREST_CANOPY : 1.0);
   }
   /* Leaves flicker as they turn in the wind. */
   if (leaf) c *= 1.0 + TREE_SHIMMER * noise(vec3(src / (uSeaScale * 2.5), uLoop * 600.0), vec3(4096.0, 4096.0, 600.0)).x;

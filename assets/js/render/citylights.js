@@ -24,6 +24,7 @@
 import { MODE_NIGHT, isOn } from "../page/settings.js";
 import { blinkOn, lightSprite } from "../vehicles/lights.js";
 import { ATLAS_FACTORY } from "../world/map.js";
+import { NO_TREE } from "../world/trees.js";
 import { CRANE_TIPS, LAMP_INSET, PIER_DECK } from "../world/ports.js";
 import { POWER_BEACONS, POWER_TILE, powerBuildingSprite } from "../world/power.js";
 import { WINDOW_ALPHA } from "./shaders/citylights.js";
@@ -125,11 +126,20 @@ const LAMP_REACH = 18, LAMP_FALLOFF = 1.5, AIRPORT_FLOOD = 0.45, AIRPORT_TILES =
 
 /* The ground texture of the shaders (uHeight): per tile corner, the
  * corners of the map's tiles but its last row and column (which are its
- * first again), its height in levels, and how much the lamps light it
- * (0 to 255): RG, n by n. */
+ * first again), its height in levels, how much the lamps light it and
+ * how deep in forest it is (forestShade()), each 0 to 255: RGBA, n by n,
+ * A unused. */
+export const GROUND_TEXEL = 4;
 export function groundTexels(world) {
-  const n = world.size - 1, out = new Uint8Array(n * n * 2), light = new Float32Array(n * n);
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) out[(x + y * n) * 2] = world.tileHeight(x, y);
+  const n = world.size - 1, out = new Uint8Array(n * n * GROUND_TEXEL), light = new Float32Array(n * n), forest = forestShade(world);
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const k = (x + y * n) * GROUND_TEXEL;
+      out[k] = world.tileHeight(x, y);
+      out[k + 2] = Math.round(forest[x + y * n] * 255);
+      out[k + 3] = 255;
+    }
+  }
   const r = Math.ceil(LAMP_REACH / 16);
   townLamps(world).forEach((l) => {
     const cx = Math.round(l.x / 16), cy = Math.round(l.y / 16);
@@ -153,8 +163,39 @@ export function groundTexels(world) {
     const px = t % world.size, py = (t - px) / world.size;
     for (let cy = 0; cy <= 1; cy++) for (let cx = 0; cx <= 1; cx++) light[(px + cx) % n + ((py + cy) % n) * n] += POWER_FLOOD;
   }
-  for (let k = 0; k < n * n; k++) out[k * 2 + 1] = Math.round(Math.min(light[k], 1) * 255);
+  for (let k = 0; k < n * n; k++) out[k * GROUND_TEXEL + 1] = Math.round(Math.min(light[k], 1) * 255);
   return out;
+}
+
+/* How deep in forest each tile corner is, 0 to 1, for the trees' shade
+ * on the ground under them (FOREST_SHADE in shaders/land.js): each tile's
+ * trees (up to TREES_FULL) shared among its four corners, spread
+ * FOREST_SPREAD tiles each way by two box blurs, so the shade has no
+ * detail of its own, and eased in, so a lone tree or two hardly shades
+ * and a wood thickening into forest darkens the more; FOREST_FULL of
+ * the tiles round full of trees is full shade, as deep as the forests
+ * grow (about two trees a tile; trees.js). */
+const TREES_FULL = 4, FOREST_SPREAD = 3, FOREST_FULL = 0.45;
+export function forestShade(world) {
+  let n = world.size - 1, field = new Float32Array(n * n);
+  if (!world.treeType) return field;
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const t = x + y * world.size;
+      if (world.treeType[t] === NO_TREE) continue;
+      const v = Math.min(world.treeCount[t], TREES_FULL) / TREES_FULL / 4;
+      for (let j = 0; j <= 1; j++) for (let i = 0; i <= 1; i++) field[(x + i) % n + ((y + j) % n) * n] += v;
+    }
+  }
+  for (let pass = 0; pass < 2; pass++) {
+    field = boxBlur(field, n, 1, 0, FOREST_SPREAD);
+    field = boxBlur(field, n, 0, 1, FOREST_SPREAD);
+  }
+  for (let k = 0; k < n * n; k++) {
+    const f = Math.min(field[k] / FOREST_FULL, 1);
+    field[k] = f * f * (3 - 2 * f);
+  }
+  return field;
 }
 
 /* The towns' glow on the clouds over them at night (the cloud shader in
@@ -167,24 +208,24 @@ export function groundTexels(world) {
 const HOUSE_GLOW = 0.5, GLOW_SPREAD = 3, GLOW_FULL = 2.5;
 export function cityGlow(world) {
   let n = world.size - 1, texels = groundTexels(world), field = new Float32Array(n * n);
-  for (let k = 0; k < n * n; k++) field[k] = texels[k * 2 + 1] / 255;
+  for (let k = 0; k < n * n; k++) field[k] = texels[k * GROUND_TEXEL + 1] / 255;
   const houses = world.town ? world.town.houses : [];
   for (let t = 0; t < world.size * world.size; t++) {
     const x = t % world.size, y = (t - x) / world.size, h = houses[world.house[t]];
     if (h?.zones && !world.lawn?.[t] && x < n && y < n) field[x + y * n] += HOUSE_GLOW;
   }
   for (let pass = 0; pass < 2; pass++) {
-    field = boxBlur(field, n, 1, 0);
-    field = boxBlur(field, n, 0, 1);
+    field = boxBlur(field, n, 1, 0, GLOW_SPREAD);
+    field = boxBlur(field, n, 0, 1, GLOW_SPREAD);
   }
   const data = new Uint8Array(n * n);
   for (let k = 0; k < n * n; k++) data[k] = Math.round(Math.min(field[k] / GLOW_FULL * (2 * GLOW_SPREAD + 1), 1) * 255);
   return { data, n };
 }
 
-/* field averaged over GLOW_SPREAD either way along (dx, dy), wrapping. */
-function boxBlur(field, n, dx, dy) {
-  const out = new Float32Array(n * n), r = GLOW_SPREAD;
+/* field averaged over r either way along (dx, dy), wrapping. */
+function boxBlur(field, n, dx, dy, r) {
+  const out = new Float32Array(n * n);
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
       let sum = 0;

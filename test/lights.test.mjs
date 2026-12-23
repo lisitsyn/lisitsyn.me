@@ -75,16 +75,16 @@ test("the lamps light the ground round them and nothing far from them", async ()
   const { TOWN_DATA } = await import("../assets/js/world/towndata.js");
   const { groundTexels, townLamps } = await import("../assets/js/render/citylights.js");
   const w = new World(3, TOWN_DATA), n = w.size - 1, texels = groundTexels(w), lamps = townLamps(w);
-  for (let y = 0; y < n; y += 7) for (let x = 0; x < n; x += 7) assert.equal(texels[(x + y * n) * 2], w.tileHeight(x, y), "heights kept");
-  for (const l of lamps) assert.ok(texels[(Math.round(l.x / 16) + Math.round(l.y / 16) * n) * 2 + 1] > 150, "bright under a lamp");
+  for (let y = 0; y < n; y += 7) for (let x = 0; x < n; x += 7) assert.equal(texels[(x + y * n) * 4], w.tileHeight(x, y), "heights kept");
+  for (const l of lamps) assert.ok(texels[(Math.round(l.x / 16) + Math.round(l.y / 16) * n) * 4 + 1] > 150, "bright under a lamp");
   for (let k = 0; k < n * n; k++) {
     const x = k % n, y = (k - x) / n;
     const near = lamps.some((l) => Math.hypot(x * 16 - l.x, y * 16 - l.y) < 18);
     const a = w.airport, onAirport = x >= a.x && x <= a.x + 6 && y >= a.y && y <= a.y + 6;
     const power = [[0, 0], [-1, 0], [0, -1], [-1, -1]].some(([dx, dy]) => w.factoryTile[(x + dx) + (y + dy) * w.size] >= 16);
-    if (onAirport) assert.ok(texels[k * 2 + 1] > 100, `the airport is floodlit at ${x},${y}`);
-    else if (power) assert.ok(texels[k * 2 + 1] > 60, `a power station is floodlit at ${x},${y}`);
-    else if (!near) assert.equal(texels[k * 2 + 1], 0, `dark at ${x},${y}`);
+    if (onAirport) assert.ok(texels[k * 4 + 1] > 100, `the airport is floodlit at ${x},${y}`);
+    else if (power) assert.ok(texels[k * 4 + 1] > 60, `a power station is floodlit at ${x},${y}`);
+    else if (!near) assert.equal(texels[k * 4 + 1], 0, `dark at ${x},${y}`);
   }
 });
 
@@ -126,4 +126,33 @@ test("the runway is edged with lights, green where aircraft land and red at its 
   assert.ok(steady.some((l) => l[1] !== 87), "and a crossbar");
   for (const x of seen) assert.ok(steady.every((l) => Math.hypot(l[0] - x, l[1] - 87) >= 1.5), `the flash at ${x} on no steady light, so it is seen`);
   assert.ok(lights.every((l) => l[2][0].join() === "255,255,255"), "every one white-hot in the middle, as bright as HDR goes");
+});
+
+test("the trees shade the ground smoothly, darker the denser the forest, and nothing far from them", async () => {
+  const { World } = await import("../assets/js/world/world.js");
+  const { TOWN_DATA } = await import("../assets/js/world/towndata.js");
+  const { forestShade } = await import("../assets/js/render/citylights.js");
+  const { NO_TREE } = await import("../assets/js/world/trees.js");
+  const w = new World(3, TOWN_DATA), n = w.size - 1, shade = forestShade(w);
+  const trees = (x, y, r) => {
+    let c = 0;
+    for (let j = -r; j < r; j++) for (let i = -r; i < r; i++) {
+      const t = ((x + i + n) % n) + ((y + j + n) % n) * w.size;
+      if (w.treeType[t] !== NO_TREE) c += w.treeCount[t];
+    }
+    return c;
+  };
+  let deep = 0, lone = 0;
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const s = shade[x + y * n];
+      assert.ok(s >= 0 && s <= 1);
+      assert.ok(Math.abs(s - shade[(x + 1) % n + y * n]) < 0.25 && Math.abs(s - shade[x + ((y + 1) % n) * n]) < 0.25, `smooth at ${x},${y}`);
+      if (trees(x, y, 8) === 0) assert.equal(s, 0, `no shade far from trees at ${x},${y}`);
+      if (trees(x, y, 2) >= 40) deep = Math.max(deep, s);
+      if (trees(x, y, 8) <= 4) lone = Math.max(lone, s);
+    }
+  }
+  assert.ok(deep > 0.8, `deep in a forest ${deep.toFixed(2)}`);
+  assert.ok(lone < 0.05, `by a lone tree ${lone.toFixed(2)}`);
 });

@@ -899,3 +899,16 @@ test("a departure flies out on one of the eight headings, so it is drawn facing 
     if (a.phase === "climb" || out) assert.ok(out, "turned onto its way out");
   }
 });
+
+test("an aircraft's shine fades smoothly from cruising height down to the clouds, where it goes under them", async () => {
+  const { sunlit } = await import("../assets/js/vehicles/aircraft.js");
+  const { CLOUD_MIDDLE } = await import("../assets/js/render/shaders/clouds.js");
+  assert.equal(sunlit({ z: CLOUD_MIDDLE }), 0, "none at the clouds");
+  assert.equal(sunlit({ z: 300 }), 1, "all of it high up");
+  let last = 0;
+  for (let z = CLOUD_MIDDLE; z <= 300; z += 0.5) {
+    const s = sunlit({ z });
+    assert.ok(s >= last && s - last < 0.02, `no jump at ${z}: ${last} to ${s}`);
+    last = s;
+  }
+});

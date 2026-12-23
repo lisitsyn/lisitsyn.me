@@ -1349,12 +1349,27 @@ aircraftMethods.aircraftShadowSprites = function () {
   return out;
 };
 
-/* The aircraft in view above the clouds, as drawImage()'s arguments.
- * Hidden aircraft fly on unseen, so they come back mid-flight. */
+/* The aircraft in view above the clouds, as drawImage()'s arguments,
+ * each with how sunlit it is (sunlit()) as `sunlit`. Hidden aircraft fly
+ * on unseen, so they come back mid-flight. */
 aircraftMethods.aircraftSprites = function () {
   if (!this.planes || !isOn(SHOW_AIRCRAFT)) return [];
-  return this.aircraft.filter(aboveClouds).map((a) => this.aircraftSprite(this.planes, a, a.x, a.y, a.z, true)).filter(Boolean);
+  return this.aircraft.filter(aboveClouds).map((a) => {
+    const e = this.aircraftSprite(this.planes, a, a.x, a.y, a.z, true);
+    if (e) e.sunlit = sunlit(a);
+    return e;
+  }).filter(Boolean);
 };
+
+/* How much of the sun's shine aircraft a has (AIRCRAFT_GLOW in
+ * shaders/vehicles.js), 0 to 1: all of it at FLIGHT_ALTITUDE and above,
+ * none down in the clouds, where it goes under them (aboveClouds()) and
+ * is drawn as the vehicles on the ground are, fading smoothly between as
+ * it comes down or climbs. */
+export function sunlit(a) {
+  const t = Math.min(1, Math.max(0, (a.z - CLOUD_MIDDLE) / (FLIGHT_ALTITUDE - CLOUD_MIDDLE)));
+  return t * t * (3 - 2 * t);
+}
 
 function aboveClouds(a) { return a.z > CLOUD_MIDDLE; }
 

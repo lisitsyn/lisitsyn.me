@@ -216,7 +216,7 @@ export function makePlanes() {
       }
       if (data.length < list.length * VEHICLE_FIELDS) data = new Float32Array(list.length * VEHICLE_FIELDS * 2);
       list.forEach((e, i) => {
-        data.set([e[1], e[2] + pack.y[pack.images.indexOf(e[0])], e[3], e[4], e[5], e[6], e[7], e[8], e.glow ? GLOW : 0, 0], i * VEHICLE_FIELDS);
+        data.set([e[1], e[2] + pack.y[pack.images.indexOf(e[0])], e[3], e[4], e[5], e[6], e[7], e[8], e.glow ? GLOW : 0, e.sunlit ?? 1], i * VEHICLE_FIELDS);
       });
       gl.useProgram(draw);
       gl.uniform2f(draw.u.uSize, width, height);
@@ -346,9 +346,10 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, n, n, 0, gl.RED, gl.UNSIGNED_BYTE, depthField(world));
   /* The height of each tile corner, in levels, for groundPoint(); the
    * texture's linear filtering between them is World.pixelZ()'s. And the
-   * lamps' light there (groundTexels() in citylights.js). */
+   * lamps' light there and the forest's shade (groundTexels() in
+   * citylights.js). */
   makeTexture(gl, UNIT_HEIGHT, gl.LINEAR, gl.REPEAT);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, n, n, 0, gl.RG, gl.UNSIGNED_BYTE, groundTexels(world));
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, n, n, 0, gl.RGBA, gl.UNSIGNED_BYTE, groundTexels(world));
   gl.activeTexture(gl.TEXTURE0 + UNIT_GROUND);
 
   /* Per cascade: its starting spectrum, two float targets the FFT goes
