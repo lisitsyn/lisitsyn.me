@@ -52,3 +52,21 @@ test("a chosen time stops the clock there, the light and the night following, un
   assert.equal(chosenTime(), null);
   assert.ok(Math.abs(mapTime() - new Date()) < 5000, "back on the visitor's clock");
 });
+
+test("with the daylight cycle off it is always day, and turned back on the hour's light returns", async () => {
+  const { chooseTime, followTheSun, lightNow } = await import("../assets/js/page/daylight.js");
+  const { EFFECT_DAYLIGHT, MODE_NIGHT, isOn, setOn } = await import("../assets/js/page/settings.js");
+  const timers = [];
+  const setInterval = globalThis.setInterval;
+  globalThis.setInterval = (f) => { timers.push(f); return 0; };
+  try { followTheSun(); } finally { globalThis.setInterval = setInterval; }
+  chooseTime(23 * 60);
+  assert.ok(isOn(MODE_NIGHT));
+  setOn(EFFECT_DAYLIGHT, false);
+  assert.ok(!isOn(MODE_NIGHT), "day with the cycle off");
+  assert.deepEqual(Array.from(lightNow()), DAY_LIGHT);
+  setOn(EFFECT_DAYLIGHT, true);
+  assert.ok(isOn(MODE_NIGHT), "night again");
+  assert.deepEqual(Array.from(lightNow()).map((v) => +v.toFixed(2)), NIGHT_LIGHT);
+  chooseTime(null);
+});

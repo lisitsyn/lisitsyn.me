@@ -23,10 +23,13 @@ export const EFFECT_CLOUDS = 1, EFFECT_SHADOWS = 2, EFFECT_WAVES = 4, EFFECT_REF
 export const EFFECT_GRASS = 16, EFFECT_TREES = 64, EFFECT_HILLS = 1024;
 export const SHOW_TREES = 128, SHOW_ROAD_VEHICLES = 256, SHOW_TRAINS = 512, SHOW_SHIPS = 2048, SHOW_AIRCRAFT = 4096;
 /* Night: the map under the moon (lightNow() in daylight.js), on from
- * dusk to dawn by the visitor's clock (followTheSun() there), and turned
- * on and off by the toolbar's night button (attachNightButton()). */
+ * dusk to dawn by the map's clock (followTheSun() there) while the
+ * daylight cycle (EFFECT_DAYLIGHT) is on. Not in the menu, as such. */
 export const MODE_NIGHT = 8192;
 export const SHOW_GULLS = 16384;
+/* The light changing through the day and night with the map's clock
+ * (daylight.js); off, always day. */
+export const EFFECT_DAYLIGHT = 32768;
 const DEFAULT_OFF = MODE_NIGHT;
 /* Groups of the menu, a divider between them. */
 const EFFECTS = [
@@ -37,6 +40,7 @@ const EFFECTS = [
   [EFFECT_HILLS, "Smooth hills"],
   [EFFECT_GRASS, "Grass detail"],
   [EFFECT_TREES, "Swaying trees"],
+  [EFFECT_DAYLIGHT, "Daylight cycle"],
 ];
 const SHOWN = [
   [SHOW_TREES, "Trees"],
@@ -73,7 +77,7 @@ export function isOn(bit) { return (effects & bit) !== 0; }
 export function onEffectsChange(listener) { listeners.push(listener); }
 
 /* Turn `bit` on or off, remember it and tell the listeners. */
-function setOn(bit, on) {
+export function setOn(bit, on) {
   effects = on ? effects | bit : effects & ~bit;
   if (store(KEY, String(effects))) store(KNOWN_KEY, String(ALL));
   listeners.forEach((listener) => { listener(effects); });
@@ -82,22 +86,6 @@ function setOn(bit, on) {
 /* Turn the night on or off, if it is not already. */
 export function setNight(on) {
   if (isOn(MODE_NIGHT) !== on) setOn(MODE_NIGHT, on);
-}
-
-/* The toolbar's night button: pressed while it is night, a press
- * switching between night and day. */
-export function attachNightButton(button) {
-  if (!button) return;
-  function show() {
-    const on = isOn(MODE_NIGHT);
-    button.setAttribute("aria-pressed", String(on));
-    button.title = on ? "Day" : "Night";
-  }
-  button.addEventListener("click", () => {
-    setOn(MODE_NIGHT, !isOn(MODE_NIGHT));
-  });
-  onEffectsChange(show);
-  show();
 }
 
 /* What night does to a 2D canvas's picture where the GPU does not draw

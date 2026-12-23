@@ -4,8 +4,8 @@
  * day, warming through the afternoon, golden as the sun goes down, then
  * dimming through blue dusk into the night (MODE_NIGHT in settings.js),
  * which comes on by itself when the sun is DARK_BELOW below the horizon
- * and goes off when it is back above that. The night button can still
- * turn the night on or off, until the next dusk or dawn. The time window
+ * and goes off when it is back above that; all of it while the settings
+ * menu's daylight cycle (EFFECT_DAYLIGHT) is on, else always day. The time window
  * (clock.js) can stop the clock at another hour of the day, chooseTime(),
  * as can ?time=HH:MM in the address, until it is set going again.
  *
@@ -21,14 +21,13 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { pageQuery, today } from "./browser.js";
-import { MODE_NIGHT, isOn, setNight } from "./settings.js";
+import { EFFECT_DAYLIGHT, isOn, onEffectsChange, setNight } from "./settings.js";
 
 /* Degrees north, and how often the clock is looked at again, in ms. */
 const LATITUDE = 52, FOLLOW_EVERY = 5000;
 /* The light by the sun's height in degrees, highest first: linear red,
  * green and blue it is multiplied by, and its colourfulness. The last is
- * the moonlight the night is under (NIGHT_LIGHT), and what a night the
- * button turns on by day is under too. */
+ * the moonlight the night is under (NIGHT_LIGHT). */
 export const SKY = [
   [25, 1, 1, 1, 1],
   [12, 1, 0.97, 0.9, 1],
@@ -87,16 +86,13 @@ const light = new Float32Array(4), listeners = [];
  * it is chosen. */
 export function onTimeChange(listener) { listeners.push(listener); }
 
-/* The sun where the map's time has it; night or day as it does when
- * that passes dusk or dawn (or `always`); and the listeners told of a
- * new minute. */
-function look(always) {
+/* The sun where the map's time has it, night or day as it has; and the
+ * listeners told of a new minute. */
+function look() {
   const date = mapTime(), m = date.getHours() * 60 + date.getMinutes();
   height = sunHeight(date);
-  if (always || (height < DARK_BELOW) !== dark) {
-    dark = height < DARK_BELOW;
-    setNight(dark);
-  }
+  dark = height < DARK_BELOW;
+  setNight(dark && isOn(EFFECT_DAYLIGHT));
   if (m !== minute) {
     minute = m;
     listeners.forEach((listener) => { listener(date); });
@@ -107,20 +103,20 @@ function look(always) {
  * again, the light and the night following. */
 export function chooseTime(m) {
   chosen = m === null ? null : ((Math.round(m) % MINUTES_A_DAY) + MINUTES_A_DAY) % MINUTES_A_DAY;
-  look(false);
+  look();
 }
 
-/* The light the map is under now: the sky's, but for a night the button
- * turned on by day, under the moon, and a day it turned on by night,
- * white. */
+/* The light the map is under now: the sky's, or with the daylight
+ * cycle off, the day's. */
 export function lightNow() {
-  const night = isOn(MODE_NIGHT);
-  light.set(night === dark ? skyLight(height) : night ? NIGHT_LIGHT : DAY_LIGHT);
+  light.set(isOn(EFFECT_DAYLIGHT) ? skyLight(height) : DAY_LIGHT);
   return light;
 }
 
-/* Night as the sun has it, and again whenever dusk or dawn passes. */
+/* Night as the sun has it, and again whenever dusk or dawn passes or
+ * the daylight cycle is turned on or off. */
 export function followTheSun() {
-  look(true);
-  setInterval(() => { look(false); }, FOLLOW_EVERY);
+  look();
+  onEffectsChange(look);
+  setInterval(look, FOLLOW_EVERY);
 }

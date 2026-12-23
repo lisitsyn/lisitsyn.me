@@ -28,7 +28,7 @@ import { CAT_MOVE_INTERVAL, FIRST_CAT_MOVE_DELAY } from "./vehicles/helicopter.j
 import { FIRST_FLIGHT_DELAY, FLIGHT_INTERVAL, randomBetween } from "./vehicles/aircraft.js";
 import { attachHdrOption } from "./render/hdr.js";
 import { attachHdrPortrait } from "./render/portrait.js";
-import { attachNightButton, attachSettings, onEffectsChange } from "./page/settings.js";
+import { attachSettings, onEffectsChange } from "./page/settings.js";
 import { attachMinimap } from "./page/minimap.js";
 import { followTheSun } from "./page/daylight.js";
 import { attachClock } from "./page/clock.js";
@@ -237,7 +237,6 @@ function start() {
   attachHdrOption(document.getElementById("settings-menu"));
   attachSettings(document.getElementById("settings-menu"));
   followTheSun();
-  attachNightButton(document.getElementById("night-button"));
   const canvas = document.getElementById("terrain");
   if (!canvas || !canvas.getContext) return;
   const pause = new PauseControl(document.getElementById("pause-button"));

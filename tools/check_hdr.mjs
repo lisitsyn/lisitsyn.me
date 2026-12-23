@@ -20,6 +20,7 @@
  *
  *   tools/check_hdr.mjs [--seed N] [--out DIR] [--size WxH] [--seconds S] [--after S] [--night] [--time HH:MM] [--at X,Y] [--query Q]
  *
+ * --time sets the map's clock (12:00 unless given), --night to 23:00.
  * --after waits that many seconds more before each screenshot; --query
  * adds its URL parameters (a=1&b=2) to the page's.
  *
@@ -38,7 +39,7 @@ const TAG = "HDRCHECK";
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".json": "application/json", ".woff2": "font/woff2", ".ico": "image/x-icon", ".webp": "image/webp", ".jpg": "image/jpeg" };
 
 /* Runs first in <head>: says the screen shows brighter than white when
- * asked to (?hdr=1), presses the night button (?night=1), logs what
+ * asked to (?hdr=1), logs what
  * WebGPU does and what goes wrong, and once WebGPU draws, or at the
  * deadline, a STATUS line. */
 const PROBE = `<script>(function () {
@@ -88,9 +89,6 @@ const PROBE = `<script>(function () {
       });
     };
   }
-  if (/[?&]night=1/.test(location.search)) window.addEventListener("load", function () {
-    setTimeout(function () { var b = document.getElementById("night-button"); if (b) b.click(); }, 500);
-  });
   var seconds = +((location.search.match(/[?&]wait=([0-9.]+)/) || [])[1] || 8), deadline = Date.now() + seconds * 1000;
   function status() {
     var big = [].filter.call(document.querySelectorAll("canvas"), function (c) {
@@ -204,7 +202,7 @@ const a = args();
 if (!existsSync(CHROME)) { console.error(`Google Chrome not found at ${CHROME}`); process.exit(2); }
 mkdirSync(a.out, { recursive: true });
 const server = await serve();
-const base = `http://127.0.0.1:${server.address().port}/index.html?seed=${a.seed}&wait=${a.seconds}&time=${a.time}${a.night ? "&night=1" : ""}${a.at ? `&at=${a.at}` : ""}${a.query ? `&${a.query}` : ""}`;
+const base = `http://127.0.0.1:${server.address().port}/index.html?seed=${a.seed}&wait=${a.seconds}&time=${a.night ? "23:00" : a.time}${a.at ? `&at=${a.at}` : ""}${a.query ? `&${a.query}` : ""}`;
 let failed = false;
 for (const [name, hdr] of [["webgpu", true], ["webgl", false]]) {
   const shot = join(a.out, `hdr-check-${name}.png`);
