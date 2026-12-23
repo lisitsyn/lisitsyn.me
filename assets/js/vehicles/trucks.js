@@ -51,6 +51,21 @@ const TRUCK_TYPES = 4, ROAD_TILES_PER_BUS = 6, MAX_BUSES = 48;
 const FOLLOW_LOOK = 16, FOLLOW_GAP = 9, LANE_HALF = 2, FOLLOW_SAME = 0.3;
 const FOLLOW_PATIENCE = 4, FOLLOW_GHOST = 1.5;
 
+/* Level crossings: a vehicle stops CROSSING_STOP world units before the
+ * edge of a crossing a train is coming over (closedCrossings() in
+ * trains.js), braking for it as for a turn, and waits there however long
+ * it takes, as do those queued behind it: they do not drive on through.
+ * One already that close or on the crossing drives on over, through any
+ * vehicle in its way, but not one
+ * within CROSSING_SLACK of where it stopped, which rounding may put a
+ * hair past it. It looks CROSSING_LOOK tiles ahead. */
+const CROSSING_STOP = 4, CROSSING_LOOK = 3, CROSSING_SLACK = 0.5;
+/* Nor does it drive onto a crossing with a vehicle beyond it going under
+ * CROSSING_CRAWL of its own speed, so close it would have to stop on it,
+ * looking CROSSING_SEE world units ahead for one; but one held up so
+ * FOLLOW_PATIENCE and driving on through (FOLLOW_GHOST) does. */
+const CROSSING_CRAWL = 0.3, CROSSING_SEE = 16 * (CROSSING_LOOK + 2) + FOLLOW_GAP;
+
 /* Speeding up and slowing down, as fractions of a vehicle's own speed
  * (TRUCK_SPEED or CYCLIST_SPEED): with SPRINT_TILES or more of straight
  * road ahead it speeds up to SPRINT; it takes turns, and turns back at a
@@ -237,37 +252,87 @@ function motionOf(k) {
   return [dx / d, dy / d];
 }
 
+/* How far truck k can go before a crossing it must not drive onto, among
+ * the next CROSSING_LOOK tiles of its plan, in world units: one closed
+ * (`closed`, a Set of tiles), or one it would have to stop on behind the
+ * traffic beyond (`full(d)`, whether a slow vehicle is in its lane less
+ * than d ahead), stopping before the first of the crossings running up
+ * to it, so it never waits on one. Infinity with none, and less than 0
+ * when it is too close to stop or already on them. */
+function crossingAhead(w, k, closed, full) {
+  planAhead(w, k);
+  let d = 0, x = k.x, y = k.y;
+  k.route.forEach((p) => {
+    d += Math.hypot(p[0] - x, p[1] - y);
+    x = p[0];
+    y = p[1];
+  });
+  const crossing = (p) => w.rail?.[p.x + p.y * w.size] && w.road[p.x + p.y * w.size];
+  const look = Math.min(CROSSING_LOOK, k.plan.length);
+  for (let i = 0; i < look; i++) {
+    if (!crossing(k.plan[i]) || (i > 0 && crossing(k.plan[i - 1]))) continue;
+    let end = i;
+    while (end + 1 < k.plan.length && crossing(k.plan[end + 1])) end++;
+    const on = i === 0 && crossing({ x: k.tx, y: k.ty });
+    let shut = false;
+    for (let j = i; j <= end; j++) shut = shut || closed.has(k.plan[j].x + k.plan[j].y * w.size);
+    if (!shut && !(full && full(d + 16 * (end + 1) + FOLLOW_GAP))) continue;
+    if (on) return -1;
+    const stop = d + 16 * i - CROSSING_STOP;
+    return stop > -CROSSING_SLACK ? Math.max(0, stop) : stop;
+  }
+  return Infinity;
+}
+
 /* How far ahead of truck k, moving way m, the nearest truck in its lane
- * going its way is, along m; Infinity if none is within FOLLOW_LOOK. */
-function gapAhead(trucks, ways, i) {
-  let k = trucks[i], m = ways[i], gap = Infinity;
+ * going its way is, along m, and which: [gap, j]; Infinity if none is
+ * within `look` (FOLLOW_LOOK). */
+function gapAhead(trucks, ways, i, look = FOLLOW_LOOK) {
+  let k = trucks[i], m = ways[i], gap = Infinity, ahead = -1;
   for (let j = 0; j < trucks.length; j++) {
     if (j === i) continue;
     const o = trucks[j], rx = o.x - k.x, ry = o.y - k.y;
     const along = rx * m[0] + ry * m[1];
-    if (along <= 0 || along >= gap || along > FOLLOW_LOOK) continue;
+    if (along <= 0 || along >= gap || along > look) continue;
     if (Math.abs(rx * m[1] - ry * m[0]) > LANE_HALF) continue;
     if (ways[j][0] * m[0] + ways[j][1] * m[1] < FOLLOW_SAME) continue;
     gap = along;
+    ahead = j;
   }
-  return gap;
+  return [gap, ahead];
 }
 
 truckMethods.updateTrucks = function (dt) {
   const w = this.world, trucks = this.trucks, ways = trucks.map(motionOf);
+  const closed = this.closedCrossings ? this.closedCrossings() : new Set();
   trucks.forEach((k, i) => {
-    const base = k.type === CYCLISTS ? CYCLIST_SPEED : TRUCK_SPEED, want = speedBeforeTurn(straightAhead(w, k), base);
+    const base = k.type === CYCLISTS ? CYCLIST_SPEED : TRUCK_SPEED;
+    const [far, beyond] = k.ghost > 0 ? [Infinity, -1] : gapAhead(trucks, ways, i, CROSSING_SEE);
+    const stop = crossingAhead(w, k, closed, (d) => far < d && trucks[beyond].speed < CROSSING_CRAWL * base);
+    const train = stop < Infinity ? crossingAhead(w, k, closed, null) : Infinity;
+    let want = speedBeforeTurn(straightAhead(w, k), base);
+    if (stop >= 0 && stop < Infinity) want = Math.min(want, Math.sqrt(2 * BRAKING * base * stop));
     if (k.speed === undefined) k.speed = Math.min(base, want);
     k.speed = nextSpeed(k.speed, want, base, dt);
     let full = k.speed * dt, left = full;
+    /* At a closed crossing, or queued behind one that is: `waitsFor`,
+     * the one at the crossing at the head of its queue. */
+    k.atCrossing = train >= 0 && train < Infinity && train <= full + 0.5;
+    k.waitsFor = k.atCrossing ? k : null;
+    if (stop >= 0) left = Math.min(left, stop);
+    /* Caught on a crossing as it closes, it gets off it, through any
+     * vehicle in its way. */
+    if (closed.has(k.tx + k.ty * w.size)) k.ghost = Math.max(k.ghost || 0, FOLLOW_GHOST);
     if (k.ghost > 0) {
       k.ghost -= dt;
     } else {
-      const gap = gapAhead(trucks, ways, i);
-      if (gap < Infinity) left = Math.min(full * Math.max(0, Math.min(1, (gap - FOLLOW_GAP) / (FOLLOW_LOOK - FOLLOW_GAP))), Math.max(0, gap - FOLLOW_GAP));
+      const [gap, ahead] = gapAhead(trucks, ways, i);
+      if (gap < Infinity) left = Math.min(left, full * Math.max(0, Math.min(1, (gap - FOLLOW_GAP) / (FOLLOW_LOOK - FOLLOW_GAP))), Math.max(0, gap - FOLLOW_GAP));
+      const head = gap < Infinity ? trucks[ahead].waitsFor : null;
+      if (head && head !== k && head.atCrossing && left <= full * 0.05) k.waitsFor = head;
       /* Held up, it pulls away again from the speed it was held to. */
       if (dt > 0) k.speed = Math.min(k.speed, left / dt);
-      k.waited = left < full * 0.05 ? (k.waited || 0) + dt : 0;
+      k.waited = left <= full * 0.05 && !k.waitsFor ? (k.waited || 0) + dt : 0;
       if (k.waited > FOLLOW_PATIENCE) {
         k.ghost = FOLLOW_GHOST;
         k.waited = 0;

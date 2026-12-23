@@ -11,7 +11,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { ATLAS_RAIL, DIR_DELTA, directionBySigns } from "../world/map.js";
-import { TRACK_LEFT, TRACK_LOWER, TRACK_RIGHT, TRACK_UPPER, TRACK_X, TRACK_Y } from "../world/rails.js";
+import { PLATFORM_LENGTH, TRACK_LEFT, TRACK_LOWER, TRACK_RIGHT, TRACK_UPPER, TRACK_X, TRACK_Y } from "../world/rails.js";
 import { MODE_NIGHT, SHOW_TRAINS, isOn } from "../page/settings.js";
 import { lightSprite } from "./lights.js";
 import { spriteIn, spriteRect } from "./sprites.js";
@@ -51,9 +51,11 @@ export const trainMethods = {};
 const TRAIN_VIEWS = [[[8,28,-3,-18],[20,22,-14,-15],[29,18,-16,-14],[20,22,-6,-15]],[[8,28,-3,-18],[20,22,-14,-15],[29,18,-16,-14],[20,22,-6,-15]],[[8,22,-3,-12],[20,16,-14,-9],[29,12,-16,-8],[20,16,-6,-9]],[[8,22,-3,-12],[20,16,-14,-9],[29,12,-16,-8],[20,16,-6,-9]],[[8,22,-3,-12],[20,16,-14,-9],[29,12,-16,-8],[20,16,-6,-9]]];
 const TRAIN_CELL_W = 32, TRAIN_CELL_H = 32;
 const UU_37 = 0, FLOSS_47 = 1, PASSENGER = 2, MAIL = 3, GOODS = 4;
+/* Each as long as fits a platform (PLATFORM_LENGTH tiles, rails.js) with
+ * BUFFER_GAP to spare: seven vehicles. */
 const CONSISTS = [
-  [UU_37, PASSENGER, PASSENGER, PASSENGER],
-  [FLOSS_47, MAIL, GOODS, GOODS],
+  [UU_37, PASSENGER, PASSENGER, PASSENGER, PASSENGER, PASSENGER, PASSENGER],
+  [FLOSS_47, MAIL, MAIL, GOODS, GOODS, GOODS, GOODS],
 ];
 const VEHICLE_LENGTH = 8;            // world units, as for original vehicles
 const BUFFER_GAP = 4;                // world units left before the buffers
@@ -62,7 +64,7 @@ const TRAIN_ACCELERATION = 12;       // world units per second squared
 const STATION_WAIT = [3, 6];         // seconds at a platform
 const ALL_PIECES = [TRACK_X, TRACK_Y, TRACK_UPPER, TRACK_LOWER, TRACK_LEFT, TRACK_RIGHT];
 const TRACK_HORZ = TRACK_UPPER | TRACK_LOWER, TRACK_VERT = TRACK_LEFT | TRACK_RIGHT;
-const PLATFORM_PIECES = 3;           // a trip's first pieces are its platform
+const PLATFORM_PIECES = PLATFORM_LENGTH; // a trip's first pieces are its platform
 
 /* Direction (N..NW) of a world movement, by the signs of its steps. */
 function directionOf(dx, dy) {
@@ -179,7 +181,7 @@ trainMethods.reservePath = function (train, trip, count) {
   for (let j = 0; j < count; j++) {
     const key = pieceKey(trip.pieces[j][0], trip.pieces[j][1]);
     this.reserved.set(key, train);
-    train.held.push({ key, end: along[j + 1] });
+    train.held.push({ key, start: along[j], end: along[j + 1] });
   }
 };
 
@@ -259,6 +261,23 @@ trainMethods.updateTrains = function (dt) {
     }
     placeCars(train);
   });
+};
+
+/* Level crossings are closed to the road (as OpenTTD bars a crossing a
+ * path is reserved over) from when a train holding the track across one
+ * is CROSSING_WARNING world units from it till its last car has left it:
+ * the closed crossings' tiles, a Set, for the road vehicles (trucks.js). */
+const CROSSING_WARNING = 96;
+trainMethods.closedCrossings = function () {
+  const out = new Set(), w = this.world;
+  (this.trains || []).forEach((train) => {
+    if (!train.moving) return;
+    train.held.forEach((h) => {
+      const tile = Math.floor(h.key / 64);
+      if (w.road[tile] && h.start - train.head < CROSSING_WARNING) out.add(tile);
+    });
+  });
+  return out;
 };
 
 /* Lamps: on the engine's nose, HEAD_LAMP up, and on the last car's
