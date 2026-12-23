@@ -2,26 +2,15 @@
  * The page's OpenTTD-style chrome: status bar, manager window and help
  * menu. main.js starts it with attachToolbar().
  */
-import { longDate } from "./date.js";
-import { today, windowHeight, windowWidth } from "./browser.js";
+import { windowHeight, windowWidth } from "./browser.js";
 
-/* The status bar: today's date in OpenTTD's long date format, updated at
- * midnight, and the news panel, blank unless the game is paused
+/* The status bar: the map's date and time (clock.js), and the news
+ * panel, blank unless the game is paused
  * (STR_STATUSBAR_PAUSED). The pause state lives in pause.js
  * (PauseControl), which announces changes with a "pausechange" event;
  * clicking the panel shows the last news (news.js). */
 function attachStatusBar() {
   const PAUSED_TEXT = "*  *  PAUSED  *  *";
-
-  const date = document.getElementById("statusbar-date");
-  if (date) {
-    (function update() {
-      const now = today();
-      date.textContent = longDate(now);
-      const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-      window.setTimeout(update, midnight - now + 1000);
-    })();
-  }
 
   const news = document.getElementById("statusbar-news");
   if (news) {

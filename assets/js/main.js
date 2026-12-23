@@ -30,6 +30,8 @@ import { attachHdrOption } from "./render/hdr.js";
 import { attachHdrPortrait } from "./render/portrait.js";
 import { attachNightButton, attachSettings, onEffectsChange } from "./page/settings.js";
 import { attachMinimap } from "./page/minimap.js";
+import { followTheSun } from "./page/daylight.js";
+import { attachClock } from "./page/clock.js";
 import { DragTrail, startGlide, wheelPan } from "./page/glide.js";
 import { PROFILE_GPU } from "./render/profile.js";
 import { MONEY_INTERVAL, TEXT_FONT } from "./extras/money.js";
@@ -227,12 +229,14 @@ function start() {
   /* After the new map button, the windows as they were (keep.js). */
   const kept = keptWindows();
   attachToolbar(kept);
+  attachClock(document.getElementById("statusbar-date"), document.getElementById("clock"));
   const news = attachNews(kept);
   attachHdrPortrait(document.querySelector("#bio .manager img"));
   preventZoom();
   attachNewMap(document.getElementById("new-map-button"));
   attachHdrOption(document.getElementById("settings-menu"));
   attachSettings(document.getElementById("settings-menu"));
+  followTheSun();
   attachNightButton(document.getElementById("night-button"));
   const canvas = document.getElementById("terrain");
   if (!canvas || !canvas.getContext) return;

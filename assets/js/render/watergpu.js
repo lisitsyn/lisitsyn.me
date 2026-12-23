@@ -20,6 +20,7 @@ import { HDR_BOOST, HDR_FORMAT, hdrAvailable, hdrCanvas, hdrDevice, hdrWanted, o
 import { ATLAS_RAIL } from "../world/map.js";
 import { WATER_GLSL, WATER_SETUP } from "./water.js";
 import { effectsOn } from "../page/settings.js";
+import { lightNow } from "../page/daylight.js";
 import { GLOW } from "./shaders/common.js";
 import { GROUND_TEXEL, cityGlow, groundTexels } from "./citylights.js";
 import { showsP3 } from "../page/browser.js";
@@ -334,6 +335,8 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
       upscale.set("uEffects", effects);
       aircraft.set("uEffects", effects);
       smooth.set("uEffects", effects);
+      const light = lightNow();
+      for (const p of [composite, cloudDraw, upscale, aircraft, smooth]) p.set("uLight", ...light);
       const key = [width, height, scale, low.anchor[0], low.anchor[1], effects].join();
       if (drawnFor !== key) {
         drawGround(encoder, low, copies, origin);

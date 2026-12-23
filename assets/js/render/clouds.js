@@ -16,6 +16,7 @@ import { makeTexture, program, programs, useDisplayP3 } from "./gl.js";
 import { mipLevels } from "./gpu.js";
 import { mark } from "./profile.js";
 import { effectsOn } from "../page/settings.js";
+import { lightNow } from "../page/daylight.js";
 import { CLOUDS_GLSL, CLOUD_LOOP_SECONDS, CLOUD_TEXELS, WIND_MODES } from "./shaders/clouds.js";
 
 /* The noise (shaders/clouds.js) is worked out into a texture CLOUD_KEYS
@@ -195,6 +196,7 @@ export function makeClouds(period, glow) {
     gl.viewport(0, 0, w, h);
     gl.uniform1f(draw.u.uCloudBlend, blend);
     gl.uniform1i(draw.u.uEffects, effectsOn());
+    gl.uniform4fv(draw.u.uLight, lightNow());
     setSky(gl, draw, sky);
     gl.uniform2f(draw.u.uCloudDrift, drift[0], drift[1]);
     gl.uniform2f(draw.u.uOrigin, origin[0], origin[1]);

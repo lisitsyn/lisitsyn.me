@@ -11,7 +11,7 @@
  */
 import { EFFECT_CLOUDS, EFFECT_SHADOWS, MODE_NIGHT } from "../../page/settings.js";
 import { WORLD_SIZE, mapCells } from "../../world/map.js";
-import { EFFECTS_GLSL, NIGHT_GLSL, P3_GLSL } from "./screen.js";
+import { EFFECTS_GLSL, GRADE_GLSL, P3_GLSL } from "./screen.js";
 import { glsl, glslConsts, glslFloat } from "./source.js";
 
 /* The clouds' shape: noise over the map and over time, whose cells are
@@ -482,7 +482,7 @@ const vec3 SKY_LIGHT = vec3(0.50, 0.54, 0.58);
 const float BASE = CLOUD_BASE, THICK = CLOUD_THICKNESS;
 const float SIGMA = CLOUD_SIGMA;
 ${EFFECTS_GLSL}
-${NIGHT_GLSL}
+${GRADE_GLSL}
 ${CLOUD_GLSL}
 const vec3 VIEW = vec3(0.4082483, 0.4082483, 0.8164966);
 /* Henyey and Greenstein's phase function, g from -1 (back) to 1. */
@@ -532,7 +532,7 @@ void main() {
   /* Seen through a Mach cone, from a little way off, whitened along it. */
   vec3 cone = machCones(px);
   px += cone.xy;
-  vec4 white = vec4(night(vec3(1.0)), 1.0) * cone.z;
+  vec4 white = vec4(graded(vec3(1.0)), 1.0) * cone.z;
   vec2 at = (px - uOrigin) / uScale;
   float dz = THICK / MARCH_STEPS, ds = dz / VIEW.z;
   /* Start each pixel's march a random way into its first step, so the
@@ -595,7 +595,7 @@ void main() {
   float cloudAlpha = alpha - (trail > 0.001 ? 1.0 - exp(-trail) : 0.0);
   vec3 cloudOnly = cloudAlpha > 0.002 ? toDisplay(toSrgb(1.0 - exp(-(light - trailLight) / cloudAlpha * 1.4)), uP3) : shown;
   vec3 glow = effect(MODE_NIGHT) ? CITY_GLOW * texture(uCityGlow, (under(at, BASE) + 8.0) / uPeriod).r * smoothstep(0.0, 0.8, cloudAlpha) : vec3(0.0);
-  fragColor = vec4((night(mix(shown, hdrBoostAs(shown, cloudOnly), smoothstep(0.6, 0.95, alpha))) + glow) * alpha, alpha) * (1.0 - cone.z) + white;
+  fragColor = vec4((graded(mix(shown, hdrBoostAs(shown, cloudOnly), smoothstep(0.6, 0.95, alpha))) + glow) * alpha, alpha) * (1.0 - cone.z) + white;
 }`;
 
 /* The clouds' shaders, for both renderers. */

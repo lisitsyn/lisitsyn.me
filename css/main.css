@@ -120,7 +120,8 @@ img { -webkit-user-drag: none; }
 body { padding-bottom: 28px; }
 #statusbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; display: flex; font-family: "OpenTTD Sans", "Helvetica Neue", Helvetica, sans-serif; font-size: 20px; line-height: 24px; -webkit-font-smoothing: none; text-shadow: 2px 2px 0 #101010; }
 #statusbar .panel { box-sizing: border-box; height: 28px; border: 2px solid; border-color: #a8a8a8 #626562 #626562 #a8a8a8; background: #838583; text-align: center; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
-#statusbar .date { flex: none; width: 280px; color: #fcfcfc; }
+#statusbar .date { flex: none; width: 280px; margin: 0; padding: 0; border-radius: 0; color: #fcfcfc; font: inherit; text-shadow: inherit; letter-spacing: normal; text-transform: none; cursor: pointer; }
+#statusbar .date:active, #statusbar .date[aria-expanded="true"] { border-color: #626562 #a8a8a8 #a8a8a8 #626562; }
 #statusbar .news { flex: 1; min-width: 0; margin: 0; padding: 0; border-radius: 0; color: #fcf880; font: inherit; letter-spacing: normal; text-transform: none; cursor: pointer; }
 #statusbar .news:active { border-color: #626562 #a8a8a8 #a8a8a8 #626562; }
 
@@ -195,5 +196,20 @@ body { padding-bottom: 28px; }
 #courier-arrow { position: fixed; left: 0; top: 0; z-index: 2; width: 0; height: 0; margin: -14px 0 0 -28px; border: 14px solid transparent; border-right: 0; border-left: 28px solid #fcf880; transform-origin: 28px 14px; filter: drop-shadow(2px 2px 0 #101010); pointer-events: none; }
 #courier-arrow[hidden] { display: none; }
 #statusbar .money { flex: none; width: 200px; color: #fcfcfc; }
+
+/* The time window (clock.js), over the status bar's date. */
+#clock { position: fixed; left: 0; bottom: 28px; z-index: 3; width: 280px; font-family: "OpenTTD Sans", "Helvetica Neue", Helvetica, sans-serif; font-size: 20px; line-height: 24px; -webkit-font-smoothing: none; user-select: none; -webkit-user-select: none; }
+#clock[hidden] { display: none; }
+#clock .caption { display: flex; }
+#clock .closebox, #clock h2, #clock .body { border: 2px solid; border-color: #a8a8a8 #626562 #626562 #a8a8a8; background: #838583; }
+#clock .closebox { flex: none; box-sizing: content-box; width: 24px; height: 24px; margin: 0; padding: 0; border-radius: 0; color: #101010; font: inherit; line-height: 24px; text-align: center; cursor: pointer; }
+#clock .closebox:active { border-color: #626562 #a8a8a8 #a8a8a8 #626562; }
+#clock h2 { flex: 1; margin: 0; padding: 0 6px; background: #548414; color: #fcfcfc; font: inherit; text-shadow: 2px 2px 0 #101010; }
+#clock .body { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px; }
+#clock .time { flex: 1; color: #fcfcfc; font-size: 40px; line-height: 40px; text-shadow: 2px 2px 0 #101010; }
+#clock .now { flex: none; width: 80px; height: 32px; margin: 0; padding: 0; border: 2px solid; border-color: #a8a8a8 #626562 #626562 #a8a8a8; border-radius: 0; background: #838583; color: #fcfcfc; font: inherit; text-shadow: 2px 2px 0 #101010; cursor: pointer; }
+#clock .now:active { border-color: #626562 #a8a8a8 #a8a8a8 #626562; }
+#clock .now:disabled { color: #a8a8a8; text-shadow: none; cursor: default; }
+#clock input { order: 3; flex: 1 0 100%; margin: 4px 0; accent-color: #548414; cursor: pointer; }
 #statusbar .money[hidden] { display: none; }
 @media (max-width: 480px) { #statusbar .money { width: auto; padding: 0 12px; } }

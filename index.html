@@ -154,8 +154,16 @@
       <div class="caption"><button class="closebox" type="button" aria-label="Close" title="Close">&times;</button><h2>Map - Contours</h2></div>
       <div class="body"><canvas title="Click or drag to look there"></canvas></div>
     </section>
+    <section id="clock" aria-label="Time of day" hidden>
+      <div class="caption"><button class="closebox" type="button" aria-label="Close" title="Close (Esc)">&times;</button><h2>Time of Day</h2></div>
+      <div class="body">
+        <output class="time"></output>
+        <input type="range" min="0" max="1439" step="1" aria-label="Time of day" title="Drag to change the time of day">
+        <button class="now" type="button" title="Back to your own clock">Now</button>
+      </div>
+    </section>
     <footer id="statusbar">
-      <div class="panel date" id="statusbar-date"></div>
+      <button class="panel date" id="statusbar-date" type="button" aria-controls="clock" aria-expanded="false" title="Change the time of day"></button>
       <button class="panel news" id="statusbar-news" type="button" title="Show the last news"></button>
       <div class="panel money" id="statusbar-money" title="Earned delivering the cat" hidden></div>
     </footer>

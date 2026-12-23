@@ -8,7 +8,6 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { MODE_NIGHT } from "../../page/settings.js";
 import { glsl, glslConsts } from "./source.js";
 
 /* One triangle covering the whole target. */
@@ -56,14 +55,23 @@ vec3 toDisplay(vec3 c, bool p3) {
 export const EFFECTS_GLSL = `uniform int uEffects;
 bool effect(int bit) { return (uEffects & bit) != 0; }`;
 
-/* GLSL, after EFFECTS_GLSL and P3_GLSL: night(shown), colour
- * `shown` as the canvas has it, at night under the moon: as dark as
- * NIGHT_LIGHT of the day's light, bluer, and with NIGHT_SATURATION of its
- * colour, as eyes see little colour in the dark. By day as it is. */
-const NIGHT_LIGHT = "vec3(0.11, 0.15, 0.27)", NIGHT_SATURATION = "0.45";
-export const NIGHT_GLSL = `vec3 night(vec3 shown) {
-  if (!effect(${MODE_NIGHT})) return shown;
-  vec3 l = p3Linear(max(shown, 0.0));
+/* GLSL, after P3_GLSL: graded(shown), colour `shown` as the canvas has
+ * it, as a camera would take it, under the light of the hour (uLight,
+ * lightNow() in page/daylight.js: its colour, linear, and how colourful
+ * it leaves things; at night the moon's, dim, blue and grey, as eyes see
+ * little colour in the dark). The camera takes the sprites' bright paint
+ * with LOOK_SATURATION of its colour, a touch more contrast (LOOK_CONTRAST,
+ * an S-curve from black to white; brighter than white, HDR, as it is),
+ * the shadows a little cool (LOOK_SHADOW) and the light a little warm
+ * (LOOK_LIGHT). */
+const LOOK_SATURATION = 0.86, LOOK_CONTRAST = 0.22, LOOK_SHADOW = [0.94, 0.98, 1.07], LOOK_LIGHT = [1.04, 1, 0.95];
+export const GRADE_GLSL = glsl`${glslConsts({ LOOK_SATURATION, LOOK_CONTRAST, LOOK_SHADOW, LOOK_LIGHT })}
+uniform vec4 uLight;
+vec3 graded(vec3 shown) {
+  vec3 e = max(shown, 0.0), s = e * e * (3.0 - 2.0 * e);
+  e = mix(e, mix(e, s, LOOK_CONTRAST), step(e, vec3(1.0)));
+  vec3 l = p3Linear(e);
   float y = dot(l, vec3(0.2126, 0.7152, 0.0722));
-  return p3Encode(mix(vec3(y), l, ${NIGHT_SATURATION}) * ${NIGHT_LIGHT});
+  l = mix(vec3(y), l, LOOK_SATURATION * uLight.a) * mix(LOOK_SHADOW, LOOK_LIGHT, smoothstep(0.02, 0.4, y));
+  return p3Encode(l * uLight.rgb);
 }`;

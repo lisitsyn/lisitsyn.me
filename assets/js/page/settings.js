@@ -22,8 +22,9 @@ export const EFFECT_CLOUDS = 1, EFFECT_SHADOWS = 2, EFFECT_WAVES = 4, EFFECT_REF
  * browsers may still have it saved. */
 export const EFFECT_GRASS = 16, EFFECT_TREES = 64, EFFECT_HILLS = 1024;
 export const SHOW_TREES = 128, SHOW_ROAD_VEHICLES = 256, SHOW_TRAINS = 512, SHOW_SHIPS = 2048, SHOW_AIRCRAFT = 4096;
-/* Night: the map under the moon (NIGHT_GLSL in render/shaders/screen.js), turned on and off by the
- * toolbar's night button (attachNightButton()). Off until turned on. */
+/* Night: the map under the moon (lightNow() in daylight.js), on from
+ * dusk to dawn by the visitor's clock (followTheSun() there), and turned
+ * on and off by the toolbar's night button (attachNightButton()). */
 export const MODE_NIGHT = 8192;
 export const SHOW_GULLS = 16384;
 const DEFAULT_OFF = MODE_NIGHT;
@@ -78,6 +79,11 @@ function setOn(bit, on) {
   listeners.forEach((listener) => { listener(effects); });
 }
 
+/* Turn the night on or off, if it is not already. */
+export function setNight(on) {
+  if (isOn(MODE_NIGHT) !== on) setOn(MODE_NIGHT, on);
+}
+
 /* The toolbar's night button: pressed while it is night, a press
  * switching between night and day. */
 export function attachNightButton(button) {
@@ -89,8 +95,8 @@ export function attachNightButton(button) {
   }
   button.addEventListener("click", () => {
     setOn(MODE_NIGHT, !isOn(MODE_NIGHT));
-    show();
   });
+  onEffectsChange(show);
   show();
 }
 

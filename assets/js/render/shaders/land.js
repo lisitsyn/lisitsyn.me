@@ -11,7 +11,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { EFFECTS_GLSL, NIGHT_GLSL, P3_GLSL } from "./screen.js";
+import { EFFECTS_GLSL, GRADE_GLSL, P3_GLSL } from "./screen.js";
 import { EFFECT_TREES, EFFECT_WAVES, MODE_NIGHT } from "../../page/settings.js";
 import { HEADLIGHT_GLSL, WINDOW_ALPHA } from "./citylights.js";
 import { BEACH_GLSL, BEACH_REACH, SWASH_GLSL } from "./beach.js";
@@ -90,9 +90,9 @@ vec3 groundPoint(vec2 at) {
 }
 `;
 
-/* GLSL, after GROUND_POINT_GLSL, NIGHT_GLSL and HEADLIGHT_GLSL: at night,
+/* GLSL, after GROUND_POINT_GLSL, GRADE_GLSL and HEADLIGHT_GLSL: at night,
  * colour 'shown' (as the canvas has it) of what stands at ground point
- * g: under the moon (night()), and lit by the lamps there
+ * g: under the moon (graded()), and lit by the lamps there
  * (groundTexels() in render/citylights.js), and, when 'low' (the ground or a
  * vehicle on it, not a building or tree, whose walls the beams pass
  * under), by the road vehicles' headlights, as its colour by day lets
@@ -100,7 +100,7 @@ vec3 groundPoint(vec2 at) {
 const NIGHT_LIT_GLSL = `vec3 nightLit(vec3 shown, vec3 g, bool low) {
   float lamp = texture(uHeight, (g.xy + 8.0) / uPeriod).g;
   float beams = low ? headlightsAt(g.xy) : 0.0;
-  return p3Encode(p3Linear(night(shown)) + p3Linear(shown) * (LAMP_LIGHT * lamp + HEADLIGHT * beams));
+  return p3Encode(p3Linear(graded(shown)) + p3Linear(shown) * (LAMP_LIGHT * lamp + HEADLIGHT * beams));
 }
 `;
 
@@ -195,7 +195,7 @@ float treeSway(vec4 m, vec2 wind) {
 }
 ${GROUND_GLSL}
 vec4 treeAt(vec2 q) { return texture(uTrees, groundUV(q)); }
-${NIGHT_GLSL}
+${GRADE_GLSL}
 ${HEADLIGHT_GLSL}
 /* The order the sprite pass drew sprite pixel xy's sprite in: 0 for the
  * ground's own sprites, more for trees and buildings standing on it. */
@@ -354,8 +354,9 @@ void main() {
 /* The canvas: each pixel the land's sprite pixel under it (see
  * COMPOSITE_SHADER), or where that is sea, the sea, drawn at one pixel
  * per sprite pixel too, blended between its pixels, so the coastline
- * stays as sharp as the sprites and the sea smooth. At night all of it
- * under the moon (night()) but the rising text, which the land marks
+ * stays as sharp as the sprites and the sea smooth. All of it as the
+ * camera takes it under the hour's light (graded()) but the rising text,
+ * and what the land drew so at night itself (nightLit()); it marks them
  * with alpha TEXT_MARK. */
 export const UPSCALE_SHADER = glsl`#version 300 es
 precision highp float;
@@ -370,7 +371,7 @@ out vec4 fragColor;
 ${glslConsts({ TEXT_MARK, REFLECTED_WINDOW, WINDOW_GLOW })}
 ${P3_GLSL}
 ${EFFECTS_GLSL}
-${NIGHT_GLSL}
+${GRADE_GLSL}
 ${CONE_GLSL}
 void main() {
   /* The land and the sea as seen through any Mach cone here. */
@@ -378,11 +379,11 @@ void main() {
   vec2 xy = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y) + shift;
   vec4 land = texelFetch(uLand, ivec2(floor((xy - uLowGrid) / uSeaScale) + 1.0), 0);
   if (land.a > 0.5) {
-    fragColor = vec4(abs(land.a - TEXT_MARK) < 0.1 ? land.rgb : night(land.rgb), 1.0);
+    fragColor = vec4(abs(land.a - TEXT_MARK) < 0.1 ? land.rgb : graded(land.rgb), 1.0);
     return;
   }
   vec4 sea = texture(uSea, (gl_FragCoord.xy + vec2(shift.x, -shift.y)) / (uSeaSize * uSeaScale));
-  vec3 shown = night(hdrBoost(toDisplay(sea.rgb, uP3)) * (1.0 - land.r));
+  vec3 shown = graded(hdrBoost(toDisplay(sea.rgb, uP3)) * (1.0 - land.r));
   /* Lit windows reflected (the sea's alpha, REFLECT_GLOW_ALPHA in
    * common.js): their light over the night, brighter in HDR. */
   float glow = 1.0 - sea.a;
@@ -437,7 +438,7 @@ ${EFFECTS_GLSL}
 ${CLOUD_GLSL}
 ${GROUND_GLSL}
 ${GROUND_POINT_GLSL}
-${NIGHT_GLSL}
+${GRADE_GLSL}
 ${HEADLIGHT_GLSL}
 ${NIGHT_LIT_GLSL}
 void main() {
@@ -459,6 +460,6 @@ void main() {
   }
   vec2 at = floor((q - uOrigin) / uSeaScale);
   vec3 shown = toDisplay(c.rgb * cloudShadow(vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5), uP3);
-  if (effect(MODE_NIGHT)) shown = nightLit(shown, groundPoint(at), abs(vMeta.x - STANDING) > 0.5);
+  shown = effect(MODE_NIGHT) ? nightLit(shown, groundPoint(at), abs(vMeta.x - STANDING) > 0.5) : graded(shown);
   fragColor = vec4(shown, 1.0);
 }`;

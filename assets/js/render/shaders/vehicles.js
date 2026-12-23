@@ -9,7 +9,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { BALL_LIGHT, BALL_RADIUS } from "../../extras/swissroll.js";
-import { EFFECTS_GLSL, NIGHT_GLSL, P3_GLSL } from "./screen.js";
+import { EFFECTS_GLSL, GRADE_GLSL, P3_GLSL } from "./screen.js";
 import { glsl, glslConsts, glslFloat } from "./source.js";
 import { GLOW, GROUND_GLSL, REFLECT_GLOW_ALPHA, ROLL_MARK, SHADOW, SHADOW_MARK, STANDING, STANDING_MARK, TEXT_MARK } from "./common.js";
 
@@ -116,7 +116,7 @@ void main() {
 /* The aircraft over the clouds and their lights (skySprites() in
  * aircraft.js): onto a canvas of their own over the clouds', as
  * VEHICLE_SHADER draws, in canvas pixels, under the moon at night
- * (night()); with VEHICLE_VERTEX_SHADER by WebGPU (watergpu.js), with
+ * (graded()); with VEHICLE_VERTEX_SHADER by WebGPU (watergpu.js), with
  * PLANE_VERTEX_SHADER by WebGL (makePlanes() in water.js). Where the
  * screen shows brighter than white (WebGPU), sunlit metal high in the sky
  * shines brighter than anything on the ground: their light up to 1 +
@@ -138,7 +138,7 @@ in vec2 vAt;
 out vec4 fragColor;
 ${P3_GLSL}
 ${EFFECTS_GLSL}
-${NIGHT_GLSL}
+${GRADE_GLSL}
 void main() {
   vec4 c = texelFetch(uPlanes, ivec2(vFrom.xy + floor(floor(vAt) * vFrom.zw / vTo.zw)), 0);
   if (c.a < 0.5) discard;
@@ -148,7 +148,7 @@ void main() {
     return;
   }
   float peak = max(max(shown.r, shown.g), shown.b);
-  fragColor = vec4(night(p3Encode(p3Linear(shown) * (1.0 + uHdrBoost * vMeta.y * (AIRCRAFT_GLOW + (1.0 - AIRCRAFT_GLOW) * peak * peak)))), 1.0);
+  fragColor = vec4(graded(p3Encode(p3Linear(shown) * (1.0 + uHdrBoost * vMeta.y * (AIRCRAFT_GLOW + (1.0 - AIRCRAFT_GLOW) * peak * peak)))), 1.0);
 }`;
 
 /* The Swiss roll's balls (ballInstances() in swissroll.js), far ones

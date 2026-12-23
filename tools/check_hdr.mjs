@@ -18,7 +18,7 @@
  * waits in real time, as the GPU builds its pipelines, not on a
  * fast-forwarded clock.
  *
- *   tools/check_hdr.mjs [--seed N] [--out DIR] [--size WxH] [--seconds S] [--after S] [--night] [--at X,Y] [--query Q]
+ *   tools/check_hdr.mjs [--seed N] [--out DIR] [--size WxH] [--seconds S] [--after S] [--night] [--time HH:MM] [--at X,Y] [--query Q]
  *
  * --after waits that many seconds more before each screenshot; --query
  * adds its URL parameters (a=1&b=2) to the page's.
@@ -109,7 +109,7 @@ const PROBE = `<script>(function () {
 `;
 
 function args() {
-  const a = { seed: 3, out: tmpdir(), size: "1280x800", seconds: 8, after: 0, night: false, at: null, query: "" };
+  const a = { seed: 3, out: tmpdir(), size: "1280x800", seconds: 8, after: 0, night: false, time: "12:00", at: null, query: "" };
   const v = process.argv.slice(2);
   for (let i = 0; i < v.length; i++) {
     const k = v[i].replace(/^--/, "");
@@ -204,7 +204,7 @@ const a = args();
 if (!existsSync(CHROME)) { console.error(`Google Chrome not found at ${CHROME}`); process.exit(2); }
 mkdirSync(a.out, { recursive: true });
 const server = await serve();
-const base = `http://127.0.0.1:${server.address().port}/index.html?seed=${a.seed}&wait=${a.seconds}${a.night ? "&night=1" : ""}${a.at ? `&at=${a.at}` : ""}${a.query ? `&${a.query}` : ""}`;
+const base = `http://127.0.0.1:${server.address().port}/index.html?seed=${a.seed}&wait=${a.seconds}&time=${a.time}${a.night ? "&night=1" : ""}${a.at ? `&at=${a.at}` : ""}${a.query ? `&${a.query}` : ""}`;
 let failed = false;
 for (const [name, hdr] of [["webgpu", true], ["webgl", false]]) {
   const shot = join(a.out, `hdr-check-${name}.png`);

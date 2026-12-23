@@ -28,6 +28,7 @@ import { makeTexture, program, programs, useDisplayP3 } from "./gl.js";
 import { mipLevels } from "./gpu.js";
 import { cpu, mark, now as profileNow } from "./profile.js";
 import { EFFECT_REFLECTIONS, SHOW_SHIPS, effectsOn, isOn } from "../page/settings.js";
+import { lightNow } from "../page/daylight.js";
 import { GLOW, MARK, MARK_TEST, OVER_ALL, SHADOW, STANDING } from "./shaders/common.js";
 import { CASCADES, FFT_SHADER, LOOP_SECONDS, SPECTRUM_SHADER, WAVE_STEPS, initialSpectra } from "./shaders/waves.js";
 import { DEPTH_TILES, REFLECT_WOBBLE, SEA_SHADER } from "./shaders/sea.js";
@@ -221,6 +222,7 @@ export function makePlanes() {
       gl.useProgram(draw);
       gl.uniform2f(draw.u.uSize, width, height);
       gl.uniform1i(draw.u.uEffects, effectsOn());
+      gl.uniform4fv(draw.u.uLight, lightNow());
       gl.bindVertexArray(array);
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
       gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, list.length * VEHICLE_FIELDS), gl.DYNAMIC_DRAW);
@@ -821,6 +823,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     gl.uniform1f(composite.u.uCloudBlend, cloudBlend);
     gl.uniform4fv(composite.u.uGroundGrid, low.grid);
     gl.uniform1i(composite.u.uEffects, effects);
+    gl.uniform4fv(composite.u.uLight, lightNow());
     gl.uniform2f(composite.u.uGroundSize, low.w, low.h);
     setSky(gl, composite, sky);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -833,6 +836,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     gl.uniform1f(upscale.u.uSeaScale, scale);
     gl.uniform2f(upscale.u.uLowGrid, phase[0], phase[1]);
     gl.uniform1i(upscale.u.uEffects, effects);
+    gl.uniform4fv(upscale.u.uLight, lightNow());
     setCones(gl, upscale, sky);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (moving.length) {
@@ -851,6 +855,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
       gl.uniform2f(smooth.u.uGroundSize, low.w, low.h);
       gl.uniform1f(smooth.u.uRollOrder, roll ? roll.tile + ORDER_BASE : -1);
       gl.uniform1i(smooth.u.uEffects, effects);
+      gl.uniform4fv(smooth.u.uLight, lightNow());
       gl.uniform1f(smooth.u.uLoop, loop);
       gl.uniform1f(smooth.u.uSurf, SURF_WAVES * 2 * Math.PI * loop);
       gl.uniform2f(smooth.u.uCloudDrift, drift[0], drift[1]);
