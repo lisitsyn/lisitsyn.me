@@ -190,27 +190,30 @@ const MAX_ARRIVALS = 4;
  * and rolls off again from CREEP world units per second. On the ground
  * it turns a Direction step every TURN_TIME seconds. */
 const EXIT_SPEED = 12;
-const LANDING_PATH = [[30, 87, EXIT_SPEED, 15], [27, 84, EXIT_SPEED, "15a"], [27, 79, EXIT_SPEED, "15b"], [36, 71, 16, 17], [44, 63, 16, 7], [80, 27, 16, 6], [85, 22, 16, 1], [85, 3, 8, 0]];
+const LANDING_PATH = [[30, 87, EXIT_SPEED, 15], [27, 84, EXIT_SPEED, "15a"], [27, 80, EXIT_SPEED, "15b"], [36, 71, 16, 17], [44, 63, 16, 7], [80, 27, 16, 6], [85, 22, 16, 1], [85, 3, 8, 0]];
 /* From the centre (7) to each terminal's stand and away again, as
  * _airport_fta_city goes: terminal 1 (2) and back by the centre;
  * terminal 2 (3) by the taxiway (6); then on along LANDING_PATH from
- * position `rejoin`. Terminal 3 (4), in the airport's north corner behind
+ * position `rejoin`. Each way turns a corner of its own ("2a", "3a")
+ * where OpenTTD's goes straight, so every stretch is on one of the eight
+ * Directions. Terminal 3 (4), in the airport's north corner behind
  * terminal 2's taxiway, is left unused: too far out of the way. At its stand an aircraft stops, turns to face the terminal
  * (Direction SW or SE, as there), and stands for GATE_TIME seconds. One
  * aircraft to a terminal: it holds it until it rejoins, so no two
  * aircraft ever meet head on, on a way in and out of a terminal. */
 const TAXI_SPEED = 16, SW = 5, SE = 3;
 const GATE_PATHS = [
-  { to: [], stand: [26, 41, SW, 2], away: [[44, 63, 7]], rejoin: 6 },
-  { to: [[80, 27, 6]], stand: [56, 22, SE, 3], away: [[80, 27, 6]], rejoin: 1 },
+  { to: [[44, 59, "2a"]], stand: [26, 41, SW, 2], away: [[44, 59, "2a"], [44, 63, 7]], rejoin: 6 },
+  { to: [[80, 27, 6], [75, 22, "3a"]], stand: [56, 22, SE, 3], away: [[75, 22, "3a"], [80, 27, 6]], rejoin: 1 },
 ];
 /* The hangar (0) takes any number of aircraft; every other position one
  * at a time: an aircraft goes on to the next only once no other is at it
  * or on its way there, as OpenTTD's airport blocks keep them apart, and
  * brakes to a stop before one it cannot go on from. Positions too close
- * together for two aircraft share a block (BLOCK): the crossing (17) the
- * centre's, and outside the hangar (1) the taxiway's (6). */
-const HANGAR = 0, CENTRE = 7, BLOCK = { 17: 7, 1: 6 };
+ * together for two aircraft share a block (BLOCK): the crossing (17) and
+ * terminal 1's corner (2a) the centre's, and outside the hangar (1) and
+ * terminal 2's corner (3a) the taxiway's (6). */
+const HANGAR = 0, CENTRE = 7, BLOCK = { 17: 7, "2a": 7, 1: 6, "3a": 6 };
 /* An aircraft keeps the position it leaves until CLEAR world units from
  * it. A stretch longer than HOLD_SHORT_AFTER gets a position of its own
  * HOLD_SHORT before its end, where an aircraft waits to go on, so it
@@ -1164,9 +1167,11 @@ export function flyLanding(a, dt, all) {
           a.toldToHold = true;
           say(a, `HOLD SHORT RUNWAY ${RUNWAY}`);
         }
-        /* Rolling, as after touchdown: brake to a stop BRAKE_SHORT of it. */
+        /* Rolling, as after touchdown: brake to a stop BRAKE_SHORT of it,
+         * facing the way, as below. */
         const room = dist - BRAKE_SHORT;
-        if (a.v > 0 && room > 0) {
+        if (dist > 0) face(a, directionOf(dx, dy));
+        if (a.v > 0 && room > 0 && a.dir === directionOf(dx, dy)) {
           a.v = Math.max(0, a.v - a.v * a.v / (2 * room) * left);
           const roll = Math.min(a.v * left, room);
           a.x += dx / dist * roll;
@@ -1202,7 +1207,7 @@ export function flyLanding(a, dt, all) {
     }
     /* Facing more than a Direction step off the way: turn standing, so it
      * never rolls sideways, then set off from a standstill. */
-    if (dist > 0 && dirSteps(a.dir, directionOf(dx, dy)) > 1) {
+    if (dist > 0 && !face(a, directionOf(dx, dy))) {
       steer(a, directionOf(dx, dy), left);
       a.v = 0;
       a.from = undefined;
@@ -1247,6 +1252,18 @@ export function flyLanding(a, dt, all) {
 function dirSteps(a, b) {
   const d = (b - a + 8) % 8;
   return Math.min(d, 8 - d);
+}
+
+/* Whether a landed aircraft faces Direction `to`, turned the one step
+ * round onto it at once if it was one off, as at a corner of its way,
+ * where it turns as it rolls on. Every stretch of its way is on one of
+ * the eight Directions (GATE_PATHS), so it never moves sideways. */
+function face(a, to) {
+  if (dirSteps(a.dir, to) === 1) {
+    a.dir = to;
+    a.turn = 0;
+  }
+  return a.dir === to;
 }
 
 /* Turn a landed aircraft towards Direction `to`, a step every TURN_TIME seconds. */

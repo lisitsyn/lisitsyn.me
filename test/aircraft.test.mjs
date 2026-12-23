@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { directionOf } from "../assets/js/vehicles/helicopter.js";
+import { DIR_DELTA } from "../assets/js/world/map.js";
 import { makeRandom } from "../assets/js/world/random.js";
 import { AIRCRAFT_VIEW_BOXES, aircraftMethods, approachGeometry, crossesHold, dissolveAt, dissolvePoints, flyArrival, glideHeight, flyLanding, holdExit, holdTrack, holdingFix, takeoffClear, inboundStart, landingRoute, likelyClear, lowOverRunway, newArrival, runwayLeft, sequencePath, toTouchdown, turnInLanes } from "../assets/js/vehicles/aircraft.js";
 
@@ -224,28 +225,35 @@ test("one aircraft to a terminal: it takes a free one, never the north corner's,
   assert.equal(b.gate, undefined, "none free");
   /* Where it goes, rounded; holding short 20 units before the taxiway (6) on the way from the centre. */
   const way = (route) => route.map((p) => [Math.round(p.x - geo.ax), Math.round(p.y - geo.ay)]);
-  const off = [[30, 87], [27, 84], [27, 79], [36, 71], [44, 63]];
+  const off = [[30, 87], [27, 84], [27, 80], [36, 71], [44, 63]];
   assert.deepEqual(way(b.route), [...off, [66, 41], [80, 27], [85, 22], [85, 3]], "straight to the hangar");
-  assert.deepEqual(way(landingRoute(geo, 1)), [...off, [66, 41], [80, 27], [56, 22], [80, 27], [85, 22], [85, 3]], "by terminal 2's taxiway");
-  assert.deepEqual(way(landingRoute(geo, 0)), [...off, [26, 41], [44, 63], [66, 41], [80, 27], [85, 22], [85, 3]], "by terminal 1");
+  assert.deepEqual(way(landingRoute(geo, 1)), [...off, [66, 41], [80, 27], [75, 22], [56, 22], [75, 22], [80, 27], [85, 22], [85, 3]], "by terminal 2's taxiway");
+  assert.deepEqual(way(landingRoute(geo, 0)), [...off, [44, 59], [26, 41], [44, 59], [44, 63], [66, 41], [80, 27], [85, 22], [85, 3]], "by terminal 1");
 });
 
-test("on the ground an aircraft never rolls sideways, by any terminal or none", () => {
-  const steps = (a, b) => Math.min((b - a + 8) % 8, (a - b + 8) % 8);
-  for (const held of [[1], [0], [0, 1]]) {
+test("on the ground an aircraft only ever moves the way it faces, by any terminal or none, to the hangar or the runway", () => {
+  const facing = (dir) => Math.atan2(DIR_DELTA[dir][1], DIR_DELTA[dir][0]);
+  const cases = [[[1], false], [[0], false], [[0, 1], false], [[1], true]];
+  for (const [held, departs] of cases) {
     const a = newArrival(geo, 0, 1600, 1600, 200, 1), planes = [a, ...held.map((gate) => ({ gate, route: [] }))];
-    let x = a.x, y = a.y, t = 0, gate;
-    while (flyArrival(a, DT, planes)) {
+    a.departs = departs;
+    let x = a.x, y = a.y, t = 0, gate, worst = 0, where = "", toward = null;
+    while (flyArrival(a, DT, planes) && a.phase !== "climb") {
+      /* A frame that passes a corner moves partly each way. */
+      const corner = !a.route || a.route[0] !== toward;
+      toward = a.route ? a.route[0] : null;
       if (a.gate !== undefined && a.gate !== null) gate = a.gate;
-      if (a.route && (a.x !== x || a.y !== y)) {
-        const way = directionOf(a.x - x, a.y - y);
-        assert.ok(steps(a.dir, way) <= 1, `rolls ${way} facing ${a.dir} at ${a.x - geo.ax},${a.y - geo.ay}`);
+      const moved = Math.hypot(a.x - x, a.y - y);
+      if (!corner && moved > 1e-6) {
+        const off = Math.abs(Math.atan2(Math.sin(Math.atan2(a.y - y, a.x - x) - facing(a.dir)), Math.cos(Math.atan2(a.y - y, a.x - x) - facing(a.dir)))) * 180 / Math.PI;
+        if (off > worst) { worst = off; where = `${(a.x - geo.ax).toFixed(1)},${(a.y - geo.ay).toFixed(1)} facing ${a.dir}`; }
       }
       x = a.x;
       y = a.y;
       t += DT;
-      assert.ok(t < 180, "into the hangar in time");
+      assert.ok(t < 240, "there in time");
     }
+    assert.ok(worst < 0.5, `${departs ? "departing" : "to the hangar"} with ${held} held: ${worst.toFixed(1)} degrees sideways at ${where}`);
     assert.equal(gate, [0, 1].find((k) => !held.includes(k)), "by the free terminal");
   }
 });
