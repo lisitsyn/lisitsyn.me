@@ -9,7 +9,8 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { DIR_DELTA, GROUND_SEA } from "../world/map.js";
+import { DIAG, DIR_DELTA, GROUND_SEA } from "../world/map.js";
+import { Heap } from "../world/heap.js";
 import { nextSpeed, speedBeforeTurn } from "./trucks.js";
 import { blinkOn, lightSprite, sheetPixels, shipLightPlan, shipLightSpots } from "./lights.js";
 import { MODE_NIGHT, SHOW_SHIPS, isOn } from "../page/settings.js";
@@ -88,19 +89,14 @@ function isSea(w, x, y) {
 }
 
 function shipWater(w) {
-  const n = w.size - 1, out = new Uint8Array(n * n), island = w.island;
+  const n = w.size - 1, out = new Uint8Array(n * n);
   function open(x, y) {
     const wx = (x + n) % n, wy = (y + n) % n;
     return w.isSea(wx, wy) && !w.isRoll(wx, wy);
   }
-  function near(x, y) {
-    if (!island) return true;
-    const lo = island.x - SHIP_REACH, hi = island.x + island.size - 1 + SHIP_REACH;
-    return x >= lo && y >= lo && x < hi && y < hi;
-  }
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
-      let clear = near(x, y);
+      let clear = nearIsland(w, x, y);
       for (let dy = -1; dy <= 1 && clear; dy++) {
         for (let dx = -1; dx <= 1 && clear; dx++) clear = open(x + dx, y + dy);
       }
@@ -108,6 +104,14 @@ function shipWater(w) {
     }
   }
   return out;
+}
+
+/* Is tile (x, y), on the map, within SHIP_REACH tiles of the island? */
+function nearIsland(w, x, y) {
+  const island = w.island;
+  if (!island) return true;
+  const lo = island.x - SHIP_REACH, hi = island.x + island.size - 1 + SHIP_REACH;
+  return x >= lo && y >= lo && x < hi && y < hi;
 }
 
 /* Can a ship sail from tile (x, y) in direction d? Cutting a corner
@@ -206,6 +210,247 @@ function nextCourse(w, x, y, d) {
     if (ways.length) return ways[Math.floor(Math.random() * ways.length)];
   }
   return -1;
+}
+
+/* Passenger ships, the ferries (FERRIES), sail from port to port (ports.js)
+ * where a map has two or more: one fewer than there are ports, so one is
+ * always free to sail to, starting moored, one at each port but the last.
+ * A ferry lies at its berth, the tile beyond the pier's end, along the
+ * shore, for DOCK_TIME seconds (from, to), drawn MOOR_IN world units in
+ * from the tile's middle, towards the pier; then it sails for another
+ * port that no ferry lies at or is bound for, by a route planned over the
+ * sea (ferryRoute()), slowing as it nears the berth as ships do for
+ * theirs at an anchorage. Without ports, ferries wander as the rest do. */
+const FERRIES = 2, DOCK_TIME = [25, 50], DOCK_WAIT = 8, MOOR_IN = 5, MOOR_SPEED = 3;
+/* A ferry does not turn back for a ship in its way, which would lose it
+ * its route, and two ferries meeting in a narrow channel would only meet
+ * again: it waits FERRY_PATIENCE seconds for the way to clear, then sails
+ * on through for PASS_TIME seconds, as OpenTTD's ships pass through each
+ * other. */
+const FERRY_PATIENCE = 4, PASS_TIME = 6;
+
+/* A ferry's route keeps to the sea, but for the piers, as near the island
+ * as ships keep (SHIP_REACH); off the open sea that other ships keep to
+ * (isSea()), only to come and go from a port, each tile costing
+ * NEAR_LAND more. It turns by 45 degrees a tile at most, each turn costing
+ * TURN_COST, but where it cannot, by 90 at TURN_SHARP, and arrives along
+ * the shore. The search gives up after ROUTE_STATES states. */
+const NEAR_LAND = 2, TURN_COST = 0.3, TURN_SHARP = 4, ROUTE_STATES = 400000;
+/* The search aims ROUTE_GREED times as hard for the berth as A* would:
+ * a route at most that much dearer than the best, in a fraction of the
+ * time. */
+const ROUTE_GREED = 1.2;
+/* How far a step in each direction goes, in tiles. */
+const STEP = DIR_DELTA.map((dd) => Math.hypot(dd[0], dd[1]));
+
+/* Can a ferry be on tile (x, y), across the map's wrap? Worked out once
+ * per map, as w.ferryWater. */
+function ferryWater(w, x, y) {
+  const n = w.size - 1;
+  if (!w.ferryWater) {
+    w.ferryWater = new Uint8Array(n * n);
+    for (let v = 0; v < n; v++) {
+      for (let u = 0; u < n; u++) w.ferryWater[u + v * n] = w.isSea(u, v) && !w.isRoll(u, v) && !w.isPier(u + v * w.size) && nearIsland(w, u, v) ? 1 : 0;
+    }
+  }
+  return w.ferryWater[x - Math.floor(x / n) * n + (y - Math.floor(y / n) * n) * n] === 1;
+}
+
+/* Can a ferry sail from tile (x, y) in direction d (see canSail())? */
+function canFerry(w, x, y, d) {
+  const dd = DIR_DELTA[d];
+  if (!ferryWater(w, x + dd[0], y + dd[1])) return false;
+  return dd[0] === 0 || dd[1] === 0 || (ferryWater(w, x + dd[0], y) && ferryWater(w, x, y + dd[1]));
+}
+
+/* The courses a ferry sailing into tile (x, y) in direction d leaves
+ * each tile middle by, the first that one's, to arrive on `port`'s berth
+ * along the shore (port.moor); [] already there so; null if it cannot.
+ * A* over (tile, direction), the map's wrap and all. */
+export function ferryRoute(w, x, y, d, port) {
+  const n = w.size - 1, wrap = (v) => v - Math.floor(v / n) * n, bx = port.berth[0], by = port.berth[1];
+  if (wrap(x) === bx && wrap(y) === by && port.moor.includes(d)) return [];
+  /* The search's state, kept per map: cost and where from per (tile,
+   * direction), valid in the round they were set. */
+  const search = w.ferrySearch || (w.ferrySearch = { cost: new Float64Array(n * n * 8), from: new Int32Array(n * n * 8), seen: new Int32Array(n * n * 8), done: new Int32Array(n * n * 8), round: 0 });
+  const { cost, from, seen, done } = search, round = ++search.round, heap = new Heap();
+  /* What is left at least: the cost to the berth by tiles, turning as
+   * it likes (berthCosts()). */
+  const field = berthCosts(w, port), guess = (tx, ty) => field[tx + ty * n];
+  if (guess(wrap(x), wrap(y)) === Infinity) return null;
+  const start = (wrap(x) + wrap(y) * n) * 8 + d;
+  cost[start] = 0;
+  seen[start] = round;
+  heap.push(guess(x, y), start);
+  let goal = -1;
+  for (let states = 0; heap.size && states < ROUTE_STATES; states++) {
+    if (goal >= 0 && heap.prios[0] >= cost[goal]) break;
+    const k = heap.pop();
+    if (done[k] === round) continue;
+    done[k] = round;
+    const dir = k % 8, t = (k - dir) / 8, tx = t % n, ty = (t - tx) / n, c = cost[k];
+    for (let turn = -2; turn <= 2; turn++) {
+      const e = (dir + turn + 8) % 8;
+      if (!canFerry(w, tx, ty, e)) continue;
+      const dd = DIR_DELTA[e], nx = wrap(tx + dd[0]), ny = wrap(ty + dd[1]), nk = (nx + ny * n) * 8 + e;
+      const nc = c + Math.hypot(dd[0], dd[1]) + (isSea(w, nx, ny) ? 0 : NEAR_LAND) + (turn === 0 ? 0 : Math.abs(turn) === 1 ? TURN_COST : TURN_SHARP);
+      if (guess(nx, ny) === Infinity || (seen[nk] === round && cost[nk] <= nc)) continue;
+      seen[nk] = round;
+      cost[nk] = nc;
+      from[nk] = k;
+      if (nx === bx && ny === by && port.moor.includes(e)) {
+        if (goal < 0 || nc < cost[goal]) goal = nk;
+        continue;
+      }
+      heap.push(nc + ROUTE_GREED * guess(nx, ny), nk);
+    }
+  }
+  if (goal < 0) return null;
+  const out = [];
+  for (let k = goal; k !== start; k = from[k]) out.unshift(k % 8);
+  return out;
+}
+
+/* The least a ferry's route from each tile to `port`'s berth can cost,
+ * as ferryRoute() counts it but for the turns, per tile of the map;
+ * Infinity where it cannot get there. Dijkstra back from the berth, once
+ * a port. */
+function berthCosts(w, port) {
+  if (port.costs) return port.costs;
+  const n = w.size - 1, out = new Float64Array(n * n).fill(Infinity), heap = new Heap(), b = port.berth[0] + port.berth[1] * n;
+  ferryWater(w, 0, 0);
+  if (!w.shipWater) w.shipWater = shipWater(w);
+  const water = w.ferryWater, open = w.shipWater, wrap = (v) => (v + n) % n;
+  out[b] = 0;
+  heap.push(0, b);
+  while (heap.size) {
+    const c = heap.prios[0], t = heap.pop();
+    if (c > out[t]) continue;
+    const tx = t % n, ty = (t - tx) / n, here = c + (open[t] ? 0 : NEAR_LAND);
+    for (let e = 0; e < 8; e++) {
+      /* From the tile behind, sailing e into this one: canFerry(). */
+      const dd = DIR_DELTA[e], ux = wrap(tx - dd[0]), uy = wrap(ty - dd[1]), u = ux + uy * n;
+      if (!water[u] || (dd[0] && dd[1] && (!water[tx + uy * n] || !water[ux + ty * n]))) continue;
+      const uc = here + STEP[e];
+      if (uc >= out[u]) continue;
+      out[u] = uc;
+      heap.push(uc, u);
+    }
+  }
+  port.costs = out;
+  return out;
+}
+
+/* The ports of world w for the ferries: each as ports.js has it, with
+ * the directions a ferry lies along the shore at its berth, `moor`, where
+ * in the world it lies, `at`, the ferry lying there, `ship`, or bound
+ * there, `coming`, and the ports a ferry can sail to from it, `others`:
+ * on the same water, which the Swiss roll may cut in two. */
+function ferryPorts(w) {
+  const ports = (w.ports || []).map((p) => {
+    const d = 2 * p.d + 1, [dx, dy] = DIAG[p.d];
+    return { ...p, moor: [(d + 2) % 8, (d + 6) % 8], at: [p.berth[0] * 16 + 8 - dx * MOOR_IN, p.berth[1] * 16 + 8 - dy * MOOR_IN], ship: null, coming: null };
+  });
+  const n = w.size - 1, water = waters(w);
+  ports.forEach((p) => {
+    p.water = water[p.berth[0] + p.berth[1] * n];
+  });
+  ports.forEach((p) => {
+    p.others = ports.filter((q) => q !== p && q.water && q.water === p.water);
+  });
+  return ports;
+}
+
+/* Which water each tile of the map is on, for ferries: the same number
+ * where a ferry can sail from one to the other (canFerry() cuts a corner
+ * only between two tiles it can be on, so sailing straight joins them
+ * all), from 1; 0 where it cannot be. Worked out once per map. */
+function waters(w) {
+  if (w.ferryWaters) return w.ferryWaters;
+  ferryWater(w, 0, 0);
+  const n = w.size - 1, water = w.ferryWater, out = new Int32Array(n * n), queue = [];
+  let count = 0;
+  for (let t = 0; t < n * n; t++) {
+    if (!water[t] || out[t]) continue;
+    out[t] = ++count;
+    queue.length = 0;
+    queue.push(t);
+    for (let q = 0; q < queue.length; q++) {
+      const u = queue[q], ux = u % n, uy = (u - ux) / n;
+      [(ux + 1) % n + uy * n, (ux + n - 1) % n + uy * n, ux + ((uy + 1) % n) * n, ux + ((uy + n - 1) % n) * n].forEach((v) => {
+        if (water[v] && !out[v]) {
+          out[v] = count;
+          queue.push(v);
+        }
+      });
+    }
+  }
+  w.ferryWaters = out;
+  return out;
+}
+
+/* Ferry k lies at `port` for DOCK_TIME, facing along the shore. */
+function moor(k, port, dir) {
+  port.ship = k;
+  port.coming = null;
+  k.port = port;
+  k.docked = DOCK_TIME[0] + Math.random() * (DOCK_TIME[1] - DOCK_TIME[0]);
+  k.dir = dir;
+  k.speed = 0;
+  k.plan = [];
+  k.route = null;
+}
+
+/* Ferry k, at its berth, for dt seconds: drawing in to it, then off for
+ * another port, if one is free and it can get there; else it waits
+ * DOCK_WAIT seconds more. */
+function lieAtPort(w, k, dt, ports) {
+  const port = k.port, [ax, ay] = port.at, gx = ax - k.x, gy = ay - k.y, gap = Math.hypot(gx, gy), step = Math.min(gap, MOOR_SPEED * dt);
+  if (gap > 0) {
+    k.x += gx / gap * step;
+    k.y += gy / gap * step;
+  }
+  k.docked -= dt;
+  if (k.docked > 0) return;
+  const free = port.others.filter((p) => !p.ship && !p.coming);
+  while (free.length) {
+    if (sailFor(w, k, free.splice(Math.floor(Math.random() * free.length), 1)[0])) {
+      port.ship = null;
+      return;
+    }
+  }
+  k.docked = DOCK_WAIT;
+}
+
+/* Ferry k, at a tile's middle, sets off for `port` if it can get there:
+ * its course from here the first of its route. One lying at a berth
+ * swings round first if that way is shorter, or the only way out. */
+function sailFor(w, k, port) {
+  const length = (r) => (r && r.length ? r.length : Infinity);
+  let route = ferryRoute(w, k.tx, k.ty, k.dir, port);
+  if (k.docked > 0 || k.port?.ship === k) {
+    const back = ferryRoute(w, k.tx, k.ty, (k.dir + 4) % 8, port);
+    if (length(back) < length(route)) route = back;
+  }
+  if (!route || !route.length) return false;
+  port.coming = k;
+  k.port = port;
+  k.docked = 0;
+  k.dir = route.shift();
+  k.route = route;
+  k.plan = [];
+  return true;
+}
+
+/* A ferry that is bound nowhere, at a tile's middle, now and then
+ * (FERRY_CHANCE) makes for the nearest port free; returns whether it did. */
+const FERRY_CHANCE = 0.1;
+function maybeSail(w, k, ports) {
+  if (k.type !== FERRIES || k.port || ports.length < 2 || Math.random() >= FERRY_CHANCE) return false;
+  const n = w.size - 1, far = (p) => Math.hypot(...across(k.tx, k.ty, p.berth[0], p.berth[1], n));
+  const here = waters(w)[k.tx + k.ty * n];
+  const free = ports.filter((p) => !p.ship && !p.coming && p.water === here).sort((a, b) => far(a) - far(b));
+  return free.length > 0 && sailFor(w, k, free[0]);
 }
 
 /* Each view's reflection in calm water, all in one sheet laid out as
@@ -329,6 +574,7 @@ shipMethods.attachShips = function (sprites) {
       x: tx * 16 + 8, y: ty * 16 + 8, tx, ty, dir, blink: Math.random(),
     });
   }
+  this.placeFerries();
   /* Ships already lying at each anchorage. */
   this.anchorages = findAnchorages(w);
   this.shipWind = Math.floor(Math.random() * 8);
@@ -347,6 +593,26 @@ shipMethods.attachShips = function (sprites) {
     }
   });
   this.updateMode();
+};
+
+/* Ferries, on each water with ports, one fewer than its ports, lying at
+ * all of them but the last, their first sailings spread over DOCK_TIME;
+ * where there are ferries, any other passenger ship is a tanker or a
+ * cargo ship instead. */
+shipMethods.placeFerries = function () {
+  this.ports = ferryPorts(this.world);
+  const homes = this.ports.filter((p) => p.others.some((q) => this.ports.indexOf(q) > this.ports.indexOf(p)));
+  if (!homes.length) return;
+  this.ships.forEach((k) => {
+    if (k.type === FERRIES) k.type = Math.floor(Math.random() * FERRIES);
+  });
+  homes.forEach((port, i) => {
+    const k = this.ships[i] || {};
+    if (!this.ships[i]) this.ships.push(k);
+    Object.assign(k, { type: FERRIES, tx: port.berth[0], ty: port.berth[1], x: port.at[0], y: port.at[1], blink: Math.random() });
+    moor(k, port, port.moor[Math.floor(Math.random() * 2)]);
+    k.docked *= Math.random();
+  });
 };
 
 /* A ship sails from the middle of tile (tx, ty) to the middle of the next
@@ -373,6 +639,7 @@ function turnBack(w, k) {
   k.ty += dd[1];
   k.dir = (k.dir + 4) % 8;
   k.plan = [];
+  k.route = null;
   k.speed = 0;
   wrapShip(w, k);
 }
@@ -388,10 +655,21 @@ function planCourse(w, k) {
     y += DIR_DELTA[d][1];
     d = plan[i];
   }
+  /* A ferry bound for a port, with its way there planned afresh where it
+   * was lost (turnBack()); given up if it cannot get there. */
+  if (k.port && !k.route && !plan.length && d >= 0) {
+    k.route = ferryRoute(w, x + DIR_DELTA[d][0], y + DIR_DELTA[d][1], d, k.port);
+    if (!k.route) {
+      k.port.coming = null;
+      k.port = null;
+    }
+  }
   while (plan.length < SHIP_PLAN && d >= 0) {
     x += DIR_DELTA[d][0];
     y += DIR_DELTA[d][1];
-    if (k.berth) {
+    if (k.route) {
+      d = k.route.length ? k.route.shift() : -1;
+    } else if (k.berth) {
       const c = courseToBerth(w, x, y, d, k.berth);
       /* No nearer from there: give the berth up. */
       if (c === null) {
@@ -500,23 +778,28 @@ shipMethods.updateShips = function (dt) {
   this.ships.forEach((k) => {
     if (k.dir < 0) return;
     if (k.anchored > 0) return lieAtAnchor(w, k, dt, wind, now);
-    /* Stopped for a ship ahead: wait, then turn round. */
+    if (k.port && k.port.ship === k) return lieAtPort(w, k, dt, this.ports);
+    /* Stopped for a ship ahead: wait, then turn round; a ferry bound
+     * for a port waits longer, then sails on through (FERRY_PATIENCE). */
     if (k.stopped > 0) {
       k.stopped -= dt;
-      if (k.stopped <= 0) {
+      if (k.stopped <= 0 && k.port) k.passing = PASS_TIME;
+      else if (k.stopped <= 0) {
         turnBack(w, k);
         if (k.berth && ++k.tries >= ANCHOR_TRIES) leaveBerth(k);
       }
       return;
     }
-    if (blocked(ships, k, period)) {
-      k.stopped = SHIP_STOP_SECONDS;
+    if (k.passing > 0) k.passing -= dt;
+    else if (blocked(ships, k, period)) {
+      k.stopped = k.port ? FERRY_PATIENCE : SHIP_STOP_SECONDS;
       return;
     }
     let want = speedBeforeTurn(straightAhead(w, k), SHIP_SPEED);
-    /* Bound for a berth: slowing to a stop on it over BERTH_SLOWING. */
-    if (k.berth) {
-      const to = across(k.x / 16 - 0.5, k.y / 16 - 0.5, k.berth.x, k.berth.y, w.size - 1);
+    /* Bound for a berth, or a ferry for its port's: slowing to a stop on it over BERTH_SLOWING. */
+    const berth = k.berth || (k.port && { x: k.port.berth[0], y: k.port.berth[1] });
+    if (berth) {
+      const to = across(k.x / 16 - 0.5, k.y / 16 - 0.5, berth.x, berth.y, w.size - 1);
       want = Math.min(want, Math.max(BERTH_CREEP, SHIP_SPEED * Math.hypot(to[0], to[1]) * 16 / BERTH_SLOWING));
     }
     if (k.speed === undefined) k.speed = Math.min(SHIP_SPEED, want);
@@ -537,6 +820,11 @@ shipMethods.updateShips = function (dt) {
           dropAnchor(k);
           break;
         }
+        if (k.port && k.tx === k.port.berth[0] && k.ty === k.port.berth[1] && k.port.moor.includes(k.dir)) {
+          moor(k, k.port, k.dir);
+          break;
+        }
+        if (maybeSail(w, k, this.ports || [])) continue;
         maybeAnchor(w, k, anchorages, now);
         planCourse(w, k);
         k.dir = k.plan.shift();
@@ -597,7 +885,7 @@ shipMethods.navLights = function () {
   if (!this.ships || !this.shipLightPlans || !isOn(SHOW_SHIPS) || !isOn(MODE_NIGHT)) return [];
   const out = [], s = this.scale;
   this.ships.forEach((k) => {
-    const e = this.shipSprite(k), anchored = k.anchored > 0;
+    const e = this.shipSprite(k), anchored = k.anchored > 0 || k.docked > 0;
     if (!e || !(anchored || blinkOn(k.blink))) return;
     const mx = e[5] + Math.round(e[3] / 2) * s, my = e[6] + Math.round(e[4] / 2) * s;
     shipLightSpots(this.shipLightPlans[k.type], k.dir).forEach((p) => { out.push(lightSprite(p, mx, my, s, anchored ? ANCHOR_LIGHT : null)); });

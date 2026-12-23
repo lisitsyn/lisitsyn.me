@@ -1,4 +1,5 @@
-"""Build the road stop atlas used by assets/js/world/stops.js.
+"""Build the road stop and dock atlas used by assets/js/world/stops.js and
+assets/js/world/ports.js.
 
 Takes OpenGFX's sprites for OpenTTD's road stops, as
 _station_display_datas_bus and _station_display_datas_truck in
@@ -7,7 +8,10 @@ src/table/station_land.h draw them: the bay stops' grounds and buildings
 2723) and the drive-through stops' sides (SPR_ROADSTOP_BASE, from
 sprites/extra/extra-road-stops.pnml), numbered here 3000 to 3007. All are
 drawn with PALETTE_MODIFIER_COLOUR, so they are recoloured into the
-company colour.
+company colour. So are the docks' (_station_display_datas_dock): the part
+on the sloped shore, SPR_DOCK_SLOPE_NE .. SPR_DOCK_SLOPE_NW, and the pier
+over the water, SPR_DOCK_FLAT_X and SPR_DOCK_FLAT_Y (sprites 2727 to 2732),
+which go after the rest, so the stops keep their places.
 
 Writes <out_dir>/stops.png and prints the sprite table for stops.js.
 
@@ -25,6 +29,7 @@ from build_opengfx_rail import Sprites, blit  # noqa: E402
 from build_opengfx_town import matching_brace, strip_comments  # noqa: E402
 
 BAY = list(range(2692, 2724))
+DOCK = list(range(2727, 2733))
 # SPR_ROADSTOP_BASE + i, numbered DRIVE_THROUGH + i in the table.
 DRIVE_THROUGH = 3000
 # The site's company colour, as the airport's (build_opengfx_airport.py).
@@ -47,6 +52,7 @@ def main(src, out):
     sprites = Sprites(src)
     images = [(sid, sprites.get(sid)) for sid in BAY]
     images += [(DRIVE_THROUGH + i, s) for i, s in enumerate(drive_through(sprites))]
+    images += [(sid, sprites.get(sid)) for sid in DOCK]
     height = (len(images) + COLUMNS - 1) // COLUMNS * CELL_H
     rows = [bytearray(COLUMNS * CELL_W) for _ in range(height)]
     table = {}
@@ -58,7 +64,8 @@ def main(src, out):
     assert_drawable(rows, sprites.palette)
     out.mkdir(parents=True, exist_ok=True)
     write_png(out / "stops.png", COLUMNS * CELL_W, height, rows, sprites.palette)
-    print("STOP_SPRITES =", json.dumps(table, separators=(",", ":")))
+    print("STOP_SPRITES =", json.dumps({k: v for k, v in table.items() if k not in DOCK}, separators=(",", ":")))
+    print("DOCK_SPRITES =", json.dumps({k: v for k, v in table.items() if k in DOCK}, separators=(",", ":")))
 
 
 if __name__ == "__main__":

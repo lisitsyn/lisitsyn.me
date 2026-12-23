@@ -14,6 +14,7 @@ import { airportMethods } from "./airport.js";
 import { factoryMethods } from "./factories.js";
 import { powerMethods } from "./power.js";
 import { stopMethods } from "./stops.js";
+import { portMethods } from "./ports.js";
 import { railMethods } from "./rails.js";
 import { rollWorldMethods } from "../extras/swissroll.js";
 import { makeRandom } from "./random.js";
@@ -70,6 +71,7 @@ export class World {
     this.generateRails();
     this.generateCountryHouses();
     this.generateTrees(rnd);
+    this.generatePorts();
   }
 
   isInner(x, y) {
@@ -297,4 +299,4 @@ export class World {
   }
 }
 
-Object.assign(World.prototype, treeMethods, townMethods, airportMethods, factoryMethods, powerMethods, stopMethods, railMethods, rollWorldMethods);
+Object.assign(World.prototype, treeMethods, townMethods, airportMethods, factoryMethods, powerMethods, stopMethods, railMethods, rollWorldMethods, portMethods);

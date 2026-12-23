@@ -110,10 +110,11 @@ describe("World generation", () => {
       });
 
       test("houses stand alone in the country, out of the towns, and mansions on a lawn without trees, with parks behind them where flat", () => {
-        const lone = [], mansions = [];
+        const lone = [], mansions = [], hamlets = new Set(world.ports.flatMap((p) => p.houses || []));
         eachTile(world, (x, y, t) => {
           const house = TOWN_DATA.houses[world.house[t]];
-          if (house?.country) lone.push([x, y]);
+          /* But for the harbours' cottages, which stand together (ports.js). */
+          if (house?.country && !hamlets.has(t)) lone.push([x, y]);
           if (house?.mansion) mansions.push([x, y]);
         });
         assert.ok(lone.length >= 10, `${lone.length} country houses`);

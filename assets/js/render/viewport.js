@@ -132,6 +132,7 @@ export class Viewport {
         parents.push(...w.airportSprites(x, y, sz[1]));
         parents.push(...w.factorySprites(x, y, sz[1]));
         parents.push(...w.stopSprites(x, y, sz[1]));
+        parents.push(...w.dockSprites(x, y, sz[1]));
         parents.push(...w.rollSprites(x, y));
         parents.push(...w.treeSprites(x, y, sz[0], sz[1]));
         parents.push(...w.houseSprites(x, y, sz[1]));

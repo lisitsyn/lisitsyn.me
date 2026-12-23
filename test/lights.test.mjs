@@ -49,14 +49,21 @@ test("lights blink, on for under half the time, each in its own phase", () => {
   assert.ok(on > 400 && on < 500, `${on} of 1000 phases on`);
 });
 
-test("towns have a lamp on every other paved road tile, above the road", async () => {
+test("towns have a lamp on every other paved road tile, above the road, and the docks four on each pier", async () => {
   const { World } = await import("../assets/js/world/world.js");
   const { TOWN_DATA } = await import("../assets/js/world/towndata.js");
   const { townLamps } = await import("../assets/js/render/citylights.js");
   const w = new World(3, TOWN_DATA), lamps = townLamps(w);
   assert.ok(lamps.length > 20, `${lamps.length} lamps`);
+  assert.ok(w.ports.length > 0, "a dock");
+  const onPiers = lamps.filter((l) => w.isPier(l.tx + l.ty * w.size));
+  assert.equal(onPiers.length, 4 * w.ports.length, "four on each pier");
   for (const l of lamps) {
     const t = l.tx + l.ty * w.size;
+    if (w.isPier(t)) {
+      assert.ok(l.x > l.tx * 16 && l.x < l.tx * 16 + 16 && l.y > l.ty * 16 && l.y < l.ty * 16 + 16 && l.z > 0, "over the pier");
+      continue;
+    }
     assert.ok(w.road[t] && w.paved[t], "on a town road");
     assert.equal((l.tx + l.ty) % 2, 0, "every other tile");
     assert.ok(l.z > w.pixelZ(l.x, l.y), "above the road");

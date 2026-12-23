@@ -24,6 +24,7 @@
 import { MODE_NIGHT, isOn } from "../page/settings.js";
 import { blinkOn, lightSprite } from "../vehicles/lights.js";
 import { ATLAS_FACTORY } from "../world/map.js";
+import { CRANE_TIPS, LAMP_INSET, PIER_DECK } from "../world/ports.js";
 import { POWER_BEACONS, POWER_TILE, powerBuildingSprite } from "../world/power.js";
 import { WINDOW_ALPHA } from "./shaders/citylights.js";
 
@@ -98,7 +99,8 @@ export function markWindows(atlas, town) {
   return c;
 }
 
-/* The towns' lamps, as { x, y, z, tx, ty }: world point and tile. */
+/* The towns' lamps, and the docks' at each corner of their piers
+ * (ports.js), as { x, y, z, tx, ty }: world point and tile. */
 export function townLamps(world) {
   const out = [], size = world.size;
   for (let t = 0; t < size * size; t++) {
@@ -107,6 +109,11 @@ export function townLamps(world) {
     const x = tx * 16 + LAMP_SPOT[0], y = ty * 16 + LAMP_SPOT[1];
     out.push({ x, y, z: world.pixelZ(x, y) + LAMP_HEIGHT, tx, ty });
   }
+  (world.ports || []).forEach(({ pier: [tx, ty] }) => {
+    [[LAMP_INSET, LAMP_INSET], [16 - LAMP_INSET, LAMP_INSET], [LAMP_INSET, 16 - LAMP_INSET], [16 - LAMP_INSET, 16 - LAMP_INSET]].forEach(([i, j]) => {
+      out.push({ x: tx * 16 + i, y: ty * 16 + j, z: PIER_DECK + LAMP_HEIGHT, tx, ty });
+    });
+  });
   return out;
 }
 
@@ -222,7 +229,7 @@ export function runwayLights(seconds) {
 export const cityLightMethods = {};
 
 /* The runway's lights, and at night the lamps and the power stations'
- * beacons, on screen as entries like vehicleSprites()' in viewport.js,
+ * and the docks' cranes' beacons, on screen as entries like vehicleSprites()' in viewport.js,
  * lit (drawn as bright as HDR goes, among the vehicles by depth); the
  * runway's, set in the ground, flush: under every vehicle, so aircraft
  * on the runway cover them. */
@@ -246,8 +253,8 @@ cityLightMethods.lampSprites = function () {
     light(p[0], p[1], l.z, LAMP_COLOURS);
   });
   /* The power stations' beacons, in screen pixels from the map origin at
-   * 1x, high on their chimneys: over every vehicle. */
-  if (!this.beacons) this.beacons = powerBeacons(this.world);
+   * 1x, high on their chimneys, and the cranes': over every vehicle. */
+  if (!this.beacons) this.beacons = powerBeacons(this.world).concat(craneBeacons(this.world));
   this.beacons.forEach((b) => {
     if (!blinkOn(b.phase)) return;
     const o = this.originAtScreen(b.u, b.v), px = o[0] + b.u * s, py = o[1] + b.v * s;
@@ -256,6 +263,15 @@ cityLightMethods.lampSprites = function () {
   });
   return out;
 };
+
+/* Where the docks' cranes' beacons are (CRANE_TIPS in ports.js), as
+ * powerBeacons() has the power stations'. */
+function craneBeacons(world) {
+  return (world.ports || []).map(({ pier: [x, y] }) => {
+    const e = world.dockSprites(x, y, 0)[0], spot = CRANE_TIPS[world.dockSpriteId(x, y)];
+    return { u: e[5] + spot[0], v: e[6] + spot[1], tx: x, ty: y, phase: ((x * 11 + y * 5) % 10) / 10 };
+  });
+}
 
 /* Where the power stations' beacons are (POWER_BEACONS in power.js), as
  * { u, v, tx, ty, phase }: screen pixels from the map origin at 1x, the

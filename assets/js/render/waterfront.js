@@ -1,7 +1,7 @@
 /*
  * The waterfront's reflections: the buildings beside the water
- * (buildWaterfronts() in towns.js, and any other house by the sea)
- * mirrored in it, as the ships are (shipReflectionSprites() in ships.js),
+ * (buildWaterfronts() in towns.js, and any other house by the sea) and
+ * the docks (ports.js) mirrored in it, as the ships are (shipReflectionSprites() in ships.js),
  * for the sea shader's reflection layer (reflectionLayer() in water.js).
  *
  * Part of the OpenTTD-style map on the home page; see main.js.
@@ -10,7 +10,8 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_TOWN, GROUND_SEA } from "../world/map.js";
+import { ATLAS_STOPS, ATLAS_TOWN, GROUND_SEA } from "../world/map.js";
+import { DOCK_SPRITES } from "../world/ports.js";
 import { MODE_NIGHT, isOn } from "../page/settings.js";
 import { WINDOW_COLOURS } from "./citylights.js";
 import { REFLECT_GLOW_ALPHA } from "./shaders/common.js";
@@ -33,9 +34,15 @@ const SHEET_W = 1024, GAP = 1;
  * moved down. */
 export function buildingReflections(atlas, town) {
   const used = {};
-  town.houses.forEach((h) => { h.tiles.forEach((t) => { if (t[1] >= 0) used[t[1]] = true; }); });
-  Object.keys(town.foundations || {}).forEach((slope) => { used[town.foundations[slope]] = true; });
-  const ids = Object.keys(used).map(Number);
+  town.houses.forEach((h) => { h.tiles.forEach((t) => { if (t[1] >= 0) used[t[1]] = town.sprites[t[1]]; }); });
+  Object.keys(town.foundations || {}).forEach((slope) => { used[town.foundations[slope]] = town.sprites[town.foundations[slope]]; });
+  return mirrorSprites(atlas, used);
+}
+
+/* Sprites of atlas `atlas`, { id: [x, y, w, h, ...] }, mirrored, as
+ * buildingReflections() gives them. */
+export function mirrorSprites(atlas, sprites) {
+  const ids = Object.keys(sprites);
   const src = document.createElement("canvas");
   src.width = atlas.width;
   src.height = atlas.height;
@@ -44,7 +51,7 @@ export function buildingReflections(atlas, town) {
   /* Shelf-pack the cells. */
   let cells = {}, x = 0, y = 0, shelf = 0;
   ids.forEach((i) => {
-    const s = town.sprites[i], w = s[2], h = reflectedHeight(s[3]);
+    const s = sprites[i], w = s[2], h = reflectedHeight(s[3]);
     if (x + w > SHEET_W) { x = 0; y += shelf + GAP; shelf = 0; }
     cells[i] = [x, y, w, h];
     x += w + GAP;
@@ -60,7 +67,7 @@ export function buildingReflections(atlas, town) {
   const nctx = night.getContext("2d"), glass = {};
   WINDOW_COLOURS.forEach((c) => { glass[(c[0] << 16) | (c[1] << 8) | c[2]] = true; });
   ids.forEach((i) => {
-    const s = town.sprites[i], c = cells[i], w = s[2], h = s[3];
+    const s = sprites[i], c = cells[i], w = s[2], h = s[3];
     const data = sctx.getImageData(s[0], s[1], w, h).data, img = ctx.createImageData(w, c[3]), d = img.data;
     const nimg = nctx.createImageData(w, c[3]), nd = nimg.data;
     for (let col = 0; col < w; col++) {
@@ -96,7 +103,7 @@ export function buildingReflections(atlas, town) {
 
 /* A number from 0 to 1 for room (x, y) of sprite i. */
 function roomPick(i, x, y) {
-  const v = Math.sin(x * 12.9898 + y * 78.233 + i * 37.719) * 43758.5453;
+  const v = Math.sin(x * 12.9898 + y * 78.233 + Number(i) * 37.719) * 43758.5453;
   return v - Math.floor(v);
 }
 
@@ -133,6 +140,17 @@ waterfrontMethods.waterfrontHouses = function () {
   return (this.waterfronts = out);
 };
 
+/* The docks' tiles with open sea in front of them (facesWater()), as
+ * [x, y]: their buildings and piers; found once. */
+waterfrontMethods.waterfrontDocks = function () {
+  if (this.dockFronts) return this.dockFronts;
+  const w = this.world, out = [];
+  (w.ports || []).forEach((p) => {
+    [[p.x, p.y], p.pier].forEach(([x, y]) => { if (facesWater(w, x, y)) out.push([x, y]); });
+  });
+  return (this.dockFronts = out);
+};
+
 /* The waterfront's reflections in view of a screen w by h sprite pixels,
  * as shipReflectionSprites() gives the ships': [sheet, sx, sy, sw, sh, x,
  * y], each a building's or a quay's mirrored cell (buildingReflections())
@@ -141,11 +159,12 @@ waterfrontMethods.waterfrontHouses = function () {
 waterfrontMethods.waterfrontReflectionSprites = function (w, h) {
   const world = this.world, s = this.scale;
   if (!this.buildingMirror) this.buildingMirror = buildingReflections(this.atlases[ATLAS_TOWN], world.town);
+  if (!this.dockMirror) this.dockMirror = mirrorSprites(this.atlases[ATLAS_STOPS], DOCK_SPRITES);
   /* At night, with the windows lit. */
-  const mirror = this.buildingMirror, out = [], sheet = isOn(MODE_NIGHT) ? mirror.night : mirror.sheet;
-  /* Sprite e (town atlas sprite `sprite`), standing `base` above the water, mirrored. */
-  function mirrored(e, sprite, base) {
-    const c = mirror.cells[sprite];
+  const night = isOn(MODE_NIGHT), out = [];
+  /* Sprite e (sprite `sprite` of `mirror`), standing `base` above the water, mirrored. */
+  function mirrored(e, sprite, base, mirror = this.buildingMirror) {
+    const c = mirror.cells[sprite], sheet = night ? mirror.night : mirror.sheet;
     if (!c || !e) return;
     const o = this.originAtScreen(e[5], e[6]);
     const x = Math.floor(o[0] / s + e[5]), y = Math.floor(o[1] / s + e[6] + 2 * base);
@@ -157,6 +176,11 @@ waterfrontMethods.waterfrontReflectionSprites = function (w, h) {
     /* A quay's stone walls, from the water up, then the house on it. */
     if (world.isQuay(p.x, p.y)) mirrored.call(this, world.groundSprite(p.x, p.y, sz[0], sz[1]), world.town.foundations[sz[0]], sz[1] * 8);
     mirrored.call(this, world.houseSprites(p.x, p.y, sz[1])[0], world.houseTile(p.x, p.y)[1], p.base);
+  });
+  /* The docks' buildings and piers, from the water up. */
+  this.waterfrontDocks().forEach(([x, y]) => {
+    const z = world.slope(x, y)[1];
+    mirrored.call(this, world.dockSprites(x, y, z)[0], world.dockSpriteId(x, y), z * 8, this.dockMirror);
   });
   return out;
 };

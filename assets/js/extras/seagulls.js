@@ -158,7 +158,7 @@ gullMethods.attachSeagulls = function () {
 /* What `flock` wheels round next. */
 function moveOn(view, flock) {
   const P = view.period(), near = (p, reach) => Math.hypot(shortWay(p.x - flock.x, P), shortWay(p.y - flock.y, P)) <= reach;
-  const ships = view.ships.filter((k) => !(k.anchored > 0) && near(k, SHIP_REACH));
+  const ships = view.ships.filter((k) => !(k.anchored > 0) && !(k.docked > 0) && near(k, SHIP_REACH));
   flock.left = between(STAY);
   flock.ship = ships.length && Math.random() < SHIP_CHANCE ? pick(ships) : null;
   flock.state = flock.ship ? FLOCK_SHIP : FLOCK_COAST;
@@ -218,7 +218,7 @@ gullMethods.updateSeagulls = function (dt) {
   if (!this.gulls.length) return;
   this.flocks.forEach((flock) => {
     flock.left -= dt;
-    if (flock.left <= 0 || flock.ship?.anchored > 0) moveOn(this, flock);
+    if (flock.left <= 0 || flock.ship?.anchored > 0 || flock.ship?.docked > 0) moveOn(this, flock);
     if (flock.ship) {
       flock.x = flock.ship.x;
       flock.y = flock.ship.y;

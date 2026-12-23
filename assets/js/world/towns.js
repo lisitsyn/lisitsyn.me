@@ -653,21 +653,21 @@ townMethods.buildRoadPath = function (a, b, allowed) {
 /* Connect each road tile to its road neighbours that can take the road;
  * a road stop only on its open sides (stopOpen() in stops.js). */
 townMethods.setRoadBits = function () {
-  const size = this.size;
   for (let t = 0; t < this.road.length; t++) {
-    if (!this.road[t]) continue;
-    const axes = this.roadAxes[t];
-    if (axes !== (ROAD_X | ROAD_Y)) {
-      this.roadBits[t] = axes;
-      continue;
-    }
-    let x = t % size, y = (t - x) / size, bits = 0;
-    for (let d = 0; d < 4; d++) {
-      const dir = ROAD_DIRS[d], nt = x + dir[1] + (y + dir[2]) * size;
-      if (this.road[nt] && (this.roadAxes[nt] & (dir[1] ? ROAD_X : ROAD_Y)) && this.stopOpen(t, d) && this.stopOpen(nt, (d + 2) % 4)) bits |= dir[0];
-    }
-    this.roadBits[t] = bits || ROAD_Y;
+    if (this.road[t]) this.roadBits[t] = this.roadBitsAt(t);
   }
+};
+
+/* Road tile t's road bits, as setRoadBits() connects it. */
+townMethods.roadBitsAt = function (t) {
+  const size = this.size, axes = this.roadAxes[t];
+  if (axes !== (ROAD_X | ROAD_Y)) return axes;
+  let x = t % size, y = (t - x) / size, bits = 0;
+  for (let d = 0; d < 4; d++) {
+    const dir = ROAD_DIRS[d], nt = x + dir[1] + (y + dir[2]) * size;
+    if (this.road[nt] && (this.roadAxes[nt] & (dir[1] ? ROAD_X : ROAD_Y)) && this.stopOpen(t, d) && this.stopOpen(nt, (d + 2) % 4)) bits |= dir[0];
+  }
+  return bits || ROAD_Y;
 };
 
 /* Houses standing alone in the country, out of the towns: one for every
