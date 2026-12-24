@@ -1,11 +1,13 @@
 /*
  * The towns' lights at night (MODE_NIGHT in settings.js): lit windows in
- * their buildings and the factories, and street lamps along their roads.
+ * their buildings, the factories and the airport, and street lamps along
+ * their roads.
  *
  * Windows are the glass of the OpenGFX buildings, the blue-greys of
  * WINDOW_COLOURS. markWindows() gives those pixels of the buildings'
  * sprites alpha WINDOW_ALPHA in the copy of the town atlas the GPU draws
- * the ground from, and markFactoryWindows() the factories' in theirs; the sprite and grass shaders keep it, and the
+ * the ground from, and markFactoryWindows() and markAirportWindows()
+ * those in theirs; the sprite and grass shaders keep it, and the
  * composite shader (shaders/land.js) lights some of them at night. The
  * canvas drawn without a GPU has no lit windows.
  *
@@ -24,6 +26,7 @@
 import { MODE_NIGHT, isOn } from "../page/settings.js";
 import { blinkOn, lightSprite } from "../vehicles/lights.js";
 import { ATLAS_FACTORY } from "../world/map.js";
+import { AIRPORT_BUILDINGS } from "../world/airport.js";
 import { FACTORY_BUILDINGS, FACTORY_CHIMNEYS } from "../world/factories.js";
 import { NO_TREE } from "../world/trees.js";
 import { CRANE_TIPS, LAMP_INSET, PIER_DECK } from "../world/ports.js";
@@ -93,6 +96,12 @@ export function markWindows(atlas, town) {
  * colour along their feet, which is no window. */
 export function markFactoryWindows(atlas) {
   return markCells(atlas, FACTORY_BUILDINGS, (d, w) => { markPanes(d, w, true); });
+}
+
+/* A copy of the airport's atlas with its buildings' marked so
+ * (AIRPORT_BUILDINGS in airport.js). */
+export function markAirportWindows(atlas) {
+  return markCells(atlas, AIRPORT_BUILDINGS, markPanes);
 }
 
 /* A copy of `atlas` with mark(pixels, width) done to each cell [x, y, w, h]. */

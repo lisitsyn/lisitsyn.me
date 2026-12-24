@@ -30,6 +30,8 @@ const HANGAR_FRONT = 2655, HANGAR_REAR = 2656, JETWAY_1 = 2659, JETWAY_2 = 2660,
 const PASSENGER_TUNNEL = 2662, FENCE_Y = 2663, FENCE_X = 2664, TRANSMITTER = 2601, RADAR = 2680;
 /* SPR_FLAT_GRASS_TILE: drawn as the terrain atlas's flat grass. */
 const GRASS = -1;
+/* The cells in the atlas of what has windows, as [x, y, w, h]. */
+export const AIRPORT_BUILDINGS = [TERMINAL_A, TOWER, CONCOURSE, TERMINAL_B, TERMINAL_C, HANGAR_FRONT, JETWAY_1, JETWAY_2, JETWAY_3, PASSENGER_TUNNEL].map((id) => AIRPORT_SPRITES[id].slice(0, 4));
 
 /* _station_display_datas_airport entries the City Airport uses: the ground
  * sprite, the sprites drawn on the ground (TILE_SEQ_GROUND) and those

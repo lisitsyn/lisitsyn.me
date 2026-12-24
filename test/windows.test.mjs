@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { WINDOW_COLOURS, factoryBeacons, markPanes } from "../assets/js/render/citylights.js";
 import { WINDOW_ALPHA } from "../assets/js/render/shaders/citylights.js";
+import { AIRPORT_BUILDINGS } from "../assets/js/world/airport.js";
 import { FACTORY_BUILDINGS, factoryMethods } from "../assets/js/world/factories.js";
 import { TOWN_DATA } from "../assets/js/world/towndata.js";
 import { World } from "../assets/js/world/world.js";
@@ -44,4 +45,18 @@ test("every factory has a beacon on each of its nine chimneys, one building's bl
     assert.ok(a.phase === b.phase && b.phase === c.phase);
     assert.equal(world.factoryTile[a.tx + a.ty * world.size] % 4, 0);
   }
+});
+
+test("the airport's cells whose windows are marked all stand on it, and none is part of its ground", () => {
+  const world = new World(3, TOWN_DATA), { x, y, level } = world.airport, stand = new Set(), flat = new Set();
+  for (let j = 0; j < 6; j++) {
+    for (let i = 0; i < 6; i++) {
+      world.airportSprites(x + i, y + j, level).forEach((e) => { stand.add(e.slice(1, 5).join()); });
+      world.airportFlatSprites(x + i, y + j, level).forEach((e) => { flat.add(e.slice(1, 5).join()); });
+    }
+  }
+  AIRPORT_BUILDINGS.forEach((cell) => {
+    assert.ok(stand.has(cell.join()), `${cell} stands on the airport`);
+    assert.ok(!flat.has(cell.join()));
+  });
 });

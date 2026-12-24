@@ -16,8 +16,8 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_FACTORY, ATLAS_RAIL, ATLAS_TERRAIN, ATLAS_TOWN, CELL_H, ROW_WATER } from "../world/map.js";
-import { cityGlow, groundTexels, markFactoryWindows, markWindows } from "./citylights.js";
+import { ATLAS_AIRPORT, ATLAS_FACTORY, ATLAS_RAIL, ATLAS_TERRAIN, ATLAS_TOWN, CELL_H, ROW_WATER } from "../world/map.js";
+import { cityGlow, groundTexels, markAirportWindows, markFactoryWindows, markWindows } from "./citylights.js";
 import { CLOUD_MIDDLE, MAX_PUSHES, PUSH_LIFE } from "./shaders/clouds.js";
 import { cloudDrift, cloudKeys, cloudWindAt, makeClouds, setCones, setSky, skySeconds } from "./clouds.js";
 import { drawsInSoftware } from "./software.js";
@@ -902,6 +902,7 @@ waterMethods.attachWater = function (atlas) {
   const atlases = this.atlases.slice();
   atlases[ATLAS_TERRAIN] = marked;
   atlases[ATLAS_TOWN] = markWindows(this.atlases[ATLAS_TOWN], this.world.town);
+  atlases[ATLAS_AIRPORT] = markAirportWindows(this.atlases[ATLAS_AIRPORT]);
   atlases[ATLAS_FACTORY] = markFactoryWindows(this.atlases[ATLAS_FACTORY]);
   const shader = makeWaterShader(this.world, this.period(), this.sprites, this.groundEnd, atlases);
   if (!shader) return;
