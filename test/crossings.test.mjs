@@ -65,3 +65,21 @@ test("each train stands on its platform, its last car short of the buffers", () 
     }
   }
 });
+
+test("a level crossing's lamps are green while it is open, and flash red by turns while it is closed", async () => {
+  const { crossingColour } = await import("../assets/js/render/citylights.js");
+  const w = new World(3, TOWN_DATA), lamps = w.crossingLamps();
+  const crossings = [];
+  for (let t = 0; t < w.size * w.size; t++) if (w.rail[t] && w.road[t]) crossings.push(t);
+  assert.ok(crossings.length > 0);
+  for (const t of crossings) {
+    const here = lamps.filter((l) => l.t === t);
+    assert.equal(here.length, 8, "two on each of four posts");
+    for (const l of here) assert.equal(Math.floor(l.x / 16) + Math.floor(l.y / 16) * w.size, t, "on its tile");
+    for (const s of [0.1, 0.6]) assert.ok(here.every((l) => crossingColour(l, new Set(), s)[1] > 200), "green when open");
+    const red = (s) => here.map((l) => crossingColour(l, new Set([t]), s));
+    assert.ok(red(0.1).every((c, i) => !c === !!red(0.6)[i]), "by turns");
+    assert.ok([...red(0.1), ...red(0.6)].filter(Boolean).every((c) => c[0] > 200 && c[1] < 80), "red when closed");
+    assert.equal(red(0.1).filter(Boolean).length, 4, "one lit on each post");
+  }
+});

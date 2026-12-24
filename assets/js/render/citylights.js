@@ -24,8 +24,9 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
+import { clock } from "../page/browser.js";
 import { MODE_NIGHT, isOn } from "../page/settings.js";
-import { blinkOn, lightSprite } from "../vehicles/lights.js";
+import { blinkOn, lampSprite, lightSprite } from "../vehicles/lights.js";
 import { ATLAS_FACTORY } from "../world/map.js";
 import { AIRPORT_BUILDINGS } from "../world/airport.js";
 import { FACTORY_BUILDINGS, FACTORY_CHIMNEYS } from "../world/factories.js";
@@ -384,7 +385,16 @@ export function runwayLights(seconds) {
 
 export const cityLightMethods = {};
 
-/* The runway's lights, and at night the lamps and the power stations',
+/* A level crossing's lamp `l` (crossingLamps() in rails.js): green while
+ * the road is open; red while it is closed for a train, each post's two
+ * by turns, null for the one that is out. */
+const CROSSING_GREEN = [40, 230, 80], CROSSING_RED = [255, 40, 30], CROSSING_FLASH = 0.5;
+export function crossingColour(l, closed, seconds) {
+  if (!closed.has(l.t)) return CROSSING_GREEN;
+  return (Math.floor(seconds / CROSSING_FLASH) % 2 === 1) === l.second ? CROSSING_RED : null;
+}
+
+/* The runway's lights, the level crossings', and at night the lamps and the power stations',
  * the factories' and the docks' cranes' beacons, on screen as entries like vehicleSprites()' in viewport.js,
  * lit (drawn as bright as HDR goes, among the vehicles by depth); the
  * runway's, set in the ground, flush: under every vehicle, so aircraft
@@ -394,15 +404,27 @@ cityLightMethods.lampSprites = function () {
   if (night && !this.lamps) this.lamps = townLamps(this.world).concat(trackLamps(this.world));
   const out = [], s = this.scale, W = this.canvas.width, H = this.canvas.height, o0 = this.origin();
   /* At world point (x, y, z) at the copy of the map nearest the camera. */
-  function light(x, y, z, colours, flush) {
+  function place(x, y, z) {
     const px = o0[0] + Math.round((y - x) * 2) * s, py = o0[1] + Math.round(x + y - z) * s;
-    if (px < -4 * s || py < -4 * s || px > W + 4 * s || py > H + 4 * s) return;
-    out.push({ e: lightSprite([0, 0], px, py, s, colours), lit: true, flush: !!flush, tx: Math.floor(x / 16), ty: Math.floor(y / 16), depth: x + y });
+    return px < -4 * s || py < -4 * s || px > W + 4 * s || py > H + 4 * s ? null : [px, py];
+  }
+  function light(x, y, z, colours, flush) {
+    const at = place(x, y, z);
+    if (!at) return;
+    out.push({ e: lightSprite([0, 0], at[0], at[1], s, colours), lit: true, flush: !!flush, tx: Math.floor(x / 16), ty: Math.floor(y / 16), depth: x + y });
   }
   const corner = this.airportCorner && this.airportCorner();
   if (corner) {
     runwayLights(this.skyTime || 0).forEach((r) => { light(corner[0] + r[0], corner[1] + r[1], corner[2] + 1, r[2], true); });
   }
+  if (!this.crossings) this.crossings = this.world.railStations ? this.world.crossingLamps() : [];
+  const closed = this.closedCrossings ? this.closedCrossings() : new Set(), seconds = clock() / 1000;
+  this.crossings.forEach((l) => {
+    const colour = crossingColour(l, closed, seconds);
+    if (!colour) return;
+    const p = this.nearCamera(l.x, l.y), at = place(p[0], p[1], l.z);
+    if (at) out.push({ e: lampSprite(at[0], at[1], s, colour), lit: true, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: p[0] + p[1] });
+  });
   if (!night) return out;
   this.lamps.forEach((l) => {
     const p = this.nearCamera(l.x, l.y);

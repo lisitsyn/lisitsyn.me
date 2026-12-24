@@ -61,6 +61,24 @@ export function lightSprite(p, dx, dy, s, colours) {
   return e;
 }
 
+/* A signal's lamp, 2 by 2 sprite pixels of one colour, its top left at
+ * canvas pixel (dx, dy), as lightSprite(). */
+const LAMP_SIZE = 2, lampCanvases = {};
+export function lampSprite(dx, dy, s, colour) {
+  const key = colour.join();
+  let c = lampCanvases[key];
+  if (!c) {
+    c = lampCanvases[key] = document.createElement("canvas");
+    c.width = c.height = LAMP_SIZE;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = `rgb(${key})`;
+    ctx.fillRect(0, 0, LAMP_SIZE, LAMP_SIZE);
+  }
+  const e = [c, 0, 0, LAMP_SIZE, LAMP_SIZE, dx, dy, LAMP_SIZE * s, LAMP_SIZE * s];
+  e.glow = true;
+  return e;
+}
+
 /* The pixels of sheet `image`, for the functions below. */
 export function sheetPixels(image) {
   const c = document.createElement("canvas");

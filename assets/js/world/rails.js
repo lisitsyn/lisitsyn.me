@@ -99,6 +99,14 @@ const TRACK_BIT_3WAY = [
 const SINGLE_SPRITES = [[TRACK_X, 1005], [TRACK_Y, 1006], [TRACK_UPPER, 1007], [TRACK_LOWER, 1008], [TRACK_LEFT, 1010], [TRACK_RIGHT, 1009]];
 /* SPR_CROSSING_OFF_X_RAIL + rail axis, + 4 with a paved roadside. */
 const SPR_CROSSING_OFF_X_RAIL = 1370;
+/* The four posts on those sprites with the track along X and Y: the top
+ * left pixels of each one's two lamps, 2 by 2, dark as drawn, and
+ * CROSSING_POST above the ground. */
+const CROSSING_POST = 3;
+const CROSSING_LAMPS = [
+  [[[34, 1], [31, 3]], [[54, 11], [51, 13]], [[10, 13], [7, 15]], [[30, 23], [27, 25]]],
+  [[[28, 1], [31, 3]], [[8, 11], [11, 13]], [[52, 13], [55, 15]], [[32, 23], [35, 25]]],
+];
 
 /* station_land.h _station_display_datas_0..3: plain platforms along X and
  * Y, and the same with the station building at the back. Per layout, the
@@ -156,6 +164,26 @@ railMethods.railTilesFromStations = function () {
         if (!(EDGES_OF_PIECE[p] & edgeBit(d)) || !this.rail[nt] || this.station[nt] >= 0 || seen.has(nt)) return;
         seen.add(nt);
         out.push(nt);
+      });
+    });
+  }
+  return out;
+};
+
+/* The lamps of the level crossings, as { x, y, z, t, second }: the world
+ * point of its top left pixel, the crossing's tile, and whether it is the
+ * second of its post's two. */
+railMethods.crossingLamps = function () {
+  const out = [], size = this.size;
+  for (let t = 0; t < size * size; t++) {
+    if (!this.rail[t] || !this.road[t]) continue;
+    const tx = t % size, ty = (t - tx) / size, z = this.tileHeight(tx, ty) * 8 + CROSSING_POST;
+    CROSSING_LAMPS[this.rail[t] === TRACK_Y ? 1 : 0].forEach((post) => {
+      post.forEach(([px, py], i) => {
+        /* RemapCoords() the other way: the sprite starts 31 pixels left of
+         * the tile's north corner. */
+        const across = (px - 31) / 2, down = py + CROSSING_POST;
+        out.push({ x: tx * 16 + (down - across) / 2, y: ty * 16 + (down + across) / 2, z, t, second: i === 1 });
       });
     });
   }
