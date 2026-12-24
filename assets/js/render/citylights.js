@@ -37,17 +37,18 @@ export const LAMP_COLOURS = [[255, 240, 190], [255, 176, 64]];
 /* The windows of the cells in rows `rows` of sheet `image` (CELL_H pixels
  * high each) lit as the buildings' are at night (COMPOSITE_SHADER in
  * shaders/land.js): a canvas the size of the sheet holding only the
- * window pixels of WINDOW_LIT_SHARE of the rooms, WINDOW_ROOM_PIXELS
- * square, in warm light, shaded as the glass was; for the ships'. */
+ * window pixels of `share` of the rooms, WINDOW_ROOM_PIXELS square, in
+ * warm light, shaded as the glass was; for the ships' and the trains',
+ * whose panes have more colours, `more`. */
 const WINDOW_LIT_SHARE = 0.9, WINDOW_ROOM_PIXELS = 2;
-export function litWindows(image, rows, cellH) {
+export function litWindows(image, rows, cellH, share = WINDOW_LIT_SHARE, more = []) {
   const c = document.createElement("canvas");
   c.width = image.width;
   c.height = image.height;
   const ctx = c.getContext("2d", { willReadFrequently: true });
   ctx.drawImage(image, 0, 0);
   const key = {};
-  WINDOW_COLOURS.forEach((w) => { key[(w[0] << 16) | (w[1] << 8) | w[2]] = true; });
+  WINDOW_COLOURS.concat(more).forEach((w) => { key[(w[0] << 16) | (w[1] << 8) | w[2]] = true; });
   const img = ctx.getImageData(0, 0, c.width, c.height), d = img.data;
   for (let y = 0; y < c.height; y++) {
     const lit = rows.includes(Math.floor(y / cellH));
@@ -58,7 +59,7 @@ export function litWindows(image, rows, cellH) {
         continue;
       }
       const pick = roomPick(Math.floor(x / WINDOW_ROOM_PIXELS), Math.floor(y / WINDOW_ROOM_PIXELS));
-      if (pick >= WINDOW_LIT_SHARE) {
+      if (pick >= share) {
         d[p + 3] = 0;
         continue;
       }

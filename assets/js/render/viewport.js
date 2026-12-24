@@ -460,6 +460,29 @@ export class Viewport {
     });
   }
 
+  /* Draw lit windows, entries like vehicleSprites()' marked windows, on
+   * the page's canvas over the night's veil, but not where the trees and
+   * buildings nearer the viewer cover them (drawOccluders()). */
+  drawWindows(list) {
+    const ctx = this.ctx, c = this.windowCanvas || (this.windowCanvas = document.createElement("canvas")), g = c.getContext("2d");
+    list.forEach((v) => {
+      const e = v.e, w = Math.ceil(e[7]), h = Math.ceil(e[8]);
+      if (c.width < w) c.width = w;
+      if (c.height < h) c.height = h;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.globalCompositeOperation = "source-over";
+      g.clearRect(0, 0, c.width, c.height);
+      g.imageSmoothingEnabled = false;
+      g.translate(-e[5], -e[6]);
+      g.drawImage(...e);
+      g.globalCompositeOperation = "destination-out";
+      this.ctx = g;
+      this.drawOccluders(v.tx, v.ty, e.slice(5));
+      this.ctx = ctx;
+      ctx.drawImage(c, 0, 0, w, h, e[5], e[6], w, h);
+    });
+  }
+
   /* With the GPU drawing everything else, the page's canvas holds only the
    * airport's approach chart (aircraft.js), which moves only with the
    * camera, and the outline of the courier's landing spot (courier.js),
@@ -555,7 +578,7 @@ export class Viewport {
     /* The runway's lights, and at night the towns' lamps among the
      * vehicles, and the ships' and low aircraft's lights over everything,
      * as bright as HDR goes. */
-    const lamps = this.lampSprites().concat(this.trainLights()), lights = this.shipWindows().concat(this.navLights(), this.aircraftLights(false), this.helicopterLights());
+    const lamps = this.lampSprites().concat(this.trainWindows(), this.trainLights()), lights = this.shipWindows().concat(this.navLights(), this.aircraftLights(false), this.helicopterLights());
     /* The runway's lights, flush with the ground, under every vehicle; the
      * other lamps among them by depth, so what is nearer covers them. */
     const flush = lamps.filter((v) => v.flush);
@@ -586,7 +609,8 @@ export class Viewport {
       this.drawSprites(flush);
       /* Aircraft on the runway over its lights, under the night as before. */
       if (flush.length) this.drawVeiled(vehicles.filter((v) => v.aircraft));
-      this.drawSprites(lamps.filter((v) => !v.flush).concat(lights.map((e) => ({ e })), flying.over.filter((v) => v.glow)));
+      this.drawWindows(vehicles.concat(lamps).filter((v) => v.windows));
+      this.drawSprites(lamps.filter((v) => !v.flush && !v.windows).concat(lights.map((e) => ({ e })), flying.over.filter((v) => v.glow)));
       this.drawTexts();
     }
     this.drawAircraft();

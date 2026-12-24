@@ -14,6 +14,7 @@
  */
 import { CLOUD_MIDDLE, MAX_CONES, MAX_TRAILS, TRAIL_LIFE } from "../render/shaders/clouds.js";
 import { MAX_HEIGHT_LEVEL } from "../world/map.js";
+import { cabinSheet } from "./cabins.js";
 import { directionOf } from "./helicopter.js";
 import { NAV_GREEN, blinkOn, lightSprite, sheetPixels, wingtips } from "./lights.js";
 import { spriteIn, spriteRect } from "./sprites.js";
@@ -1396,18 +1397,42 @@ aircraftMethods.skySprites = function () {
   return this.aircraftSprites().concat(this.aircraftLights(true));
 };
 
-/* The red and green lights on the wingtips (lights.js) of the aircraft
- * over the clouds, or of those under them not gone into the hangar, placed
- * as their sprites are (aircraftSprites(), landingSprites()), while they
- * blink on. */
+/* Whether aircraft a has its cabin lights on at night: off, as airlines
+ * have them, from when it turns in to land till it is off the runway, and
+ * from when it lines up to take off till it is up at SEQUENCE_LEVEL. */
+export function cabinLit(a) {
+  if (a.phase === "climb") return a.z >= a.ground + SEQUENCE_LEVEL;
+  if (!a.route) return a.phase !== "merge" && a.phase !== "goaround";
+  if (a.route.some((p) => p.node === LANDING_PATH[0][3])) return false;
+  const lineUp = a.route.find((p) => p.lineUp);
+  return lineUp ? a.next !== lineUp.node : !a.route.some((p) => p.takeoff);
+}
+
+/* At night, aircraft a's cabin windows (cabins.js) over its sprite e, lit,
+ * as drawImage()'s arguments marked glow; null while they are dark. */
+aircraftMethods.cabinWindows = function (a, e) {
+  if (!isOn(MODE_NIGHT) || !this.planePixels || !cabinLit(a)) return null;
+  if (!this.cabins) this.cabins = cabinSheet(this.planePixels, AIRCRAFT_VIEWS, AIRCRAFT_CELL_W, AIRCRAFT_CELL_H);
+  const out = [this.cabins, ...e.slice(1)];
+  out.glow = true;
+  return out;
+};
+
+/* The lit cabin windows, and the red and green lights on the wingtips
+ * (lights.js), of the aircraft over the clouds, or of those under them not gone into the hangar, placed
+ * as their sprites are (aircraftSprites(), landingSprites()), the
+ * wingtips' while they blink on. */
 aircraftMethods.aircraftLights = function (over) {
   if (!this.planes || !this.planeTips || !isOn(SHOW_AIRCRAFT)) return [];
-  let out = [];
+  const out = [];
   this.aircraft.forEach((a) => {
     /* Those among the trees and buildings come with their aircraft (landingSprites()). */
     if (aboveClouds(a) !== over || a.gone || (!over && amongBuildings(a))) return;
     const e = this.aircraftSprite(this.planes, a, a.x, a.y, a.z, true);
-    if (e) out = out.concat(this.wingtipLights(a, e));
+    if (!e) return;
+    const cabin = this.cabinWindows(a, e);
+    if (cabin) out.push(cabin);
+    out.push(...this.wingtipLights(a, e));
   });
   return out;
 };
@@ -1494,6 +1519,8 @@ aircraftMethods.landingSprites = function () {
       return;
     }
     out.push({ e, tx, ty, depth: p[0] + p[1], aircraft: a.z <= a.ground });
+    const cabin = this.cabinWindows(a, e);
+    if (cabin) out.push({ e: cabin, lit: true, windows: true, tx, ty, depth: p[0] + p[1] });
     this.wingtipLights(a, e).forEach((l) => { out.push({ e: l, lit: true, tx, ty, depth: p[0] + p[1] }); });
   });
   return out.concat(this.dissolveSprites());

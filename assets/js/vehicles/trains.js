@@ -13,6 +13,7 @@
 import { ATLAS_RAIL, DIR_DELTA, directionBySigns } from "../world/map.js";
 import { PLATFORM_LENGTH, TRACK_LEFT, TRACK_LOWER, TRACK_RIGHT, TRACK_UPPER, TRACK_X, TRACK_Y } from "../world/rails.js";
 import { MODE_NIGHT, SHOW_TRAINS, isOn } from "../page/settings.js";
+import { litWindows } from "../render/citylights.js";
 import { lightSprite } from "./lights.js";
 import { spriteIn, spriteRect } from "./sprites.js";
 
@@ -25,7 +26,8 @@ export const trainMethods = {};
  * its train while it waits, so it always leads: the cars close up
  * towards the buffers and the engine takes the far end. At night the
  * engine's headlamp shines and lights the track ahead (trainHeadlights()),
- * and the last car shows a red tail lamp.
+ * and the last car shows a red tail lamp; the passenger carriages'
+ * windows are lit (trainWindows()).
  *
  * As with path signals in OpenTTD, a train only leaves once it has
  * reserved every track piece to the far platform, which is its next safe
@@ -304,6 +306,28 @@ trainMethods.trainLights = function () {
       const px = o[0] + Math.round((p[1] - p[0]) * 2 * s), py = o[1] + Math.round((p[0] + p[1] - z) * s);
       if (px < -4 * s || py < -4 * s || px > W + 4 * s || py > H + 4 * s) return;
       out.push({ e: lightSprite([0, 0], px, py, s, l[2]), lit: true, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: p[0] + p[1] });
+    });
+  });
+  return out;
+};
+
+/* The reflection on the carriages' panes, besides WINDOW_COLOURS. */
+const PANE_SHINE = [[88, 96, 112]];
+
+/* At night, the passenger carriages' windows, every one lit (litWindows()
+ * in citylights.js), over their sprites, as entries like trainLights()',
+ * marked windows. */
+trainMethods.trainWindows = function () {
+  if (!this.trainSprites || !isOn(MODE_NIGHT) || !isOn(SHOW_TRAINS)) return [];
+  if (!this.trainWindowSheet) this.trainWindowSheet = litWindows(this.trainSprites, [PASSENGER], TRAIN_CELL_H, 1, PANE_SHINE);
+  const out = [];
+  this.trains.forEach((train) => {
+    train.cars.forEach((k) => {
+      const e = k.type === PASSENGER ? this.carSprite(k) : null;
+      if (!e) return;
+      e[0] = this.trainWindowSheet;
+      const p = this.nearCamera(k.x, k.y);
+      out.push({ e, lit: true, windows: true, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: p[0] + p[1] });
     });
   });
   return out;
