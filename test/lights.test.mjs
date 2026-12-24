@@ -78,20 +78,23 @@ test("towns have a lamp on every other paved road tile, above the road, and the 
   }
 });
 
-test("the railway lines have a lamp about every three tiles, beside plain track, clear of roads and stations", async () => {
+test("the railway lines have a lamp about every three tiles, beside plain track, all on one side, clear of roads and stations", async () => {
   const { World } = await import("../assets/js/world/world.js");
   const { TOWN_DATA } = await import("../assets/js/world/towndata.js");
   const { trackLamps } = await import("../assets/js/render/citylights.js");
+  const { EDGE_MIDDLE } = await import("../assets/js/world/rails.js");
   for (const seed of [1, 3, 7]) {
-    const w = new World(seed, TOWN_DATA), lamps = trackLamps(w), tiles = w.railTilesFromStations();
+    const w = new World(seed, TOWN_DATA), lamps = trackLamps(w), walk = w.railWalk(), tiles = [...new Set(walk.map((p) => p.t))];
     const apart = (l, x, y) => Math.abs(l.tx - x) + Math.abs(l.ty - y);
     const track = w.rail.reduce((sum, bits, t) => sum + (bits && w.station[t] < 0 ? 1 : 0), 0);
-    assert.equal(new Set(tiles).size, tiles.length, "each tile once");
     assert.equal(tiles.length, track, "all the track is reached from the stations");
     assert.ok(lamps.length > track / 6 && lamps.length <= track / 2, `${lamps.length} lamps on ${track} tiles`);
     lamps.forEach((l, i) => {
       const t = l.tx + l.ty * w.size;
       assert.ok(w.rail[t] && !w.road[t] && w.station[t] < 0, "by plain track");
+      const { from, to } = walk.find((p) => p.t === t), a = EDGE_MIDDLE[from], b = EDGE_MIDDLE[to];
+      const side = (b[0] - a[0]) * (l.y - l.by[1]) - (b[1] - a[1]) * (l.x - l.by[0]);
+      assert.ok(side < 0, "always on the left of the way the line is walked");
       assert.ok(l.z > w.pixelZ(l.x, l.y), "above the ground");
       assert.ok(lamps.every((m, j) => i === j || apart(m, l.tx, l.ty) >= 3), "three tiles apart");
     });
@@ -102,9 +105,13 @@ test("the lamps light the ground round them and nothing far from them", async ()
   const { World } = await import("../assets/js/world/world.js");
   const { TOWN_DATA } = await import("../assets/js/world/towndata.js");
   const { groundTexels, townLamps, trackLamps } = await import("../assets/js/render/citylights.js");
-  const w = new World(3, TOWN_DATA), n = w.size - 1, texels = groundTexels(w), lamps = townLamps(w).concat(trackLamps(w));
+  const w = new World(3, TOWN_DATA), n = w.size - 1, texels = groundTexels(w), lamps = townLamps(w), track = trackLamps(w);
   for (let y = 0; y < n; y += 7) for (let x = 0; x < n; x += 7) assert.equal(texels[(x + y * n) * 4], w.tileHeight(x, y), "heights kept");
   for (const l of lamps) assert.ok(texels[(Math.round(l.x / 16) + Math.round(l.y / 16) * n) * 4 + 1] > 150, "bright under a lamp");
+  for (const l of track) assert.ok(texels[(Math.round(l.by[0] / 16) + Math.round(l.by[1] / 16) * n) * 4 + 3] > 80, "the track lit by its lamp");
+  for (let k = 0; k < n * n; k++) {
+    if (!track.some((l) => Math.hypot(k % n * 16 - l.by[0], Math.floor(k / n) * 16 - l.by[1]) < 30)) assert.equal(texels[k * 4 + 3], 0, "and dark away from it");
+  }
   for (let k = 0; k < n * n; k++) {
     const x = k % n, y = (k - x) / n;
     const near = lamps.some((l) => Math.hypot(x * 16 - l.x, y * 16 - l.y) < 18);

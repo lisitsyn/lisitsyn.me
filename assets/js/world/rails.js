@@ -150,23 +150,27 @@ function railSprite(id, u, v) {
 
 function edgeBit(d) { return 1 << d; }
 
-/* The tiles of the lines' track, not the stations', each after the ones
- * nearer a station along it. */
-railMethods.railTilesFromStations = function () {
+/* The track of the lines, not the stations', as a walk out from the
+ * stations: each piece once, as { t, from, to }, its tile and the edges
+ * it is gone over from and to. Each line is walked one way all along. */
+railMethods.railWalk = function () {
   const size = this.size, out = [], seen = new Set();
-  this.railStations.forEach((st) => { seen.add(st.exit); out.push(st.exit); });
-  for (let q = 0; q < out.length; q++) {
-    const t = out[q];
-    ALL_PIECES.forEach((p) => {
-      if (!(this.rail[t] & p)) return;
-      ROAD_DIRS.forEach((dir, d) => {
-        const nt = t + dir[1] + dir[2] * size;
-        if (!(EDGES_OF_PIECE[p] & edgeBit(d)) || !this.rail[nt] || this.station[nt] >= 0 || seen.has(nt)) return;
-        seen.add(nt);
-        out.push(nt);
-      });
+  const enter = (t, from) => {
+    piecesFrom(this.rail[t], from).forEach(([piece, to]) => {
+      const key = t * 64 + piece;
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push({ t, from, to });
     });
-  }
+  };
+  let q = 0;
+  this.railStations.forEach((st) => {
+    enter(st.exit, (st.out + 2) % 4);
+    for (; q < out.length; q++) {
+      const { t, to } = out[q], next = t + ROAD_DIRS[to][1] + ROAD_DIRS[to][2] * size;
+      if (this.rail[next] && this.station[next] < 0) enter(next, (to + 2) % 4);
+    }
+  });
   return out;
 };
 

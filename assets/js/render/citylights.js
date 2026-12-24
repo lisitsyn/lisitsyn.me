@@ -32,7 +32,7 @@ import { AIRPORT_BUILDINGS } from "../world/airport.js";
 import { FACTORY_BUILDINGS, FACTORY_CHIMNEYS } from "../world/factories.js";
 import { NO_TREE } from "../world/trees.js";
 import { CRANE_TIPS, LAMP_INSET, PIER_DECK } from "../world/ports.js";
-import { STATION_BUILDINGS, TRACK_LEFT, TRACK_LOWER, TRACK_RIGHT, TRACK_UPPER, TRACK_X, TRACK_Y } from "../world/rails.js";
+import { EDGE_MIDDLE, STATION_BUILDINGS } from "../world/rails.js";
 import { POWER_BEACONS, POWER_TILE, powerBuildingSprite } from "../world/power.js";
 import { WINDOW_ALPHA } from "./shaders/citylights.js";
 
@@ -163,15 +163,12 @@ function stationLamps(world) {
   return out;
 }
 
-/* The railway lines' lamps, as townLamps(): one about every
- * TRACK_LAMP_EVERY tiles of track, counted from the stations, beside the
- * track at TRACK_LAMP_SPOT in the tile by its piece; none on level
- * crossings and junctions, where the next tile gets it. */
-const TRACK_LAMP_EVERY = 3;
-const TRACK_LAMP_SPOT = {
-  [TRACK_X]: [2, 2], [TRACK_Y]: [2, 2], [TRACK_UPPER]: [1, 1], [TRACK_LOWER]: [15, 15], [TRACK_LEFT]: [15, 1], [TRACK_RIGHT]: [1, 15],
-  [TRACK_UPPER | TRACK_LOWER]: [1, 1], [TRACK_LEFT | TRACK_RIGHT]: [15, 1],
-};
+/* The railway lines' lamps, as townLamps(), with the point of the track
+ * they stand by, `by`: one about every TRACK_LAMP_EVERY tiles of track,
+ * counted from the stations, TRACK_LAMP_ASIDE world units from the middle
+ * of the track, on the same side all along a line; none on level
+ * crossings and where tracks meet, where the next tile gets it. */
+const TRACK_LAMP_EVERY = 3, TRACK_LAMP_ASIDE = 5.5;
 export function trackLamps(world) {
   const out = [], size = world.size, lit = new Set();
   if (!world.railStations?.length) return out;
@@ -187,12 +184,15 @@ export function trackLamps(world) {
     }
     return false;
   }
-  world.railTilesFromStations().forEach((t) => {
-    const tx = t % size, ty = (t - tx) / size, spot = TRACK_LAMP_SPOT[world.rail[t]];
-    if (!spot || world.road[t] || near(tx, ty)) return;
+  const walk = world.railWalk(), pieces = new Map();
+  walk.forEach(({ t }) => { pieces.set(t, (pieces.get(t) || 0) + 1); });
+  walk.forEach(({ t, from, to }) => {
+    const tx = t % size, ty = (t - tx) / size;
+    if (pieces.get(t) > 1 || world.road[t] || near(tx, ty)) return;
     lit.add(t);
-    const x = tx * 16 + spot[0], y = ty * 16 + spot[1];
-    out.push({ x, y, z: world.pixelZ(x, y) + LAMP_HEIGHT, tx, ty, track: true });
+    const a = EDGE_MIDDLE[from], b = EDGE_MIDDLE[to], dx = b[0] - a[0], dy = b[1] - a[1], aside = TRACK_LAMP_ASIDE / Math.hypot(dx, dy);
+    const by = [tx * 16 + (a[0] + b[0]) / 2, ty * 16 + (a[1] + b[1]) / 2], x = by[0] + dy * aside, y = by[1] - dx * aside;
+    out.push({ x, y, z: world.pixelZ(x, y) + LAMP_HEIGHT, tx, ty, by });
   });
   return out;
 }
@@ -220,12 +220,15 @@ export function townLamps(world) {
  * tiles (AIRPORT_TILES across, from its north corner); so are the power
  * stations' (power.js), POWER_FLOOD. */
 const LAMP_REACH = 18, LAMP_FALLOFF = 1.5, AIRPORT_FLOOD = 0.45, AIRPORT_TILES = 6, POWER_FLOOD = 0.35;
+/* How far a railway line's lamp reaches along the track. */
+const TRACK_REACH = 30;
 
 /* The ground texture of the shaders (uHeight): per tile corner, the
  * corners of the map's tiles but its last row and column (which are its
- * first again), its height in levels, how much the lamps light it and
- * how deep in forest it is (forestShade()), each 0 to 255: RGBA, n by n,
- * A unused. Made once a world: the WebGL and WebGPU renderers and
+ * first again), its height in levels, how much the lamps light it, how
+ * deep in forest it is (forestShade()) and how much the railway lines'
+ * lamps light the track there (the shader has them light little but it),
+ * each 0 to 255: RGBA, n by n. Made once a world: the WebGL and WebGPU renderers and
  * cityGlow() share it. */
 export const GROUND_TEXEL = 4;
 const texelsMade = new WeakMap();
@@ -234,33 +237,40 @@ export function groundTexels(world) {
   return texelsMade.get(world);
 }
 function makeGroundTexels(world) {
-  const n = world.size - 1, out = new Uint8Array(n * n * GROUND_TEXEL), light = groundLight(world, townLamps(world).concat(trackLamps(world))), forest = forestShade(world);
+  const track = lampLight(world, trackLamps(world).map((l) => ({ x: l.by[0], y: l.by[1] })), TRACK_REACH);
+  const n = world.size - 1, out = new Uint8Array(n * n * GROUND_TEXEL), light = groundLight(world, townLamps(world)), forest = forestShade(world);
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
       const k = (x + y * n) * GROUND_TEXEL;
       out[k] = world.tileHeight(x, y);
       out[k + 2] = Math.round(forest[x + y * n] * 255);
       out[k + 1] = Math.round(light[x + y * n] * 255);
-      out[k + 3] = 255;
+      out[k + 3] = Math.round(Math.min(track[x + y * n], 1) * 255);
     }
   }
   return out;
 }
 
-/* How much `lamps` and the floodlights light each tile corner, 0 to 1. */
-function groundLight(world, lamps) {
-  const n = world.size - 1, light = new Float32Array(n * n), r = Math.ceil(LAMP_REACH / 16);
+/* How much `lamps`, reaching `reach`, light each tile corner. */
+function lampLight(world, lamps, reach) {
+  const n = world.size - 1, light = new Float32Array(n * n), r = Math.ceil(reach / 16);
   lamps.forEach((l) => {
     const cx = Math.round(l.x / 16), cy = Math.round(l.y / 16);
     for (let j = -r; j <= r; j++) {
       for (let i = -r; i <= r; i++) {
         const d = Math.hypot((cx + i) * 16 - l.x, (cy + j) * 16 - l.y);
-        if (d >= LAMP_REACH) continue;
+        if (d >= reach) continue;
         const k = (((cx + i) % n) + n) % n + ((((cy + j) % n) + n) % n) * n;
-        light[k] += (1 - d / LAMP_REACH)**LAMP_FALLOFF;
+        light[k] += (1 - d / reach)**LAMP_FALLOFF;
       }
     }
   });
+  return light;
+}
+
+/* How much `lamps` and the floodlights light each tile corner, 0 to 1. */
+function groundLight(world, lamps) {
+  const n = world.size - 1, light = lampLight(world, lamps, LAMP_REACH);
   const site = world.airport;
   if (site) {
     for (let ay = 0; ay <= AIRPORT_TILES; ay++) {

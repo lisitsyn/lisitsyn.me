@@ -57,6 +57,9 @@ const REFLECTED_WINDOW = [0.75, 0.48, 0.18];
 const HALO_RINGS = 3, HALO_STEP = 2.5, HALO_POINTS = 12, HALO_LIGHT = [0.42, 0.28, 0.13], HALO_HDR = 0.8;
 /* The lamps' and headlights' light (citylights.js) on what is under
  * them: its colour times how much of it falls there, at most. */
+/* How bright the railway lines' lamps light the track, and how much of
+ * that what is round it, the grass and the trees, gets. */
+const TRACK_LIGHT = 1.8, TRACK_SPILL = 0.12;
 const LAMP_LIGHT = [1.1, 0.74, 0.36], HEADLIGHT = [2.4, 2.3, 2.0];
 
 /* Grass, with its surface (grass.js), and beaches (beach.js), shaded
@@ -96,9 +99,11 @@ vec3 groundPoint(vec2 at) {
  * (groundTexels() in render/citylights.js), and, when 'low' (the ground or a
  * vehicle on it, not a building or tree, whose walls the beams pass
  * under), by the road vehicles' headlights, as its colour by day lets
- * it be. */
-const NIGHT_LIT_GLSL = `vec3 nightLit(vec3 shown, vec3 g, bool low) {
-  float lamp = texture(uHeight, (g.xy + 8.0) / uPeriod).g;
+ * it be. The railway lines' lamps light what is on the 'bed' (track, road
+ * and vehicles, not grass) TRACK_LIGHT, and the rest TRACK_SPILL of it. */
+const NIGHT_LIT_GLSL = `vec3 nightLit(vec3 shown, vec3 g, bool low, bool bed) {
+  vec4 ground = texture(uHeight, (g.xy + 8.0) / uPeriod);
+  float lamp = ground.g + ground.a * ${TRACK_LIGHT} * (bed ? 1.0 : ${TRACK_SPILL});
   float beams = low ? headlightsAt(g.xy) : 0.0;
   return p3Encode(p3Linear(graded(shown)) + p3Linear(shown) * (LAMP_LIGHT * lamp + HEADLIGHT * beams));
 }
@@ -253,7 +258,7 @@ void main() {
    * marked TEXT_MARK so UPSCALE_SHADER leaves them as they are. */
   if (vehicle.a > 0.9) {
     vec3 shown = toDisplay(vehicle.rgb * cloudShadow(vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5), uP3);
-    fragColor = effect(MODE_NIGHT) ? vec4(nightLit(shown, groundPoint(at), abs(vehicle.a - STANDING_MARK) > 0.02), TEXT_MARK) : vec4(shown, 1.0);
+    fragColor = effect(MODE_NIGHT) ? vec4(nightLit(shown, groundPoint(at), abs(vehicle.a - STANDING_MARK) > 0.02, abs(vehicle.a - STANDING_MARK) > 0.02), TEXT_MARK) : vec4(shown, 1.0);
     return;
   }
   if (abs(vehicle.a - ROLL_MARK) < 0.1) {
@@ -343,8 +348,10 @@ void main() {
   shown = (ground.a < 0.995 ? hdrBoost(shown) : shown) * (1.0 - dim);
   if (effect(MODE_NIGHT)) {
     if (!gKnown) g = groundPoint(at);
-    /* With the lit windows' halo spilling over it, brighter in HDR. */
-    vec3 lit = p3Linear(nightLit(shown, g, !standing(src))) + HALO_LIGHT * windowHalo(xy, at) * (1.0 + uHdrBoost * HALO_HDR);
+    /* With the lit windows' halo spilling over it, brighter in HDR. The
+     * grass on the track's own tiles is not marked as grass: it is what is
+     * green. */
+    vec3 lit = p3Linear(nightLit(shown, g, !standing(src), !standing(src) && ground.a > 0.999 && ground.g < max(ground.r, ground.b) + 0.02)) + HALO_LIGHT * windowHalo(xy, at) * (1.0 + uHdrBoost * HALO_HDR);
     fragColor = vec4(p3Encode(lit), TEXT_MARK);
     return;
   }
@@ -460,6 +467,6 @@ void main() {
   }
   vec2 at = floor((q - uOrigin) / uSeaScale);
   vec3 shown = toDisplay(c.rgb * cloudShadow(vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5), uP3);
-  shown = effect(MODE_NIGHT) ? nightLit(shown, groundPoint(at), abs(vMeta.x - STANDING) > 0.5) : graded(shown);
+  shown = effect(MODE_NIGHT) ? nightLit(shown, groundPoint(at), abs(vMeta.x - STANDING) > 0.5, abs(vMeta.x - STANDING) > 0.5) : graded(shown);
   fragColor = vec4(shown, 1.0);
 }`;
