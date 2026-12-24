@@ -78,11 +78,31 @@ test("towns have a lamp on every other paved road tile, above the road, and the 
   }
 });
 
+test("the railway lines have a lamp about every three tiles, beside plain track, clear of roads and stations", async () => {
+  const { World } = await import("../assets/js/world/world.js");
+  const { TOWN_DATA } = await import("../assets/js/world/towndata.js");
+  const { trackLamps } = await import("../assets/js/render/citylights.js");
+  for (const seed of [1, 3, 7]) {
+    const w = new World(seed, TOWN_DATA), lamps = trackLamps(w), tiles = w.railTilesFromStations();
+    const apart = (l, x, y) => Math.abs(l.tx - x) + Math.abs(l.ty - y);
+    const track = w.rail.reduce((sum, bits, t) => sum + (bits && w.station[t] < 0 ? 1 : 0), 0);
+    assert.equal(new Set(tiles).size, tiles.length, "each tile once");
+    assert.equal(tiles.length, track, "all the track is reached from the stations");
+    assert.ok(lamps.length > track / 6 && lamps.length <= track / 2, `${lamps.length} lamps on ${track} tiles`);
+    lamps.forEach((l, i) => {
+      const t = l.tx + l.ty * w.size;
+      assert.ok(w.rail[t] && !w.road[t] && w.station[t] < 0, "by plain track");
+      assert.ok(l.z > w.pixelZ(l.x, l.y), "above the ground");
+      assert.ok(lamps.every((m, j) => i === j || apart(m, l.tx, l.ty) >= 3), "three tiles apart");
+    });
+  }
+});
+
 test("the lamps light the ground round them and nothing far from them", async () => {
   const { World } = await import("../assets/js/world/world.js");
   const { TOWN_DATA } = await import("../assets/js/world/towndata.js");
-  const { groundTexels, townLamps } = await import("../assets/js/render/citylights.js");
-  const w = new World(3, TOWN_DATA), n = w.size - 1, texels = groundTexels(w), lamps = townLamps(w);
+  const { groundTexels, townLamps, trackLamps } = await import("../assets/js/render/citylights.js");
+  const w = new World(3, TOWN_DATA), n = w.size - 1, texels = groundTexels(w), lamps = townLamps(w).concat(trackLamps(w));
   for (let y = 0; y < n; y += 7) for (let x = 0; x < n; x += 7) assert.equal(texels[(x + y * n) * 4], w.tileHeight(x, y), "heights kept");
   for (const l of lamps) assert.ok(texels[(Math.round(l.x / 16) + Math.round(l.y / 16) * n) * 4 + 1] > 150, "bright under a lamp");
   for (let k = 0; k < n * n; k++) {

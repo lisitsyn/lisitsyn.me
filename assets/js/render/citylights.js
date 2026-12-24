@@ -1,7 +1,8 @@
 /*
  * The towns' lights at night (MODE_NIGHT in settings.js): lit windows in
  * their buildings, the factories, the airport and the railway stations,
- * and lamps along their roads and the stations' platforms.
+ * and lamps along their roads, the stations' platforms and the railway
+ * lines.
  *
  * Windows are the glass of the OpenGFX buildings, the blue-greys of
  * WINDOW_COLOURS. markWindows() gives those pixels of the buildings'
@@ -30,7 +31,7 @@ import { AIRPORT_BUILDINGS } from "../world/airport.js";
 import { FACTORY_BUILDINGS, FACTORY_CHIMNEYS } from "../world/factories.js";
 import { NO_TREE } from "../world/trees.js";
 import { CRANE_TIPS, LAMP_INSET, PIER_DECK } from "../world/ports.js";
-import { STATION_BUILDINGS } from "../world/rails.js";
+import { STATION_BUILDINGS, TRACK_LEFT, TRACK_LOWER, TRACK_RIGHT, TRACK_UPPER, TRACK_X, TRACK_Y } from "../world/rails.js";
 import { POWER_BEACONS, POWER_TILE, powerBuildingSprite } from "../world/power.js";
 import { WINDOW_ALPHA } from "./shaders/citylights.js";
 
@@ -161,6 +162,40 @@ function stationLamps(world) {
   return out;
 }
 
+/* The railway lines' lamps, as townLamps(): one about every
+ * TRACK_LAMP_EVERY tiles of track, counted from the stations, beside the
+ * track at TRACK_LAMP_SPOT in the tile by its piece; none on level
+ * crossings and junctions, where the next tile gets it. */
+const TRACK_LAMP_EVERY = 3;
+const TRACK_LAMP_SPOT = {
+  [TRACK_X]: [2, 2], [TRACK_Y]: [2, 2], [TRACK_UPPER]: [1, 1], [TRACK_LOWER]: [15, 15], [TRACK_LEFT]: [15, 1], [TRACK_RIGHT]: [1, 15],
+  [TRACK_UPPER | TRACK_LOWER]: [1, 1], [TRACK_LEFT | TRACK_RIGHT]: [15, 1],
+};
+export function trackLamps(world) {
+  const out = [], size = world.size, lit = new Set();
+  if (!world.railStations?.length) return out;
+  /* Is there a lamp, or a station, fewer than TRACK_LAMP_EVERY tiles away?
+   * Track crosses edges only, so tiles apart are |dx| + |dy|. */
+  function near(tx, ty) {
+    const r = TRACK_LAMP_EVERY - 1;
+    for (let j = -r; j <= r; j++) {
+      for (let i = Math.abs(j) - r; i <= r - Math.abs(j); i++) {
+        const t = tx + i + (ty + j) * size;
+        if (lit.has(t) || world.station[t] >= 0) return true;
+      }
+    }
+    return false;
+  }
+  world.railTilesFromStations().forEach((t) => {
+    const tx = t % size, ty = (t - tx) / size, spot = TRACK_LAMP_SPOT[world.rail[t]];
+    if (!spot || world.road[t] || near(tx, ty)) return;
+    lit.add(t);
+    const x = tx * 16 + spot[0], y = ty * 16 + spot[1];
+    out.push({ x, y, z: world.pixelZ(x, y) + LAMP_HEIGHT, tx, ty, track: true });
+  });
+  return out;
+}
+
 /* The towns' lamps, the docks' at each corner of their piers (ports.js)
  * and the railway stations', as { x, y, z, tx, ty }: world point and tile. */
 export function townLamps(world) {
@@ -198,17 +233,23 @@ export function groundTexels(world) {
   return texelsMade.get(world);
 }
 function makeGroundTexels(world) {
-  const n = world.size - 1, out = new Uint8Array(n * n * GROUND_TEXEL), light = new Float32Array(n * n), forest = forestShade(world);
+  const n = world.size - 1, out = new Uint8Array(n * n * GROUND_TEXEL), light = groundLight(world, townLamps(world).concat(trackLamps(world))), forest = forestShade(world);
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
       const k = (x + y * n) * GROUND_TEXEL;
       out[k] = world.tileHeight(x, y);
       out[k + 2] = Math.round(forest[x + y * n] * 255);
+      out[k + 1] = Math.round(light[x + y * n] * 255);
       out[k + 3] = 255;
     }
   }
-  const r = Math.ceil(LAMP_REACH / 16);
-  townLamps(world).forEach((l) => {
+  return out;
+}
+
+/* How much `lamps` and the floodlights light each tile corner, 0 to 1. */
+function groundLight(world, lamps) {
+  const n = world.size - 1, light = new Float32Array(n * n), r = Math.ceil(LAMP_REACH / 16);
+  lamps.forEach((l) => {
     const cx = Math.round(l.x / 16), cy = Math.round(l.y / 16);
     for (let j = -r; j <= r; j++) {
       for (let i = -r; i <= r; i++) {
@@ -230,8 +271,7 @@ function makeGroundTexels(world) {
     const px = t % world.size, py = (t - px) / world.size;
     for (let cy = 0; cy <= 1; cy++) for (let cx = 0; cx <= 1; cx++) light[(px + cx) % n + ((py + cy) % n) * n] += POWER_FLOOD;
   }
-  for (let k = 0; k < n * n; k++) out[k * GROUND_TEXEL + 1] = Math.round(Math.min(light[k], 1) * 255);
-  return out;
+  return light.map((v) => Math.min(v, 1));
 }
 
 /* How deep in forest each tile corner is, 0 to 1, for the trees' shade
@@ -266,7 +306,8 @@ export function forestShade(world) {
 }
 
 /* The towns' glow on the clouds over them at night (the cloud shader in
- * clouds.js): from the lamps' light and HOUSE_GLOW for each building's
+ * clouds.js): from the lamps' light (but the
+ * railway lines', out in the country) and HOUSE_GLOW for each building's
  * lit windows at each tile corner (not the lone ones out in the
  * country and the mansions' parks, generateCountryHouses() in towns.js),
  * spread GLOW_SPREAD tiles each way by
@@ -280,8 +321,7 @@ export function cityGlow(world) {
   return glowMade.get(world);
 }
 function makeCityGlow(world) {
-  let n = world.size - 1, texels = groundTexels(world), field = new Float32Array(n * n);
-  for (let k = 0; k < n * n; k++) field[k] = texels[k * GROUND_TEXEL + 1] / 255;
+  let n = world.size - 1, field = groundLight(world, townLamps(world));
   const houses = world.town ? world.town.houses : [];
   for (let t = 0; t < world.size * world.size; t++) {
     const x = t % world.size, y = (t - x) / world.size, h = houses[world.house[t]];
@@ -351,7 +391,7 @@ export const cityLightMethods = {};
  * on the runway cover them. */
 cityLightMethods.lampSprites = function () {
   const night = isOn(MODE_NIGHT);
-  if (night && !this.lamps) this.lamps = townLamps(this.world);
+  if (night && !this.lamps) this.lamps = townLamps(this.world).concat(trackLamps(this.world));
   const out = [], s = this.scale, W = this.canvas.width, H = this.canvas.height, o0 = this.origin();
   /* At world point (x, y, z) at the copy of the map nearest the camera. */
   function light(x, y, z, colours, flush) {

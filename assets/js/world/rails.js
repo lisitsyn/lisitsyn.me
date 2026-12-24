@@ -142,6 +142,26 @@ function railSprite(id, u, v) {
 
 function edgeBit(d) { return 1 << d; }
 
+/* The tiles of the lines' track, not the stations', each after the ones
+ * nearer a station along it. */
+railMethods.railTilesFromStations = function () {
+  const size = this.size, out = [], seen = new Set();
+  this.railStations.forEach((st) => { seen.add(st.exit); out.push(st.exit); });
+  for (let q = 0; q < out.length; q++) {
+    const t = out[q];
+    ALL_PIECES.forEach((p) => {
+      if (!(this.rail[t] & p)) return;
+      ROAD_DIRS.forEach((dir, d) => {
+        const nt = t + dir[1] + dir[2] * size;
+        if (!(EDGES_OF_PIECE[p] & edgeBit(d)) || !this.rail[nt] || this.station[nt] >= 0 || seen.has(nt)) return;
+        seen.add(nt);
+        out.push(nt);
+      });
+    });
+  }
+  return out;
+};
+
 /* The turn from heading m to leaving by edge e: -1, 0 or 1 quarter. */
 function turnOf(m, e) { return (e - m + 5) % 4 - 1; }
 
