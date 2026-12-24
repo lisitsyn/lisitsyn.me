@@ -82,6 +82,8 @@ export class Viewport {
     this.framePending = false;
     this.lastTick = null;
     this.shown = false;
+    /* Called once the first frame is drawn, if set. */
+    this.onShown = null;
     /* Without WebGL (see waterMethods.attachWater()), terrain is drawn once
      * per camera move into this canvas; frames copy it. */
     this.ground = document.createElement("canvas");
@@ -576,6 +578,7 @@ export class Viewport {
       if (this.water) this.water.shader.canvas.classList.add("ready");
       if (this.water?.clouds) this.water.clouds.canvas.classList.add("ready");
       if (this.gpuWater?.active) [this.gpuWater.canvas, this.gpuWater.clouds].forEach((c) => { c.classList.add("ready"); });
+      if (this.onShown) this.onShown();
     }
     this.updateMode();
   }

@@ -225,7 +225,7 @@ function loadImage(url) {
  * generated (world/early.js), then the page RUNNING. If any of them fails,
  * the page stays on its black background. */
 function start() {
-  startAnalytics();
+  const loadTag = startAnalytics();
   /* After the new map button, the windows as they were (keep.js). */
   const kept = keptWindows();
   attachToolbar(kept);
@@ -252,6 +252,7 @@ function start() {
     /* In ATLAS_* order: the roll's goes between the airport's and the factories'. */
     loaded.splice(5, 0, rollAtlas());
     const view = new Viewport(canvas, world, loaded, pause);
+    view.onShown = loadTag;
     view.resize();
     /* ?at=X,Y centres the view on tile X, Y (as tools/check_hdr.py --at). */
     const at = /[?&]at=(\d+),(\d+)/.exec(pageQuery());
