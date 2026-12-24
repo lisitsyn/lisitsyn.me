@@ -1,13 +1,13 @@
 /*
  * The towns' lights at night (MODE_NIGHT in settings.js): lit windows in
- * their buildings, the factories and the airport, and street lamps along
- * their roads.
+ * their buildings, the factories, the airport and the railway stations,
+ * and lamps along their roads and the stations' platforms.
  *
  * Windows are the glass of the OpenGFX buildings, the blue-greys of
  * WINDOW_COLOURS. markWindows() gives those pixels of the buildings'
  * sprites alpha WINDOW_ALPHA in the copy of the town atlas the GPU draws
- * the ground from, and markFactoryWindows() and markAirportWindows()
- * those in theirs; the sprite and grass shaders keep it, and the
+ * the ground from, and markFactoryWindows(), markAirportWindows()
+ * and markStationWindows() those in theirs; the sprite and grass shaders keep it, and the
  * composite shader (shaders/land.js) lights some of them at night. The
  * canvas drawn without a GPU has no lit windows.
  *
@@ -30,6 +30,7 @@ import { AIRPORT_BUILDINGS } from "../world/airport.js";
 import { FACTORY_BUILDINGS, FACTORY_CHIMNEYS } from "../world/factories.js";
 import { NO_TREE } from "../world/trees.js";
 import { CRANE_TIPS, LAMP_INSET, PIER_DECK } from "../world/ports.js";
+import { STATION_BUILDINGS } from "../world/rails.js";
 import { POWER_BEACONS, POWER_TILE, powerBuildingSprite } from "../world/power.js";
 import { WINDOW_ALPHA } from "./shaders/citylights.js";
 
@@ -104,6 +105,12 @@ export function markAirportWindows(atlas) {
   return markCells(atlas, AIRPORT_BUILDINGS, markPanes);
 }
 
+/* A copy of the railway's atlas with its stations' buildings' marked so
+ * (STATION_BUILDINGS in rails.js); not the signals' posts, as blue. */
+export function markStationWindows(atlas) {
+  return markCells(atlas, STATION_BUILDINGS, markPanes);
+}
+
 /* A copy of `atlas` with mark(pixels, width) done to each cell [x, y, w, h]. */
 function markCells(atlas, cells, mark) {
   const c = document.createElement("canvas");
@@ -134,8 +141,28 @@ export function markPanes(d, w, joined = false) {
   panes.forEach((p) => { d[p + 3] = mark; });
 }
 
-/* The towns' lamps, and the docks' at each corner of their piers
- * (ports.js), as { x, y, z, tx, ty }: world point and tile. */
+/* The railway stations' lamps, as townLamps(): one on each tile of the
+ * platforms, STATION_LAMP along it and PLATFORM_LAMP high, on both sides
+ * of the track, but not where the building is. The one in front is at the
+ * edge of the next tile, with which its platform is drawn
+ * (stationFrontSprites() in rails.js), so that does not cover it. */
+const STATION_LAMP = 4, PLATFORM_LAMP = 10, REAR_EDGE = 2, FRONT_EDGE = 16;
+function stationLamps(world) {
+  const out = [], size = world.size;
+  for (let t = 0; world.station && t < size * size; t++) {
+    const gfx = world.station[t];
+    if (gfx < 0) continue;
+    const x = t % size, y = (t - x) / size, z = world.tileHeight(x, y) * 8 + PLATFORM_LAMP;
+    (gfx >= 2 ? [FRONT_EDGE] : [REAR_EDGE, FRONT_EDGE]).forEach((edge) => {
+      const at = gfx % 2 ? [x * 16 + edge, y * 16 + STATION_LAMP] : [x * 16 + STATION_LAMP, y * 16 + edge];
+      out.push({ x: at[0], y: at[1], z, tx: Math.floor(at[0] / 16), ty: Math.floor(at[1] / 16), station: true });
+    });
+  }
+  return out;
+}
+
+/* The towns' lamps, the docks' at each corner of their piers (ports.js)
+ * and the railway stations', as { x, y, z, tx, ty }: world point and tile. */
 export function townLamps(world) {
   const out = [], size = world.size;
   for (let t = 0; t < size * size; t++) {
@@ -149,7 +176,7 @@ export function townLamps(world) {
       out.push({ x: tx * 16 + i, y: ty * 16 + j, z: PIER_DECK + LAMP_HEIGHT, tx, ty });
     });
   });
-  return out;
+  return out.concat(stationLamps(world));
 }
 
 /* How far a lamp's light reaches, in world units, and how it falls off.

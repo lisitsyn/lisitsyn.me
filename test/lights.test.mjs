@@ -58,7 +58,15 @@ test("towns have a lamp on every other paved road tile, above the road, and the 
   assert.ok(w.ports.length > 0, "a dock");
   const onPiers = lamps.filter((l) => w.isPier(l.tx + l.ty * w.size));
   assert.equal(onPiers.length, 4 * w.ports.length, "four on each pier");
+  const onPlatforms = lamps.filter((l) => l.station);
+  assert.ok(w.railStations.length > 0, "a railway station");
+  assert.equal(onPlatforms.length, 7 * w.railStations.length, "on both sides of each station's four tiles, but for its building");
+  for (const l of onPlatforms) {
+    const beside = [[0, 0], [-1, 0], [0, -1]].filter(([i, j]) => w.station[l.tx + i + (l.ty + j) * w.size] >= 0);
+    assert.ok(beside.length > 0, `at a platform, ${l.x},${l.y}`);
+  }
   for (const l of lamps) {
+    if (l.station) continue;
     const t = l.tx + l.ty * w.size;
     if (w.isPier(t)) {
       assert.ok(l.x > l.tx * 16 && l.x < l.tx * 16 + 16 && l.y > l.ty * 16 && l.y < l.ty * 16 + 16 && l.z > 0, "over the pier");

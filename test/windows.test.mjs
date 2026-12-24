@@ -4,6 +4,7 @@ import { WINDOW_COLOURS, factoryBeacons, markPanes } from "../assets/js/render/c
 import { WINDOW_ALPHA } from "../assets/js/render/shaders/citylights.js";
 import { AIRPORT_BUILDINGS } from "../assets/js/world/airport.js";
 import { FACTORY_BUILDINGS, factoryMethods } from "../assets/js/world/factories.js";
+import { STATION_BUILDINGS } from "../assets/js/world/rails.js";
 import { TOWN_DATA } from "../assets/js/world/towndata.js";
 import { World } from "../assets/js/world/world.js";
 
@@ -59,4 +60,15 @@ test("the airport's cells whose windows are marked all stand on it, and none is 
     assert.ok(stand.has(cell.join()), `${cell} stands on the airport`);
     assert.ok(!flat.has(cell.join()));
   });
+});
+
+test("the stations' windows are marked in their buildings' cells alone", () => {
+  const world = new World(3, TOWN_DATA), cells = new Set();
+  for (let t = 0; t < world.size * world.size; t++) {
+    if (world.station[t] < 2) continue;
+    world.stationRearSprites(t % world.size, Math.floor(t / world.size), 0).forEach((e) => { cells.add(e.slice(1, 5).join()); });
+  }
+  assert.ok(cells.size > 0);
+  const marked = STATION_BUILDINGS.map((c) => c.join());
+  for (const c of cells) assert.ok(marked.includes(c), c);
 });
