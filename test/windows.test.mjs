@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { WINDOW_COLOURS, markPanes } from "../assets/js/render/citylights.js";
+import { WINDOW_COLOURS, factoryBeacons, markPanes } from "../assets/js/render/citylights.js";
 import { WINDOW_ALPHA } from "../assets/js/render/shaders/citylights.js";
 import { FACTORY_BUILDINGS, factoryMethods } from "../assets/js/world/factories.js";
+import { TOWN_DATA } from "../assets/js/world/towndata.js";
+import { World } from "../assets/js/world/world.js";
 
 const MARK = Math.round(WINDOW_ALPHA * 255), W = 6, H = 3, BRICK = [140, 80, 60];
 
@@ -30,5 +32,16 @@ test("the cells whose windows are marked are the factories' buildings, in every 
       const [[, x, y, w, h]] = factoryMethods.factorySprites.call({ factoryTile: [colour * 4 + k], size: 1 }, 0, 0, 0);
       assert.deepEqual(FACTORY_BUILDINGS[colour * 3 + k], [x, y, w, h]);
     }
+  }
+});
+
+test("every factory has a beacon on each of its nine chimneys, one building's blinking together", () => {
+  const world = new World(3, TOWN_DATA), beacons = factoryBeacons(world);
+  assert.ok(world.factories.length > 0);
+  assert.equal(beacons.length, world.factories.length * 9);
+  for (let i = 0; i < beacons.length; i += 3) {
+    const [a, b, c] = beacons.slice(i, i + 3);
+    assert.ok(a.phase === b.phase && b.phase === c.phase);
+    assert.equal(world.factoryTile[a.tx + a.ty * world.size] % 4, 0);
   }
 });

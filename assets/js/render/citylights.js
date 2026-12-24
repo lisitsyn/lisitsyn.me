@@ -24,7 +24,7 @@
 import { MODE_NIGHT, isOn } from "../page/settings.js";
 import { blinkOn, lightSprite } from "../vehicles/lights.js";
 import { ATLAS_FACTORY } from "../world/map.js";
-import { FACTORY_BUILDINGS } from "../world/factories.js";
+import { FACTORY_BUILDINGS, FACTORY_CHIMNEYS } from "../world/factories.js";
 import { NO_TREE } from "../world/trees.js";
 import { CRANE_TIPS, LAMP_INSET, PIER_DECK } from "../world/ports.js";
 import { POWER_BEACONS, POWER_TILE, powerBuildingSprite } from "../world/power.js";
@@ -308,8 +308,8 @@ export function runwayLights(seconds) {
 
 export const cityLightMethods = {};
 
-/* The runway's lights, and at night the lamps and the power stations'
- * and the docks' cranes' beacons, on screen as entries like vehicleSprites()' in viewport.js,
+/* The runway's lights, and at night the lamps and the power stations',
+ * the factories' and the docks' cranes' beacons, on screen as entries like vehicleSprites()' in viewport.js,
  * lit (drawn as bright as HDR goes, among the vehicles by depth); the
  * runway's, set in the ground, flush: under every vehicle, so aircraft
  * on the runway cover them. */
@@ -332,9 +332,9 @@ cityLightMethods.lampSprites = function () {
     const p = this.nearCamera(l.x, l.y);
     light(p[0], p[1], l.z, LAMP_COLOURS);
   });
-  /* The power stations' beacons, in screen pixels from the map origin at
-   * 1x, high on their chimneys, and the cranes': over every vehicle. */
-  if (!this.beacons) this.beacons = powerBeacons(this.world).concat(craneBeacons(this.world));
+  /* The power stations' and the factories' beacons, in screen pixels from
+   * the map origin at 1x, high on their chimneys, and the cranes': over every vehicle. */
+  if (!this.beacons) this.beacons = powerBeacons(this.world).concat(factoryBeacons(this.world), craneBeacons(this.world));
   this.beacons.forEach((b) => {
     if (!blinkOn(b.phase)) return;
     const o = this.originAtScreen(b.u, b.v), px = o[0] + b.u * s, py = o[1] + b.v * s;
@@ -351,6 +351,20 @@ function craneBeacons(world) {
     const e = world.dockSprites(x, y, 0)[0], spot = CRANE_TIPS[world.dockSpriteId(x, y)];
     return { u: e[5] + spot[0], v: e[6] + spot[1], tx: x, ty: y, phase: ((x * 11 + y * 5) % 10) / 10 };
   });
+}
+
+/* Where the beacons on the factories' chimneys are (FACTORY_CHIMNEYS in
+ * factories.js), as powerBeacons() has the power stations'; those of one
+ * building blink together. */
+export function factoryBeacons(world) {
+  const out = [], size = world.size;
+  for (let t = 0; world.factoryTile && t < size * size; t++) {
+    const k = world.factoryTile[t];
+    if (k < 0 || k >= POWER_TILE || k % 4) continue;
+    const x = t % size, y = (t - x) / size, [e] = world.factorySprites(x, y, world.tileHeight(x, y)), phase = ((x * 3 + y * 7) % 10) / 10;
+    FACTORY_CHIMNEYS.forEach((spot) => { out.push({ u: e[5] + spot[0], v: e[6] + spot[1], tx: x, ty: y, phase }); });
+  }
+  return out;
 }
 
 /* Where the power stations' beacons are (POWER_BEACONS in power.js), as

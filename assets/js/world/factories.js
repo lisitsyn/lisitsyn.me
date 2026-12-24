@@ -25,6 +25,9 @@ const FACTORY_SPRITES = {"2146":[0,64,31,-31,0],"2147":[66,64,31,-31,0],"2148":[
 const CELL_H = 90, COLOURS = 4;
 /* Industry tiles 39 to 42 finished: their yard and the building on it. */
 const YARD = 2146, BUILDING = 2150;
+/* At night a red light blinks on top of each chimney: where, in the
+ * sprite's pixels, on the building of tile 39. */
+export const FACTORY_CHIMNEYS = [[39, 1], [25, 5], [31, 15]];
 /* The buildings' cells in the atlas, in every colour, as [x, y, w, h]. */
 export const FACTORY_BUILDINGS = Array.from({ length: COLOURS * 3 }, (_, i) => {
   const [x, w, h] = FACTORY_SPRITES[BUILDING + i % 3];
