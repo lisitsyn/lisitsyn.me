@@ -22,7 +22,7 @@ test: ## Run the tests of the map generator and the identify function
 
 build: ## Build the committed site into build/, styles inlined into the pages, scripts bundled
 	rm -rf build && mkdir build
-	git archive HEAD -- '*.html' favicon.ico apple-touch-icon.png robots.txt sitemap.xml assets css | tar -x -C build
+	git archive HEAD -- '*.html' favicon.ico apple-touch-icon.png robots.txt sitemap.xml assets css ':(exclude)*.md' | tar -x -C build
 	python3 -I tools/build_site.py build
 
 init: ## Initialize Terraform
