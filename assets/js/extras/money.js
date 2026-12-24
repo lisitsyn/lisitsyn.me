@@ -52,7 +52,7 @@ const glyphSheets = {};
 
 export function glyphSheet(colour) {
   if (glyphSheets[colour]) return glyphSheets[colour];
-  const c = document.createElement("canvas"), ctx = c.getContext("2d");
+  const c = document.createElement("canvas"), ctx = c.getContext("2d", { willReadFrequently: true });
   ctx.font = TEXT_FONT;
   let glyphs = {}, x = 0;
   for (let k = 0; k < TEXT_CHARS.length; k++) {

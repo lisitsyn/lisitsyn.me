@@ -128,9 +128,15 @@ const LAMP_REACH = 18, LAMP_FALLOFF = 1.5, AIRPORT_FLOOD = 0.45, AIRPORT_TILES =
  * corners of the map's tiles but its last row and column (which are its
  * first again), its height in levels, how much the lamps light it and
  * how deep in forest it is (forestShade()), each 0 to 255: RGBA, n by n,
- * A unused. */
+ * A unused. Made once a world: the WebGL and WebGPU renderers and
+ * cityGlow() share it. */
 export const GROUND_TEXEL = 4;
+const texelsMade = new WeakMap();
 export function groundTexels(world) {
+  if (!texelsMade.has(world)) texelsMade.set(world, makeGroundTexels(world));
+  return texelsMade.get(world);
+}
+function makeGroundTexels(world) {
   const n = world.size - 1, out = new Uint8Array(n * n * GROUND_TEXEL), light = new Float32Array(n * n), forest = forestShade(world);
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
@@ -204,9 +210,15 @@ export function forestShade(world) {
  * country and the mansions' parks, generateCountryHouses() in towns.js),
  * spread GLOW_SPREAD tiles each way by
  * two box blurs, and scaled so GLOW_FULL of it is the brightest. As
- * { data, n }: n by n, R8, per tile corner as groundTexels(). */
+ * { data, n }: n by n, R8, per tile corner as groundTexels(), and made
+ * once a world as they are. */
 const HOUSE_GLOW = 0.5, GLOW_SPREAD = 3, GLOW_FULL = 2.5;
+const glowMade = new WeakMap();
 export function cityGlow(world) {
+  if (!glowMade.has(world)) glowMade.set(world, makeCityGlow(world));
+  return glowMade.get(world);
+}
+function makeCityGlow(world) {
   let n = world.size - 1, texels = groundTexels(world), field = new Float32Array(n * n);
   for (let k = 0; k < n * n; k++) field[k] = texels[k * GROUND_TEXEL + 1] / 255;
   const houses = world.town ? world.town.houses : [];
@@ -226,10 +238,12 @@ export function cityGlow(world) {
 /* field averaged over r either way along (dx, dy), wrapping. */
 function boxBlur(field, n, dx, dy, r) {
   const out = new Float32Array(n * n);
+  /* Coordinate c, from -r to n + r - 1, wrapped, is wrap[c + r]. */
+  const wrap = Int32Array.from({ length: n + 2 * r }, (_, c) => (c - r + n) % n);
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
       let sum = 0;
-      for (let i = -r; i <= r; i++) sum += field[((x + i * dx) % n + n) % n + (((y + i * dy) % n + n) % n) * n];
+      for (let i = -r; i <= r; i++) sum += field[wrap[x + i * dx + r] + wrap[y + i * dy + r] * n];
       out[x + y * n] = sum / (2 * r + 1);
     }
   }
