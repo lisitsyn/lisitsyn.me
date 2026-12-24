@@ -14,6 +14,7 @@ import { catMethods } from "../extras/cat.js";
 import { courierMethods } from "../extras/courier.js";
 import { townNameMethods } from "../extras/townnames.js";
 import { ATLAS_TERRAIN, ATLAS_TREES } from "../world/map.js";
+import { SPRITE_FIELDS, tileSprites } from "../world/tiles.js";
 import { MODE_NIGHT, NIGHT_VEIL, SHOW_ROAD_VEHICLES, SHOW_SHIPS, SHOW_TRAINS, SHOW_TREES, isOn } from "../page/settings.js";
 import { cpu, frame as profileFrame, now as profileNow } from "./profile.js";
 import { helicopterMethods } from "../vehicles/helicopter.js";
@@ -48,7 +49,6 @@ const IDLE_AFTER_MS = 3000, IDLE_FRAME_MS = 1000 / 30;
 const FRAME_SLACK_MS = 4;
 /* How fast everything moves, against real time. */
 const PACE = 0.75;
-const SPRITE_FIELDS = 8;
 /* Sprites one after another in the list are side by side on the map, so
  * runs of RUN_SPRITES of them, with the rectangle each fits in, let
  * drawGroundIn() pass over most of the map at once. */
@@ -112,58 +112,9 @@ export class Viewport {
     this.water = null;
     this.pause.onChange(() => { this.updateMode(); });
     document.addEventListener("visibilitychange", () => { this.updateMode(); });
-    this.cacheTiles();
+    /* sprites, groundEnd, bounds, parentStart and parentEnd (world/tiles.js). */
+    Object.assign(this, world.tiles || tileSprites(world));
     this.findMerchants();
-  }
-
-  /* Precompute every sprite to draw: each tile's ground sprite, then the
-   * station platforms, airport buildings, trees and buildings standing on the tiles, all back
-   * to front. parentStart and parentEnd hold where each tile's trees and
-   * buildings are in sprites, for drawing them again over vehicles behind
-   * them; groundEnd is where the ground sprites end, and bounds is the
-   * screen rectangle all sprites fit in, from the map origin at 1x. */
-  cacheTiles() {
-    const w = this.world, n = w.size - 1;
-    const ground = [], parents = [];
-    const start = new Int32Array(w.size * w.size), end = new Int32Array(w.size * w.size);
-    /* Back to front: increasing x + y. */
-    for (let sum = 0; sum <= 2 * (n - 1); sum++) {
-      for (let x = Math.max(0, sum - (n - 1)); x <= Math.min(sum, n - 1); x++) {
-        const y = sum - x;
-        const sz = w.slope(x, y);
-        ground.push(w.groundSprite(x, y, sz[0], sz[1]));
-        ground.push(...w.quaySprites(x, y, sz[1]));
-        ground.push(...w.railJunctionSprites(x, y, (y - x) * 32, (x + y) * 16 - sz[1] * 8));
-        ground.push(...w.airportFlatSprites(x, y, sz[1]));
-        start[x + y * w.size] = parents.length;
-        parents.push(...w.stationFrontSprites(x, y));
-        parents.push(...w.stationRearSprites(x, y, sz[1]));
-        parents.push(...w.airportSprites(x, y, sz[1]));
-        parents.push(...w.factorySprites(x, y, sz[1]));
-        parents.push(...w.stopSprites(x, y, sz[1]));
-        parents.push(...w.dockSprites(x, y, sz[1]));
-        parents.push(...w.rollSprites(x, y));
-        parents.push(...w.treeSprites(x, y, sz[0], sz[1]));
-        parents.push(...w.houseSprites(x, y, sz[1]));
-        end[x + y * w.size] = parents.length;
-      }
-    }
-    this.sprites = new Int32Array((ground.length + parents.length) * SPRITE_FIELDS);
-    let lo = [Infinity, Infinity], hi = [-Infinity, -Infinity];
-    const tileOf = new Int32Array(parents.length);
-    for (let t = 0; t < w.size * w.size; t++) {
-      for (let i = start[t]; i < end[t]; i++) tileOf[i] = t % w.size + Math.floor(t / w.size);
-    }
-    ground.concat(parents).forEach((e, i) => {
-      this.sprites.set(e, i * SPRITE_FIELDS);
-      this.sprites[i * SPRITE_FIELDS + 7] = i < ground.length ? -1 : tileOf[i - ground.length];
-      lo = [Math.min(lo[0], e[5]), Math.min(lo[1], e[6])];
-      hi = [Math.max(hi[0], e[5] + e[3]), Math.max(hi[1], e[6] + e[4])];
-    });
-    this.groundEnd = ground.length * SPRITE_FIELDS;
-    this.bounds = [lo[0], lo[1], hi[0] - lo[0], hi[1] - lo[1]];
-    this.parentStart = start.map((i) => (ground.length + i) * SPRITE_FIELDS);
-    this.parentEnd = end.map((i) => (ground.length + i) * SPRITE_FIELDS);
   }
 
   /* The runs of sprites (RUN_SPRITES) from index `from` to `to`, as

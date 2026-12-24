@@ -551,13 +551,17 @@ function reflectionHeight(h) {
   return h + Math.ceil(h * REFLECTION_STRETCH) + 1;
 }
 
-shipMethods.attachShips = function (sprites) {
+/* What is drawn from the ships' sheet, before attachShips(). */
+shipMethods.attachShipSheets = function (sprites) {
   this.shipSprites = sprites;
   this.shipReflections = reflections(sprites);
   this.shipWindowSheet = litWindows(sprites, PASSENGER_SHIPS, SHIP_CELL_H);
   /* Where each type's lights go (lights.js), from its view sailing E. */
   const pix = sheetPixels(sprites);
   this.shipLightPlans = SHIP_VIEWS.map((views, type) => shipLightPlan(pix, SHIP_LIGHT_VIEW * SHIP_CELL_W, type * SHIP_CELL_H, views[SHIP_LIGHT_VIEW][0], views[SHIP_LIGHT_VIEW][1]));
+};
+
+shipMethods.attachShips = function () {
   const w = this.world, tiles = [];
   for (let t = 0; t < w.ground.length; t++) {
     const x = t % w.size, y = Math.floor(t / w.size);

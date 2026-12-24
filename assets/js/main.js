@@ -21,6 +21,7 @@ import { startAnalytics } from "./page/analytics.js";
 import { attachNews } from "./page/news.js";
 import { attachOrders } from "./page/orders.js";
 import { attachPilot } from "./page/pilot.js";
+import { nextTask } from "./page/tasks.js";
 import { attachToolbar } from "./page/toolbar.js";
 import { keepWindows, keptWindows } from "./page/keep.js";
 import { CAT_URL } from "./extras/cat.js";
@@ -223,12 +224,14 @@ function loadImage(url) {
 
 /* Startup: LOADING while the sprite sheets download and the world is
  * generated (world/early.js), then the page RUNNING. If any of them fails,
- * the page stays on its black background. */
-function start() {
+ * the page stays on its black background. It goes a task at a time
+ * (nextTask()), so none of them holds the page up for long. */
+async function start() {
   const loadTag = startAnalytics();
   /* After the new map button, the windows as they were (keep.js). */
   const kept = keptWindows();
   attachToolbar(kept);
+  await nextTask();
   attachClock(document.getElementById("statusbar-date"), document.getElementById("clock"));
   const news = attachNews(kept);
   attachHdrPortrait(document.querySelector("#bio .manager img"));
@@ -245,7 +248,7 @@ function start() {
   ]);
   /* Begun by the script at the top of index.html, which picked the seed. */
   const early = window.earlyWorld || { seed: seedFromUrl(), made: null };
-  Promise.all([images, earlyWorld(early.made, early.seed, TOWN_DATA, images)]).then(([loaded, { world, software }]) => {
+  Promise.all([images, earlyWorld(early.made, early.seed, TOWN_DATA, images)]).then(async ([loaded, { world, software }]) => {
     /* The power stations' sprites go below the factories' (power.js). */
     const power = loaded.pop();
     loaded[5] = withPowerSprites(loaded[5], power);
@@ -279,16 +282,23 @@ function start() {
     const orders = attachOrders(news, document.getElementById("courier-arrow"), document.getElementById("statusbar-money"), view);
     const pilot = attachPilot(document.getElementById("pilot"), view, orders && orders.hide);
     attachPanning(canvas, view, pilot, orders);
+    await nextTask();
     startFlights(view);
     startMoney(view);
     startTownNames(view);
     startTrucks(view);
     startShips(view);
     startTrains(view);
+    await nextTask();
     if (!prefersReducedMotion()) startSeagulls(view);
     startCat(view, top, bottom);
     attachMinimap(document.getElementById("minimap"), document.getElementById("map-button"), view, !!kept && kept.minimap);
   });
+}
+
+/* Once TEXT_FONT has loaded, or failed to, a task of its own. */
+function textFont() {
+  return (document.fonts?.load ? document.fonts.load(TEXT_FONT) : Promise.resolve()).then(nextTask, nextTask);
 }
 
 /* Show a CPM and a GMV every second while the page is visible and running. */
@@ -299,33 +309,29 @@ function startMoney(view) {
       if (view.canSpawn()) view.showMoney();
     }, MONEY_INTERVAL);
   }
-  if (document.fonts?.load) document.fonts.load(TEXT_FONT).then(run, run);
-  else run();
+  textFont().then(run);
 }
 
 /* The gulls' calls are drawn in TEXT_FONT, so they start once it has loaded. */
 function startSeagulls(view) {
   view.attachSeagulls();
   function run() { view.gullsCall = true; }
-  if (document.fonts?.load) document.fonts.load(TEXT_FONT).then(run, run);
-  else run();
+  textFont().then(run);
 }
 
 /* The town names are drawn in TEXT_FONT, so wait for it; they show
  * with reduced motion too. */
 function startTownNames(view) {
   function run() { view.attachTownNames(); }
-  if (document.fonts?.load) document.fonts.load(TEXT_FONT).then(run, run);
-  else run();
+  textFont().then(run);
 }
 
 /* The mail truck's sign is drawn in TEXT_FONT, so wait for it too. */
 function startTrucks(view) {
   if (prefersReducedMotion()) return;
-  const font = document.fonts?.load ? document.fonts.load(TEXT_FONT).catch(() => {}) : null;
   /* The trucks go out without the cyclists if their sprite fails to load. */
   const cyclists = loadImage(CYCLISTS_URL).catch(() => null);
-  Promise.all([loadImage(TRUCKS_URL), cyclists, font]).then((loaded) => { view.attachTrucks(loaded[0], loaded[1]); });
+  Promise.all([loadImage(TRUCKS_URL), cyclists, textFont()]).then((loaded) => { view.attachTrucks(loaded[0], loaded[1]); });
 }
 
 function startTrains(view) {
@@ -338,7 +344,11 @@ function startTrains(view) {
 function startShips(view) {
   if (prefersReducedMotion()) return;
   const sprites = new Image();
-  sprites.onload = function () { view.attachShips(sprites); };
+  sprites.onload = async function () {
+    view.attachShipSheets(sprites);
+    await nextTask();
+    view.attachShips();
+  };
   sprites.src = SHIPS_URL;
 }
 

@@ -316,7 +316,7 @@ const UNIT_ORDER = UNIT_LAND + 1, UNIT_VEHICLES = UNIT_ORDER + 1, UNIT_VEHICLE_L
 /* A WebGL 2 canvas that draws the ground with the sea on it, or null
  * without WebGL 2 on a GPU (drawsInSoftware()) or float render targets
  * (EXT_color_buffer_float). The
- * ground is drawn from `sprites` (Viewport.prototype.cacheTiles()), the
+ * ground is drawn from `sprites` (tileSprites() in world/tiles.js), the
  * ground sprites ending at groundEnd, out of `atlases`. Its context can
  * be lost at any time (the GPU is reset, or the browser reclaims it),
  * after which shader.lost is true. */

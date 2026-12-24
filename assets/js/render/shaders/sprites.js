@@ -17,7 +17,7 @@ import { WINDOW_ALPHA } from "./citylights.js";
 /* The ground: each ground sprite, then each tree and building, of every
  * copy of the map in view, as Viewport.prototype.drawGround() draws them
  * into a canvas, but from a list of them kept on the GPU (the viewport's
- * sprites, see cacheTiles()), so moving the camera only moves where they
+ * sprites, see world/tiles.js), so moving the camera only moves where they
  * are drawn from. Each sprite is two triangles, six vertices; its pixels
  * are fetched from its atlas as they are, as OpenGFX sprites are either
  * opaque or clear. Rows are as in a canvas: row 0 at the top. Each pixel
