@@ -49,6 +49,10 @@ const FRAME_SLACK_MS = 4;
 /* How fast everything moves, against real time. */
 const PACE = 0.75;
 const SPRITE_FIELDS = 8;
+/* Sprites one after another in the list are side by side on the map, so
+ * runs of RUN_SPRITES of them, with the rectangle each fits in, let
+ * drawGroundIn() pass over most of the map at once. */
+const RUN_SPRITES = 32, RUN_FIELDS = 6;
 /* Trees and buildings up to this many tiles away from a vehicle, in x and
  * in y, can hide it; the tallest OpenGFX houses reach about 3 tiles up. */
 const OCCLUDER_REACH = 4;
@@ -84,9 +88,12 @@ export class Viewport {
     this.shown = false;
     /* Called once the first frame is drawn, if set. */
     this.onShown = null;
-    /* Without WebGL (see waterMethods.attachWater()), terrain is drawn once
-     * per camera move into this canvas; frames copy it. */
+    /* Without WebGL (see waterMethods.attachWater()), terrain is drawn
+     * into this canvas, and what a camera move brings into view added to it
+     * (drawGround()); frames copy it. groundOrigin is the map's origin it
+     * is drawn for, null when all of it must be drawn anew. */
     this.ground = document.createElement("canvas");
+    this.groundOrigin = null;
     this.groundDirty = true;
     this.aircraft = [];
     /* Contrails, which outlast their aircraft, and the time they age by. */
@@ -159,6 +166,24 @@ export class Viewport {
     this.parentEnd = end.map((i) => (ground.length + i) * SPRITE_FIELDS);
   }
 
+  /* The runs of sprites (RUN_SPRITES) from index `from` to `to`, as
+   * RUN_FIELDS numbers each: where it starts and ends in sprites, and its
+   * left, top, right and bottom, from the map origin at 1x. */
+  spriteRuns(from, to) {
+    const t = this.sprites, step = RUN_SPRITES * SPRITE_FIELDS, out = [];
+    for (let start = from; start < to; start += step) {
+      const end = Math.min(start + step, to), box = [Infinity, Infinity, -Infinity, -Infinity];
+      for (let i = start; i < end; i += SPRITE_FIELDS) {
+        box[0] = Math.min(box[0], t[i + 5]);
+        box[1] = Math.min(box[1], t[i + 6]);
+        box[2] = Math.max(box[2], t[i + 5] + t[i + 3]);
+        box[3] = Math.max(box[3], t[i + 6] + t[i + 4]);
+      }
+      out.push(start, end, ...box);
+    }
+    return Int32Array.from(out);
+  }
+
   resize() {
     const dpr = pixelRatio();
     const cssW = windowWidth(), cssH = windowHeight();
@@ -168,6 +193,7 @@ export class Viewport {
     /* WebGL draws the ground without it. */
     this.ground.width = this.water ? 1 : this.canvas.width;
     this.ground.height = this.water ? 1 : this.canvas.height;
+    this.groundOrigin = null;
     /* Whole device pixels per sprite pixel keeps the pixel art crisp. */
     this.scale = Math.max(1, Math.round(dpr));
     this.wrap();
@@ -265,6 +291,12 @@ export class Viewport {
     this.requestFrame();
   }
 
+  /* What the ground shows has changed, not just where the camera is. */
+  redrawGround() {
+    this.groundOrigin = null;
+    this.invalidate();
+  }
+
   requestFrame() {
     if (this.framePending) return;
     this.framePending = true;
@@ -307,31 +339,68 @@ export class Viewport {
     return out.sort((a, b) => a[0] + a[1] - b[0] - b[1]);
   }
 
-  /* Ground sprites first, then trees and buildings on top of them, as
-   * OpenTTD draws parent sprites after the ground (ViewportDrawParentSprites()),
-   * each layer in every copy of the map in view. */
+  /* How far, in canvas pixels, the ground drawn for map origin `from` has
+   * to move to show the map from `to`: to the nearest copy of it, as the
+   * camera jumps back a period when it leaves the map (wrap()). */
+  groundShift(from, to) {
+    const P = this.period() * this.scale, dx = to[0] - from[0], dy = to[1] - from[1];
+    const m = Math.round((dy / P + dx / (2 * P)) / 2), k = Math.round((dy / P - dx / (2 * P)) / 2);
+    return [dx - (m - k) * 2 * P, dy - (m + k) * P];
+  }
+
+  /* Bring the ground up to date with the camera: moved as far as the
+   * camera has, with only the strips that come into view along its edges
+   * drawn, or all of it when it changed or none of it stays in view. */
   drawGround() {
+    const w = this.ground.width, h = this.ground.height, o = this.origin();
+    const [dx, dy] = this.groundOrigin ? this.groundShift(this.groundOrigin, o) : [w, h];
+    this.groundOrigin = o;
+    this.groundDirty = false;
+    if (Math.abs(dx) >= w || Math.abs(dy) >= h) {
+      this.drawGroundIn(0, 0, w, h);
+      return;
+    }
+    if (!dx && !dy) return;
+    this.ground.getContext("2d").drawImage(this.ground, dx, dy);
+    if (dx) this.drawGroundIn(dx > 0 ? 0 : w + dx, 0, Math.abs(dx), h);
+    if (dy) this.drawGroundIn(0, dy > 0 ? 0 : h + dy, w, Math.abs(dy));
+  }
+
+  /* Draw the ground inside one rectangle of its canvas. Ground sprites
+   * first, then trees and buildings on top of them, as OpenTTD draws parent
+   * sprites after the ground (ViewportDrawParentSprites()), each layer in
+   * every copy of the map in view. */
+  drawGroundIn(left, top, width, height) {
     const ctx = this.ground.getContext("2d"), s = this.scale, t = this.sprites;
-    const w = this.ground.width, h = this.ground.height;
+    const right = left + width, bottom = top + height;
     const atlases = this.atlases.slice();
     atlases[ATLAS_TERRAIN] = this.terrainAtlas();
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(left, top, width, height);
+    ctx.clip();
     ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = "#000";
-    ctx.fillRect(0, 0, w, h);
+    ctx.fillRect(left, top, width, height);
     const copies = this.copiesInView().map((c) => this.copyOrigin(c[0], c[1]));
     const trees = isOn(SHOW_TREES);
-    [[0, this.groundEnd], [this.groundEnd, t.length]].forEach((layer) => {
+    /* Made when first needed: the GPU draws the ground without them. */
+    if (!this.runs) this.runs = [this.spriteRuns(0, this.groundEnd), this.spriteRuns(this.groundEnd, t.length)];
+    this.runs.forEach((runs) => {
       copies.forEach((o) => {
-        for (let i = layer[0]; i < layer[1]; i += SPRITE_FIELDS) {
-          if (!trees && t[i] === ATLAS_TREES) continue;
-          const sw = t[i + 3], sh = t[i + 4];
-          const dx = o[0] + t[i + 5] * s, dy = o[1] + t[i + 6] * s;
-          if (dx + sw * s < 0 || dx > w || dy + sh * s < 0 || dy > h) continue;
-          ctx.drawImage(atlases[t[i]], t[i + 1], t[i + 2], sw, sh, dx, dy, sw * s, sh * s);
+        for (let r = 0; r < runs.length; r += RUN_FIELDS) {
+          if (o[0] + runs[r + 4] * s <= left || o[0] + runs[r + 2] * s >= right || o[1] + runs[r + 5] * s <= top || o[1] + runs[r + 3] * s >= bottom) continue;
+          for (let i = runs[r]; i < runs[r + 1]; i += SPRITE_FIELDS) {
+            if (!trees && t[i] === ATLAS_TREES) continue;
+            const sw = t[i + 3], sh = t[i + 4];
+            const dx = o[0] + t[i + 5] * s, dy = o[1] + t[i + 6] * s;
+            if (dx + sw * s <= left || dx >= right || dy + sh * s <= top || dy >= bottom) continue;
+            ctx.drawImage(atlases[t[i]], t[i + 1], t[i + 2], sw, sh, dx, dy, sw * s, sh * s);
+          }
         }
       });
     });
-    this.groundDirty = false;
+    ctx.restore();
   }
 
   /* The sprites of the trucks, buses, ships, rail vehicles, signals and the

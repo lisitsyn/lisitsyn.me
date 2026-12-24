@@ -308,7 +308,7 @@ rollViewMethods.setRollAmount = function (amount) {
   this.rollAmount = amount;
   if (!this.water) {
     drawPoints(this.atlases[ATLAS_ROLL], amount);
-    this.groundDirty = true;
+    this.redrawGround();
   }
   this.requestFrame();
 };

@@ -268,8 +268,7 @@ function start() {
     }
     /* Trees may be hidden with reduced motion too, so the ground is drawn again on any change. */
     onEffectsChange(() => {
-      view.groundDirty = true;
-      view.requestFrame();
+      view.redrawGround();
     });
     const holster = document.getElementById("holster");
     const statusbar = document.getElementById("statusbar");
