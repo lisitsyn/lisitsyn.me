@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Deploy the committed site to https://lisitsyn.me.
 #
-# Builds the committed site into build/ (make build: the styles and scripts
-# inlined into the pages by tools/build_site.py) and uploads it through
+# Builds the committed site into build/ (make build: the styles inlined and
+# the scripts bundled by tools/build_site.py) and uploads it through
 # Terraform (aws_s3_object.website_files), so new files are created, changed
 # ones replaced and removed ones deleted, and the state matches what is live.
 # Then clears the CloudFront cache and checks every file served live is

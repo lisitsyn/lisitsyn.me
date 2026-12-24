@@ -1,13 +1,17 @@
-"""Inline the stylesheet and the scripts into the site's pages.
+"""Inline the stylesheet into the site's pages, and bundle their scripts.
 
 Rewrites every *.html in <site_dir> in place, so a page arrives in one
-request instead of one per stylesheet and module:
+request with all its windows need to show, and its scripts, with the
+map's images, five times as heavy, in a second one that does not hold
+them up:
 
   <link rel="stylesheet" href="...">     -> <style> with the file's text
   <link rel="modulepreload" href="...">  -> dropped
-  <script type="module" src="...">       -> one <script type="module"> with
-                                            the entry modules and everything
-                                            they import
+  <script type="module" src="...">       -> one <script type="module"> of a
+                                            file with the entry modules and
+                                            everything they import
+                                            (<page>.bundle.js), preloaded in
+                                            <head> at low priority
   <img src="/assets/images/x.png">,       -> a data: URL of the image as
   "/assets/images/x.png" in the scripts     lossless WebP (cwebp -exact, so
                                             canvas reads the same pixels),
@@ -35,12 +39,15 @@ on one line, from a path relative to the importing module (as
 cycles (the build fails otherwise); and no module reassigning what it
 exports, which is not checked (importers get a copy, not a live binding).
 
+The bundle's name carries no version, as the files' in general
+(terraform/main.tf), so a page from just before a deploy still finds it.
+
 The original files stay in <site_dir>, so pages still cached from before
 keep working.
 
 The stylesheet and the bundle are minified with esbuild: comments and
 whitespace go and local names get shorter (index.html: 912 KB to
-637 KB, or 401 KB to 353 KB with Brotli). Everything stays inline.
+637 KB, or 401 KB to 353 KB with Brotli, when all of it was inline).
 
 The bundle is checked with `node --check`, so the build fails rather
 than ship a page whose scripts do not parse.
@@ -160,8 +167,7 @@ def bundle(js_dir, entries):
                    f"{head}{sources[name]}return {{ {exported} }};\n}})();\n")
     code = minify("".join(out), "js")
     check_syntax(code)
-    # A "</script" anywhere in the code would end the inline script early.
-    return code.replace("</script", "<\\/script")
+    return code
 
 
 def minify(text, loader):
@@ -183,7 +189,7 @@ def check_syntax(code):
         path.write_text(code)
         result = subprocess.run(["node", "--check", str(path)], capture_output=True, text=True)
     if result.returncode:
-        sys.exit("the inlined scripts do not parse:\n" + result.stderr)
+        sys.exit("the bundled scripts do not parse:\n" + result.stderr)
 
 
 def build_worker(site_dir):
@@ -207,6 +213,10 @@ def build_page(page, site_dir, worker_url):
         if any(site_dir / Path(src).parent != js_dir for _, src in scripts):
             sys.exit(f"{page.name}: module scripts in more than one directory")
         code = inline_images(SCRIPT_IMAGE, bundle(js_dir, [Path(src).name for _, src in scripts]), site_dir)
+        name = f"{page.stem}.bundle.js"
+        (js_dir / name).write_text(code)
+        print(f"{name}: {len(code)} bytes")
+        url = f"/{js_dir.relative_to(site_dir)}/{name}"
         first = True
 
         def replace(m):
@@ -214,8 +224,9 @@ def build_page(page, site_dir, worker_url):
             if not first:
                 return ""
             first = False
-            return f'{m.group(1)}<script type="module">\n{code}</script>\n'
+            return f'{m.group(1)}<script type="module" src="{url}"></script>\n'
         html = MODULE_SCRIPT.sub(replace, html)
+        html = html.replace("</head>", f'  <link rel="modulepreload" href="{url}" fetchpriority="low">\n  </head>', 1)
     page.write_text(html)
     print(f"{page.name}: {len(html)} bytes")
 

@@ -204,8 +204,8 @@ function scrollsItself(el, dx, dy) {
   return false;
 }
 
-/* iOS Safari ignores user-scalable=no in the viewport meta tag; cancel its
- * pinch gestures so the page cannot be zoomed. */
+/* A pinch does not zoom the page, whose map fills the screen: touch-action
+ * in css/main.css says so, and for Safari its pinch gestures are cancelled. */
 function preventZoom() {
   ["gesturestart", "gesturechange", "gestureend"].forEach((type) => {
     document.addEventListener(type, (e) => { e.preventDefault(); }, { passive: false });

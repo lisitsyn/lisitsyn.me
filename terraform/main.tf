@@ -253,8 +253,8 @@ resource "aws_cloudfront_cache_policy" "website" {
   }
 }
 
-# Security headers on every response. The pages carry their scripts and
-# styles inline (tools/build_site.py) and images and fonts as data: URLs;
+# Security headers on every response. The pages carry their styles and a
+# few scripts inline (tools/build_site.py) and images and fonts as data: URLs;
 # the Google tag loads from googletagmanager.com and reports to Google
 # Analytics.
 resource "aws_cloudfront_response_headers_policy" "website" {
