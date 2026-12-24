@@ -4,6 +4,24 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 
+    <script>
+      /* Start generating the map in a worker while the rest of the page
+         arrives; main.js picks it up (world/early.js). The seed is the
+         address's, as ?seed=N, or a random one. */
+      try {
+        (function () {
+          var asked = /[?&]seed=(\d+)/.exec(location.search);
+          var early = window.earlyWorld = { seed: (asked ? parseInt(asked[1], 10) : Math.random() * 4294967296) >>> 0, made: null };
+          var worker = new Worker("/assets/js/world/worker.js", { type: "module" });
+          early.made = new Promise(function (resolve) {
+            worker.onmessage = function (e) { resolve(e.data); worker.terminate(); };
+            worker.onerror = worker.onmessageerror = function () { resolve(null); };
+          });
+          worker.postMessage(early.seed);
+        })();
+      } catch (e) {}
+    </script>
+
     <link rel="stylesheet" href="css/main.css">
     <link rel="icon" href="/favicon.ico" sizes="32x32 48x48">
     <link rel="icon" type="image/png" sizes="32x32" href="/assets/images/opengfx/favicon-32.png">

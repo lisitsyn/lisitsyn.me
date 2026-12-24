@@ -16,6 +16,12 @@ request instead of one per stylesheet and module:
   <link rel="preload" ... as="image">,   -> dropped, the images and fonts
   <link rel="preload" ... as="font">        are inline
 
+The worker that generates the map (WORKER) cannot be inline, as the
+site's Content-Security-Policy refuses blob: workers. It is bundled the
+same way into one file named by its contents, worker-<hash>.js, which the
+page asks for: a page and a worker from different deploys never meet, as
+the page finds no file and generates the map itself.
+
 Favicons and the link preview image stay URLs: browsers and crawlers ask
 for them on their own.
 
@@ -42,6 +48,7 @@ than ship a page whose scripts do not parse.
 Usage: python3 -I tools/build_site.py <site_dir>   (needs cwebp, esbuild and node)
 """
 import base64
+import hashlib
 import posixpath
 import re
 import shutil
@@ -59,6 +66,7 @@ EXPORT = re.compile(r"^export (const|let|class|function) ", re.M)
 ASSET_PRELOAD = re.compile(r'[ \t]*<link rel="preload" href="[^"]+" as="(image|font)"[^>]*>\n')
 FONT_URL = re.compile(r"url\((/assets/fonts/[^)]+\.woff2)\)")
 IMG_SRC = re.compile(r'(<img src=)"(/assets/images/[^"]+\.png)"')
+JS_DIR, WORKER = "assets/js", "world/worker.js"
 SCRIPT_IMAGE = re.compile(r'()"(/assets/images/[^"]+\.png)"')
 
 
@@ -178,8 +186,17 @@ def check_syntax(code):
         sys.exit("the inlined scripts do not parse:\n" + result.stderr)
 
 
-def build_page(page, site_dir):
-    html = page.read_text()
+def build_worker(site_dir):
+    """The worker as one script beside its source; returns its URL."""
+    code = bundle(site_dir / JS_DIR, [WORKER])
+    name = WORKER.replace(".js", f"-{hashlib.sha256(code.encode()).hexdigest()[:12]}.js")
+    (site_dir / JS_DIR / name).write_text(code)
+    print(f"{name}: {len(code)} bytes")
+    return f"/{JS_DIR}/{name}"
+
+
+def build_page(page, site_dir, worker_url):
+    html = page.read_text().replace(f'"/{JS_DIR}/{WORKER}"', f'"{worker_url}"')
     html = STYLESHEET.sub(lambda m: "<style>\n%s</style>" % minify(inline_fonts((site_dir / m.group(1)).read_text(), site_dir), "css"), html)
     html = MODULEPRELOAD.sub("", html)
     html = ASSET_PRELOAD.sub("", html)
@@ -210,8 +227,9 @@ def main(site_dir):
         sys.exit("esbuild not found (brew install esbuild)")
     if not shutil.which("node"):
         sys.exit("node not found (brew install node)")
+    worker_url = build_worker(site_dir)
     for page in sorted(site_dir.glob("*.html")):
-        build_page(page, site_dir)
+        build_page(page, site_dir, worker_url)
 
 
 if __name__ == "__main__":
