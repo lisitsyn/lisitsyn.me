@@ -1,7 +1,7 @@
 """Build the favicons linked from index.html from the manager's portrait.
 
 Crops assets/images/manager.png (tools/build_manager_portrait.py) to the
-face, inside its frame, and scales it to each size, each pixel the average
+whole head, from over the hair to the collar, and scales it to each size, each pixel the average
 of what it covers:
 
 - assets/images/favicon-<size>.png, in multiples of 48 px as Google Search
@@ -21,12 +21,29 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_manager_portrait import read_rgb_png  # noqa: E402
 from build_opengfx_atlas import png_chunk  # noqa: E402
 
-# The face in the portrait: its left, top and side, tight enough for the
-# eyes to show at 32 px.
-LEFT, TOP, SIDE = 8, 13, 76
+# The square of the portrait to show: its left, top and side, below the
+# frame's corners. It is wider than the portrait inside its frame, whose
+# columns are FIRST to LAST.
+LEFT, TOP, SIDE = -4, 5, 100
+FIRST, LAST = 2, 89
+# The shoulders meet the frame from this row down, SHOULDER_DROP rows lower
+# for each column out.
+SHOULDERS, SHOULDER_DROP = 97, 0.4
 SIZES = [32, 48, 96, 192]
 ICO_SIZES = [32, 48]
 TOUCH_SIZE = 180
+
+
+def pixel(pixels, x, y):
+    """The portrait's colour at column x, row y; beside it, the background
+    mirrored and the shoulders carried on down."""
+    out = max(FIRST - x, x - LAST, 0)
+    if not out:
+        return pixels[y][x]
+    edge, inward = (FIRST, 1) if x < FIRST else (LAST, -1)
+    if y >= SHOULDERS:
+        return pixels[max(SHOULDERS, round(y - out * SHOULDER_DROP))][edge]
+    return pixels[y][edge + inward * out]
 
 
 def spans(size):
@@ -40,7 +57,7 @@ def spans(size):
 
 
 def icon(pixels, size):
-    """The face as a size x size PNG, RGBA as icons inside favicon.ico must
+    """The head as a size x size PNG, RGBA as icons inside favicon.ico must
     be."""
     cover, area = spans(size), (SIDE / size) ** 2
     raw = bytearray()
@@ -48,7 +65,7 @@ def icon(pixels, size):
         raw.append(0)
         for cols in cover:
             for c in range(3):
-                total = sum(pixels[TOP + y][LEFT + x][c] * h * w for y, h in rows for x, w in cols)
+                total = sum(pixel(pixels, LEFT + x, TOP + y)[c] * h * w for y, h in rows for x, w in cols)
                 raw.append(min(255, round(total / area)))
             raw.append(255)
     return (

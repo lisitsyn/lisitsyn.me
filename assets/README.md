@@ -31,7 +31,7 @@ the fonts' author before relying on it.
 |---|---|
 | `images/cat.png`, `images/cyclists.png` | Not GPL. Made for this site with an image model, not from OpenGFX's sprites. No licence is given to reuse them. |
 | `images/manager.png` | A portrait of Sergey Lisitsyn. The green background and frame are from OpenGFX and stay under the GPL. No licence is given to reuse the portrait itself. |
-| `images/favicon-*.png` | The face from `images/manager.png`, under the same terms. |
+| `images/favicon-*.png` | The head from `images/manager.png`, under the same terms. |
 | `images/preview.jpg` | A picture of the site. The map, icons and lettering in it are under the licences above. No licence is given to reuse the portrait. |
 
 To reuse the map without these pictures, replace them with your own.
