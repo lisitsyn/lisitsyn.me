@@ -257,8 +257,10 @@ function start() {
     /* ?at=X,Y centres the view on tile X, Y (as tools/check_hdr.py --at). */
     const at = /[?&]at=(\d+),(\d+)/.exec(pageQuery());
     if (at) view.centreOn([+at[1], +at[2]]);
-    /* Without a GPU the map is drawn as it is with reduced motion, but moving. */
-    if (!prefersReducedMotion() && !software) {
+    /* Without a GPU the map is drawn as it is with reduced motion, but
+     * moving; ?gpu=0 shows it so anywhere. */
+    const noGpu = software || /[?&]gpu=0(&|$)/.test(pageQuery());
+    if (!prefersReducedMotion() && !noGpu) {
       view.attachWater(loaded[0]);
       /* ?profile=1 or sync times the WebGL renderer only, ?profile=frames
        * whichever draws (see profile.js). */
