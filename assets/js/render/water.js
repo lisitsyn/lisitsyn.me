@@ -20,6 +20,7 @@ import { ATLAS_RAIL, ATLAS_TERRAIN, ATLAS_TOWN, CELL_H, ROW_WATER } from "../wor
 import { cityGlow, groundTexels, markWindows } from "./citylights.js";
 import { CLOUD_MIDDLE, MAX_PUSHES, PUSH_LIFE } from "./shaders/clouds.js";
 import { cloudDrift, cloudKeys, cloudWindAt, makeClouds, setCones, setSky, skySeconds } from "./clouds.js";
+import { drawsInSoftware } from "./software.js";
 import { coastShaders } from "./shaders/beach.js";
 import { markBeach } from "./beach.js";
 import { RIPPLE_REACH } from "./shaders/grass.js";
@@ -313,7 +314,8 @@ const UNIT_COAST_ROWS = UNIT_ATLAS + 8, UNIT_COAST = UNIT_COAST_ROWS + 1, UNIT_C
 const UNIT_ORDER = UNIT_LAND + 1, UNIT_VEHICLES = UNIT_ORDER + 1, UNIT_VEHICLE_LAYER = UNIT_VEHICLES + 1, UNIT_REFLECT_PACK = UNIT_VEHICLE_LAYER + 1;
 
 /* A WebGL 2 canvas that draws the ground with the sea on it, or null
- * without WebGL 2 or float render targets (EXT_color_buffer_float). The
+ * without WebGL 2 on a GPU (drawsInSoftware()) or float render targets
+ * (EXT_color_buffer_float). The
  * ground is drawn from `sprites` (Viewport.prototype.cacheTiles()), the
  * ground sprites ending at groundEnd, out of `atlases`. Its context can
  * be lost at any time (the GPU is reset, or the browser reclaims it),
@@ -321,7 +323,7 @@ const UNIT_ORDER = UNIT_LAND + 1, UNIT_VEHICLES = UNIT_ORDER + 1, UNIT_VEHICLE_L
 function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   const canvas = document.createElement("canvas");
   const gl = canvas.getContext && canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: false });
-  if (!gl || !gl.getExtension("EXT_color_buffer_float")) return null;
+  if (!gl || drawsInSoftware(gl) || !gl.getExtension("EXT_color_buffer_float")) return null;
   const p3 = useDisplayP3(gl);
   const instanced = ["aPos", "aFrom", "aTo", "aMeta"], coastSources = coastShaders(MARK_TEST);
   const made = programs(gl, {
@@ -932,6 +934,33 @@ waterMethods.updateWater = function (dt) {
   if (this.water) this.water.ms += dt * 1000;
 };
 
+/* Give up drawing with the GPU: the ground is drawn into a canvas, and
+ * the sea is still, from then on. */
+waterMethods.dropWater = function () {
+  const water = this.water;
+  if (!water) return;
+  this.dropGpuWater();
+  water.shader.canvas.remove();
+  if (water.clouds) water.clouds.canvas.remove();
+  if (water.planes) water.planes.canvas.remove();
+  this.water = null;
+  /* The roll's picture, which the GPU drew itself, for drawGround(). */
+  this.setRollAmount(this.rollAmount || 0);
+  this.resize();
+  this.updateMode();
+};
+
+/* A frame came `ms` after the one before. SLOW_FRAMES in a row more than
+ * SLOW_FRAME_MS apart, and the GPU is given up as too slow for the map:
+ * two seconds or more at under 5 frames a second, which no passing
+ * hitch lasts. */
+export const SLOW_FRAME_MS = 200, SLOW_FRAMES = 10;
+waterMethods.noteFrame = function (ms) {
+  if (!this.water) return;
+  this.slowFrames = ms > SLOW_FRAME_MS ? (this.slowFrames || 0) + 1 : 0;
+  if (this.slowFrames >= SLOW_FRAMES) this.dropWater();
+};
+
 /* The terrain atlas to draw the ground with. */
 waterMethods.terrainAtlas = function () {
   if (this.water) return this.water.marked;
@@ -948,14 +977,7 @@ waterMethods.drawWater = function (vehicles) {
   const water = this.water;
   if (!water) return false;
   if (water.shader.lost) {
-    water.shader.canvas.remove();
-    if (water.clouds) water.clouds.canvas.remove();
-    if (water.planes) water.planes.canvas.remove();
-    this.water = null;
-    /* The roll's picture, which the GPU drew itself, for drawGround(). */
-    this.setRollAmount(this.rollAmount || 0);
-    this.resize();
-    this.updateMode();
+    this.dropWater();
     return false;
   }
   /* With ?profile=1, each part's JavaScript is timed (see profile.js). */

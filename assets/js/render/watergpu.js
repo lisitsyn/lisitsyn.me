@@ -485,17 +485,22 @@ gpuWaterMethods.useGpuWater = function (on) {
   this.groundDirty = true;
 };
 
+/* Take the WebGPU renderer away, if there is one, for WebGL to draw. */
+gpuWaterMethods.dropGpuWater = function () {
+  const g = this.gpuWater;
+  if (!g) return;
+  this.useGpuWater(false);
+  [g.canvas, g.clouds, g.planes].forEach((c) => { c.remove(); });
+  this.gpuWater = null;
+};
+
 /* Draw a frame with WebGPU, as drawWater() would with WebGL; false when
  * WebGPU is not drawing. If its device is lost, WebGL draws from then on. */
 gpuWaterMethods.drawGpuWater = function (copies, sky, vehicles, roll) {
   const g = this.gpuWater;
   if (!g || !g.active) return false;
   if (g.lost) {
-    this.useGpuWater(false);
-    g.canvas.remove();
-    g.clouds.remove();
-    g.planes.remove();
-    this.gpuWater = null;
+    this.dropGpuWater();
     return false;
   }
   g.render(this.canvas.width, this.canvas.height, this.origin(), copies, this.scale, this.water.ms / 1000, this.reflectionLayer(), sky, vehicles, roll, this.skySprites());

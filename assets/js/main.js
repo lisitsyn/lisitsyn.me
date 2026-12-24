@@ -245,7 +245,7 @@ function start() {
   ]);
   /* Begun by the script at the top of index.html, which picked the seed. */
   const early = window.earlyWorld || { seed: seedFromUrl(), made: null };
-  Promise.all([images, earlyWorld(early.made, early.seed, TOWN_DATA, images)]).then(([loaded, world]) => {
+  Promise.all([images, earlyWorld(early.made, early.seed, TOWN_DATA, images)]).then(([loaded, { world, software }]) => {
     /* The power stations' sprites go below the factories' (power.js). */
     const power = loaded.pop();
     loaded[5] = withPowerSprites(loaded[5], power);
@@ -257,7 +257,8 @@ function start() {
     /* ?at=X,Y centres the view on tile X, Y (as tools/check_hdr.py --at). */
     const at = /[?&]at=(\d+),(\d+)/.exec(pageQuery());
     if (at) view.centreOn([+at[1], +at[2]]);
-    if (!prefersReducedMotion()) {
+    /* Without a GPU the map is drawn as it is with reduced motion, but moving. */
+    if (!prefersReducedMotion() && !software) {
       view.attachWater(loaded[0]);
       /* ?profile=1 or sync times the WebGL renderer only, ?profile=frames
        * whichever draws (see profile.js). */

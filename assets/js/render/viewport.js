@@ -507,6 +507,7 @@ export class Viewport {
         return;
       }
       /* Everything moves at PACE of real time (the sky slower still, CLOUD_PACE in clouds.js). */
+      if (this.lastTick !== null) this.noteFrame(now - this.lastTick);
       const dt = this.lastTick === null ? 0 : Math.min((now - this.lastTick) / 1000, 0.1) * PACE;
       this.lastTick = now;
       const t = profileNow();

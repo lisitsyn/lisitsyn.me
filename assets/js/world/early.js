@@ -26,16 +26,17 @@ export function worldFrom(data, town) {
   return Object.assign(Object.create(World.prototype), data, { town });
 }
 
-/* A promise of the World of `seed`. `made` is a promise of its data from
- * the worker, or of null if that failed, or null without one; `ready` a
+/* A promise of { world, software }: the World of `seed`, and whether WebGL
+ * draws in software here, null if unknown. `made` is a promise of the
+ * worker's answer, or of null if it failed, or null without a worker; `ready` a
  * promise of the rest the page waits for, from when `patience` ms count. */
 export function earlyWorld(made, seed, town, ready, patience = WORKER_PATIENCE_MS) {
-  if (!made) return ready.then(() => new World(seed, town));
+  if (!made) return ready.then(() => ({ world: new World(seed, town), software: null }));
   let timer = null;
   const late = ready.then(() => new Promise((resolve) => { timer = setTimeout(() => { resolve(null); }, patience); }));
-  return Promise.race([made, late]).then((data) => {
-    /* Not left running if the data came while it was. */
+  return Promise.race([made, late]).then((answer) => {
+    /* Not left running if the answer came while it was. */
     late.then(() => { clearTimeout(timer); }, () => {});
-    return data ? worldFrom(data, town) : new World(seed, town);
+    return answer ? { world: worldFrom(answer.world, town), software: answer.software } : { world: new World(seed, town), software: null };
   });
 }
