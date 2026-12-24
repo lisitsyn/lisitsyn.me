@@ -25,6 +25,11 @@ const FACTORY_SPRITES = {"2146":[0,64,31,-31,0],"2147":[66,64,31,-31,0],"2148":[
 const CELL_H = 90, COLOURS = 4;
 /* Industry tiles 39 to 42 finished: their yard and the building on it. */
 const YARD = 2146, BUILDING = 2150;
+/* The buildings' cells in the atlas, in every colour, as [x, y, w, h]. */
+export const FACTORY_BUILDINGS = Array.from({ length: COLOURS * 3 }, (_, i) => {
+  const [x, w, h] = FACTORY_SPRITES[BUILDING + i % 3];
+  return [x, Math.floor(i / 3) * CELL_H, w, h];
+});
 
 /* _tile_table_factory: the two layouts, three blocks of the four tiles
  * 39 to 42 each, as [x, y, tile - 39]; and as makeLayout() has them. */

@@ -1,11 +1,11 @@
 /*
  * The towns' lights at night (MODE_NIGHT in settings.js): lit windows in
- * their buildings and street lamps along their roads.
+ * their buildings and the factories, and street lamps along their roads.
  *
  * Windows are the glass of the OpenGFX buildings, the blue-greys of
  * WINDOW_COLOURS. markWindows() gives those pixels of the buildings'
  * sprites alpha WINDOW_ALPHA in the copy of the town atlas the GPU draws
- * the ground from; the sprite and grass shaders keep it, and the
+ * the ground from, and markFactoryWindows() the factories' in theirs; the sprite and grass shaders keep it, and the
  * composite shader (shaders/land.js) lights some of them at night. The
  * canvas drawn without a GPU has no lit windows.
  *
@@ -24,6 +24,7 @@
 import { MODE_NIGHT, isOn } from "../page/settings.js";
 import { blinkOn, lightSprite } from "../vehicles/lights.js";
 import { ATLAS_FACTORY } from "../world/map.js";
+import { FACTORY_BUILDINGS } from "../world/factories.js";
 import { NO_TREE } from "../world/trees.js";
 import { CRANE_TIPS, LAMP_INSET, PIER_DECK } from "../world/ports.js";
 import { POWER_BEACONS, POWER_TILE, powerBuildingSprite } from "../world/power.js";
@@ -82,23 +83,46 @@ function roomPick(x, y) {
 /* A copy of the town atlas with the window pixels of the buildings'
  * sprites (town.sprites of town.houses) at alpha WINDOW_ALPHA. */
 export function markWindows(atlas, town) {
+  const buildings = {};
+  town.houses.forEach((h) => { h.tiles.forEach((t) => { if (t[1] >= 0) buildings[t[1]] = true; }); });
+  return markCells(atlas, Object.keys(buildings).map((i) => town.sprites[i]), markPanes);
+}
+
+/* A copy of the factories' atlas with their buildings' marked so
+ * (FACTORY_BUILDINGS in factories.js), but not the odd dot of glass
+ * colour along their feet, which is no window. */
+export function markFactoryWindows(atlas) {
+  return markCells(atlas, FACTORY_BUILDINGS, (d, w) => { markPanes(d, w, true); });
+}
+
+/* A copy of `atlas` with mark(pixels, width) done to each cell [x, y, w, h]. */
+function markCells(atlas, cells, mark) {
   const c = document.createElement("canvas");
   c.width = atlas.width;
   c.height = atlas.height;
   const ctx = c.getContext("2d", { willReadFrequently: true });
   ctx.drawImage(atlas, 0, 0);
-  const key = {}, mark = Math.round(WINDOW_ALPHA * 255);
-  WINDOW_COLOURS.forEach((w) => { key[(w[0] << 16) | (w[1] << 8) | w[2]] = true; });
-  const buildings = {};
-  town.houses.forEach((h) => { h.tiles.forEach((t) => { if (t[1] >= 0) buildings[t[1]] = true; }); });
-  Object.keys(buildings).forEach((i) => {
-    const s = town.sprites[i], img = ctx.getImageData(s[0], s[1], s[2], s[3]), d = img.data;
-    for (let p = 0; p < d.length; p += 4) {
-      if (d[p + 3] === 255 && key[(d[p] << 16) | (d[p + 1] << 8) | d[p + 2]]) d[p + 3] = mark;
-    }
+  cells.forEach((s) => {
+    const img = ctx.getImageData(s[0], s[1], s[2], s[3]);
+    mark(img.data, s[2]);
     ctx.putImageData(img, s[0], s[1]);
   });
   return c;
+}
+
+/* Give the opaque pixels of WINDOW_COLOURS in d, RGBA, w wide, alpha
+ * WINDOW_ALPHA; with `joined`, only those with another beside, above or
+ * below them. */
+export function markPanes(d, w, joined = false) {
+  const key = {}, mark = Math.round(WINDOW_ALPHA * 255), panes = [];
+  WINDOW_COLOURS.forEach((c) => { key[(c[0] << 16) | (c[1] << 8) | c[2]] = true; });
+  function pane(p) { return p >= 0 && p < d.length && d[p + 3] === 255 && !!key[(d[p] << 16) | (d[p + 1] << 8) | d[p + 2]]; }
+  for (let p = 0; p < d.length; p += 4) {
+    if (!pane(p)) continue;
+    const x = p / 4 % w;
+    if (!joined || (x > 0 && pane(p - 4)) || (x < w - 1 && pane(p + 4)) || pane(p - w * 4) || pane(p + w * 4)) panes.push(p);
+  }
+  panes.forEach((p) => { d[p + 3] = mark; });
 }
 
 /* The towns' lamps, and the docks' at each corner of their piers

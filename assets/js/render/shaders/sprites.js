@@ -79,8 +79,9 @@ void main() {
   else c = vec4(0.0);
   /* The Swiss roll is drawn with the vehicles (BALL_SHADER) here. */
   if (c.a < 0.5 || vSource.x == ATLAS_ROLL || (vSource.x == ATLAS_TREES && !effect(SHOW_TREES))) discard;
-  /* A window keeps its mark (markWindows() in citylights.js). */
-  fragColor = vec4(c.rgb, vSource.x == ATLAS_TOWN && abs(c.a - WINDOW_ALPHA) < 0.02 ? WINDOW_ALPHA : 1.0);
+  /* A window keeps its mark (markWindows() and markFactoryWindows()
+   * in citylights.js). */
+  fragColor = vec4(c.rgb, (vSource.x == ATLAS_TOWN || vSource.x == ATLAS_FACTORY) && abs(c.a - WINDOW_ALPHA) < 0.02 ? WINDOW_ALPHA : 1.0);
   order = vec4(float(vOrder >> 8), float(vOrder & 255), 0.0, 255.0) / 255.0;
   treeMask = vec4(0.0, 0.0, 0.0, 1.0);
   if (vSource.x == ATLAS_TREES) treeMask = vec4(1.0, 1.0 - vAt.y / vRect.y, fract(sin(dot(vRect.zw, vec2(12.9898, 78.233))) * 43758.5453), 1.0);

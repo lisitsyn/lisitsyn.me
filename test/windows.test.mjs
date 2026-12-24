@@ -1,0 +1,34 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { WINDOW_COLOURS, markPanes } from "../assets/js/render/citylights.js";
+import { WINDOW_ALPHA } from "../assets/js/render/shaders/citylights.js";
+import { FACTORY_BUILDINGS, factoryMethods } from "../assets/js/world/factories.js";
+
+const MARK = Math.round(WINDOW_ALPHA * 255), W = 6, H = 3, BRICK = [140, 80, 60];
+
+/* The marked pixels of a W by H wall with glass at `panes`, as [x, y]. */
+function marked(panes, joined) {
+  const d = new Uint8ClampedArray(W * H * 4);
+  for (let i = 0; i < W * H; i++) d.set([...BRICK, 255], i * 4);
+  panes.forEach(([x, y], k) => { d.set(WINDOW_COLOURS[k % WINDOW_COLOURS.length], (y * W + x) * 4); });
+  markPanes(d, W, joined);
+  const out = [];
+  for (let i = 0; i < W * H; i++) if (d[i * 4 + 3] === MARK) out.push([i % W, Math.floor(i / W)]);
+  return out;
+}
+
+test("glass is marked as a window, lone dots of it only where they count", () => {
+  const pane = [[1, 0], [2, 0], [2, 1]], dot = [4, 2];
+  assert.deepEqual(marked([...pane, dot]), [...pane, dot]);
+  assert.deepEqual(marked([...pane, dot], true), pane);
+  assert.deepEqual(marked([[5, 0], [0, 1]], true), [], "the ends of two rows are not beside each other");
+});
+
+test("the cells whose windows are marked are the factories' buildings, in every colour", () => {
+  for (let colour = 0; colour < 4; colour++) {
+    for (let k = 0; k < 3; k++) {
+      const [[, x, y, w, h]] = factoryMethods.factorySprites.call({ factoryTile: [colour * 4 + k], size: 1 }, 0, 0, 0);
+      assert.deepEqual(FACTORY_BUILDINGS[colour * 3 + k], [x, y, w, h]);
+    }
+  }
+});
