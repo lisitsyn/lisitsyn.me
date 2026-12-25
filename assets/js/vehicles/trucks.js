@@ -14,6 +14,7 @@ import { signCanvas } from "../extras/money.js";
 import { MODE_NIGHT, SHOW_ROAD_VEHICLES, isOn } from "../page/settings.js";
 import { MAX_HEADLIGHTS } from "../render/shaders/citylights.js";
 import { ROAD_DIRS } from "../world/towns.js";
+import { Nearby } from "./nearby.js";
 import { spriteIn, spriteRect } from "./sprites.js";
 
 export const truckMethods = {};
@@ -285,7 +286,7 @@ function crossingAhead(w, k, closed, full) {
 }
 
 /* Per road vehicle, its place and the way it is moving (motionOf()), as
- * [x, y, mx, my] one after another: every vehicle looks at every other
+ * [x, y, mx, my] one after another: every vehicle looks at those near it
  * each frame, and reading them from here is several times faster than
  * from the vehicles themselves. */
 const PLACE_FIELDS = 4;
@@ -301,31 +302,40 @@ function placesOf(trucks) {
   return places;
 }
 
+/* The vehicles of `places` in a grid (nearby.js). */
+export function gridOf(places) {
+  const grid = new Nearby(places.length / PLACE_FIELDS);
+  for (let p = 0; p < places.length; p += PLACE_FIELDS) grid.place(p / PLACE_FIELDS, places[p], places[p + 1]);
+  return grid;
+}
+
 /* How far ahead of vehicle i of `places` the nearest one in its lane
- * going its way is, along its way, and which: [gap, j]; [Infinity, -1]
- * if none is within `look`. */
-function gapAhead(places, i, look) {
+ * going its way is, along its way, and which: [gap, j], the first of any
+ * as near; [Infinity, -1] if none is within `look`. `grid` has them all
+ * where `places` does. */
+export function gapAhead(places, grid, i, look) {
   const at = i * PLACE_FIELDS, x = places[at], y = places[at + 1], mx = places[at + 2], my = places[at + 3];
+  const endX = x + mx * look, endY = y + my * look;
   let gap = Infinity, ahead = -1;
-  for (let p = 0; p < places.length; p += PLACE_FIELDS) {
-    const rx = places[p] - x, ry = places[p + 1] - y, along = rx * mx + ry * my;
+  grid.within(Math.min(x, endX) - LANE_HALF, Math.min(y, endY) - LANE_HALF, Math.max(x, endX) + LANE_HALF, Math.max(y, endY) + LANE_HALF, (j) => {
+    const p = j * PLACE_FIELDS, rx = places[p] - x, ry = places[p + 1] - y, along = rx * mx + ry * my;
     /* Itself among them, at 0. */
-    if (along <= 0 || along >= gap || along > look) continue;
-    if (Math.abs(rx * my - ry * mx) > LANE_HALF) continue;
-    if (places[p + 2] * mx + places[p + 3] * my < FOLLOW_SAME) continue;
+    if (along <= 0 || along > look || along > gap || (along === gap && j > ahead)) return;
+    if (Math.abs(rx * my - ry * mx) > LANE_HALF) return;
+    if (places[p + 2] * mx + places[p + 3] * my < FOLLOW_SAME) return;
     gap = along;
-    ahead = p / PLACE_FIELDS;
-  }
+    ahead = j;
+  });
   return [gap, ahead];
 }
 
 truckMethods.updateTrucks = function (dt) {
-  const w = this.world, trucks = this.trucks, places = placesOf(trucks);
+  const w = this.world, trucks = this.trucks, places = placesOf(trucks), grid = gridOf(places);
   const closed = this.closedCrossings ? this.closedCrossings() : new Set();
   trucks.forEach((k, i) => {
     const base = k.type === CYCLISTS ? CYCLIST_SPEED : TRUCK_SPEED;
     /* The nearest ahead as far as CROSSING_SEE, which is further than FOLLOW_LOOK. */
-    const [far, beyond] = k.ghost > 0 ? [Infinity, -1] : gapAhead(places, i, CROSSING_SEE);
+    const [far, beyond] = k.ghost > 0 ? [Infinity, -1] : gapAhead(places, grid, i, CROSSING_SEE);
     const stop = crossingAhead(w, k, closed, (d) => far < d && trucks[beyond].speed < CROSSING_CRAWL * base);
     const train = stop < Infinity ? crossingAhead(w, k, closed, null) : Infinity;
     let want = speedBeforeTurn(straightAhead(w, k), base);
@@ -375,6 +385,7 @@ truckMethods.updateTrucks = function (dt) {
     /* Those after it see it where it is now. */
     places[i * PLACE_FIELDS] = k.x;
     places[i * PLACE_FIELDS + 1] = k.y;
+    grid.place(i, k.x, k.y);
   });
 };
 
