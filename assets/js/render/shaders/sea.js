@@ -38,6 +38,8 @@ export const DEPTH_TILES = 8;
  * leave the ships' reflections all but invisible; they are made
  * stronger, as the eye expects them on a calm sea. */
 export const REFLECT_WOBBLE = 6;
+/* How far a reflection is blurred, in sprite pixels either way. */
+export const REFLECT_BLUR = 1;
 const SHIP_REFLECTANCE = 0.45;
 
 /* The sea shader. World x and y run down-right and down-left on screen, z up; the camera
@@ -117,7 +119,20 @@ const float EXPOSURE = 1.25;
  * taken as how much light the ships send back of what reaches them. */
 const float REFLECT_WOBBLE = ${glslFloat(REFLECT_WOBBLE)};
 const float SHIP_REFLECTANCE = ${glslFloat(SHIP_REFLECTANCE)};
+const float REFLECT_BLUR = ${glslFloat(REFLECT_BLUR)};
 const float SHIP_ALBEDO_SCALE = 2.0;
+/* The reflection layer at sprite pixel p of it, less its lit windows'
+ * light, which is red that no premultiplied colour has (REFLECT_GLOW_ALPHA
+ * in common.js); and that light alone. */
+vec4 reflectedAt(vec2 p) {
+  vec4 c = texture(uReflect, p / uReflectRect.zw);
+  return vec4(min(c.r, c.a), c.gba);
+}
+float glowAt(vec2 p) {
+  vec4 c = texture(uReflect, p / uReflectRect.zw);
+  return clamp(c.r - c.a, 0.0, 1.0);
+}
+
 /* Fresnel reflectance of water (refractive index 1.333) for
  * unpolarised light at incidence cosine c. */
 float fresnel(float c) {
@@ -259,15 +274,19 @@ ${cascadeSlopes()}
   vec3 c = below + sky * fresnel(cosView) + cloud.rgb * CLOUD_GLOSS * fresnel(cosView) / fresnel(VIEW.z);
   /* Ships reflected, in front of the sky: their reflections (one pixel
    * per sprite pixel, alpha premultiplied, see reflectionLayer()) are
-   * looked up where the waves tilt the view, so they waver and break. */
+   * looked up where the waves tilt the view, so they waver and break,
+   * and blurred: the mean of four points REFLECT_BLUR either way, each
+   * smoothed by the texture's filter. */
   float glow = 0.0;
   if (uReflectOn && effect(EFFECT_REFLECTIONS)) {
     vec2 tilt = vec2(2.0 * (slope.y - slope.x), slope.x + slope.y) * REFLECT_WOBBLE;
-    vec4 ship = texture(uReflect, (at / uSeaScale + tilt - uReflectRect.xy) / uReflectRect.zw);
-    /* Lit windows' light, red no premultiplied colour has (REFLECT_GLOW_ALPHA
-     * in common.js), passed on to UPSCALE_SHADER in the alpha. */
-    glow = clamp(ship.r - ship.a, 0.0, 1.0);
-    ship.r -= glow;
+    vec2 p = at / uSeaScale + tilt - uReflectRect.xy, a = vec2(REFLECT_BLUR, REFLECT_BLUR), b = vec2(REFLECT_BLUR, -REFLECT_BLUR);
+    vec4 ship = (reflectedAt(p + a) + reflectedAt(p - a) + reflectedAt(p + b) + reflectedAt(p - b)) / 4.0;
+    /* The windows' light, passed on to UPSCALE_SHADER in the alpha: from
+     * points half as far, or each window would show as four. */
+    a *= 0.5;
+    b *= 0.5;
+    glow = (glowAt(p + a) + glowAt(p - a) + glowAt(p + b) + glowAt(p - b)) / 4.0;
     vec3 seen = toLinear(ship.rgb / max(ship.a, 1e-3)) * light / PI * SHIP_ALBEDO_SCALE;
     c = mix(c, below + seen * SHIP_REFLECTANCE, ship.a);
   }

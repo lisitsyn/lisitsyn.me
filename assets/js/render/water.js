@@ -32,7 +32,7 @@ import { EFFECT_REFLECTIONS, SHOW_SHIPS, effectsOn, isOn } from "../page/setting
 import { lightNow } from "../page/daylight.js";
 import { GLOW, MARK, MARK_TEST, OVER_ALL, SHADOW, STANDING } from "./shaders/common.js";
 import { CASCADES, FFT_SHADER, LOOP_SECONDS, SPECTRUM_SHADER, WAVE_STEPS, initialSpectra } from "./shaders/waves.js";
-import { DEPTH_TILES, REFLECT_WOBBLE, SEA_SHADER } from "./shaders/sea.js";
+import { DEPTH_TILES, REFLECT_BLUR, REFLECT_WOBBLE, SEA_SHADER } from "./shaders/sea.js";
 import { COMPOSITE_SHADER, GRASS_SHADER, SMOOTH_VEHICLE_SHADER, UPSCALE_SHADER } from "./shaders/land.js";
 import { ORDER_BASE, SPRITE_FIELDS, SPRITE_SHADER, SPRITE_VERTEX_SHADER } from "./shaders/sprites.js";
 import { AIRCRAFT_SHADER, BALL_FIELDS, BALL_SHADER, BALL_VERTEX_SHADER, PLANE_VERTEX_SHADER, REFLECTION_SHADER, VEHICLE_FIELDS, VEHICLE_SHADER, VEHICLE_VERTEX_SHADER } from "./shaders/vehicles.js";
@@ -1037,9 +1037,9 @@ waterMethods.drawWater = function (vehicles) {
  * { sprites, rect, roll }: sprites from shipReflectionSprites() in
  * ships.js; rect the reflection layer the GPU draws them into, in sprite
  * pixels from the canvas's corner, the canvas and a border REFLECT_BORDER
- * wide, as the waves tilt the view that far; and whether the Swiss
- * roll's reflection goes in it too (see BALL_SHADER). */
-const REFLECT_BORDER = REFLECT_WOBBLE + 2;
+ * wide, as the waves tilt the view and the blur reaches that far; and
+ * whether the Swiss roll's reflection goes in it too (see BALL_SHADER). */
+const REFLECT_BORDER = REFLECT_WOBBLE + REFLECT_BLUR + 2;
 waterMethods.reflectionLayer = function () {
   const w = Math.ceil(this.canvas.width / this.scale), h = Math.ceil(this.canvas.height / this.scale), b = REFLECT_BORDER;
   const on = isOn(EFFECT_REFLECTIONS);
