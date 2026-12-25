@@ -10,11 +10,11 @@ import { World } from "../assets/js/world/world.js";
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
 const worlds = new Map(SEEDS.map((seed) => [seed, new World(seed, TOWN_DATA)]));
 
-test("every map has three to five oil rigs, well apart, out in the open sea but not far from land", () => {
+test("every map has three to five oil rigs, well apart, 16 to 24 tiles out in the open sea", () => {
   for (const [seed, w] of worlds) {
     assert.ok(w.rigs.length >= 3 && w.rigs.length <= 5, `seed ${seed}: ${w.rigs.length} rigs`);
     w.rigs.forEach((r, i) => {
-      w.rigs.slice(i + 1).forEach((q) => { assert.ok(Math.hypot(r.x - q.x, r.y - q.y) >= 36, "far apart"); });
+      w.rigs.slice(i + 1).forEach((q) => { const n = w.size - 1, wrap = (d) => d - Math.round(d / n) * n; assert.ok(Math.hypot(wrap(r.x - q.x), wrap(r.y - q.y)) >= 36, "far apart"); });
       let nearest = Infinity;
       for (let y = 0; y < w.size - 1; y++) {
         for (let x = 0; x < w.size - 1; x++) {
@@ -23,7 +23,7 @@ test("every map has three to five oil rigs, well apart, out in the open sea but 
           nearest = Math.min(nearest, Math.max(dx, dy));
         }
       }
-      assert.ok(nearest >= 7 && nearest <= 12, `seed ${seed}: ${nearest} tiles off land`);
+      assert.ok(nearest >= 16 && nearest <= 24, `seed ${seed}: ${nearest} tiles off land`);
       for (const p of w.ports) assert.ok(Math.hypot(p.x - r.x, p.y - r.y) >= 9, "clear of the ports");
     });
   }
@@ -90,4 +90,7 @@ test("a rig is mirrored about one line across its three sprites, lowest at the f
     if (i) assert.ok(u === columns[i - 1] + 1 && Math.abs(sea.get(u) - sea.get(u - 1)) <= 1, "unbroken");
   });
   assert.equal(Math.max(...sea.values()), sea.get(front));
+  /* The helideck, 27 pixels left of the front leg and beyond, is level in its reflection. */
+  const deck = columns.filter((u) => u <= front - 27).map((u) => sea.get(u));
+  assert.ok(deck.length > 30 && deck.every((v) => v === deck[0]), "the helideck's reflection does not lean");
 });

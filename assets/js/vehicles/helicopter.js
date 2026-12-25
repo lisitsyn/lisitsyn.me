@@ -27,16 +27,16 @@ export const helicopterMethods = {};
 const HELICOPTER_VIEWS = [[12,16,-7,-8],[24,14,-14,-5],[33,10,-21,-4],[28,18,-17,-9],[12,22,-6,-13],[25,19,-9,-11],[33,13,-16,-6],[28,14,-14,-7]];
 const ROTOR_VIEWS = [[22,10,-10,-3],[30,14,-14,-5],[30,14,-14,-5],[30,14,-14,-5]];
 const HELICOPTER_CELL_W = 40, HELICOPTER_CELL_H = 32;
-const ROTOR_Z_OFFSET = 5;            // aircraft.h
+export const ROTOR_Z_OFFSET = 5;     // aircraft.h
 const ROTOR_FRAME_TIME = 0.05;       // seconds per rotor frame
-const CRUISE_HEIGHT = 120;           // world units above the ground
+export const CRUISE_HEIGHT = 120;    // world units above the ground
 /* World units between the ground and the paws of a cat on the rope, so
  * the cat, nearly as tall as the rope is long, clears the ground and its
  * shadow shows (catShadowSprite() in cat.js). */
 const CARRY_CLEARANCE = 48;
 const ROPE = 24;                     // world units from the helicopter to the cat
-const FLY_SPEED = 64;                // world units per second
-const CLIMB_SPEED = 32;              // world units per second
+export const FLY_SPEED = 64;         // world units per second
+export const CLIMB_SPEED = 32;       // world units per second
 const MIN_HOP = 96;                  // world units, six tiles: the shortest move
 const SHORT_HOP = 32;                 // world units, two tiles: the shortest on a small screen
 export const CAT_MOVE_INTERVAL = [10000, 20000];   // ms between visits
@@ -82,17 +82,16 @@ helicopterMethods.attachHelicopter = function (sprites) {
   this.helicopterBeacons = HELICOPTER_VIEWS.map((v, dir) => topmost(pix, dir * HELICOPTER_CELL_W, 0, v[0], v[1]));
 };
 
-/* The red anti-collision beacon on top of the helicopter's body, day and night,
+/* The red anti-collision beacon on top of the body of the helicopter, and of the oil rigs' (shuttle.js), day and night,
  * flashing BEACON_ON of every BEACON_PERIOD seconds, as drawImage()'s
  * arguments marked glow (lightSprite() in lights.js). */
 const BEACON_PERIOD = 1, BEACON_ON = 0.15;
 helicopterMethods.helicopterLights = function () {
-  const h = this.helicopter;
-  if (!h || !this.helicopterBeacons) return [];
-  const p = this.helicopterBeacons[h.dir];
-  if (!p || !beaconOn()) return [];
-  const e = this.helicopterSprite(this.helicopterSprites, 0, h.dir, h.x, h.y, h.z);
-  return [lightSprite(p, e[5], e[6], this.scale)];
+  if (!this.helicopterBeacons || !beaconOn()) return [];
+  return [this.helicopter, this.shuttle].filter((h) => h && this.helicopterBeacons[h.dir]).map((h) => {
+    const e = this.helicopterSprite(this.helicopterSprites, 0, h.dir, h.x, h.y, h.z, h);
+    return lightSprite(this.helicopterBeacons[h.dir], e[5], e[6], this.scale);
+  });
 };
 function beaconOn() {
   const t = clock() / 1000;
@@ -221,11 +220,16 @@ helicopterMethods.updateHelicopter = function (dt) {
 
 /* A helicopter sprite or its shadow, as drawImage()'s arguments: row 0
  * the body in view `col`, row 1 the rotor in frame `col`, at world
- * (x, y, z). */
-helicopterMethods.helicopterSprite = function (img, row, col, x, y, z) {
+ * (x, y, z), of helicopter `k`. */
+helicopterMethods.helicopterSprite = function (img, row, col, x, y, z, k = this.helicopter) {
   const v = (row ? ROTOR_VIEWS : HELICOPTER_VIEWS)[col];
-  return [img, col * HELICOPTER_CELL_W, row * HELICOPTER_CELL_H, v[0], v[1], ...spriteRect(this, this.helicopter, v, x, y, z)];
+  return [img, col * HELICOPTER_CELL_W, row * HELICOPTER_CELL_H, v[0], v[1], ...spriteRect(this, k, v, x, y, z)];
 };
+
+/* The frame a rotor that has turned for `time` seconds shows. */
+export function rotorFrame(time) {
+  return 1 + Math.floor(time / ROTOR_FRAME_TIME) % 3;
+}
 
 /* One pixel of the rope's colour, stretched along it. */
 let rope = null;
@@ -259,9 +263,8 @@ helicopterMethods.helicopterSpriteList = function () {
     out.push({ e: [ropePixel(), 0, 0, 1, 1, Math.round(r[0] + r[2] / 2 - s / 2), top, s, r[1] - top], over: true });
     if (cat) out.push({ e: cat, over: true });
   }
-  const frame = 1 + Math.floor(h.time / ROTOR_FRAME_TIME) % 3;
   out.push({ e: this.helicopterSprite(this.helicopterSprites, 0, h.dir, h.x, h.y, h.z), over: true });
-  out.push({ e: this.helicopterSprite(this.helicopterSprites, 1, frame, h.x, h.y, h.z + ROTOR_Z_OFFSET), over: true });
+  out.push({ e: this.helicopterSprite(this.helicopterSprites, 1, rotorFrame(h.time), h.x, h.y, h.z + ROTOR_Z_OFFSET), over: true });
   return out;
 };
 

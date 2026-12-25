@@ -368,6 +368,7 @@ function startCat(view, top, bottom) {
     const helicopter = new Image();
     helicopter.onload = function () {
       view.attachHelicopter(helicopter);
+      view.attachShuttle();
       /* Later visits: if the helicopter is still busy with the last one,
        * try again every FIRST_CAT_MOVE_DELAY. */
       function next(delay) {

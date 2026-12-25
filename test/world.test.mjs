@@ -184,7 +184,9 @@ describe("World generation", () => {
           if (!world.road[t] || world.roadExits(x, y).length !== 1 || (world.isStop(t) && world.stopTile[t] < 8) || world.isAirport(t)) return;
           dead++;
           const stub = world.stubFrom(x, y);
-          if (stub) assert.ok(!world.housesKeepRoad(stub), `stub at ${x},${y} kept for a house beside it`);
+          /* Or the heliport, which took a house's place (heliport.js). */
+          const towers = (stub || []).some((u) => [1, -1, world.size, -world.size].some((d) => world.isHeliport(u + d)));
+          if (stub && !towers) assert.ok(!world.housesKeepRoad(stub), `stub at ${x},${y} kept for a house beside it`);
         });
         assert.ok(dead <= 40, `${dead} dead ends`);
       });

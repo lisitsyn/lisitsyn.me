@@ -20,6 +20,7 @@ import { cpu, frame as profileFrame, now as profileNow } from "./profile.js";
 import { helicopterMethods } from "../vehicles/helicopter.js";
 import { moneyMethods } from "../extras/money.js";
 import { PauseControl } from "../page/pause.js";
+import { shuttleMethods } from "../vehicles/shuttle.js";
 import { shipMethods } from "../vehicles/ships.js";
 import { rollViewMethods } from "../extras/swissroll.js";
 import { gullMethods } from "../extras/seagulls.js";
@@ -108,6 +109,7 @@ export class Viewport {
     this.signals = [];
     this.cat = null;
     this.helicopter = null;
+    this.shuttle = null;
     this.texts = [];
     this.water = null;
     this.pause.onChange(() => { this.updateMode(); });
@@ -256,7 +258,7 @@ export class Viewport {
 
   nextMode() {
     if (this.pause.isPaused() || isPageHidden()) return MODE_PAUSED;
-    return this.aircraft.length || this.contrails?.length || this.dissolves?.length || this.trucks.length || this.ships.length || this.trains.length || this.gulls.length || this.helicopter || this.texts.length || this.water || this.rollMoving() ? MODE_ANIMATING : MODE_STILL;
+    return this.aircraft.length || this.contrails?.length || this.dissolves?.length || this.trucks.length || this.ships.length || this.trains.length || this.gulls.length || this.helicopter || this.shuttle || this.texts.length || this.water || this.rollMoving() ? MODE_ANIMATING : MODE_STILL;
   }
 
   updateMode() {
@@ -392,7 +394,10 @@ export class Viewport {
       out.push(v);
       moving = true;
     });
-    this.movingInView = moving;
+    /* The oil rigs' helicopter, low over a helipad (shuttle.js). */
+    const shuttle = this.shuttleSprites();
+    out.push(...shuttle.among);
+    this.movingInView = moving || this.shuttleMoving(shuttle);
     /* By how near the viewer each is, x + y in world units, not by tile:
      * two wagons either side of a tile's edge would sort the wrong way
      * round, and swap as the train rolls. */
@@ -416,15 +421,15 @@ export class Viewport {
 
   /* What goes over the vehicles but under the clouds, as entries like
    * vehicleSprites()': { shadows, over }, the shadows of the aircraft, the
-   * helicopter and the seagulls, and then the seagulls, aircraft coming in to land, the mail truck's
+   * helicopters and the seagulls, and then the seagulls, aircraft coming in to land, the mail truck's
    * sign, the helicopter and the town names. */
   flyingSprites() {
     const heli = this.helicopterSpriteList(), sign = this.mailSignSprite();
-    const landing = this.landingSprites().filter((v) => v.over), gulls = this.seagullSprites();
+    const landing = this.landingSprites().filter((v) => v.over), gulls = this.seagullSprites(), shuttle = this.shuttleSprites();
     this.gullsInView = gulls.over.length > 0;
     return {
-      shadows: this.aircraftShadowSprites().concat(heli.filter((v) => v.shadow), gulls.shadows),
-      over: gulls.over.concat(landing, sign ? [sign] : [], heli.filter((v) => !v.shadow), this.townLabelSprites()),
+      shadows: this.aircraftShadowSprites().concat(heli.filter((v) => v.shadow), shuttle.shadows, gulls.shadows),
+      over: gulls.over.concat(landing, sign ? [sign] : [], shuttle.over, heli.filter((v) => !v.shadow), this.townLabelSprites()),
     };
   }
 
@@ -558,6 +563,7 @@ export class Viewport {
       this.updateShips(dt);
       this.updateTrains(dt);
       this.updateHelicopter(dt);
+      this.updateShuttle(dt);
       this.updateAircraft(dt);
       this.updateSeagulls(dt);
       this.updateRoll(dt);
@@ -629,4 +635,4 @@ export class Viewport {
   }
 }
 
-Object.assign(Viewport.prototype, cityLightMethods, waterfrontMethods, moneyMethods, aircraftMethods, truckMethods, shipMethods, rollViewMethods, trainMethods, catMethods, courierMethods, townNameMethods, gullMethods, helicopterMethods, waterMethods, gpuWaterMethods);
+Object.assign(Viewport.prototype, cityLightMethods, waterfrontMethods, moneyMethods, aircraftMethods, truckMethods, shipMethods, rollViewMethods, trainMethods, catMethods, courierMethods, townNameMethods, gullMethods, helicopterMethods, shuttleMethods, waterMethods, gpuWaterMethods);

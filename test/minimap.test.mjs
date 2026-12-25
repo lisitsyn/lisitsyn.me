@@ -50,7 +50,7 @@ test("tiles are drawn in OpenTTD's contour colours: water, stations and industri
       } else if (world.ground[t] === GROUND_SEA) {
         assert.deepEqual(four, [C.water, C.water, C.water, C.water]);
         seen.add("water");
-      } else if (world.isAirport(t)) {
+      } else if (world.isAirport(t) || world.isHeliport(t)) {
         assert.deepEqual(four, [C.station, C.station, C.station, C.station]);
         seen.add("airport");
       } else if (world.isFactory(t)) {

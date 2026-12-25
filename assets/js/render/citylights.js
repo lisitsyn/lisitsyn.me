@@ -30,6 +30,7 @@ import { MODE_NIGHT, isOn } from "../page/settings.js";
 import { NAV_GREEN, blinkOn, lampSprite, lightSprite } from "../vehicles/lights.js";
 import { ATLAS_FACTORY } from "../world/map.js";
 import { AIRPORT_BUILDINGS } from "../world/airport.js";
+import { HELIPORT_LIGHTS, HELIPORT_SPRITE } from "../world/heliport.js";
 import { FACTORY_BUILDINGS, FACTORY_CHIMNEYS } from "../world/factories.js";
 import { NO_TREE } from "../world/trees.js";
 import { CRANE_TIPS, LAMP_INSET, PIER_DECK } from "../world/ports.js";
@@ -106,9 +107,9 @@ export function markFactoryWindows(atlas) {
 }
 
 /* A copy of the airport's atlas with its buildings' marked so
- * (AIRPORT_BUILDINGS in airport.js). */
+ * (AIRPORT_BUILDINGS in airport.js), and the heliport's (heliport.js). */
 export function markAirportWindows(atlas) {
-  return markCells(atlas, AIRPORT_BUILDINGS, markPanes);
+  return markCells(atlas, [...AIRPORT_BUILDINGS, HELIPORT_SPRITE.slice(0, 4)], markPanes);
 }
 
 /* A copy of the railway's atlas with its stations' buildings' marked so
@@ -446,13 +447,15 @@ cityLightMethods.lampSprites = function () {
   });
   /* The power stations' and the factories' beacons, in screen pixels from
    * the map origin at 1x, high on their chimneys, the cranes' and the oil
-   * rigs' lights: over every vehicle. */
-  if (!this.beacons) this.beacons = powerBeacons(this.world).concat(factoryBeacons(this.world), craneBeacons(this.world), rigLights(this.world));
+   * rigs' lights: over every vehicle; but the lights set in the helipads,
+   * `steady`, under a helicopter on them. */
+  if (!this.beacons) this.beacons = powerBeacons(this.world).concat(factoryBeacons(this.world), craneBeacons(this.world), rigLights(this.world), heliportLights(this.world));
   this.beacons.forEach((b) => {
     if (b.flame !== undefined ? !flameOn(b.flame, seconds) : !b.steady && !blinkOn(b.phase)) return;
     const o = this.originAtScreen(b.u, b.v), px = o[0] + b.u * s, py = o[1] + b.v * s;
     if (px < -4 * s || py < -4 * s || px > W + 4 * s || py > H + 4 * s) return;
-    out.push({ e: lightSprite([0, 0], px, py, s, b.colours), lit: true, tx: b.tx, ty: b.ty, depth: Infinity });
+    const p = this.nearCamera(b.tx * 16 + 8, b.ty * 16 + 8), tx = Math.floor(p[0] / 16), ty = Math.floor(p[1] / 16);
+    out.push({ e: lightSprite([0, 0], px, py, s, b.colours), lit: true, tx, ty, depth: b.steady ? (tx + ty) * 16 : Infinity });
   });
   return out;
 };
@@ -484,6 +487,14 @@ export function rigLights(world) {
     RIG_FLARE.forEach((spot, i) => { add(spot, { flame: r.x + r.y * 7 + i * 13, colours: FLAME_COLOURS }); });
   });
   return out;
+}
+
+/* The green lights round the heliport's helipad, as rigLights() has the helidecks'. */
+export function heliportLights(world) {
+  const h = world.heliport;
+  if (!h) return [];
+  const [e] = world.heliportSprites(h.x, h.y, world.tileHeight(h.x, h.y));
+  return HELIPORT_LIGHTS.map(([x, y]) => ({ u: e[5] + x, v: e[6] + y, tx: h.x, ty: h.y, steady: true, colours: NAV_GREEN }));
 }
 
 /* Whether light `k` of a flame shows now: out FLAME_OUT of the time, for

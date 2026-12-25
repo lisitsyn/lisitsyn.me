@@ -1,5 +1,5 @@
 /*
- * The map: terrain, water, rough land and rocks, the start tile and ground sprites; trees, towns, the airport, factories, road stops, ports, oil rigs, the Swiss roll and railways add their methods from trees.js, towns.js, airport.js, factories.js, stops.js, ports.js, oilrigs.js, swissroll.js and rails.js.
+ * The map: terrain, water, rough land and rocks, the start tile and ground sprites; trees, towns, the airport, factories, road stops, ports, oil rigs, the heliport, the Swiss roll and railways add their methods from trees.js, towns.js, airport.js, factories.js, stops.js, ports.js, oilrigs.js, heliport.js, swissroll.js and rails.js.
  *
  * Part of the OpenTTD-style map on the home page, ported from OpenTTD
  * (https://github.com/OpenTTD/OpenTTD) and drawn with OpenGFX sprites
@@ -15,6 +15,7 @@ import { factoryMethods } from "./factories.js";
 import { powerMethods } from "./power.js";
 import { stopMethods } from "./stops.js";
 import { portMethods } from "./ports.js";
+import { heliportMethods } from "./heliport.js";
 import { oilRigMethods } from "./oilrigs.js";
 import { railMethods } from "./rails.js";
 import { rollWorldMethods } from "../extras/swissroll.js";
@@ -74,6 +75,7 @@ export class World {
     this.generateTrees(rnd);
     this.generatePorts();
     this.generateOilRigs();
+    this.generateHeliport();
   }
 
   isInner(x, y) {
@@ -164,7 +166,7 @@ export class World {
   isClear(x, y) {
     if (!this.isInner(x, y)) return false;
     const t = x + y * this.size, g = this.ground[t];
-    return g !== GROUND_SEA && g !== GROUND_SHORE && !this.isAirport(t) && !this.isApproach(t) && !this.isFactory(t) && !this.isStop(t);
+    return g !== GROUND_SEA && g !== GROUND_SHORE && !this.isAirport(t) && !this.isHeliport(t) && !this.isApproach(t) && !this.isFactory(t) && !this.isStop(t);
   }
 
   /* clear_cmd.cpp GenerateRough() / GenerateRocks(). Rocks may hop over
@@ -301,4 +303,4 @@ export class World {
   }
 }
 
-Object.assign(World.prototype, treeMethods, townMethods, airportMethods, factoryMethods, powerMethods, stopMethods, railMethods, rollWorldMethods, portMethods, oilRigMethods);
+Object.assign(World.prototype, treeMethods, townMethods, airportMethods, factoryMethods, powerMethods, stopMethods, railMethods, rollWorldMethods, portMethods, oilRigMethods, heliportMethods);

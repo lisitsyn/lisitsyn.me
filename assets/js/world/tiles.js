@@ -34,6 +34,7 @@ export function tileSprites(w) {
       parents.push(...w.stationFrontSprites(x, y));
       parents.push(...w.stationRearSprites(x, y, sz[1]));
       parents.push(...w.airportSprites(x, y, sz[1]));
+      parents.push(...w.heliportSprites(x, y, sz[1]));
       parents.push(...w.factorySprites(x, y, sz[1]));
       parents.push(...w.stopSprites(x, y, sz[1]));
       parents.push(...w.dockSprites(x, y, sz[1]));

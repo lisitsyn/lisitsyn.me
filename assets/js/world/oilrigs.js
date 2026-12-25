@@ -37,23 +37,31 @@ export const RIG_BEACON = [2098, 9, 0];
 export const RIG_HELIDECK = [[2096, 9, 8], [2096, 25, 8], [2096, 9, 16], [2096, 25, 16]];
 export const RIG_FLARE = [[2097, 5, 3], [2097, 7, 6], [2097, 9, 9]];
 
+/* The middle of the helideck, in world units from the rig's north corner
+ * and above the sea (airport_movement.h _airport_moving_data_oilrig,
+ * airport.cpp): where the helicopter lands (shuttle.js). */
+export const RIG_PAD = [31.25, 7.75, 54];
+
 /* Where a rig's legs meet the sea: the front one RIG_FOOT screen pixels
  * below its north tile's north corner, the others up along the tiles'
- * edges, a pixel up for two across; the rig is mirrored about that line
- * (waterfront.js). */
-const RIG_FOOT = 47;
+ * edges, a pixel up for two across, RIG_HALF pixels either way; the rig
+ * is mirrored about that line (waterfront.js). What juts out beyond, the
+ * helideck and the crane, is mirrored about its ends' level, or its
+ * reflection would lean. */
+const RIG_FOOT = 47, RIG_HALF = 27;
 
 /* RIGS of them (from, to), on the open sea that reaches the map's edge,
- * RIG_OFFSHORE tiles from land (from, to), so ships pass between them and
- * the coast and they are in view from it; the first the nearest the start
- * tile, the rest anywhere RIG_APART tiles or more from the others. They
+ * RIG_OFFSHORE tiles from land (from, to), far out but where ships still
+ * sail (SHIP_REACH in ships.js); the first the nearest the start tile,
+ * the rest anywhere RIG_APART tiles or more from the others, across the
+ * map's wrap too. They
  * keep RIG_TOWN_GAP tiles from the towns' zones, where ships lie at anchor
  * (findAnchorages() in ships.js), RIG_PORT_GAP from the ports,
  * RIG_ROLL_GAP from the Swiss roll and RIG_FINAL_GAP either side of the
  * airport's final approach, which comes in along x low over the sea. Made
  * last, by random numbers of their own (RIG_SEED), so the rest of the map
  * is as it was without them. */
-const RIGS = [3, 5], RIG_OFFSHORE = [7, 12], RIG_APART = 36, RIG_TOWN_GAP = 12, RIG_PORT_GAP = 9, RIG_ROLL_GAP = 9, RIG_FINAL_GAP = 7;
+const RIGS = [3, 5], RIG_OFFSHORE = [16, 24], RIG_APART = 36, RIG_TOWN_GAP = 12, RIG_PORT_GAP = 9, RIG_ROLL_GAP = 9, RIG_FINAL_GAP = 7;
 const RUNWAY_ROW = 5, RIG_SEED = 0x4f494c;
 
 oilRigMethods.generateOilRigs = function () {
@@ -68,9 +76,12 @@ oilRigMethods.generateOilRigs = function () {
     const site = this.rigs.length ? left[rnd.range(left.length)] : left.reduce((a, b) => (far(b) < far(a) ? b : a));
     this.rigs.push(site);
     LAYOUT.forEach(([dx, dy], k) => { this.rigTile[site.x + dx + (site.y + dy) * size] = k; });
-    left = left.filter((s) => Math.hypot(s.x - site.x, s.y - site.y) >= RIG_APART);
+    left = left.filter((s) => Math.hypot(wrapped(s.x - site.x, size - 1), wrapped(s.y - site.y, size - 1)) >= RIG_APART);
   }
 };
+
+/* The distance d along an axis, the shorter way round a map of n tiles. */
+function wrapped(d, n) { return d - Math.round(d / n) * n; }
 
 /* Everywhere a rig may stand (see RIGS), as its north tile, { x, y }. */
 oilRigMethods.rigSites = function () {
@@ -144,5 +155,5 @@ export function rigTiles(r) {
 export function rigWaterline(id, col) {
   const [dx, dy] = LAYOUT.find((p) => p[2] === Number(id)), s = RIG_SPRITES[id];
   const across = (dy - dx) * 32 + s[4] + col, top = (dx + dy) * 16 + s[5];
-  return RIG_FOOT - Math.ceil(Math.abs(across) / 2) - top;
+  return RIG_FOOT - Math.ceil(Math.min(Math.abs(across), RIG_HALF) / 2) - top;
 }

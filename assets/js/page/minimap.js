@@ -89,7 +89,7 @@ export function tileColours(world, x, y, colours) {
   if (world.isRig && world.isRig(t)) return [C.industry, C.industry, C.industry, C.industry];
   /* Shore but for the quays, built on (isQuay() in towns.js). */
   if (g === GROUND_SEA || (g === GROUND_SHORE && !(world.isQuay && world.isQuay(x, y)))) return [C.water, C.water, C.water, C.water];
-  if ((world.isAirport && world.isAirport(t)) || (world.isStop && world.isStop(t)) || (world.station && world.station[t] >= 0)) {
+  if ((world.isAirport && world.isAirport(t)) || (world.isHeliport && world.isHeliport(t)) || (world.isStop && world.isStop(t)) || (world.station && world.station[t] >= 0)) {
     return [C.station, C.station, C.station, C.station];
   }
   if (world.isFactory && world.isFactory(t)) return [C.industry, C.industry, C.industry, C.industry];
@@ -140,6 +140,7 @@ function vehiclePoints(view) {
   (view.trains || []).forEach((train) => { train.cars.forEach(add); });
   (view.aircraft || []).forEach((a) => { if (!a.gone) add(a); });
   add(view.helicopter);
+  add(view.shuttle);
   return out;
 }
 
