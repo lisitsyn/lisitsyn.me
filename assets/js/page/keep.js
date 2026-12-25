@@ -1,7 +1,7 @@
 /*
  * What a new map (the toolbar's new map button, main.js) keeps of the
  * page it replaces, as the new map loads the page again: which windows
- * were open, so one closed stays closed and the small map stays open, and
+ * were open, so one closed stays closed and the small map and the diagnostics stay open, and
  * that the visitor's news has been seen. Kept in sessionStorage for the
  * one load, and gone after; where storage is refused, nothing is kept.
  * The script in index.html reads it too (KEY), to close the manager
@@ -16,7 +16,7 @@
 import { storeInTab, takeFromTab } from "./browser.js";
 const KEY = "newMapWindows";
 
-/* Keep `state`, { manager, minimap } (whether each is open), for the next load. */
+/* Keep `state`, { manager, minimap, diagnostics } (whether each is open), for the next load. */
 export function keepWindows(state) {
   storeInTab(KEY, JSON.stringify(state));
 }

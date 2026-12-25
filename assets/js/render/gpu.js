@@ -10,6 +10,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
+import { noteProblem } from "../page/problems.js";
 import { translate } from "./glsl.js";
 import { MIP_SHADER } from "./shaders/mipmaps.js";
 
@@ -90,6 +91,7 @@ export function gpuProgram(gpu, fragment, vertex, formats, options) {
     info = translate(fragment, vertex, options);
   } catch (e) {
     console.error(e);
+    noteProblem(e);
     return Promise.resolve(null);
   }
   const module = device.createShaderModule({ code: info.code });
@@ -107,6 +109,7 @@ export function gpuProgram(gpu, fragment, vertex, formats, options) {
     primitive: { topology: "triangle-list" },
   }).then((pipeline) => makeProgram(gpu, info, pipeline, bindLayout), (e) => {
     console.error(e, info.code);
+    noteProblem(e);
     return null;
   });
 }

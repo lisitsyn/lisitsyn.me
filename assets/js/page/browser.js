@@ -55,8 +55,10 @@ export function writeCookie(cookie) {
 }
 
 /* The page's address: its query with the "?", "" if none (or in the
- * tests, without a page), its host name, and whether it came over HTTPS. */
+ * tests, without a page), all before that, its host name, and whether it
+ * came over HTTPS. */
 export function pageQuery() { return typeof window !== "undefined" && window.location ? window.location.search : ""; }
+export function pageAddress() { return window.location.origin + window.location.pathname; }
 export function pageHost() { return window.location.hostname; }
 export function isSecurePage() { return window.location.protocol === "https:"; }
 

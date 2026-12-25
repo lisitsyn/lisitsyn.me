@@ -21,7 +21,8 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { clock, pageQuery, pixelRatio, userAgent, windowHeight, windowWidth, writeClipboard } from "../page/browser.js";
+import { clock, pageQuery, pixelRatio, userAgent, windowHeight, windowWidth } from "../page/browser.js";
+import { attachCopy } from "../page/copy.js";
 
 export const PROFILING = /[?&]profile=(1|sync|frames)(&|$)/.test(pageQuery());
 /* ?profile=frames times only the frames and their JavaScript, waiting
@@ -163,38 +164,13 @@ function makePanel() {
   button.type = "button";
   button.textContent = "Copy";
   button.style.cssText = "pointer-events:auto;float:right;margin:0 0 4px 12px;font:inherit;padding:2px 8px;cursor:pointer";
-  button.addEventListener("click", () => {
-    copy(text.textContent, (ok) => {
-      button.textContent = ok ? "Copied" : "Copy failed";
-      setTimeout(() => { button.textContent = "Copy"; }, 1500);
-    });
-  });
+  attachCopy(button, () => text.textContent);
   text = document.createElement("pre");
   text.style.cssText = "margin:0;white-space:pre;font:inherit";
   box.appendChild(button);
   box.appendChild(text);
   document.body.appendChild(box);
   return box;
-}
-
-/* Put s on the clipboard; done(ok) after. Falls back to a selected
- * textarea where the Clipboard API is missing or refused. */
-function copy(s, done) {
-  function fallback() {
-    const area = document.createElement("textarea");
-    area.value = s;
-    area.setAttribute("readonly", "");
-    area.style.cssText = "position:fixed;left:-9999px;top:0";
-    document.body.appendChild(area);
-    area.select();
-    let ok = false;
-    try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
-    area.remove();
-    done(ok);
-  }
-  const written = writeClipboard(s);
-  if (written) written.then(() => { done(true); }, fallback);
-  else fallback();
 }
 
 function report() {

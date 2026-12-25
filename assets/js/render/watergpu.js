@@ -500,6 +500,7 @@ gpuWaterMethods.drawGpuWater = function (copies, sky, vehicles, roll) {
   const g = this.gpuWater;
   if (!g || !g.active) return false;
   if (g.lost) {
+    this.gaveUp?.push("WebGPU: its device was lost");
     this.dropGpuWater();
     return false;
   }

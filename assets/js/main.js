@@ -18,10 +18,12 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { startAnalytics } from "./page/analytics.js";
+import { attachDiagnostics } from "./page/diagnostics.js";
 import { attachNews } from "./page/news.js";
 import { attachOrders } from "./page/orders.js";
 import { attachPilot } from "./page/pilot.js";
 import { nextTask } from "./page/tasks.js";
+import { watchForProblems } from "./page/problems.js";
 import { attachToolbar } from "./page/toolbar.js";
 import { keepWindows, keptWindows } from "./page/keep.js";
 import { CAT_URL } from "./extras/cat.js";
@@ -86,10 +88,12 @@ function attachNewMap(button) {
   if (!button) return;
   button.addEventListener("click", () => {
     /* The windows as they are, not as on a first visit (keep.js). */
-    const manager = document.getElementById("holster"), minimap = document.getElementById("minimap");
-    keepWindows({ manager: !!manager && !manager.hidden, minimap: !!minimap && !minimap.hidden });
+    const isOpen = (id) => document.getElementById(id)?.hidden === false;
+    keepWindows({ manager: isOpen("holster"), minimap: isOpen("minimap"), diagnostics: isOpen("diagnostics") });
     const params = new URLSearchParams(pageQuery());
     params.set("seed", String(randomSeed()));
+    /* A place on the old map is nowhere in particular on the new one. */
+    params.delete("at");
     goTo(`?${params.toString()}`);
   });
 }
@@ -228,6 +232,7 @@ function loadImage(url) {
  * the page stays on its black background. It goes a task at a time
  * (nextTask()), so none of them holds the page up for long. */
 async function start() {
+  watchForProblems();
   const loadTag = startAnalytics();
   /* After the new map button, the windows as they were (keep.js). */
   const kept = keptWindows();
@@ -249,6 +254,8 @@ async function start() {
   ]);
   /* Begun by the script at the top of index.html, which picked the seed. */
   const early = window.earlyWorld || { seed: seedFromUrl(), made: null };
+  const diagnostics = attachDiagnostics(document.getElementById("diagnostics"), document.getElementById("diagnostics-button"), !!kept?.diagnostics);
+  diagnostics.know({ seed: early.seed });
   Promise.all([images, earlyWorld(early.made, early.seed, TOWN_DATA, images)]).then(async ([loaded, { world, software }]) => {
     /* The power stations' and the oil rigs' sprites go below the factories' (power.js). */
     const [power, rigs] = loaded.splice(-2);
@@ -270,6 +277,8 @@ async function start() {
        * whichever draws (see profile.js). */
       if (!PROFILE_GPU) view.attachGpuWater();
     }
+    diagnostics.know({ software });
+    diagnostics.watch(view);
     /* Trees may be hidden with reduced motion too, so the ground is drawn again on any change. */
     onEffectsChange(() => {
       view.redrawGround();
@@ -278,7 +287,7 @@ async function start() {
     const statusbar = document.getElementById("statusbar");
     const top = holster ? holster.getBoundingClientRect().bottom : 0;
     const bottom = statusbar ? statusbar.getBoundingClientRect().top : Infinity;
-    if (holster) view.showStartBelow(top, bottom);
+    if (holster && !at) view.showStartBelow(top, bottom);
     window.addEventListener("resize", () => { view.resize(); });
     const orders = attachOrders(news, document.getElementById("courier-arrow"), document.getElementById("statusbar-money"), view);
     const pilot = attachPilot(document.getElementById("pilot"), view, orders && orders.hide);

@@ -87,6 +87,10 @@ export class Viewport {
     this.framePending = false;
     this.lastTick = null;
     this.shown = false;
+    /* For the diagnostics window (page/report.js): the frames drawn, and
+     * the renderers given up and why. */
+    this.framesDrawn = 0;
+    this.gaveUp = [];
     /* Called once the first frame is drawn, if set. */
     this.onShown = null;
     /* Without WebGL (see waterMethods.attachWater()), terrain is drawn
@@ -571,6 +575,7 @@ export class Viewport {
       this.updateWater(dt);
       cpu("move", t);
     }
+    this.framesDrawn += 1;
     /* With ?profile=1, the frame's parts are timed (see profile.js). */
     profileFrame(now);
     let t0 = profileNow();

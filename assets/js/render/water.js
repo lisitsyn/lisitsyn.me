@@ -937,11 +937,12 @@ waterMethods.updateWater = function (dt) {
   if (this.water) this.water.ms += dt * 1000;
 };
 
-/* Give up drawing with the GPU: the ground is drawn into a canvas, and
+/* Give up drawing with the GPU, as `why` has it: the ground is drawn into a canvas, and
  * the sea is still, from then on. */
-waterMethods.dropWater = function () {
+waterMethods.dropWater = function (why) {
   const water = this.water;
   if (!water) return;
+  this.gaveUp?.push(`the GPU: ${why}`);
   this.dropGpuWater();
   water.shader.canvas.remove();
   if (water.clouds) water.clouds.canvas.remove();
@@ -961,7 +962,7 @@ export const SLOW_FRAME_MS = 200, SLOW_FRAMES = 10;
 waterMethods.noteFrame = function (ms) {
   if (!this.water) return;
   this.slowFrames = ms > SLOW_FRAME_MS ? (this.slowFrames || 0) + 1 : 0;
-  if (this.slowFrames >= SLOW_FRAMES) this.dropWater();
+  if (this.slowFrames >= SLOW_FRAMES) this.dropWater(`${SLOW_FRAMES} frames in a row over ${SLOW_FRAME_MS} ms`);
 };
 
 /* The terrain atlas to draw the ground with. */
@@ -980,7 +981,7 @@ waterMethods.drawWater = function (vehicles) {
   const water = this.water;
   if (!water) return false;
   if (water.shader.lost) {
-    this.dropWater();
+    this.dropWater("WebGL's context was lost");
     return false;
   }
   /* With ?profile=1, each part's JavaScript is timed (see profile.js). */

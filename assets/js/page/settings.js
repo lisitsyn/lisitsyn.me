@@ -73,6 +73,9 @@ export function effectsOn() { return effects; }
 /* Whether `bit` is on. */
 export function isOn(bit) { return (effects & bit) !== 0; }
 
+/* Everything the menu turns on or off, in its order, as { name, on }. */
+export function settingsList() { return EFFECTS.concat(SHOWN).map(([bit, name]) => ({ name, on: isOn(bit) })); }
+
 /* Call listener(effects) whenever one is turned on or off. */
 export function onEffectsChange(listener) { listeners.push(listener); }
 

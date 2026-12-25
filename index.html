@@ -132,10 +132,12 @@
         <ul class="dropdown" aria-label="Settings"></ul>
       </details>
       <details id="help-menu">
-        <summary class="tool" title="Credits">
-          <img src="/assets/images/opengfx/help.png" width="40" height="40" alt="Credits">
+        <summary class="tool" title="Help">
+          <img src="/assets/images/opengfx/help.png" width="40" height="40" alt="Help">
         </summary>
         <ul class="dropdown">
+          <li><button id="diagnostics-button" type="button" aria-controls="diagnostics">Diagnostics</button></li>
+          <li class="divider" role="separator"></li>
           <li><a href="https://github.com/OpenTTD/OpenGFX">Graphics: OpenGFX</a></li>
           <li><a href="/assets/images/opengfx/LICENSE.txt">&copy; the OpenGFX team, GPL v2</a></li>
           <li class="divider" role="separator"></li>
@@ -173,6 +175,13 @@
         <output class="time"></output>
         <input type="range" min="0" max="1439" step="1" aria-label="Time of day" title="Drag to change the time of day">
         <button class="now" type="button" title="Back to your own clock">Now</button>
+      </div>
+    </section>
+    <section id="diagnostics" aria-label="Diagnostics" hidden>
+      <div class="caption"><button class="closebox" type="button" aria-label="Close" title="Close (Esc)">&times;</button><h2>Diagnostics</h2></div>
+      <div class="body">
+        <pre tabindex="0"></pre>
+        <button class="copy" type="button" title="Copy it all, to paste where you describe the problem">Copy</button>
       </div>
     </section>
     <footer id="statusbar">
