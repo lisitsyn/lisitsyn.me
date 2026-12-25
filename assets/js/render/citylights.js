@@ -1,6 +1,7 @@
 /*
  * The towns' lights at night (MODE_NIGHT in settings.js): lit windows in
- * their buildings, the factories, the airport and the railway stations,
+ * their buildings, the factories, the airport, the railway stations and
+ * the oil rigs,
  * and lamps along their roads, the stations' platforms and the railway
  * lines.
  *
@@ -26,13 +27,14 @@
  */
 import { clock } from "../page/browser.js";
 import { MODE_NIGHT, isOn } from "../page/settings.js";
-import { blinkOn, lampSprite, lightSprite } from "../vehicles/lights.js";
+import { NAV_GREEN, blinkOn, lampSprite, lightSprite } from "../vehicles/lights.js";
 import { ATLAS_FACTORY } from "../world/map.js";
 import { AIRPORT_BUILDINGS } from "../world/airport.js";
 import { FACTORY_BUILDINGS, FACTORY_CHIMNEYS } from "../world/factories.js";
 import { NO_TREE } from "../world/trees.js";
 import { CRANE_TIPS, LAMP_INSET, PIER_DECK } from "../world/ports.js";
 import { EDGE_MIDDLE, STATION_BUILDINGS } from "../world/rails.js";
+import { RIG_BEACON, RIG_FLARE, RIG_HELIDECK, RIG_SPRITES, rigTiles } from "../world/oilrigs.js";
 import { POWER_BEACONS, POWER_TILE, powerBuildingSprite } from "../world/power.js";
 import { WINDOW_ALPHA } from "./shaders/citylights.js";
 
@@ -96,9 +98,11 @@ export function markWindows(atlas, town) {
 
 /* A copy of the factories' atlas with their buildings' marked so
  * (FACTORY_BUILDINGS in factories.js), but not the odd dot of glass
- * colour along their feet, which is no window. */
+ * colour along their feet, which is no window; and the oil rigs'
+ * (oilrigs.js). */
 export function markFactoryWindows(atlas) {
-  return markCells(atlas, FACTORY_BUILDINGS, (d, w) => { markPanes(d, w, true); });
+  const marked = markCells(atlas, FACTORY_BUILDINGS, (d, w) => { markPanes(d, w, true); });
+  return markCells(marked, Object.values(RIG_SPRITES), markPanes);
 }
 
 /* A copy of the airport's atlas with its buildings' marked so
@@ -441,13 +445,14 @@ cityLightMethods.lampSprites = function () {
     light(p[0], p[1], l.z, LAMP_COLOURS);
   });
   /* The power stations' and the factories' beacons, in screen pixels from
-   * the map origin at 1x, high on their chimneys, and the cranes': over every vehicle. */
-  if (!this.beacons) this.beacons = powerBeacons(this.world).concat(factoryBeacons(this.world), craneBeacons(this.world));
+   * the map origin at 1x, high on their chimneys, the cranes' and the oil
+   * rigs' lights: over every vehicle. */
+  if (!this.beacons) this.beacons = powerBeacons(this.world).concat(factoryBeacons(this.world), craneBeacons(this.world), rigLights(this.world));
   this.beacons.forEach((b) => {
-    if (!blinkOn(b.phase)) return;
+    if (b.flame !== undefined ? !flameOn(b.flame, seconds) : !b.steady && !blinkOn(b.phase)) return;
     const o = this.originAtScreen(b.u, b.v), px = o[0] + b.u * s, py = o[1] + b.v * s;
     if (px < -4 * s || py < -4 * s || px > W + 4 * s || py > H + 4 * s) return;
-    out.push({ e: lightSprite([0, 0], px, py, s), lit: true, tx: b.tx, ty: b.ty, depth: Infinity });
+    out.push({ e: lightSprite([0, 0], px, py, s, b.colours), lit: true, tx: b.tx, ty: b.ty, depth: Infinity });
   });
   return out;
 };
@@ -459,6 +464,32 @@ function craneBeacons(world) {
     const e = world.dockSprites(x, y, 0)[0], spot = CRANE_TIPS[world.dockSpriteId(x, y)];
     return { u: e[5] + spot[0], v: e[6] + spot[1], tx: x, ty: y, phase: ((x * 11 + y * 5) % 10) / 10 };
   });
+}
+
+/* The oil rigs' lights, as powerBeacons() has the power stations': the
+ * derrick's red beacon; the helideck's green lights, `steady`; and the
+ * flare's flame, its lights flickering each in its own time, `flame`. */
+const FLAME_COLOURS = [[255, 236, 170], [255, 130, 30]], FLAME_FLICKER = 0.11, FLAME_OUT = 0.3;
+export function rigLights(world) {
+  const out = [];
+  (world.rigs || []).forEach((r) => {
+    const cells = {}, phase = ((r.x * 3 + r.y * 7) % 10) / 10;
+    rigTiles(r).forEach(([x, y]) => { cells[world.rigSpriteId(x, y)] = { e: world.rigSprites(x, y)[0], tx: x, ty: y }; });
+    function add([id, x, y], more) {
+      const { e, tx, ty } = cells[id];
+      out.push({ u: e[5] + x, v: e[6] + y, tx, ty, ...more });
+    }
+    add(RIG_BEACON, { phase });
+    RIG_HELIDECK.forEach((spot) => { add(spot, { steady: true, colours: NAV_GREEN }); });
+    RIG_FLARE.forEach((spot, i) => { add(spot, { flame: r.x + r.y * 7 + i * 13, colours: FLAME_COLOURS }); });
+  });
+  return out;
+}
+
+/* Whether light `k` of a flame shows now: out FLAME_OUT of the time, for
+ * FLAME_FLICKER seconds at a time. */
+function flameOn(k, seconds) {
+  return roomPick(k, Math.floor(seconds / FLAME_FLICKER) % 997) >= FLAME_OUT;
 }
 
 /* Where the beacons on the factories' chimneys are (FACTORY_CHIMNEYS in

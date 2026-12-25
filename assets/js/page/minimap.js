@@ -86,6 +86,7 @@ export function areaAround(cu, cv, area) {
  * colours either side. */
 export function tileColours(world, x, y, colours) {
   const C = colours || MINIMAP_COLOURS, t = x + y * world.size, g = world.ground[t];
+  if (world.isRig && world.isRig(t)) return [C.industry, C.industry, C.industry, C.industry];
   /* Shore but for the quays, built on (isQuay() in towns.js). */
   if (g === GROUND_SEA || (g === GROUND_SHORE && !(world.isQuay && world.isQuay(x, y)))) return [C.water, C.water, C.water, C.water];
   if ((world.isAirport && world.isAirport(t)) || (world.isStop && world.isStop(t)) || (world.station && world.station[t] >= 0)) {

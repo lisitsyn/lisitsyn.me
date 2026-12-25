@@ -18,7 +18,7 @@ afterEach(() => {
 });
 
 /* A map that is all open sea. */
-const ocean = { size: 101, isSea: () => true, isRoll: () => false };
+const ocean = { size: 101, isSea: () => true, isRoll: () => false, isRig: () => false };
 
 test("a ship speeds up on a long straight course and slows down for every turn", () => {
   const ship = { type: 0, x: 50 * 16 + 8, y: 50 * 16 + 8, tx: 50, ty: 50, dir: 2 };

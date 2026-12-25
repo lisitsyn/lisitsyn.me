@@ -20,6 +20,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { GROUND_SEA, atlasSprite, tileHash } from "./map.js";
+import { RIG_ROW } from "./oilrigs.js";
 import { Survey, buildSite, byCost, levelling, makeLayout, nearestTown, siteEntrance } from "./sites.js";
 
 export const powerMethods = {};
@@ -134,13 +135,15 @@ export function powerBuildingSprite(atlas, tile, x, y, z) {
 }
 
 /* The factory atlas `factories` with the power station sprites `power`
- * in a row POWER_ROW down, for main.js. */
-export function withPowerSprites(factories, power) {
+ * in a row POWER_ROW down, and the oil rigs' `rigs` in one RIG_ROW down
+ * (oilrigs.js), for main.js. */
+export function withIndustrySprites(factories, power, rigs) {
   const c = document.createElement("canvas");
-  c.width = Math.max(factories.width, power.width);
-  c.height = POWER_ROW + power.height;
+  c.width = Math.max(factories.width, power.width, rigs.width);
+  c.height = RIG_ROW + rigs.height;
   const ctx = c.getContext("2d");
   ctx.drawImage(factories, 0, 0);
   ctx.drawImage(power, 0, POWER_ROW);
+  ctx.drawImage(rigs, 0, RIG_ROW);
   return c;
 }

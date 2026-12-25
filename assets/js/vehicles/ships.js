@@ -78,7 +78,7 @@ const BERTH_SLOWING = 40, BERTH_CREEP = 1, BERTH_GAP = 14;
 
 /* Can ships sail on tile (x, y): open sea, and so are the eight tiles
  * round it, so ships keep at least a tile off any land, and off the
- * Swiss roll (swissroll.js); and within SHIP_REACH tiles of the island,
+ * Swiss roll (swissroll.js) and the oil rigs (oilrigs.js); and within SHIP_REACH tiles of the island,
  * of all the open sea round it, so they stay near it, in view? Worked
  * out once per map, as w.shipWater. */
 const SHIP_REACH = 30;
@@ -92,7 +92,7 @@ function shipWater(w) {
   const n = w.size - 1, out = new Uint8Array(n * n);
   function open(x, y) {
     const wx = (x + n) % n, wy = (y + n) % n;
-    return w.isSea(wx, wy) && !w.isRoll(wx, wy);
+    return w.isSea(wx, wy) && !w.isRoll(wx, wy) && !w.isRig(wx + wy * w.size);
   }
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
@@ -250,7 +250,7 @@ function ferryWater(w, x, y) {
   if (!w.ferryWater) {
     w.ferryWater = new Uint8Array(n * n);
     for (let v = 0; v < n; v++) {
-      for (let u = 0; u < n; u++) w.ferryWater[u + v * n] = w.isSea(u, v) && !w.isRoll(u, v) && !w.isPier(u + v * w.size) && nearIsland(w, u, v) ? 1 : 0;
+      for (let u = 0; u < n; u++) w.ferryWater[u + v * n] = w.isSea(u, v) && !w.isRoll(u, v) && !w.isPier(u + v * w.size) && !w.isRig(u + v * w.size) && nearIsland(w, u, v) ? 1 : 0;
     }
   }
   return w.ferryWater[x - Math.floor(x / n) * n + (y - Math.floor(y / n) * n) * n] === 1;

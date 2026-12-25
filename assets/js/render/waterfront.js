@@ -1,7 +1,7 @@
 /*
  * The waterfront's reflections: the buildings beside the water
- * (buildWaterfronts() in towns.js, and any other house by the sea) and
- * the docks (ports.js) mirrored in it, as the ships are (shipReflectionSprites() in ships.js),
+ * (buildWaterfronts() in towns.js, and any other house by the sea),
+ * the docks (ports.js) and the oil rigs (oilrigs.js) mirrored in it, as the ships are (shipReflectionSprites() in ships.js),
  * for the sea shader's reflection layer (reflectionLayer() in water.js).
  *
  * Part of the OpenTTD-style map on the home page; see main.js.
@@ -10,8 +10,9 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_STOPS, ATLAS_TOWN, GROUND_SEA } from "../world/map.js";
+import { ATLAS_FACTORY, ATLAS_STOPS, ATLAS_TOWN, GROUND_SEA } from "../world/map.js";
 import { DOCK_SPRITES } from "../world/ports.js";
+import { RIG_SPRITES, rigTiles, rigWaterline } from "../world/oilrigs.js";
 import { MODE_NIGHT, isOn } from "../page/settings.js";
 import { WINDOW_COLOURS } from "./citylights.js";
 import { REFLECT_GLOW_ALPHA } from "./shaders/common.js";
@@ -40,8 +41,10 @@ export function buildingReflections(atlas, town) {
 }
 
 /* Sprites of atlas `atlas`, { id: [x, y, w, h, ...] }, mirrored, as
- * buildingReflections() gives them. */
-export function mirrorSprites(atlas, sprites) {
+ * buildingReflections() gives them: each column about its lowest pixel
+ * or, for what stands on legs over the water, about row
+ * waterline(id, column) where that is lower. */
+export function mirrorSprites(atlas, sprites, waterline = null) {
   const ids = Object.keys(sprites);
   const src = document.createElement("canvas");
   src.width = atlas.width;
@@ -78,10 +81,11 @@ export function mirrorSprites(atlas, sprites) {
         bottom = row;
       }
       if (bottom < 0) continue;
+      if (waterline) bottom = Math.max(bottom, waterline(i, col));
       const length = Math.round((bottom - top + 1) * REFLECT_STRETCH);
       for (let k = 0; k < length && bottom + 1 + k < c[3]; k++) {
         const from = bottom - Math.floor(k / REFLECT_STRETCH), a = (from * w + col) * 4, b = ((bottom + 1 + k) * w + col) * 4;
-        if (!data[a + 3]) continue;
+        if (from >= h || !data[a + 3]) continue;
         const fade = Math.max(0, 1 - REFLECT_FADE * k / length);
         d[b] = nd[b] = data[a];
         d[b + 1] = nd[b + 1] = data[a + 1];
@@ -160,6 +164,7 @@ waterfrontMethods.waterfrontReflectionSprites = function (w, h) {
   const world = this.world, s = this.scale;
   if (!this.buildingMirror) this.buildingMirror = buildingReflections(this.atlases[ATLAS_TOWN], world.town);
   if (!this.dockMirror) this.dockMirror = mirrorSprites(this.atlases[ATLAS_STOPS], DOCK_SPRITES);
+  if (!this.rigMirror) this.rigMirror = mirrorSprites(this.atlases[ATLAS_FACTORY], RIG_SPRITES, rigWaterline);
   /* At night, with the windows lit. */
   const night = isOn(MODE_NIGHT), out = [];
   /* Sprite e (sprite `sprite` of `mirror`), standing `base` above the water, mirrored. */
@@ -181,6 +186,9 @@ waterfrontMethods.waterfrontReflectionSprites = function (w, h) {
   this.waterfrontDocks().forEach(([x, y]) => {
     const z = world.slope(x, y)[1];
     mirrored.call(this, world.dockSprites(x, y, z)[0], world.dockSpriteId(x, y), z * 8, this.dockMirror);
+  });
+  (world.rigs || []).forEach((r) => {
+    rigTiles(r).forEach(([x, y]) => { mirrored.call(this, world.rigSprites(x, y)[0], world.rigSpriteId(x, y), 0, this.rigMirror); });
   });
   return out;
 };

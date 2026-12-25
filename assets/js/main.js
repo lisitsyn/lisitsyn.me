@@ -42,7 +42,7 @@ import { MAIL_URL } from "./vehicles/trucks.js";
 import { TOWN_DATA } from "./world/towndata.js";
 import { Viewport } from "./render/viewport.js";
 import { earlyWorld } from "./world/early.js";
-import { withPowerSprites } from "./world/power.js";
+import { withIndustrySprites } from "./world/power.js";
 import { goTo, pageQuery, pixelRatio, prefersReducedMotion, windowHeight } from "./page/browser.js";
 
 /* Atlases built from OpenGFX by tools/build_opengfx_atlas.py,
@@ -59,6 +59,7 @@ const AIRPORT_URL = "/assets/images/opengfx/airport.png";
 const FACTORY_URL = "/assets/images/opengfx/factory.png";
 const STOPS_URL = "/assets/images/opengfx/stops.png";
 const POWER_URL = "/assets/images/opengfx/power.png";
+const OIL_RIG_URL = "/assets/images/opengfx/oilrig.png";
 const AIRCRAFT_URL = "/assets/images/opengfx/aircraft.png";
 const TRUCKS_URL = "/assets/images/opengfx/trucks.png";
 /* Drawn by OpenAI's image model through tools/build_cyclists_sprite.py. */
@@ -244,14 +245,14 @@ async function start() {
   if (!canvas || !canvas.getContext) return;
   const pause = new PauseControl(document.getElementById("pause-button"));
   const images = Promise.all([
-    loadImage(ATLAS_URL), loadImage(TREES_URL), loadImage(TOWN_URL), loadImage(RAIL_URL), loadImage(AIRPORT_URL), loadImage(FACTORY_URL), loadImage(STOPS_URL), loadImage(POWER_URL),
+    loadImage(ATLAS_URL), loadImage(TREES_URL), loadImage(TOWN_URL), loadImage(RAIL_URL), loadImage(AIRPORT_URL), loadImage(FACTORY_URL), loadImage(STOPS_URL), loadImage(POWER_URL), loadImage(OIL_RIG_URL),
   ]);
   /* Begun by the script at the top of index.html, which picked the seed. */
   const early = window.earlyWorld || { seed: seedFromUrl(), made: null };
   Promise.all([images, earlyWorld(early.made, early.seed, TOWN_DATA, images)]).then(async ([loaded, { world, software }]) => {
-    /* The power stations' sprites go below the factories' (power.js). */
-    const power = loaded.pop();
-    loaded[5] = withPowerSprites(loaded[5], power);
+    /* The power stations' and the oil rigs' sprites go below the factories' (power.js). */
+    const [power, rigs] = loaded.splice(-2);
+    loaded[5] = withIndustrySprites(loaded[5], power, rigs);
     /* In ATLAS_* order: the roll's goes between the airport's and the factories'. */
     loaded.splice(5, 0, rollAtlas());
     const view = new Viewport(canvas, world, loaded, pause);

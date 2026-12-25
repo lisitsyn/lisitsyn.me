@@ -1,5 +1,5 @@
 /*
- * The map: terrain, water, rough land and rocks, the start tile and ground sprites; trees, towns, the airport, factories, road stops, the Swiss roll and railways add their methods from trees.js, towns.js, airport.js, factories.js, stops.js, swissroll.js and rails.js.
+ * The map: terrain, water, rough land and rocks, the start tile and ground sprites; trees, towns, the airport, factories, road stops, ports, oil rigs, the Swiss roll and railways add their methods from trees.js, towns.js, airport.js, factories.js, stops.js, ports.js, oilrigs.js, swissroll.js and rails.js.
  *
  * Part of the OpenTTD-style map on the home page, ported from OpenTTD
  * (https://github.com/OpenTTD/OpenTTD) and drawn with OpenGFX sprites
@@ -15,6 +15,7 @@ import { factoryMethods } from "./factories.js";
 import { powerMethods } from "./power.js";
 import { stopMethods } from "./stops.js";
 import { portMethods } from "./ports.js";
+import { oilRigMethods } from "./oilrigs.js";
 import { railMethods } from "./rails.js";
 import { rollWorldMethods } from "../extras/swissroll.js";
 import { makeRandom } from "./random.js";
@@ -72,6 +73,7 @@ export class World {
     this.generateCountryHouses();
     this.generateTrees(rnd);
     this.generatePorts();
+    this.generateOilRigs();
   }
 
   isInner(x, y) {
@@ -299,4 +301,4 @@ export class World {
   }
 }
 
-Object.assign(World.prototype, treeMethods, townMethods, airportMethods, factoryMethods, powerMethods, stopMethods, railMethods, rollWorldMethods, portMethods);
+Object.assign(World.prototype, treeMethods, townMethods, airportMethods, factoryMethods, powerMethods, stopMethods, railMethods, rollWorldMethods, portMethods, oilRigMethods);

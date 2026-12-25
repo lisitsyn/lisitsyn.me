@@ -44,7 +44,10 @@ test("tiles are drawn in OpenTTD's contour colours: water, stations and industri
       const t = x + y * world.size, four = tileColours(world, x, y);
       assert.equal(four.length, 4);
       const height = C.heights[world.tileHeight(x, y)];
-      if (world.ground[t] === GROUND_SEA) {
+      if (world.isRig(t)) {
+        assert.deepEqual(four, [C.industry, C.industry, C.industry, C.industry]);
+        seen.add("oil rig");
+      } else if (world.ground[t] === GROUND_SEA) {
         assert.deepEqual(four, [C.water, C.water, C.water, C.water]);
         seen.add("water");
       } else if (world.isAirport(t)) {
@@ -65,7 +68,7 @@ test("tiles are drawn in OpenTTD's contour colours: water, stations and industri
       }
     }
   }
-  assert.deepEqual([...seen].sort(), ["airport", "house", "industry", "land", "road", "water"]);
+  assert.deepEqual([...seen].sort(), ["airport", "house", "industry", "land", "oil rig", "road", "water"]);
   assert.notDeepEqual(C.heights[0], C.heights[9], "higher land in other colours");
 });
 
