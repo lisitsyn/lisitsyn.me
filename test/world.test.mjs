@@ -178,15 +178,17 @@ describe("World generation", () => {
         assert.ok(squares <= 8, `${squares} squares`);
       });
 
-      test("few roads end: a short stub only where a house has no other road", () => {
+      test("few roads end, and only where a house has no other road", () => {
         let dead = 0;
         eachTile(world, (x, y, t) => {
           if (!world.road[t] || world.roadExits(x, y).length !== 1 || (world.isStop(t) && world.stopTile[t] < 8) || world.isAirport(t)) return;
           dead++;
-          const stub = world.stubFrom(x, y);
           /* Or the heliport, which took a house's place (heliport.js). */
-          const towers = (stub || []).some((u) => [1, -1, world.size, -world.size].some((d) => world.isHeliport(u + d)));
-          if (stub && !towers) assert.ok(!world.housesKeepRoad(stub), `stub at ${x},${y} kept for a house beside it`);
+          const towers = (tiles) => tiles.some((u) => [1, -1, world.size, -world.size].some((d) => world.isHeliport(u + d)));
+          const stub = world.stubFrom(x, y);
+          if (stub && !towers(stub)) assert.ok(!world.housesKeepRoad(stub), `stub at ${x},${y} kept for a house beside it`);
+          const centre = world.towns.some((town) => town.x === x && town.y === y);
+          if (!centre && !towers([t])) assert.ok(!world.housesKeepRoad([t]), `the road ending at ${x},${y} leads to a house`);
         });
         assert.ok(dead <= 40, `${dead} dead ends`);
       });

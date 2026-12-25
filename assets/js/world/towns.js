@@ -201,22 +201,27 @@ townMethods.quaySprites = function (x, y, z) {
  * has to and makes a loop; never from a road stop. In tile order, with
  * no random numbers. */
 const LINK_REACH = 4, LINK_DETOUR = 2;
+/* Once every road is laid (tidyRoads()), what still ends is carried on
+ * further, up to FAR_REACH tiles each way, but only to a road FAR_DETOUR
+ * tiles or more longer by the roads there are, so as to join two roads
+ * that end short of each other, not to make little loops. */
+const FAR_REACH = 10, FAR_DETOUR = 16;
 
-townMethods.linkDeadEnds = function () {
+townMethods.linkDeadEnds = function (reach = LINK_REACH, detour = LINK_DETOUR) {
   let size = this.size, x, y;
   for (y = 1; y < size - 1; y++) {
     for (x = 1; x < size - 1; x++) {
       const t = x + y * size;
       if (!this.road[t] || this.roadExits(x, y).length > 1 || this.isStop(t)) continue;
-      if (this.linkDeadEnd(x, y)) this.setRoadBits();
+      if (this.linkDeadEnd(x, y, reach, detour)) this.setRoadBits();
     }
   }
 };
 
 /* Carry the road ending at (x, y) on to another (linkDeadEnds()); returns
  * whether it was. */
-townMethods.linkDeadEnd = function (x, y) {
-  const size = this.size, R = LINK_REACH, far = 2 * R + LINK_DETOUR;
+townMethods.linkDeadEnd = function (x, y, reach, detour) {
+  const size = this.size, R = reach, far = 2 * R + detour;
   /* How far each road tile near is along the roads, up to `far`. */
   const along = {}, queue = [[x, y, 0]];
   along[x + y * size] = 0;
@@ -236,7 +241,7 @@ townMethods.linkDeadEnd = function (x, y) {
       const tx = x + i, ty = y + j, u = tx + ty * size, straight = Math.abs(i) + Math.abs(j);
       if (straight < 2 || !this.isInner(tx, ty) || !this.road[u]) continue;
       const way = along[u] === undefined ? Infinity : along[u];
-      if (way - straight > LINK_DETOUR) targets.push({ x: tx, y: ty, straight, way, t: u });
+      if (way - straight > detour) targets.push({ x: tx, y: ty, straight, way, t: u });
     }
   }
   targets.sort((a, b) => a.straight - b.straight || b.way - a.way || a.t - b.t);
@@ -268,9 +273,7 @@ townMethods.pruneStubs = function () {
       this.setRoadBits();
     }
   }
-  this.towns.forEach((town) => {
-    if (town.ring) town.ring.points = town.ring.points.filter((p) => this.road[p.x + p.y * size]);
-  });
+  this.keepRingOnRoads();
 };
 
 /* Once every road is laid, the town's, the ring roads, the roads between
@@ -280,8 +283,41 @@ townMethods.pruneStubs = function () {
 townMethods.tidyRoads = function () {
   if (!this.towns || !this.towns.length) return;
   this.linkDeadEnds();
+  this.linkDeadEnds(FAR_REACH, FAR_DETOUR);
   this.unbraid();
   this.pruneStubs();
+  this.trimDeadEnds();
+};
+
+/* No road ends out in the fields: one that could not be carried on is
+ * taken up, tile by tile from its end, back to a junction, a stop, a
+ * town's centre or a tile a house has its only road on. */
+townMethods.trimDeadEnds = function () {
+  const size = this.size, centres = new Set(this.towns.map((town) => town.x + town.y * size));
+  for (let start = 0; start < size * size; start++) {
+    let t = start;
+    while (this.road[t] && !centres.has(t) && !this.isStop(t) && this.housesKeepRoad([t])) {
+      const x = t % size, y = (t - x) / size, exits = this.roadExits(x, y);
+      if (exits.length > 1) break;
+      this.road[t] = this.paved[t] = this.roadBits[t] = 0;
+      ROAD_DIRS.forEach(([, i, j]) => {
+        const u = t + i + j * size;
+        if (this.road[u]) this.roadBits[u] = this.roadBitsAt(u);
+      });
+      if (!exits.length) break;
+      t += ROAD_DIRS[exits[0]][1] + ROAD_DIRS[exits[0]][2] * size;
+    }
+  }
+  this.keepRingOnRoads();
+};
+
+/* Drop the ring roads' points whose road has been taken up. */
+townMethods.keepRingOnRoads = function () {
+  this.towns.forEach((town) => {
+    if (!town.ring) return;
+    town.ring.points = town.ring.points.filter((p) => this.road[p.x + p.y * this.size]);
+    if (!town.ring.points.length) delete town.ring;
+  });
 };
 
 /* No braids: where roads run side by side, on neighbouring tiles, every
@@ -418,11 +454,7 @@ townMethods.removeUnreachableRoads = function () {
     this.road[i] = this.paved[i] = this.roadBits[i] = 0;
     removed++;
   }
-  this.towns.forEach((town) => {
-    if (!town.ring) return;
-    town.ring.points = town.ring.points.filter((p) => this.road[p.x + p.y * size]);
-    if (!town.ring.points.length) delete town.ring;
-  });
+  this.keepRingOnRoads();
   if (removed) this.setRoadBits();
 };
 
