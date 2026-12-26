@@ -315,13 +315,21 @@ trainMethods.trainLights = function () {
 
 /* The reflection on the carriages' panes, besides WINDOW_COLOURS. */
 const PANE_SHINE = [[88, 96, 112]];
+/* Side on, a carriage going E or W, view SIDE_ON, shows three times the
+ * glass it does on the diagonals; only the top row of its panes is lit
+ * there, so it is no brighter: those SIDE_DARK [row, rows] down its cell
+ * are not. */
+const SIDE_ON = 2, SIDE_DARK = [6, 2];
 
 /* With those, the passenger carriages' windows, every one lit (litWindows()
  * in citylights.js), over their sprites, as entries like trainLights()',
  * marked windows. */
 trainMethods.trainWindows = function () {
   if (!this.trainSprites || !isOn(SHOW_TRAINS) || !this.trains.some((_, i) => vehicleLit(i))) return [];
-  if (!this.trainWindowSheet) this.trainWindowSheet = litWindows(this.trainSprites, [PASSENGER], TRAIN_CELL_H, 1, PANE_SHINE);
+  if (!this.trainWindowSheet) {
+    this.trainWindowSheet = litWindows(this.trainSprites, [PASSENGER], TRAIN_CELL_H, 1, PANE_SHINE);
+    this.trainWindowSheet.getContext("2d").clearRect(SIDE_ON * TRAIN_CELL_W, PASSENGER * TRAIN_CELL_H + SIDE_DARK[0], TRAIN_CELL_W, SIDE_DARK[1]);
+  }
   const out = [];
   this.trains.forEach((train, i) => {
     if (!vehicleLit(i)) return;
