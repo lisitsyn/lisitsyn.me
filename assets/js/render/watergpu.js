@@ -28,8 +28,8 @@ import { showsP3 } from "../page/browser.js";
 export const gpuWaterMethods = {};
 
 const LOOP_SECONDS = WATER_SETUP.LOOP_SECONDS, WAVE_STEPS = WATER_SETUP.WAVE_STEPS, CASCADES = WATER_SETUP.CASCADES;
-const SPRITE_FIELDS = WATER_SETUP.SPRITE_FIELDS, VEHICLE_FIELDS = WATER_SETUP.VEHICLE_FIELDS, BALL_FIELDS = WATER_SETUP.BALL_FIELDS;
-/* Blending with alpha premultiplied, for the reflections. */
+const SPRITE_FIELDS = WATER_SETUP.SPRITE_FIELDS, VEHICLE_FIELDS = WATER_SETUP.VEHICLE_FIELDS, BALL_FIELDS = WATER_SETUP.BALL_FIELDS, PUFF_FIELDS = WATER_SETUP.PUFF_FIELDS;
+/* Blending with alpha premultiplied, for the reflections and the smoke. */
 const PREMULTIPLIED = {
   color: { srcFactor: "one", dstFactor: "one-minus-src-alpha", operation: "add" },
   alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha", operation: "add" },
@@ -81,6 +81,10 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
     arrayStride: BALL_FIELDS * 4, stepMode: "instance",
     attributes: [{ shaderLocation: 1, offset: 0, format: "float32x2" }, { shaderLocation: 2, offset: 8, format: "float32x4" }],
   }];
+  const puffBuffers = [{
+    arrayStride: PUFF_FIELDS * 4, stepMode: "instance",
+    attributes: [{ shaderLocation: 1, offset: 0, format: "float32x4" }, { shaderLocation: 2, offset: 16, format: "float32x2" }],
+  }];
   const vehicleOptions = { attributes: ["aPos", "aFrom", "aTo", "aMeta"], vertexBuffers: vehicleBuffers };
   const ballOptions = { attributes: ["aPos", "aBall", "aTint"], vertexBuffers: ballBuffers };
   return Promise.all([
@@ -103,6 +107,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
     gpuProgram(gpu, G.ball, G.ballVertex, ["rgba8unorm"], {blend: PREMULTIPLIED, ...ballOptions}),
     gpuProgram(gpu, G.aircraft, G.vehicleVertex, [CANVAS_FORMAT], vehicleOptions),
     gpuProgram(gpu, G.smoothVehicle, G.vehicleVertex, [CANVAS_FORMAT], {flipY: true, ...vehicleOptions}),
+    gpuProgram(gpu, G.puff, G.puffVertex, [CANVAS_FORMAT], { blend: PREMULTIPLIED, attributes: ["aPos", "aPuff", "aLook"], vertexBuffers: puffBuffers }),
   ]).then((p) => {
     if (p.some((x) => !x)) return null;
     return build(p);
@@ -111,7 +116,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
   function build(p) {
     const sprite = p[0], coastRows = p[1], coastColumns = p[2], grass = p[3], spectrum = p[4], fft = p[5], fftLast = p[6];
     const sea = p[7], composite = p[8], shape = p[9], light = p[10], cloudDraw = p[11], upscale = p[12], vehicle = p[13];
-    const reflect = p[14], ballUp = p[15], ballDown = p[16], aircraft = p[17], smooth = p[18];
+    const reflect = p[14], ballUp = p[15], ballDown = p[16], aircraft = p[17], smooth = p[18], puff = p[19];
     ballUp.set("uReflected", 0);
     ballDown.set("uReflected", 1);
     const skies = gpuCloudKeys(gpu, mipmaps, shape, light);
@@ -198,7 +203,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
       }
       return held;
     }
-    let pack = {}, reflectPack = {}, planePack = {}, vehicleHeld = {}, smoothHeld = {}, reflectHeld = {}, planeHeld = {}, planesShown = false;
+    let pack = {}, reflectPack = {}, planePack = {}, vehicleHeld = {}, smoothHeld = {}, reflectHeld = {}, planeHeld = {}, puffHeld = {}, planesShown = false;
     /* The Swiss roll's balls, upright and reflected, written when it moves. */
     const balls = [{ held: {}, data: null }, { held: {}, data: null }];
     function ballBuffer(i, data) {
@@ -285,6 +290,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
     cloudDraw.set("uPeriod", period).set("uP3", p3 ? 1 : 0).set("uHdrBoost", HDR_BOOST);
     aircraft.set("uP3", p3 ? 1 : 0).set("uHdrBoost", HDR_BOOST);
     smooth.set("uPeriod", period).set("uP3", p3 ? 1 : 0).set("uHdrBoost", HDR_BOOST);
+    puff.set("uP3", p3 ? 1 : 0).set("uUp", 1);
     sea.set("uPeriod", period);
 
     /* The aircraft, `list` as drawImage()'s arguments, onto their canvas
@@ -336,7 +342,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
       aircraft.set("uEffects", effects);
       smooth.set("uEffects", effects);
       const light = lightNow();
-      for (const p of [composite, cloudDraw, upscale, aircraft, smooth]) p.set("uLight", ...light);
+      for (const p of [composite, cloudDraw, upscale, aircraft, smooth, puff]) p.set("uLight", ...light);
       const key = [width, height, scale, low.anchor[0], low.anchor[1], effects].join();
       if (drawnFor !== key) {
         drawGround(encoder, low, copies, origin);
@@ -425,6 +431,18 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
         spass.setVertexBuffer(0, sh.buffer);
         spass.draw(6, count);
         spass.end();
+      }
+      /* The smoke and steam (smoke.js), over all of it. */
+      const smoke = skyData.smoke;
+      if (smoke) {
+        const ph = instances(puffHeld, smoke.count * PUFF_FIELDS);
+        device.queue.writeBuffer(ph.buffer, 0, smoke.data, 0, smoke.count * PUFF_FIELDS);
+        puff.set("uSize", width, height);
+        const ppass = puff.begin(encoder, [screen], null);
+        ppass.setBindGroup(0, puff.bind({}));
+        ppass.setVertexBuffer(0, ph.buffer);
+        ppass.draw(6, smoke.count);
+        ppass.end();
       }
       /* The clouds, at their own lower resolution. */
       const pixel = scale * CLOUD_SETUP.PIXEL, cw = Math.ceil(width / pixel), ch = Math.ceil(height / pixel);

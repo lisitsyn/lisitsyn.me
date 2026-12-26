@@ -27,6 +27,7 @@ import { gullMethods } from "../extras/seagulls.js";
 import { trainMethods } from "../vehicles/trains.js";
 import { truckMethods } from "../vehicles/trucks.js";
 import { cityLightMethods } from "./citylights.js";
+import { smokeMethods } from "./smoke.js";
 import { waterfrontMethods } from "./waterfront.js";
 import { waterMethods } from "./water.js";
 import { gpuWaterMethods } from "./watergpu.js";
@@ -640,4 +641,4 @@ export class Viewport {
   }
 }
 
-Object.assign(Viewport.prototype, cityLightMethods, waterfrontMethods, moneyMethods, aircraftMethods, truckMethods, shipMethods, rollViewMethods, trainMethods, catMethods, courierMethods, townNameMethods, gullMethods, helicopterMethods, shuttleMethods, waterMethods, gpuWaterMethods);
+Object.assign(Viewport.prototype, cityLightMethods, smokeMethods, waterfrontMethods, moneyMethods, aircraftMethods, truckMethods, shipMethods, rollViewMethods, trainMethods, catMethods, courierMethods, townNameMethods, gullMethods, helicopterMethods, shuttleMethods, waterMethods, gpuWaterMethods);

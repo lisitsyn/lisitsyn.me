@@ -36,6 +36,7 @@ import { DEPTH_TILES, REFLECT_BLUR, REFLECT_WOBBLE, SEA_SHADER } from "./shaders
 import { COMPOSITE_SHADER, GRASS_SHADER, SMOOTH_VEHICLE_SHADER, UPSCALE_SHADER } from "./shaders/land.js";
 import { ORDER_BASE, SPRITE_FIELDS, SPRITE_SHADER, SPRITE_VERTEX_SHADER } from "./shaders/sprites.js";
 import { AIRCRAFT_SHADER, BALL_FIELDS, BALL_SHADER, BALL_VERTEX_SHADER, PLANE_VERTEX_SHADER, REFLECTION_SHADER, VEHICLE_FIELDS, VEHICLE_SHADER, VEHICLE_VERTEX_SHADER } from "./shaders/vehicles.js";
+import { PUFF_FIELDS, PUFF_SHADER, PUFF_VERTEX_SHADER } from "./shaders/smoke.js";
 import { pixelRatio } from "../page/browser.js";
 
 export const waterMethods = {};
@@ -331,10 +332,11 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     sprite: [SPRITE_SHADER, SPRITE_VERTEX_SHADER, ["aPos", "aSource", "aRect", "aDepth"]],
     vehicle: [VEHICLE_SHADER, VEHICLE_VERTEX_SHADER, instanced], reflect: [REFLECTION_SHADER, VEHICLE_VERTEX_SHADER, instanced],
     ball: [BALL_SHADER, BALL_VERTEX_SHADER, ["aPos", "aBall", "aTint"]], smooth: [SMOOTH_VEHICLE_SHADER, PLANE_VERTEX_SHADER, instanced],
+    puff: [PUFF_SHADER, PUFF_VERTEX_SHADER, ["aPos", "aPuff", "aLook"]],
     coastRows: [coastSources.rows], coastColumns: [coastSources.columns],
   });
   if (!made) return null;
-  const { sea, spectrum, fft, composite, upscale, grass, sprite, vehicle, reflect, ball, smooth, coastRows, coastColumns } = made;
+  const { sea, spectrum, fft, composite, upscale, grass, sprite, vehicle, reflect, ball, smooth, puff, coastRows, coastColumns } = made;
   /* One triangle covering the whole target. */
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -412,6 +414,16 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   }
   ballsFrom(0);
   gl.bindVertexArray(null);
+  /* The smoke's puffs (see PUFF_SHADER). */
+  const puffArray = gl.createVertexArray(), puffBuffer = gl.createBuffer();
+  gl.bindVertexArray(puffArray);
+  gl.bindBuffer(gl.ARRAY_BUFFER, puffBuffer);
+  [[1, 4, 0], [2, 2, 16]].forEach((a) => {
+    gl.enableVertexAttribArray(a[0]);
+    gl.vertexAttribDivisor(a[0], 1);
+    gl.vertexAttribPointer(a[0], a[1], gl.FLOAT, false, PUFF_FIELDS * 4, a[2]);
+  });
+  gl.bindVertexArray(null);
   /* The balls' instances, written when the roll moves (see rollBalls()). */
   const ballsFor = [null, null];
   function uploadBalls(i, data) {
@@ -481,6 +493,9 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   gl.uniform1i(upscale.u.uLand, UNIT_LAND);
   gl.uniform1i(upscale.u.uSea, UNIT_SEA);
   gl.uniform1i(upscale.u.uP3, p3 ? 1 : 0);
+  gl.useProgram(puff);
+  gl.uniform1i(puff.u.uP3, p3 ? 1 : 0);
+  gl.uniform1f(puff.u.uUp, -1);
   /* The ground, and the ground with its grass shaded, at full
    * resolution: a texture on `unit` and a framebuffer to draw into it,
    * in `held`, made anew when the canvas changes size. */
@@ -701,7 +716,8 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
    * the ships' reflections (see reflectionLayer()), the contrails and
    * pushes (see setSky()) for the clouds' shadows and reflections, the
    * vehicles (see vehicleSprites() in viewport.js) and the Swiss roll
-   * (rollBalls() in swissroll.js, or null). The ground is drawn again
+   * (rollBalls() in swissroll.js, or null), and sky.smoke, the smoke
+   * (smokePuffs() in smoke.js, or null). The ground is drawn again
    * only when the camera has moved beyond it (see lowGround()) or the
    * canvas changed size. */
   shader.render = function (width, height, origin, copies, scale, seconds, reflection, sky, vehicles, roll) {
@@ -866,6 +882,21 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
       gl.bindVertexArray(null);
     }
+    /* The smoke and steam (smoke.js), over all of it. */
+    if (sky.smoke) {
+      mark(gl, "smoke");
+      gl.bindVertexArray(puffArray);
+      gl.bindBuffer(gl.ARRAY_BUFFER, puffBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, sky.smoke.data.subarray(0, sky.smoke.count * PUFF_FIELDS), gl.DYNAMIC_DRAW);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.useProgram(puff);
+      gl.uniform2f(puff.u.uSize, canvas.width, canvas.height);
+      gl.uniform4fv(puff.u.uLight, lightNow());
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, sky.smoke.count);
+      gl.disable(gl.BLEND);
+      gl.bindVertexArray(null);
+    }
     mark(gl, null);
   };
   return shader;
@@ -879,13 +910,13 @@ const SURF_WAVES = 22;
 export const WATER_SETUP = {
   LOOP_SECONDS, WAVE_STEPS, CASCADES, SURF_WAVES, SPRITE_FIELDS,
   VEHICLE_FIELDS, splitVehicles, smoothInstances, initialSpectra, depthField, lowGround,
-  packVehicles, vehicleInstances, reflectionInstances, BALL_FIELDS, ORDER_BASE,
+  packVehicles, vehicleInstances, reflectionInstances, BALL_FIELDS, ORDER_BASE, PUFF_FIELDS,
 };
 export const WATER_GLSL = {
   spectrum: SPECTRUM_SHADER, fft: FFT_SHADER, sea: SEA_SHADER, composite: COMPOSITE_SHADER, upscale: UPSCALE_SHADER,
   grass: GRASS_SHADER, sprite: SPRITE_SHADER, spriteVertex: SPRITE_VERTEX_SHADER, coast: coastShaders(MARK_TEST),
   vehicle: VEHICLE_SHADER, vehicleVertex: VEHICLE_VERTEX_SHADER, reflection: REFLECTION_SHADER, ball: BALL_SHADER, ballVertex: BALL_VERTEX_SHADER,
-  aircraft: AIRCRAFT_SHADER, smoothVehicle: SMOOTH_VEHICLE_SHADER,
+  aircraft: AIRCRAFT_SHADER, smoothVehicle: SMOOTH_VEHICLE_SHADER, puff: PUFF_SHADER, puffVertex: PUFF_VERTEX_SHADER,
 };
 
 /* --- On the viewport ------------------------------------------------- */
@@ -996,7 +1027,7 @@ waterMethods.drawWater = function (vehicles) {
   const sky = {
     trails: this.contrailUniforms ? this.contrailUniforms() : null, pushes: this.cloudPushes(),
     headlights: this.headlightUniforms ? this.headlightUniforms() : null,
-    cones: this.coneUniforms ? this.coneUniforms() : null,
+    cones: this.coneUniforms ? this.coneUniforms() : null, smoke: this.smokePuffs ? this.smokePuffs() : null,
   };
   /* WebGPU draws instead where HDR is shown (watergpu.js). */
   const roll = this.rollBalls();

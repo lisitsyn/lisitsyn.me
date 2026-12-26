@@ -41,6 +41,9 @@ export const POWER_BUILDINGS = [[2047, 1, 1], [2050, 0, 2], [2053, 1, 0], [2054,
 /* At night a red light blinks on top of the cooling tower and the
  * chimney: where, in their sprites' pixels, by tile less 7. */
 export const POWER_BEACONS = { 0: [21, 1], 1: [24, 1] };
+/* The middles of their mouths, likewise, where steam and smoke come out
+ * (render/smoke.js). */
+export const POWER_MOUTHS = { 0: [21, 7], 1: [24, 2] };
 
 /* _tile_table_power_station: its three layouts, as [x, y, tile - 7]; and
  * as makeLayout() has them, marked for factoryTile. */

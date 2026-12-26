@@ -30,11 +30,14 @@ export const SHOW_GULLS = 16384;
 /* The light changing through the day and night with the map's clock
  * (daylight.js); off, always day. */
 export const EFFECT_DAYLIGHT = 32768;
+/* Smoke and steam from the chimneys (render/smoke.js). */
+export const EFFECT_SMOKE = 65536;
 const DEFAULT_OFF = MODE_NIGHT;
 /* Groups of the menu, a divider between them. */
 const EFFECTS = [
   [EFFECT_CLOUDS, "Clouds"],
   [EFFECT_SHADOWS, "Cloud shadows"],
+  [EFFECT_SMOKE, "Smoke and steam"],
   [EFFECT_WAVES, "Waves and surf"],
   [EFFECT_REFLECTIONS, "Ship reflections"],
   [EFFECT_HILLS, "Smooth hills"],

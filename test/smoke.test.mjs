@@ -1,0 +1,72 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { plume, smokeMethods, smokingMouths } from "../assets/js/render/smoke.js";
+import { PUFF_FIELDS } from "../assets/js/render/shaders/smoke.js";
+import { EFFECT_SMOKE, setOn } from "../assets/js/page/settings.js";
+import { TOWN_DATA } from "../assets/js/world/towndata.js";
+import { World } from "../assets/js/world/world.js";
+
+const world = new World(3, TOWN_DATA), mouths = smokingMouths(world), STILL = [0, 0];
+
+/* The puffs of `mouth` at `seconds`, from (0, 0) at 1x, oldest first. */
+function puffs(mouth, seconds, wind = STILL) {
+  const data = new Float32Array(100 * PUFF_FIELDS), n = plume(mouth, seconds, wind, 0, 0, 1, data, 0);
+  return Array.from({ length: n }, (_, i) => {
+    const [x, y, r, seen, white, own] = data.subarray(i * PUFF_FIELDS, (i + 1) * PUFF_FIELDS);
+    return { x, y, r, seen, white, own };
+  });
+}
+
+test("each factory building smokes from one to three chimneys, and every cooling tower and stack of the power stations", () => {
+  const byTile = new Map();
+  mouths.forEach((m) => { const t = (m.x - 8) / 16 + (m.y - 8) / 16 * world.size; byTile.set(t, (byTile.get(t) || 0) + 1); });
+  let checked = 0;
+  world.factoryTile.forEach((k, t) => {
+    const n = byTile.get(t) || 0;
+    if (k >= 16) assert.equal(n, k - 16 < 2 ? 1 : 0, `power station tile ${k - 16}`);
+    else if (k >= 0 && k % 4 === 0) assert.ok(n >= 1 && n <= 3, `${n} on a factory building`);
+    else assert.equal(n, 0);
+    checked += n;
+  });
+  assert.equal(checked, mouths.length);
+  assert.ok(mouths.length > 20);
+});
+
+test("puffs start at the mouth unseen, rise, spread and fade to nothing, so none pops in or out", () => {
+  for (const m of mouths.slice(0, 40)) {
+    const all = puffs(m, 1234.5), old = all[0], young = all[all.length - 1];
+    assert.ok(Math.hypot(young.x, young.y) < 16 && young.r < old.r, "young ones small, by the mouth");
+    assert.ok(old.y < -25 && old.seen < 0.08, `old ones high and thin, ${old.y.toFixed(1)}, ${old.seen.toFixed(3)}`);
+    all.forEach((p) => { assert.ok(p.seen >= 0 && p.seen <= 1 && p.r > 0 && p.y <= 0.01); });
+  }
+});
+
+test("a plume moves smoothly from frame to frame, and leans the way the wind blows", () => {
+  for (const m of mouths.slice(0, 20)) {
+    for (let t = 50; t < 52; t += 1 / 60) {
+      const next = new Map(puffs(m, t + 1 / 60, [3, -2]).map((p) => [p.own, p]));
+      puffs(m, t, [3, -2]).forEach((p) => {
+        const q = next.get(p.own);
+        if (!q) assert.ok(p.seen < 0.01, "gone only once faded");
+        else assert.ok(Math.hypot(q.x - p.x, q.y - p.y) < 1, "under a sprite pixel a frame");
+      });
+    }
+    const [calm] = puffs(m, 60), [east] = puffs(m, 60, [-3, 3]), [west] = puffs(m, 60, [3, -3]);
+    assert.ok(east.x > calm.x + 20 && west.x < calm.x - 20, "y - x is to the right on the screen");
+  }
+});
+
+test("only plumes in view are drawn, and none with smoke turned off or no GPU", () => {
+  const m = mouths[0], view = {
+    ...smokeMethods, world, scale: 2, canvas: { width: 800, height: 600 }, water: { ms: 60000 },
+    period: () => (world.size - 1) * 16, originAtScreen: () => [400 - m.u * 2, 300 - m.v * 2],
+  };
+  const all = view.smokePuffs();
+  assert.ok(all.count > 0 && all.data.length >= all.count * PUFF_FIELDS);
+  assert.ok(all.count < mouths.length * 10, "not those out of view");
+  assert.equal(view.smokePuffs.call({ ...view, originAtScreen: () => [-1e6, 0] }), null);
+  assert.equal(view.smokePuffs.call({ ...view, water: null }), null);
+  setOn(EFFECT_SMOKE, false);
+  assert.equal(view.smokePuffs(), null);
+  setOn(EFFECT_SMOKE, true);
+});

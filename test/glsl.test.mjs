@@ -15,6 +15,7 @@ test("the shaders the WebGPU renderer draws with translate to WGSL", () => {
     ["vehicle", G.vehicle, G.vehicleVertex, vehicleAttributes], ["reflection", G.reflection, G.vehicleVertex, vehicleAttributes],
     ["aircraft", G.aircraft, G.vehicleVertex, vehicleAttributes],
     ["smooth vehicles", G.smoothVehicle, G.vehicleVertex, { ...vehicleAttributes, flipY: true }],
+    ["smoke", G.puff, G.puffVertex, { attributes: ["aPos", "aPuff", "aLook"] }],
     ["cloud shapes", CLOUDS_GLSL.shape], ["cloud light", CLOUDS_GLSL.light], ["clouds", CLOUDS_GLSL.draw, null, { flipY: true }],
   ];
   for (const [name, fragment, vertex, options] of pairs) {
