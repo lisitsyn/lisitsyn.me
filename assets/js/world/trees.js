@@ -164,6 +164,16 @@ const TREE_LAYOUT_SPRITE = [
   [18,18,12,8], [18,17,18,6], [18,12,18,15], [18,15,17,18],
 ];
 
+/* No yellow trees: of the rows of the atlas, the two that are yellow all
+ * their lives are drawn as green ones much their shape (GREEN_ROW), and
+ * those whose leaves turn yellow or orange with age stay at the last stage
+ * of growth before (LAST_GREEN) till they die. */
+const GREEN_ROW = { 10: 16, 11: 17 };
+const LAST_GREEN = { 0: 4, 1: 4, 8: 4, 14: 3, 15: 4, 16: 3, 18: 4 };
+function greenGrowth(row, growth) {
+  return growth === TREE_DEAD ? growth : Math.min(growth, LAST_GREEN[row] ?? growth);
+}
+
 /* Per tree atlas row, the OpenGFX sprite [w, h, xoffs, yoffs]; printed by
  * tools/build_opengfx_trees.py. */
 const TREE_VIEWS = [[45,80,-24,-73],[45,80,-24,-73],[45,80,-24,-73],[35,80,-19,-73],[45,80,-24,-73],[35,80,-19,-73],[45,80,-24,-73],[35,80,-19,-73],[35,80,-19,-73],[35,80,-19,-73],[45,80,-24,-73],[45,80,-24,-73],[45,80,-24,-73],[35,80,-19,-73],[45,80,-24,-73],[45,80,-24,-73],[45,80,-24,-73],[45,80,-24,-73],[45,80,-24,-73]];
@@ -185,7 +195,8 @@ treeMethods.treeSprites = function (x, y, slope, z) {
   const d = TREE_LAYOUT_XY[(tmp >> 2) & 3];
   let trees = this.treeCount[t], list = [], i;
   for (i = 0; i < trees; i++) {
-    list.push({ row: s[i], growth: i === trees - 1 ? this.treeGrowth[t] : TREE_GROWN, x: d[i][0], y: d[i][1] });
+    const row = GREEN_ROW[s[i]] ?? s[i];
+    list.push({ row, growth: greenGrowth(row, i === trees - 1 ? this.treeGrowth[t] : TREE_GROWN), x: d[i][0], y: d[i][1] });
   }
   /* GetSlopeMaxPixelZ() / 2 */
   const pz = z * 8 + (slope === SLOPE_FLAT ? 0 : slope & SLOPE_STEEP ? 16 : 8) / 2;
