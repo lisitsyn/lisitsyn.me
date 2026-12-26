@@ -50,7 +50,7 @@ const TRUCK_TYPES = 4, ROAD_TILES_PER_BUS = 6, MAX_BUSES = 48;
  * slows as it closes in and stops FOLLOW_GAP behind it, middle to
  * middle. One held up for FOLLOW_PATIENCE seconds drives on through for
  * FOLLOW_GHOST seconds, so no queue can lock up for good. */
-const FOLLOW_LOOK = 16, FOLLOW_GAP = 9, LANE_HALF = 2, FOLLOW_SAME = 0.3;
+const FOLLOW_LOOK = 16, FOLLOW_GAP = 7, LANE_HALF = 2, FOLLOW_SAME = 0.3;
 const FOLLOW_PATIENCE = 4, FOLLOW_GHOST = 1.5;
 
 /* Level crossings: a vehicle stops CROSSING_STOP world units before the
@@ -95,6 +95,10 @@ const CYCLIST_CELL_W = 40, CYCLIST_CELL_H = 32;
 const CYCLIST_SPEED = 14;
 const ROAD_TILES_PER_CYCLISTS = 48, MAX_CYCLISTS = 4;
 export const CYCLISTS = -1;               // the type of a group of cyclists
+
+/* Road vehicles are drawn ROAD_SIZE of OpenGFX's size, about the point of
+ * the road they are at: beside its houses they look too big. */
+const ROAD_SIZE = 0.75;
 
 function viewOf(k) {
   return k.type === CYCLISTS ? CYCLIST_VIEWS[k.dir] : TRUCK_VIEWS[k.type][k.dir];
@@ -392,7 +396,8 @@ truckMethods.updateTrucks = function (dt) {
 
 /* A truck's screen rectangle as [x, y, w, h]. */
 truckMethods.truckRect = function (k) {
-  return spriteRect(this, k, viewOf(k), k.x, k.y, this.world.pixelZ(k.x, k.y));
+  const s = this.scale, view = viewOf(k).map((v) => Math.round(v * ROAD_SIZE * s) / s);
+  return spriteRect(this, k, view, k.x, k.y, this.world.pixelZ(k.x, k.y));
 };
 
 /* A truck's, bus's or cyclists' sprite as [image, sx, sy, sw, sh, dx,
@@ -410,7 +415,7 @@ truckMethods.truckSprite = function (k) {
  * nearest the camera: HEADLIGHT_FRONT ahead of each road vehicle's
  * middle, the cyclists' CYCLIST_LIGHT as strong. As { data, count }, or
  * null. */
-const HEADLIGHT_FRONT = 5, CYCLIST_LIGHT = 0.45, HEADLIGHT_MARGIN = 70;
+const HEADLIGHT_FRONT = 5 * ROAD_SIZE, CYCLIST_LIGHT = 0.45, HEADLIGHT_MARGIN = 70;
 truckMethods.headlightUniforms = function () {
   const beam = beamStrength();
   let lights = [];
