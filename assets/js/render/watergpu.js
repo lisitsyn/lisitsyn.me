@@ -267,7 +267,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
       const shaded = sized("shaded", w, h, "rgba8unorm", "nearest");
       const mapAt = low.at(origin);
       grass.set("uSize", w, h).set("uOrigin", mapAt[0], mapAt[1]).set("uScale", 1).set("uPeriod", period)
-        .draw(encoder, [shaded.target], [BLACK], { uGround: g, uCoast: coast, uHeight: heightTex });
+        .draw(encoder, [shaded.target], [BLACK], { uGround: g, uCoast: coast, uHeight: heightTex, uOrder: order });
     }
 
     function setSky(prog, sky) {

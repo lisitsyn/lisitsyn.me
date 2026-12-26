@@ -475,6 +475,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   gl.uniform1i(grass.u.uGround, UNIT_GROUND);
   gl.uniform1i(grass.u.uCoast, UNIT_COAST);
   gl.uniform1i(grass.u.uHeight, UNIT_HEIGHT);
+  gl.uniform1i(grass.u.uOrder, UNIT_ORDER);
   gl.uniform1f(grass.u.uPeriod, period);
   gl.useProgram(coastRows);
   gl.uniform1i(coastRows.u.uGround, UNIT_GROUND);

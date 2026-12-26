@@ -12,14 +12,15 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { CELL_H, ROW_GRASS, ROW_WATER } from "../world/map.js";
+import { CELL_H, CELL_W, ROW_GRASS, ROW_WATER } from "../world/map.js";
 import { GRASS_COLOURS, GUST_CELLS, GUST_SECONDS, MARK_B, MARK_R, WIND_TILES_PER_SECOND } from "./shaders/grass.js";
 
 /* Mark the grass in the grass, rough land, rocks and shore rows of
  * terrain atlas canvas c, in place. */
 export function markGrass(c) {
-  const top = ROW_GRASS * CELL_H;
-  markCell(c, [0, top, c.width, (ROW_WATER + 1) * CELL_H - top], GRASS_COLOURS);
+  for (let y = ROW_GRASS * CELL_H; y <= ROW_WATER * CELL_H; y += CELL_H) {
+    for (let x = 0; x < c.width; x += CELL_W) markCell(c, [x, y, CELL_W, CELL_H], GRASS_COLOURS);
+  }
 }
 
 /* Mark the grass beside a track or a road in its tiles' cells [x, y, w, h]
@@ -45,7 +46,29 @@ function markCell(c, [x, y, w, h], colours) {
     d[p + 1] = i;
     d[p + 2] = MARK_B;
   }
+  hideEdges(d, w, h);
   ctx.putImageData(img, x, y);
+}
+
+/* OpenGFX's tiles are darker along their edges, by half in places, which
+ * draws a grid over the land. The EDGE pixels at each end of a row of a
+ * tile's sprite, d, RGBA, w by h, take the colours of those just further
+ * in, as in a mirror, where both are marked as grass. */
+const EDGE = 4;
+function hideEdges(d, w, h) {
+  const grassy = (p) => d[p] === MARK_R && d[p + 2] === MARK_B && d[p + 1] <= GRASS_COLOURS.length && d[p + 3] !== 0;
+  for (let y = 0; y < h; y++) {
+    let from = 0, to = w - 1;
+    while (from < w && d[(y * w + from) * 4 + 3] === 0) from++;
+    while (to > from && d[(y * w + to) * 4 + 3] === 0) to--;
+    if (to - from + 1 < 4 * EDGE) continue;
+    for (let j = 0; j < EDGE; j++) {
+      for (const [at, step] of [[from, 1], [to, -1]]) {
+        const p = (y * w + at + step * j) * 4, q = (y * w + at + step * (2 * EDGE - 1 - j)) * 4;
+        if (grassy(p) && grassy(q)) d[p + 1] = d[q + 1];
+      }
+    }
+  }
 }
 
 /* The uniform uGrassWind, picked anew on each load: how far the gusts

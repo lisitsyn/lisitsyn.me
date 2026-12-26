@@ -15,6 +15,7 @@ import { EFFECTS_GLSL, GRADE_GLSL, P3_GLSL } from "./screen.js";
 import { EFFECT_TREES, EFFECT_WAVES, MODE_NIGHT } from "../../page/settings.js";
 import { HEADLIGHT_GLSL, WINDOW_ALPHA } from "./citylights.js";
 import { BEACH_GLSL, BEACH_REACH, SWASH_GLSL } from "./beach.js";
+import { COVER_GLSL } from "./cover.js";
 import { CLOUD_GLSL, CONE_GLSL } from "./clouds.js";
 import { ORDER_BASE } from "./sprites.js";
 import { glsl, glslConsts } from "./source.js";
@@ -79,7 +80,7 @@ const HALO_RINGS = 3, HALO_STEP = 2.5, HALO_POINTS = 12, HALO_LIGHT = [0.42, 0.2
 const TRACK_LIGHT = 1.8, TRACK_SPILL = 0.12;
 const LAMP_LIGHT = [1.1, 0.74, 0.36], HEADLIGHT = [2.4, 2.3, 2.0];
 
-/* Grass, with its surface (grass.js), and beaches (beach.js), shaded
+/* Grass, with its surface (grass.js) and what grows on it (cover.js), and beaches (beach.js), shaded
  * into a copy of the ground each time the ground is redrawn rather than
  * every frame, as they hold still; uCoast is how far each sprite pixel
  * is from the water (coastShaders()). Beach sand keeps that distance in
@@ -137,12 +138,14 @@ uniform vec2 uSize;
 uniform vec2 uOrigin;
 uniform float uScale;
 uniform float uPeriod;
-uniform sampler2D uHeight;
 out vec4 fragColor;
 ${EFFECTS_GLSL}
+${MARK_TEST}
 ${GRASS_GLSL}
+${GROUND_POINT_GLSL}
 ${HILL_GLSL}
 ${BEACH_GLSL}
+${COVER_GLSL}
 void main() {
   vec4 ground = texture(uGround, gl_FragCoord.xy / uSize);
   bool grassy = isGrass(ground.rgb);
@@ -152,7 +155,7 @@ void main() {
   }
   vec2 at = floor((gl_FragCoord.xy - uOrigin) / uScale);
   float d = texelFetch(uCoast, ivec2(gl_FragCoord.xy / uScale), 0).r * BEACH_REACH;
-  fragColor = beach(grassy ? grass(grassColour(ground.rgb) * hillLight(at + 0.5), at, uPeriod) : vec3(0.0), grassy, at, d, uPeriod);
+  fragColor = beach(grassy ? cover(grass(grassColour(ground.rgb) * hillLight(at + 0.5), at, uPeriod), at, ivec2(gl_FragCoord.xy)) : vec3(0.0), grassy, at, d, uPeriod);
   if (grassy && fragColor.a == 1.0) fragColor.a = GRASS_ALPHA;
   /* The sand's alpha is how far it is from the water; kept clear of
    * WINDOW_ALPHA, or the night would light it as a window. */
