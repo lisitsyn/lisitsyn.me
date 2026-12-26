@@ -62,6 +62,7 @@ export function describeTile(w, { x, y }) {
   if (w.isHeliport?.(t)) out.push("heliport");
   if (w.rollTile?.[t]) out.push("Swiss roll");
   if (w.isQuay?.(x, y)) out.push("quay");
+  if (w.field?.[t]) out.push(`field ${w.field[t]}, crop ${w.fields[w.field[t] - 1].crop}`);
   if (w.treeCount?.[t]) out.push(`${w.treeCount[t]} trees of type ${w.treeType[t]}`);
   return out.join(", ");
 }

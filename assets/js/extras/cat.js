@@ -63,7 +63,7 @@ catMethods.setCatView = function (topCss, bottomCss) {
 function freeTile(w, x, y, h) {
   if (!w.isInner(x, y)) return false;
   const t = x + y * w.size;
-  return w.isClear(x, y) && !w.road[t] && !w.rail[t] && w.house[t] < 0 && w.treeType[t] === NO_TREE && !w.slope(x, y)[0] && w.tileHeight(x, y) === h;
+  return w.isClear(x, y) && !w.road[t] && !w.rail[t] && w.house[t] < 0 && w.treeType[t] === NO_TREE && !w.field?.[t] && !w.slope(x, y)[0] && w.tileHeight(x, y) === h;
 }
 
 /* Blocks of 2x2 flat, empty tiles of land at one height in view, below

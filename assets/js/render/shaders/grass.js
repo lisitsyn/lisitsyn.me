@@ -24,6 +24,9 @@ export const GRASS_COLOURS = [
   [128, 168, 44], [96, 60, 8], [128, 148, 92], [108, 176, 64],
 ];
 export const MARK_R = 255, MARK_B = 200;
+/* The ground's alpha where a crop grows (world/fields.js), for GRASS_SHADER
+ * to light it as the hills are. */
+export const CROP_ALPHA = 0.6;
 
 /* Lush and dry patches two to six tiles across, and tufts two world units
  * (an eighth of a tile) apart, as cells per map period, so they repeat
@@ -202,7 +205,10 @@ float hillHeight(vec2 w) {
   vec2 t = floor(w / 16.0), f = w / 16.0 - t;
   return mix(mix(hillCorner(t), hillCorner(t + vec2(1.0, 0.0)), f.x), mix(hillCorner(t + vec2(0.0, 1.0)), hillCorner(t + 1.0), f.x), f.y);
 }
-vec3 hillLight(vec2 at) {
+/* What colour the hill at sprite pixel 'at' makes what is drawn on it as
+ * if level, and in 'sprite' what its own sprite has done of that. */
+vec3 hillTone(vec2 at, out vec3 sprite) {
+  sprite = vec3(1.0);
   if (!effect(EFFECT_HILLS)) return vec3(1.0);
   /* Along the line of sight to the face it meets, as groundPoint() in
    * water.js does. */
@@ -223,7 +229,12 @@ vec3 hillLight(vec2 at) {
   g /= 6.0 * r;
   float shade = hillShade(g) / ${glslFloat(HILL_SHADE[1][1])};
   vec3 level = hillColour(vec2(0.0)), tint = pow(hillColour(g) / level / shade, vec3(HILL_TINT));
-  return level / hillFaceColour(w, face) * pow(shade, HILL_CONTRAST) * tint;
+  sprite = hillFaceColour(w, face) / level;
+  return pow(shade, HILL_CONTRAST) * tint;
+}
+vec3 hillLight(vec2 at) {
+  vec3 sprite, tone = hillTone(at, sprite);
+  return tone / sprite;
 }`;
 
 /* The wind, for the trees to sway in (see treeWind() in

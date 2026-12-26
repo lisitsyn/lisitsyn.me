@@ -19,7 +19,7 @@ import { COVER_GLSL } from "./cover.js";
 import { CLOUD_GLSL, CONE_GLSL } from "./clouds.js";
 import { ORDER_BASE } from "./sprites.js";
 import { glsl, glslConsts } from "./source.js";
-import { GRASS_GLSL, GRASS_MOTION_GLSL, HILL_GLSL } from "./grass.js";
+import { CROP_ALPHA, GRASS_GLSL, GRASS_MOTION_GLSL, HILL_GLSL } from "./grass.js";
 import { GLOW, GROUND_GLSL, MARK_TEST, NOISE_GLSL, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_DIM, SHADOW_MARK, STANDING, STANDING_MARK, TEXT_MARK } from "./common.js";
 
 /* The ground's alpha where it is grass, for the composite shader to
@@ -131,7 +131,7 @@ vec3 nightLit(vec3 shown, vec3 g, bool low, bool bed) {
 
 export const GRASS_SHADER = glsl`#version 300 es
 precision highp float;
-${glslConsts({ BEACH_REACH, GRASS_ALPHA, WINDOW_ALPHA, WINDOW_CLEAR })}
+${glslConsts({ BEACH_REACH, CROP_ALPHA, GRASS_ALPHA, WINDOW_ALPHA, WINDOW_CLEAR })}
 uniform sampler2D uGround;
 uniform sampler2D uCoast;
 uniform vec2 uSize;
@@ -149,6 +149,11 @@ ${COVER_GLSL}
 void main() {
   vec4 ground = texture(uGround, gl_FragCoord.xy / uSize);
   bool grassy = isGrass(ground.rgb);
+  if (abs(ground.a - CROP_ALPHA) < 0.02) {
+    vec3 sprite, tone = hillTone(floor((gl_FragCoord.xy - uOrigin) / uScale) + 0.5, sprite);
+    fragColor = vec4(ground.rgb * tone, 1.0);
+    return;
+  }
   if (!grassy && !isSand(ground.rgb)) {
     fragColor = vec4(ground.rgb, abs(ground.a - WINDOW_ALPHA) < 0.02 ? WINDOW_ALPHA : 1.0);
     return;

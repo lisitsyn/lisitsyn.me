@@ -15,6 +15,8 @@ import { RIG_ROW } from "../../world/oilrigs.js";
 import { REFINERY_ROW } from "../../world/refineries.js";
 import { glsl, glslConsts } from "./source.js";
 import { WINDOW_ALPHA } from "./citylights.js";
+import { CROP_ALPHA } from "./grass.js";
+import { FENCE_TOP, FIELD_TOP } from "../../world/fields.js";
 
 /* The ground: each ground sprite, then each tree and building, of every
  * copy of the map in view, as Viewport.prototype.drawGround() draws them
@@ -61,7 +63,7 @@ void main() {
 export const SPRITE_SHADER = glsl`#version 300 es
 precision highp float;
 precision highp int;
-${glslConsts({ AIRPORT_LIT, NIGHT_SHIFT_LIT, WINDOW_ALPHA, WORKS_LIT }, { ATLAS_AIRPORT, ATLAS_FACTORY, ATLAS_RAIL, ATLAS_ROLL, ATLAS_STOPS, ATLAS_TERRAIN, ATLAS_TOWN, ATLAS_TREES, REFINERY_ROW, RIG_ROW, SHOW_TREES })}
+${glslConsts({ AIRPORT_LIT, CROP_ALPHA, NIGHT_SHIFT_LIT, WINDOW_ALPHA, WORKS_LIT }, { ATLAS_AIRPORT, ATLAS_FACTORY, ATLAS_RAIL, ATLAS_ROLL, ATLAS_STOPS, ATLAS_TERRAIN, ATLAS_TOWN, ATLAS_TREES, FENCE_TOP, FIELD_TOP, REFINERY_ROW, RIG_ROW, SHOW_TREES })}
 uniform highp sampler2D uAtlas[8];
 ${EFFECTS_GLSL}
 flat in ivec3 vSource;
@@ -90,6 +92,8 @@ void main() {
   /* A window keeps its mark (markWindows() and the like in
    * citylights.js). */
   fragColor = vec4(c.rgb, (vSource.x == ATLAS_TOWN || vSource.x == ATLAS_FACTORY || vSource.x == ATLAS_AIRPORT || vSource.x == ATLAS_RAIL) && abs(c.a - WINDOW_ALPHA) < 0.02 ? WINDOW_ALPHA : 1.0);
+  /* A crop's, for the grass shader to light as the hills are. */
+  if (vSource.x == ATLAS_TERRAIN && vSource.z >= FIELD_TOP && vSource.z < FENCE_TOP) fragColor.a = CROP_ALPHA;
   float lit = NIGHT_SHIFT_LIT;
   if (vSource.x == ATLAS_TOWN) lit = 0.0;
   else if (vSource.x == ATLAS_AIRPORT) lit = AIRPORT_LIT;
