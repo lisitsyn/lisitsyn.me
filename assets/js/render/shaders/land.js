@@ -16,6 +16,7 @@ import { EFFECT_TREES, EFFECT_WAVES, MODE_NIGHT } from "../../page/settings.js";
 import { HEADLIGHT_GLSL, WINDOW_ALPHA } from "./citylights.js";
 import { BEACH_GLSL, BEACH_REACH, SWASH_GLSL } from "./beach.js";
 import { CLOUD_GLSL, CONE_GLSL } from "./clouds.js";
+import { ORDER_BASE } from "./sprites.js";
 import { glsl, glslConsts } from "./source.js";
 import { GRASS_GLSL, GRASS_MOTION_GLSL, HILL_GLSL } from "./grass.js";
 import { GLOW, GROUND_GLSL, MARK_TEST, NOISE_GLSL, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_DIM, SHADOW_MARK, STANDING, STANDING_MARK, TEXT_MARK } from "./common.js";
@@ -41,6 +42,14 @@ const TREE_SWAY = 2, TREE_SWAYS = 90, TREE_SHIMMER = 0.12, TREE_PUSH = 2.5, TREE
 /* The trees' shade on the ground deep in a forest, as a share of its
  * light, and on their own crowns, as a share of that (COMPOSITE_SHADER). */
 const FOREST_SHADE = 0.45, FOREST_CANOPY = 0.5;
+
+/* The shade where buildings and trees meet the ground, up to
+ * CONTACT_SHADE of its light, fading out over CONTACT_REACH sprite
+ * pixels: what stands there hides that much of the sky. Found from
+ * CONTACT_POINTS points round each ground pixel (contactShade()), or only
+ * the CONTACT_FIRST of them, spread out, where nothing stands at those, as
+ * by most of the ground. */
+const CONTACT_SHADE = 0.55, CONTACT_REACH = 9, CONTACT_POINTS = 12, CONTACT_FIRST = 5;
 
 /* Lit windows at night (citylights.js): of the rooms, each WINDOW_ROOM
  * sprite pixels square, the share the hour has (uRoomsLit, roomsLitNow()
@@ -160,7 +169,7 @@ void main() {
  * beaches here, in time with the surf (see the sea shader). */
 export const COMPOSITE_SHADER = glsl`#version 300 es
 precision highp float;
-${glslConsts({ FOREST_SHADE, FOREST_CANOPY, BEACH_REACH, MAX_LIGHT, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_DIM, SHADOW_MARK, TEXT_MARK, TREE_LEAN, TREE_PUSH, TREE_SHIMMER, TREE_SWAY, TREE_SWAYS, STANDING_MARK, HOUSE_LEAST, HOUSE_MOST, WINDOW_ALPHA, WINDOW_COOL, WINDOW_COOL_SHARE, WINDOW_DIM, WINDOW_GLOW, WINDOW_PALE, WINDOW_ROOM, WINDOW_WARM, LAMP_LIGHT, HEADLIGHT, HALO_HDR, HALO_LIGHT, HALO_STEP }, { EFFECT_TREES, EFFECT_WAVES, MODE_NIGHT, HALO_POINTS, HALO_RINGS })}
+${glslConsts({ CONTACT_REACH, CONTACT_SHADE, FOREST_SHADE, FOREST_CANOPY, BEACH_REACH, MAX_LIGHT, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_DIM, SHADOW_MARK, TEXT_MARK, TREE_LEAN, TREE_PUSH, TREE_SHIMMER, TREE_SWAY, TREE_SWAYS, STANDING_MARK, HOUSE_LEAST, HOUSE_MOST, WINDOW_ALPHA, WINDOW_COOL, WINDOW_COOL_SHARE, WINDOW_DIM, WINDOW_GLOW, WINDOW_PALE, WINDOW_ROOM, WINDOW_WARM, LAMP_LIGHT, HEADLIGHT, HALO_HDR, HALO_LIGHT, HALO_STEP }, { CONTACT_FIRST, CONTACT_POINTS, EFFECT_TREES, EFFECT_WAVES, MODE_NIGHT, HALO_POINTS, HALO_RINGS, ORDER_BASE })}
 uniform sampler2D uGround;
 uniform sampler2D uVehicleLayer;
 uniform vec2 uLowGrid;
@@ -218,6 +227,29 @@ uniform sampler2D uOrder;
 bool standing(vec2 xy) {
   vec4 o = texture(uOrder, groundUV(xy));
   return o.r > 0.5 / 255.0 || o.g > 0.5 / 255.0;
+}
+/* How much of the sky what stands by ground point g, at canvas point xy,
+ * hides, 0 to 1: the share of the points up the screen from it, and to
+ * its sides, that something stands at, the nearer counting the more. Only
+ * what stands on its tile or just behind counts: the order it was drawn
+ * in is its tile's x + y, which a wall's or a trunk's foot is about 1
+ * on from, so the ground behind a roof or beside a tower's top, further
+ * back, is not shaded. */
+float contactShade(vec2 xy, vec3 g) {
+  float here = (g.x + g.y) / 16.0 + float(ORDER_BASE), sum = 0.0, total = 0.0;
+  bool any = false;
+  for (int i = 0; i < CONTACT_POINTS; i++) {
+    if (i == CONTACT_FIRST && !any) return 0.0;
+    /* Every fifth point, round and round, so the first are spread out. */
+    float k = float(i * 5 % CONTACT_POINTS) + 0.5, r = sqrt(k / float(CONTACT_POINTS)), a = 3.1415927 * fract(k * 0.618034);
+    vec4 o = texture(uOrder, groundUV(xy + floor(vec2(cos(a) * 1.3, -sin(a)) * r * CONTACT_REACH + 0.5) * uSeaScale));
+    float order = floor(o.r * 255.0 + 0.5) * 256.0 + floor(o.g * 255.0 + 0.5), near = 1.1 - r;
+    total += near;
+    if (order < 0.5) continue;
+    any = true;
+    sum += near * smoothstep(0.5, 1.0, here - order) * (1.0 - smoothstep(2.2, 2.8, here - order));
+  }
+  return min(sum / total * 1.4, 1.0);
 }
 uniform float uRoomsLit;
 float roomRandom(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -360,10 +392,11 @@ void main() {
   }
   /* In the trees' shade (forestShade() in citylights.js): the ground
    * FOREST_SHADE darker deep in a forest, the trees' crowns FOREST_CANOPY
-   * of that, the buildings not at all. */
+   * of that, the buildings not at all; and where things meet the ground. */
   if (leaf || !standing(src)) {
     if (!gKnown) { g = groundPoint(at); gKnown = true; }
     c *= 1.0 - FOREST_SHADE * texture(uHeight, (g.xy + 8.0) / uPeriod).b * (leaf ? FOREST_CANOPY : 1.0);
+    if (!leaf) c *= 1.0 - CONTACT_SHADE * contactShade(src, g);
   }
   /* Leaves flicker as they turn in the wind. */
   if (leaf) c *= 1.0 + TREE_SHIMMER * noise(vec3(src / (uSeaScale * 2.5), uLoop * 600.0), vec3(4096.0, 4096.0, 600.0)).x;
