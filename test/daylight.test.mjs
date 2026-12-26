@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DARK_BELOW, DAY_LIGHT, NIGHT_LIGHT, SKY, skyLight, sunHeight } from "../assets/js/page/daylight.js";
+import { DARK_BELOW, DAY_LIGHT, MOST_ROOMS_LIT, NIGHT_LIGHT, SKY, roomsLit, skyLight, sunHeight } from "../assets/js/page/daylight.js";
 
 test("the sun is as high as over England: low at a winter noon, high at a summer one, down by four on a December afternoon", () => {
   const at = (month, day, h, m = 0) => sunHeight(new Date(2026, month, day, h, m));
@@ -69,4 +69,13 @@ test("with the daylight cycle off it is always day, and turned back on the hour'
   assert.ok(isOn(MODE_NIGHT), "night again");
   assert.deepEqual(Array.from(lightNow()).map((v) => +v.toFixed(2)), NIGHT_LIGHT);
   chooseTime(null);
+});
+
+test("rooms go dark through the night: most lit in the evening, few in the small hours, with no jump, midnight's included", () => {
+  const at = (m) => roomsLit(new Date(2026, 11, 26, Math.floor(m / 60) % 24, m % 60));
+  assert.ok(at(20 * 60) > 0.45 && at(23 * 60) < at(21 * 60) && at(3 * 60) < 0.1 && at(7 * 60) > 0.35);
+  for (let m = 0; m < 1440; m++) {
+    assert.ok(Math.abs(at(m + 1) - at(m)) < 0.01, `no jump at minute ${m}`);
+    assert.ok(at(m) > 0 && at(m) <= MOST_ROOMS_LIT);
+  }
 });

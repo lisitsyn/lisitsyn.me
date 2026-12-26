@@ -29,7 +29,7 @@ import { makeTexture, program, programs, useDisplayP3 } from "./gl.js";
 import { mipLevels } from "./gpu.js";
 import { cpu, mark, now as profileNow } from "./profile.js";
 import { EFFECT_REFLECTIONS, SHOW_SHIPS, effectsOn, isOn } from "../page/settings.js";
-import { lightNow } from "../page/daylight.js";
+import { lightNow, roomsLitNow } from "../page/daylight.js";
 import { GLOW, MARK, MARK_TEST, OVER_ALL, SHADOW, STANDING } from "./shaders/common.js";
 import { CASCADES, FFT_SHADER, LOOP_SECONDS, SPECTRUM_SHADER, WAVE_STEPS, initialSpectra } from "./shaders/waves.js";
 import { DEPTH_TILES, REFLECT_BLUR, REFLECT_WOBBLE, SEA_SHADER } from "./shaders/sea.js";
@@ -257,15 +257,16 @@ function smoothInstances(pack, vehicles, rail, data) {
 }
 
 /* The ships' reflections (shipReflectionSprites() in ships.js), each
- * [sheet, sx, sy, sw, sh, x, y], a cell of the reflections' sheet and
- * where it goes in sprite pixels from the canvas's corner, as instances
+ * [sheet, sx, sy, sw, sh, x, y, glow], a cell of the reflections' sheet,
+ * where it goes in sprite pixels from the canvas's corner, and how bright
+ * its lit windows are (1 where not given), as instances
  * for REFLECTION_SHADER into `data`, onto the reflection layer, which
  * starts `border` sprite pixels beyond the canvas; the sheet stacked in
  * `pack` (see packVehicles()). Returns how many. */
 function reflectionInstances(pack, sprites, border, data) {
   sprites.forEach((p, i) => {
     const top = pack.y[pack.images.indexOf(p[0])];
-    data.set([p[1], top + p[2], p[3], p[4], p[5] + border, p[6] + border, p[3], p[4], 0, 0], i * VEHICLE_FIELDS);
+    data.set([p[1], top + p[2], p[3], p[4], p[5] + border, p[6] + border, p[3], p[4], p[7] ?? 1, 0], i * VEHICLE_FIELDS);
   });
   return sprites.length;
 }
@@ -842,6 +843,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     gl.uniform4fv(composite.u.uGroundGrid, low.grid);
     gl.uniform1i(composite.u.uEffects, effects);
     gl.uniform4fv(composite.u.uLight, lightNow());
+    gl.uniform1f(composite.u.uRoomsLit, roomsLitNow());
     gl.uniform2f(composite.u.uGroundSize, low.w, low.h);
     setSky(gl, composite, sky);
     gl.drawArrays(gl.TRIANGLES, 0, 3);

@@ -64,6 +64,19 @@ export function skyLight(height) {
   return NIGHT_LIGHT.slice();
 }
 
+/* How many of the towns' rooms have a light on through the night, by the
+ * hour, as a share: most in the evening, going out toward midnight, few
+ * in the small hours, on again as people get up. */
+const ROOMS_LIT = [[0, 0.26], [1, 0.14], [2, 0.08], [4.5, 0.08], [6, 0.26], [7, 0.4], [16, 0.4], [18, 0.5], [21, 0.52], [22.5, 0.42], [24, 0.26]];
+/* The most that ever are. */
+export const MOST_ROOMS_LIT = Math.max(...ROOMS_LIT.map((r) => r[1]));
+
+/* That share at `date`. */
+export function roomsLit(date) {
+  const h = date.getHours() + date.getMinutes() / 60, i = ROOMS_LIT.findIndex((r) => r[0] > h), [a, b] = [ROOMS_LIT[i - 1], ROOMS_LIT[i]];
+  return a[1] + (b[1] - a[1]) * (h - a[0]) / (b[0] - a[0]);
+}
+
 /* The minute of the day the clock is stopped at (chooseTime()), or null
  * while it goes; at first, any ?time=HH:MM. */
 const asked = /[?&]time=(\d{1,2}):(\d{2})/.exec(pageQuery());
@@ -79,7 +92,7 @@ export function mapTime() {
 /* The chosen minute of the day, or null while the clock goes. */
 export function chosenTime() { return chosen; }
 
-let height = sunHeight(mapTime()), dark = height < DARK_BELOW, minute = -1;
+let height = sunHeight(mapTime()), dark = height < DARK_BELOW, minute = -1, lit = roomsLit(mapTime());
 const light = new Float32Array(4), listeners = [];
 
 /* Call listener(date) when the map's time changes, each minute and when
@@ -92,6 +105,7 @@ function look() {
   const date = mapTime(), m = date.getHours() * 60 + date.getMinutes();
   height = sunHeight(date);
   dark = height < DARK_BELOW;
+  lit = roomsLit(date);
   setNight(dark && isOn(EFFECT_DAYLIGHT));
   if (m !== minute) {
     minute = m;
@@ -112,6 +126,9 @@ export function lightNow() {
   light.set(isOn(EFFECT_DAYLIGHT) ? skyLight(height) : DAY_LIGHT);
   return light;
 }
+
+/* The share now, by the map's clock, for the shaders (uRoomsLit). */
+export function roomsLitNow() { return lit; }
 
 /* Night as the sun has it, and again whenever dusk or dawn passes or
  * the daylight cycle is turned on or off. */

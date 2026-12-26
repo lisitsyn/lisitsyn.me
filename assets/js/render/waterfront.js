@@ -13,6 +13,7 @@
 import { ATLAS_FACTORY, ATLAS_STOPS, ATLAS_TOWN, GROUND_SEA } from "../world/map.js";
 import { DOCK_SPRITES } from "../world/ports.js";
 import { RIG_SPRITES, rigTiles, rigWaterline } from "../world/oilrigs.js";
+import { MOST_ROOMS_LIT, roomsLitNow } from "../page/daylight.js";
 import { MODE_NIGHT, isOn } from "../page/settings.js";
 import { WINDOW_COLOURS } from "./citylights.js";
 import { REFLECT_GLOW_ALPHA } from "./shaders/common.js";
@@ -23,7 +24,7 @@ import { REFLECT_GLOW_ALPHA } from "./shaders/common.js";
 const REFLECT_STRETCH = 0.7, REFLECT_FADE = 0.7;
 /* At night, WINDOW_REFLECT_LIT of the windows' reflections are lit, in
  * rooms WINDOW_REFLECT_ROOM pixels square, as the buildings' (the
- * composite shader's WINDOW_LIT): glowing (REFLECT_GLOW_ALPHA). */
+ * composite shader's roomsLit()): glowing (REFLECT_GLOW_ALPHA). */
 const WINDOW_REFLECT_LIT = 0.55, WINDOW_REFLECT_ROOM = 2;
 const SHEET_W = 1024, GAP = 1;
 
@@ -157,7 +158,7 @@ waterfrontMethods.waterfrontDocks = function () {
 
 /* The waterfront's reflections in view of a screen w by h sprite pixels,
  * as shipReflectionSprites() gives the ships': [sheet, sx, sy, sw, sh, x,
- * y], each a building's or a quay's mirrored cell (buildingReflections())
+ * y, glow], each a building's or a quay's mirrored cell (buildingReflections())
  * where its sprite is, moved down twice the height it stands above the
  * water, so it is mirrored about the water's surface. */
 waterfrontMethods.waterfrontReflectionSprites = function (w, h) {
@@ -165,8 +166,9 @@ waterfrontMethods.waterfrontReflectionSprites = function (w, h) {
   if (!this.buildingMirror) this.buildingMirror = buildingReflections(this.atlases[ATLAS_TOWN], world.town);
   if (!this.dockMirror) this.dockMirror = mirrorSprites(this.atlases[ATLAS_STOPS], DOCK_SPRITES);
   if (!this.rigMirror) this.rigMirror = mirrorSprites(this.atlases[ATLAS_FACTORY], RIG_SPRITES, rigWaterline);
-  /* At night, with the windows lit. */
-  const night = isOn(MODE_NIGHT), out = [];
+  /* At night, with the windows lit, the houses' dimmer as their rooms go
+   * dark; the docks' and the rigs' are not. */
+  const night = isOn(MODE_NIGHT), houses = roomsLitNow() / MOST_ROOMS_LIT, out = [];
   /* Sprite e (sprite `sprite` of `mirror`), standing `base` above the water, mirrored. */
   function mirrored(e, sprite, base, mirror = this.buildingMirror) {
     const c = mirror.cells[sprite], sheet = night ? mirror.night : mirror.sheet;
@@ -174,7 +176,7 @@ waterfrontMethods.waterfrontReflectionSprites = function (w, h) {
     const o = this.originAtScreen(e[5], e[6]);
     const x = Math.floor(o[0] / s + e[5]), y = Math.floor(o[1] / s + e[6] + 2 * base);
     if (x + c[2] < 0 || x > w || y + c[3] < 0 || y > h) return;
-    out.push([sheet, c[0], c[1], c[2], c[3], x, y]);
+    out.push([sheet, c[0], c[1], c[2], c[3], x, y, mirror === this.buildingMirror ? houses : 1]);
   }
   this.waterfrontHouses().forEach((p) => {
     const sz = world.slope(p.x, p.y);

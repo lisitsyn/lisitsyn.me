@@ -100,14 +100,16 @@ ${glslConsts({ REFLECT_GLOW_ALPHA })}
 uniform sampler2D uVehicles;
 flat in vec4 vFrom;
 flat in vec4 vTo;
+flat in vec2 vMeta;
 in vec2 vAt;
 out vec4 fragColor;
 void main() {
   vec4 c = texelFetch(uVehicles, ivec2(vFrom.xy + floor(vAt)), 0);
   if (c.a == 0.0) discard;
-  /* A lit window's reflection: its light alone (REFLECT_GLOW_ALPHA). */
+  /* A lit window's reflection: its light alone (REFLECT_GLOW_ALPHA),
+   * aMeta.x of it. */
   if (abs(c.a * 255.0 - REFLECT_GLOW_ALPHA) < 0.5) {
-    fragColor = vec4(c.r, 0.0, 0.0, 0.0);
+    fragColor = vec4(c.r * vMeta.x, 0.0, 0.0, 0.0);
     return;
   }
   fragColor = vec4(c.rgb * c.a, c.a);

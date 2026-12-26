@@ -24,7 +24,8 @@ import { WINDOW_ALPHA } from "./citylights.js";
  * also keeps the order of the tile its tree or building is drawn with
  * (aDepth, x + y, past uDepthBase for its copy of the map), for the
  * vehicles (see VEHICLE_SHADER): ORDER_BASE more, as two bytes, or 0
- * under the ground alone. */
+ * under the ground alone; and in the third, whether it is no house of a
+ * town's, for the windows at night (roomsLit() in land.js). */
 export const SPRITE_FIELDS = 8, ORDER_BASE = 2048;
 export const SPRITE_VERTEX_SHADER = glsl`#version 300 es
 ${glslConsts({}, { ORDER_BASE })}
@@ -82,7 +83,7 @@ void main() {
   /* A window keeps its mark (markWindows() and the like in
    * citylights.js). */
   fragColor = vec4(c.rgb, (vSource.x == ATLAS_TOWN || vSource.x == ATLAS_FACTORY || vSource.x == ATLAS_AIRPORT || vSource.x == ATLAS_RAIL) && abs(c.a - WINDOW_ALPHA) < 0.02 ? WINDOW_ALPHA : 1.0);
-  order = vec4(float(vOrder >> 8), float(vOrder & 255), 0.0, 255.0) / 255.0;
+  order = vec4(float(vOrder >> 8), float(vOrder & 255), vSource.x == ATLAS_TOWN ? 0.0 : 255.0, 255.0) / 255.0;
   treeMask = vec4(0.0, 0.0, 0.0, 1.0);
   if (vSource.x == ATLAS_TREES) treeMask = vec4(1.0, 1.0 - vAt.y / vRect.y, fract(sin(dot(vRect.zw, vec2(12.9898, 78.233))) * 43758.5453), 1.0);
 }`;
