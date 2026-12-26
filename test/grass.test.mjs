@@ -1,0 +1,36 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { markVerges } from "../assets/js/render/grass.js";
+import { MARK_B, MARK_R } from "../assets/js/render/shaders/grass.js";
+import { TOWN_DATA } from "../assets/js/world/towndata.js";
+import { TRACK_GROUND } from "../assets/js/world/rails.js";
+import { World } from "../assets/js/world/world.js";
+
+test("every track tile's sprite has its grass marked", () => {
+  const cells = new Set(TRACK_GROUND.map((c) => c.join())), w = new World(3, TOWN_DATA);
+  let tiles = 0;
+  for (let y = 0; y < w.size - 1; y++) {
+    for (let x = 0; x < w.size - 1; x++) {
+      const s = w.railGroundSprite(x, y, w.slope(x, y)[0], 0, 0);
+      if (!s || (w.road[x + y * w.size] && w.paved[x + y * w.size])) continue;
+      assert.ok(cells.has(s.slice(1, 5).join()), `the sprite at ${x},${y}`);
+      tiles++;
+    }
+  }
+  assert.ok(tiles > 100, `${tiles} track tiles`);
+});
+
+test("the green beside the track is marked as grass, the ballast's browns are not", () => {
+  const seen = new Map();
+  const canvas = { getContext: () => ({
+    getImageData: (x, y, w, h) => {
+      const data = new Uint8ClampedArray(w * h * 4);
+      data.set([48, 96, 4, 255, 32, 24, 0, 255, 64, 112, 12, 0]);
+      return { data };
+    },
+    putImageData: (img, x, y) => { seen.set(`${x},${y}`, [...img.data.slice(0, 12)]); },
+  }) };
+  markVerges(canvas, TRACK_GROUND);
+  assert.equal(seen.size, TRACK_GROUND.length);
+  assert.deepEqual(seen.get("0,0"), [MARK_R, 3, MARK_B, 255, 32, 24, 0, 255, 64, 112, 12, 0]);
+});

@@ -23,8 +23,9 @@ import { cloudDrift, cloudKeys, cloudWindAt, makeClouds, setCones, setSky, skySe
 import { drawsInSoftware } from "./software.js";
 import { coastShaders } from "./shaders/beach.js";
 import { markBeach } from "./beach.js";
+import { TRACK_GROUND } from "../world/rails.js";
 import { RIPPLE_REACH } from "./shaders/grass.js";
-import { grassWind, markGrass } from "./grass.js";
+import { grassWind, markGrass, markVerges } from "./grass.js";
 import { makeTexture, program, programs, useDisplayP3 } from "./gl.js";
 import { mipLevels } from "./gpu.js";
 import { cpu, mark, now as profileNow } from "./profile.js";
@@ -935,7 +936,9 @@ waterMethods.attachWater = function (atlas) {
   const atlases = this.atlases.slice();
   atlases[ATLAS_TERRAIN] = marked;
   atlases[ATLAS_TOWN] = markWindows(this.atlases[ATLAS_TOWN], this.world.town);
+  markVerges(atlases[ATLAS_TOWN], this.world.town.roads.grass.map((i) => this.world.town.sprites[i].slice(0, 4)));
   atlases[ATLAS_RAIL] = markStationWindows(this.atlases[ATLAS_RAIL]);
+  markVerges(atlases[ATLAS_RAIL], TRACK_GROUND);
   atlases[ATLAS_AIRPORT] = markAirportWindows(this.atlases[ATLAS_AIRPORT]);
   atlases[ATLAS_FACTORY] = markFactoryWindows(this.atlases[ATLAS_FACTORY]);
   const shader = makeWaterShader(this.world, this.period(), this.sprites, this.groundEnd, atlases);

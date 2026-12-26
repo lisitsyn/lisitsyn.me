@@ -406,7 +406,7 @@ void main() {
   if (lightsOn()) {
     if (!gKnown) g = groundPoint(at);
     /* With the lit windows' halo spilling over it, brighter in HDR. The
-     * grass on the track's own tiles is not marked as grass: it is what is
+     * grass of the houses' gardens is not marked as grass: it is what is
      * green. */
     vec3 lit = p3Linear(nightLit(shown, g, !standing(src), !standing(src) && ground.a > 0.999 && ground.g < max(ground.r, ground.b) + 0.02));
     if (effect(MODE_NIGHT)) lit += HALO_LIGHT * windowHalo(xy, at) * (1.0 + uHdrBoost * HALO_HDR);
