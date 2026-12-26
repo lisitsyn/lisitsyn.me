@@ -43,10 +43,15 @@ test("the helicopter's beacon goes on top of its body, in the middle of its topm
   assert.equal(topmost({ data: new Uint8Array(width * 10 * 4), width }, 3, 2, 9, 6), null, "none on an empty cell");
 });
 
-test("lights blink, on for under half the time, each in its own phase", () => {
-  let on = 0;
-  for (let k = 0; k < 1000; k++) if (blinkOn(k / 1000)) on++;
-  assert.ok(on > 400 && on < 500, `${on} of 1000 phases on`);
+test("lights blink, on for under half the time, each in its own phase", (t) => {
+  /* The clock held still, or a pause midway would move the phases on. */
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  for (now = 0; now < 2400; now += 100) {
+    let on = 0;
+    for (let k = 0; k < 1000; k++) if (blinkOn(k / 1000)) on++;
+    assert.ok(on > 440 && on < 460, `${on} of 1000 phases on at ${now} ms`);
+  }
 });
 
 test("towns have a lamp on every other paved road tile, above the road, and the docks four on each pier", async () => {
