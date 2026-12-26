@@ -46,13 +46,13 @@ const FOREST_SHADE = 0.45, FOREST_CANOPY = 0.5;
  * sprite pixels square, the share the hour has (uRoomsLit, roomsLitNow()
  * in page/daylight.js), but not alike everywhere: from HOUSE_LEAST to
  * HOUSE_MOST times that by the building, so some are all but dark; and
- * WORKS_LIT all night where people work through it, the factories, the
- * airport, the stations and the oil rigs; and all of the oil refineries'
- * few. Each is lit in its own colour, from a bulb's (WINDOW_WARM) to a brighter
- * lamp's (WINDOW_PALE), or, WINDOW_COOL_SHARE of them, a screen's or a
- * tube's (WINDOW_COOL), and as brightly, WINDOW_DIM at least; brightened
- * WINDOW_GLOW of the way to as bright as HDR goes. */
-const WINDOW_ROOM = 4, WINDOW_GLOW = 0.5, HOUSE_LEAST = 0.25, HOUSE_MOST = 1.45, WORKS_LIT = 0.55;
+ * where people work through the night, a share of their own all night
+ * (WORKS_LIT in sprites.js). Each is lit in its own colour, from a bulb's
+ * (WINDOW_WARM) to a brighter lamp's (WINDOW_PALE), or, WINDOW_COOL_SHARE
+ * of them, a screen's or a tube's (WINDOW_COOL), and as brightly,
+ * WINDOW_DIM at least; brightened WINDOW_GLOW of the way to as bright as
+ * HDR goes. */
+const WINDOW_ROOM = 4, WINDOW_GLOW = 0.5, HOUSE_LEAST = 0.25, HOUSE_MOST = 1.45;
 const WINDOW_WARM = [1, 0.66, 0.32], WINDOW_PALE = [1, 0.87, 0.62], WINDOW_COOL = [0.7, 0.84, 1], WINDOW_COOL_SHARE = 0.08, WINDOW_DIM = 0.4;
 /* A lit window's reflection in the sea (waterfront.js) at its brightest,
  * linear. */
@@ -160,7 +160,7 @@ void main() {
  * beaches here, in time with the surf (see the sea shader). */
 export const COMPOSITE_SHADER = glsl`#version 300 es
 precision highp float;
-${glslConsts({ FOREST_SHADE, FOREST_CANOPY, BEACH_REACH, MAX_LIGHT, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_DIM, SHADOW_MARK, TEXT_MARK, TREE_LEAN, TREE_PUSH, TREE_SHIMMER, TREE_SWAY, TREE_SWAYS, STANDING_MARK, HOUSE_LEAST, HOUSE_MOST, WINDOW_ALPHA, WINDOW_COOL, WINDOW_COOL_SHARE, WINDOW_DIM, WINDOW_GLOW, WINDOW_PALE, WINDOW_ROOM, WINDOW_WARM, WORKS_LIT, LAMP_LIGHT, HEADLIGHT, HALO_HDR, HALO_LIGHT, HALO_STEP }, { EFFECT_TREES, EFFECT_WAVES, MODE_NIGHT, HALO_POINTS, HALO_RINGS })}
+${glslConsts({ FOREST_SHADE, FOREST_CANOPY, BEACH_REACH, MAX_LIGHT, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_DIM, SHADOW_MARK, TEXT_MARK, TREE_LEAN, TREE_PUSH, TREE_SHIMMER, TREE_SWAY, TREE_SWAYS, STANDING_MARK, HOUSE_LEAST, HOUSE_MOST, WINDOW_ALPHA, WINDOW_COOL, WINDOW_COOL_SHARE, WINDOW_DIM, WINDOW_GLOW, WINDOW_PALE, WINDOW_ROOM, WINDOW_WARM, LAMP_LIGHT, HEADLIGHT, HALO_HDR, HALO_LIGHT, HALO_STEP }, { EFFECT_TREES, EFFECT_WAVES, MODE_NIGHT, HALO_POINTS, HALO_RINGS })}
 uniform sampler2D uGround;
 uniform sampler2D uVehicleLayer;
 uniform vec2 uLowGrid;
@@ -231,8 +231,7 @@ float roomPick(vec2 at) { return roomRandom(floor(at / WINDOW_ROOM)); }
  * nearest. */
 float roomsLit(vec2 xy, vec2 at) {
   vec4 o = texture(uOrder, groundUV(xy));
-  if (o.b > 0.75) return 1.0;
-  if (o.b > 0.25) return WORKS_LIT;
+  if (o.b > 0.0) return o.b;
   float sum = floor(o.r * 255.0 + 0.5) * 256.0 + floor(o.g * 255.0 + 0.5);
   float across = sum + 2.0 * floor((at.x / 32.0 - sum) * 0.5 + 0.5);
   return uRoomsLit * mix(HOUSE_LEAST, HOUSE_MOST, roomRandom(vec2(sum, across)));
