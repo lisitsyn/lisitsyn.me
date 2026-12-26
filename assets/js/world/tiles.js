@@ -28,7 +28,6 @@ export function tileSprites(w) {
       const sz = w.slope(x, y);
       ground.push(w.groundSprite(x, y, sz[0], sz[1]));
       ground.push(...w.quaySprites(x, y, sz[1]));
-      ground.push(...w.railJunctionSprites(x, y, (y - x) * 32, (x + y) * 16 - sz[1] * 8));
       ground.push(...w.airportFlatSprites(x, y, sz[1]));
       start[x + y * w.size] = parents.length;
       parents.push(...w.stationFrontSprites(x, y));

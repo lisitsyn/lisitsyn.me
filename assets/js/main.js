@@ -45,6 +45,7 @@ import { TOWN_DATA } from "./world/towndata.js";
 import { Viewport } from "./render/viewport.js";
 import { earlyWorld } from "./world/early.js";
 import { withFields } from "./world/fields.js";
+import { withTrack } from "./world/track.js";
 import { withIndustrySprites } from "./world/power.js";
 import { goTo, pageQuery, pixelRatio, prefersReducedMotion, windowHeight } from "./page/browser.js";
 
@@ -263,6 +264,7 @@ async function start() {
     /* The power stations', the oil rigs' and the oil refineries' sprites go below the factories' (power.js). */
     const [power, rigs, refineries, fields] = loaded.splice(-4);
     loaded[0] = withFields(loaded[0], fields);
+    loaded[3] = withTrack(loaded[3], loaded[0], world);
     loaded[5] = withIndustrySprites(loaded[5], power, rigs, refineries);
     /* In ATLAS_* order: the roll's goes between the airport's and the factories'. */
     loaded.splice(5, 0, rollAtlas());

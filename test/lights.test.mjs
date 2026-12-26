@@ -87,7 +87,6 @@ test("the railway lines have a lamp about every three tiles, beside plain track,
   const { World } = await import("../assets/js/world/world.js");
   const { TOWN_DATA } = await import("../assets/js/world/towndata.js");
   const { trackLamps } = await import("../assets/js/render/citylights.js");
-  const { EDGE_MIDDLE } = await import("../assets/js/world/rails.js");
   for (const seed of [1, 3, 7]) {
     const w = new World(seed, TOWN_DATA), lamps = trackLamps(w), walk = w.railWalk(), tiles = [...new Set(walk.map((p) => p.t))];
     const apart = (l, x, y) => Math.abs(l.tx - x) + Math.abs(l.ty - y);
@@ -97,7 +96,7 @@ test("the railway lines have a lamp about every three tiles, beside plain track,
     lamps.forEach((l, i) => {
       const t = l.tx + l.ty * w.size;
       assert.ok(w.rail[t] && !w.road[t] && w.station[t] < 0, "by plain track");
-      const { from, to } = walk.find((p) => p.t === t), a = EDGE_MIDDLE[from], b = EDGE_MIDDLE[to];
+      const { from, to } = walk.find((p) => p.t === t), curve = w.trackCurve(t, from, to), a = curve[0], b = curve[curve.length - 1];
       const side = (b[0] - a[0]) * (l.y - l.by[1]) - (b[1] - a[1]) * (l.x - l.by[0]);
       assert.ok(side < 0, "always on the left of the way the line is walked");
       assert.ok(l.z > w.pixelZ(l.x, l.y), "above the ground");

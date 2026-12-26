@@ -10,8 +10,9 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_RAIL, DIR_DELTA, directionBySigns } from "../world/map.js";
+import { ATLAS_RAIL, directionBySigns } from "../world/map.js";
 import { PLATFORM_LENGTH, TRACK_LEFT, TRACK_LOWER, TRACK_RIGHT, TRACK_UPPER, TRACK_X, TRACK_Y } from "../world/rails.js";
+import { CURVE_STEPS } from "../world/track.js";
 import { SHOW_TRAINS, isOn } from "../page/settings.js";
 import { vehicleLit } from "../page/daylight.js";
 import { litWindows } from "../render/citylights.js";
@@ -69,23 +70,24 @@ const ALL_PIECES = [TRACK_X, TRACK_Y, TRACK_UPPER, TRACK_LOWER, TRACK_LEFT, TRAC
 const TRACK_HORZ = TRACK_UPPER | TRACK_LOWER, TRACK_VERT = TRACK_LEFT | TRACK_RIGHT;
 const PLATFORM_PIECES = PLATFORM_LENGTH; // a trip's first pieces are its platform
 
-/* Direction (N..NW) of a world movement, by the signs of its steps. */
+/* The Direction (N..NW) nearest a world movement's. */
 function directionOf(dx, dy) {
-  return Math.max(directionBySigns(Math.sign(Math.round(dx * 100)), Math.sign(Math.round(dy * 100))), 0);
+  const a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * Math.PI / 4;
+  return Math.max(directionBySigns(Math.round(Math.cos(a)), Math.round(Math.sin(a))), 0);
 }
 
-/* A line's route with the distance along it to each point. */
+/* A line's route with the distance along it to each point, and to where
+ * each piece of track (CURVE_STEPS points) starts and the last ends. */
 function routeOf(points) {
   const along = [0];
   for (let i = 1; i < points.length; i++) {
     const dx = points[i][0] - points[i - 1][0], dy = points[i][1] - points[i - 1][1];
     along.push(along[i - 1] + Math.sqrt(dx * dx + dy * dy));
   }
-  return { points, along, length: along[along.length - 1] };
+  return { points, along, ends: along.filter((_, i) => i % CURVE_STEPS === 0), length: along[along.length - 1] };
 }
 
-/* The point at distance d along a route and the direction of the route
- * there, as [x, y, direction]. */
+/* The point at distance d along a route, as [x, y]. */
 function pointAt(route, d) {
   let p = route.points, a = route.along, lo = 0, hi = a.length - 1;
   d = Math.min(Math.max(d, 0), route.length);
@@ -95,7 +97,7 @@ function pointAt(route, d) {
   }
   const f = a[hi] > a[lo] ? (d - a[lo]) / (a[hi] - a[lo]) : 0;
   const dx = p[hi][0] - p[lo][0], dy = p[hi][1] - p[lo][1];
-  return [p[lo][0] + dx * f, p[lo][1] + dy * f, directionOf(dx, dy)];
+  return [p[lo][0] + dx * f, p[lo][1] + dy * f];
 }
 
 function waitTime() {
@@ -117,7 +119,7 @@ trainMethods.attachTrains = function (sprites) {
     const cars = CONSISTS[i % CONSISTS.length], trip = this.trips[i][0];
     const train = {
       station: i, trip, moving: false, head: headAtStart(cars.length), speed: 0, wait: Math.random() * STATION_WAIT[1], ready: 0, held: [], signal: null,
-      cars: cars.map((type) => ({ type, x: 0, y: 0, dir: 0 })),
+      cars: cars.map((type) => ({ type, x: 0, y: 0, way: [1, 0], dir: 0 })),
     };
     this.reservePath(train, trip, PLATFORM_PIECES);
     placeCars(train);
@@ -131,13 +133,18 @@ trainMethods.attachTrains = function (sprites) {
 function headAtStart(count) { return BUFFER_GAP + (count - 1) * VEHICLE_LENGTH; }
 
 /* Car i sits i vehicle lengths behind the leading one, facing the way the
- * train is going. */
+ * train is going: `way`, a unit vector, from its rear bogie to its front
+ * one, BOGIE either side of its middle, and the view nearest that. */
+const BOGIE = 3;
 function placeCars(train) {
   train.cars.forEach((car, i) => {
     const p = pointAt(train.trip.route, train.head - i * VEHICLE_LENGTH);
+    const d = train.head - i * VEHICLE_LENGTH, a = pointAt(train.trip.route, d - BOGIE), b = pointAt(train.trip.route, d + BOGIE);
+    const dx = b[0] - a[0], dy = b[1] - a[1], n = Math.hypot(dx, dy);
     car.x = p[0];
     car.y = p[1];
-    car.dir = p[2];
+    car.way = [dx / n, dy / n];
+    car.dir = directionOf(dx, dy);
   });
 }
 
@@ -145,14 +152,15 @@ function placeCars(train) {
  * cars, last first, each move up one place towards the buffers, and the
  * engine runs round to where the last car stood; all face the other way. */
 function runRound(train) {
-  const at = train.cars.map((c) => [c.x, c.y, c.dir]).reverse();
+  const at = train.cars.map((c) => [c.x, c.y, c.way, c.dir]).reverse();
   const engine = train.cars.shift();
   train.cars.reverse();
   train.cars.unshift(engine);
   train.cars.forEach((c, i) => {
     c.x = at[i][0];
     c.y = at[i][1];
-    c.dir = (at[i][2] + 4) % 8;
+    c.way = at[i][2].map((v) => -v);
+    c.dir = (at[i][3] + 4) % 8;
   });
 }
 
@@ -180,11 +188,11 @@ trainMethods.blockers = function (train, trip, count, claimed, any) {
  * pieces, each to be freed once the train's tail is past its end. */
 trainMethods.reservePath = function (train, trip, count) {
   this.release(train, Infinity);
-  const along = trip.route.along;
+  const ends = trip.route.ends;
   for (let j = 0; j < count; j++) {
     const key = pieceKey(trip.pieces[j][0], trip.pieces[j][1]);
     this.reserved.set(key, train);
-    train.held.push({ key, start: along[j], end: along[j + 1] });
+    train.held.push({ key, start: ends[j], end: ends[j + 1] });
   }
 };
 
@@ -248,7 +256,7 @@ trainMethods.updateTrains = function (dt) {
     const step = Math.min(train.speed * dt, left);
     train.head += step;
     /* The signal turns red once the train is past it. */
-    if (train.signal && train.head + VEHICLE_LENGTH / 2 > route.along[PLATFORM_PIECES]) {
+    if (train.signal && train.head + VEHICLE_LENGTH / 2 > route.ends[PLATFORM_PIECES]) {
       train.signal.green = false;
       train.signal = null;
     }
@@ -290,8 +298,8 @@ const TRAIN_BEAM = 1.3;
 
 /* The point half a vehicle ahead (side 1) or behind (-1) car k. */
 function carEnd(k, side) {
-  const d = DIR_DELTA[k.dir], n = Math.hypot(d[0], d[1]);
-  return [k.x + side * d[0] / n * VEHICLE_LENGTH / 2, k.y + side * d[1] / n * VEHICLE_LENGTH / 2, d[0] / n, d[1] / n];
+  const d = k.way;
+  return [k.x + side * d[0] * VEHICLE_LENGTH / 2, k.y + side * d[1] * VEHICLE_LENGTH / 2, d[0], d[1]];
 }
 
 /* From dusk (vehicleLit() in page/daylight.js), the trains' head and tail lamps on screen as entries like

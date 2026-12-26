@@ -12,7 +12,8 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_TERRAIN, CELL_H, CELL_W, GROUND_GRASS, GROUND_ROUGH, SLOPE_E, SLOPE_FLAT, SLOPE_N, SLOPE_S, SLOPE_STEEP, SLOPE_TO_SPRITE, SLOPE_W, SPRITE_H, SPRITE_Y, atlasSprite } from "./map.js";
+import { ATLAS_TERRAIN, CELL_H, CELL_W, GROUND_GRASS, GROUND_ROUGH, SLOPE_FLAT, SLOPE_STEEP, SLOPE_TO_SPRITE, SPRITE_H, SPRITE_Y, atlasSprite } from "./map.js";
+import { tilePoint } from "./drape.js";
 import { NO_TREE } from "./trees.js";
 import { makeRandom } from "./random.js";
 
@@ -204,21 +205,14 @@ export function withFields(terrain, sheet) {
 
 /* Draw the level tile in `level`, a cell's RGBA, into `out` as it lies on
  * `slope`: each pixel that `grass`, the grass's sprite for the slope, has is the level one's at the point
- * of the tile seen there, found along the line of sight as groundPoint()
- * in shaders/land.js does. */
+ * of the tile seen there (tilePoint() in drape.js). */
 export function drapeCrop(level, out, slope, grass) {
-  const top = SPRITE_Y[SLOPE_TO_SPRITE[slope]], h = SPRITE_H[SLOPE_TO_SPRITE[slope]];
+  const h = SPRITE_H[SLOPE_TO_SPRITE[slope]];
   for (let py = 0; py < h; py++) {
     for (let px = 0; px < CELL_W; px++) {
       const q = (py * CELL_W + px) * 4;
       if (!grass[q + 3]) continue;
-      const u = (px - 31) / 32, v = (py + top + 0.5) / 16;
-      let z = 0, fx, fy;
-      for (let i = 0; i < 8; i++) {
-        fx = (v + z - u) / 2;
-        fy = (v + z + u) / 2;
-        z = slopeHeight(slope, Math.min(Math.max(fx, 0), 1), Math.min(Math.max(fy, 0), 1)) / 2;
-      }
+      const [fx, fy] = tilePoint(slope, px, py + 0.5);
       /* The sprites' edges are stepped: past the level one's, the nearest
        * it has towards its middle. */
       let p;
@@ -232,15 +226,6 @@ export function drapeCrop(level, out, slope, grass) {
   }
 }
 const INWARD = 24;
-
-/* How high the ground is at (fx, fy), 0 to 1 each way across a tile of
- * `slope`, in levels: its two faces are hillFace()'s (shaders/grass.js). */
-function slopeHeight(slope, fx, fy) {
-  const [n, w, e, s] = [SLOPE_N, SLOPE_W, SLOPE_E, SLOPE_S].map((c) => (slope & c ? 1 : 0));
-  if (n === s && (w !== e || n < w)) return fx > fy ? n + (w - n) * fx + (s - w) * fy : n + (s - e) * fx + (e - n) * fy;
-  if (fx + fy < 1) return n + (w - n) * fx + (e - n) * fy;
-  return s + (s - e) * (fx - 1) + (s - w) * (fy - 1);
-}
 
 /* Bring the crop in d, a cell's RGBA, to `colour` on average, but for what
  * is as light as a bale of hay, and hide its EDGE pixels at each end of a

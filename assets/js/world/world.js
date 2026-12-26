@@ -1,5 +1,5 @@
 /*
- * The map: terrain, water, rough land and rocks, the start tile and ground sprites; fields, trees, towns, the airport, factories, power stations, oil refineries, road stops, ports, oil rigs, the heliport, the Swiss roll and railways add their methods from fields.js, trees.js, towns.js, airport.js, factories.js, power.js, refineries.js, stops.js, ports.js, oilrigs.js, heliport.js, swissroll.js and rails.js.
+ * The map: terrain, water, rough land and rocks, the start tile and ground sprites; fields, trees, towns, the airport, factories, power stations, oil refineries, road stops, ports, oil rigs, the heliport, the Swiss roll and railways and their track add their methods from fields.js, trees.js, towns.js, airport.js, factories.js, power.js, refineries.js, stops.js, ports.js, oilrigs.js, heliport.js, swissroll.js, rails.js and track.js.
  *
  * Part of the OpenTTD-style map on the home page, ported from OpenTTD
  * (https://github.com/OpenTTD/OpenTTD) and drawn with OpenGFX sprites
@@ -20,6 +20,7 @@ import { fieldMethods } from "./fields.js";
 import { heliportMethods } from "./heliport.js";
 import { oilRigMethods } from "./oilrigs.js";
 import { railMethods } from "./rails.js";
+import { trackMethods } from "./track.js";
 import { rollWorldMethods } from "../extras/swissroll.js";
 import { makeRandom } from "./random.js";
 import { H2I, I2H, adjustWaterLevel, coastLines, generateHeightMap, sineTransform, smoothCoasts, smoothSlopes } from "./tgp.js";
@@ -74,6 +75,7 @@ export class World {
     this.generateBusStops();
     this.generateSwissRoll();
     this.generateRails();
+    this.bendTrack();
     this.generateCountryHouses();
     this.generateTrees(rnd);
     this.generatePorts();
@@ -309,4 +311,4 @@ export class World {
   }
 }
 
-Object.assign(World.prototype, fieldMethods, treeMethods, townMethods, airportMethods, factoryMethods, powerMethods, refineryMethods, stopMethods, railMethods, rollWorldMethods, portMethods, oilRigMethods, heliportMethods);
+Object.assign(World.prototype, fieldMethods, treeMethods, townMethods, airportMethods, factoryMethods, powerMethods, refineryMethods, stopMethods, railMethods, trackMethods, rollWorldMethods, portMethods, oilRigMethods, heliportMethods);

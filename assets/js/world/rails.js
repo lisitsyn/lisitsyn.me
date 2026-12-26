@@ -10,7 +10,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_RAIL, SLOPE_E, SLOPE_FLAT, SLOPE_N, SLOPE_S, SLOPE_W } from "./map.js";
+import { ATLAS_RAIL, SLOPE_FLAT } from "./map.js";
 import { Heap } from "./heap.js";
 import { ROAD_DIRS } from "./towns.js";
 
@@ -46,7 +46,11 @@ const SITE_ESCAPE = 8;               // tiles track must get away from a site
 const SITE_ESCAPE_STATES = 4000;     // search states that may take
 const BACK_STATES = 3000;            // states the search back from the goal may take
 const EDGE_MARGIN = 2;
-const COST_STRAIGHT = 1, COST_DIAGONAL = 0.75, COST_HEADING = 1, COST_SLOPE = 1;
+const COST_STRAIGHT = 1, COST_DIAGONAL = 0.75, COST_HEADING = 3, COST_SLOPE = 1;
+/* A corner piece between two straight ones turns the line by 90 degrees on
+ * one tile; and a crossing keeps its track straight, so a corner beside it
+ * has less room to be rounded in (track.js). */
+const COST_SHARP = 12, COST_CROSSING_BEND = 12;
 const COST_LEVEL_CROSSING = 5, COST_RAIL_CROSSING = 4;
 
 /* track_type.h TrackBits. */
@@ -62,41 +66,13 @@ PIECE_BY_EDGES[2 | 4] = TRACK_LOWER;
 PIECE_BY_EDGES[1 | 2] = TRACK_LEFT;
 PIECE_BY_EDGES[8 | 4] = TRACK_RIGHT;
 
-const ALL_PIECES = [TRACK_X, TRACK_Y, TRACK_UPPER, TRACK_LOWER, TRACK_LEFT, TRACK_RIGHT];
-const EDGES_OF_PIECE = {};
+export const ALL_PIECES = [TRACK_X, TRACK_Y, TRACK_UPPER, TRACK_LOWER, TRACK_LEFT, TRACK_RIGHT];
+export const EDGES_OF_PIECE = {};
 for (const edgeBits in PIECE_BY_EDGES) EDGES_OF_PIECE[PIECE_BY_EDGES[edgeBits]] = +edgeBits;
 
-/* World position of each edge's middle within a tile, in ROAD_DIRS order. */
-export const EDGE_MIDDLE = [[8, 0], [16, 8], [8, 16], [0, 8]];
-
-/* DrawTrackBits(): the combined track and grass sprite for the track bits
- * of a flat tile, and _track_sloped_sprites for straight track on a slope. */
-const SPR_RAIL_TRACK_Y = 1011;
-const TRACK_SPRITE = {};
-TRACK_SPRITE[TRACK_Y] = SPR_RAIL_TRACK_Y;
-TRACK_SPRITE[TRACK_X] = SPR_RAIL_TRACK_Y + 1;
-TRACK_SPRITE[TRACK_UPPER] = SPR_RAIL_TRACK_Y + 2;
-TRACK_SPRITE[TRACK_LOWER] = SPR_RAIL_TRACK_Y + 3;
-TRACK_SPRITE[TRACK_RIGHT] = SPR_RAIL_TRACK_Y + 4;
-TRACK_SPRITE[TRACK_LEFT] = SPR_RAIL_TRACK_Y + 5;
-TRACK_SPRITE[TRACK_X | TRACK_Y] = SPR_RAIL_TRACK_Y + 6;
-TRACK_SPRITE[TRACK_UPPER | TRACK_LOWER] = 1035;
-TRACK_SPRITE[TRACK_LEFT | TRACK_RIGHT] = 1036;
-const TRACK_SLOPED_SPRITE = {};
-TRACK_SLOPED_SPRITE[SLOPE_N | SLOPE_E] = SPR_RAIL_TRACK_Y + 20;
-TRACK_SLOPED_SPRITE[SLOPE_S | SLOPE_E] = SPR_RAIL_TRACK_Y + 21;
-TRACK_SLOPED_SPRITE[SLOPE_S | SLOPE_W] = SPR_RAIL_TRACK_Y + 22;
-TRACK_SLOPED_SPRITE[SLOPE_N | SLOPE_W] = SPR_RAIL_TRACK_Y + 23;
-/* A junction: SPR_RAIL_TRACK_BASE + GetJunctionGroundSpriteOffset(), then
- * each piece's SPR_RAIL_SINGLE_* sprite over it, in this order. */
-const SPR_RAIL_TRACK_BASE = 1018;
-const TRACK_BIT_3WAY = [
-  TRACK_X | TRACK_UPPER | TRACK_RIGHT,   // NE
-  TRACK_X | TRACK_LOWER | TRACK_LEFT,    // SW
-  TRACK_Y | TRACK_UPPER | TRACK_LEFT,    // NW
-  TRACK_Y | TRACK_LOWER | TRACK_RIGHT,   // SE
-];
-const SINGLE_SPRITES = [[TRACK_X, 1005], [TRACK_Y, 1006], [TRACK_UPPER, 1007], [TRACK_LOWER, 1008], [TRACK_LEFT, 1010], [TRACK_RIGHT, 1009]];
+/* The pieces a tile may hold but for a junction: one, or two that do not
+ * meet or that cross at right angles. */
+const PLAIN_TRACK = new Set([...ALL_PIECES, TRACK_X | TRACK_Y, TRACK_UPPER | TRACK_LOWER, TRACK_LEFT | TRACK_RIGHT]);
 /* SPR_CROSSING_OFF_X_RAIL + rail axis, + 4 with a paved roadside. */
 const SPR_CROSSING_OFF_X_RAIL = 1370;
 /* The four posts on those sprites with the track along X and Y: the top
@@ -123,10 +99,8 @@ const STATION_LAYOUTS = [
 const RAIL_SPRITES = {"1011":[0,0,64,31,-31,0],"1012":[64,0,64,31,-31,0],"1013":[128,0,64,31,-31,0],"1014":[192,0,64,31,-31,0],"1015":[256,0,64,31,-31,0],"1016":[320,0,64,31,-31,0],"1017":[384,0,64,31,-31,0],"1035":[448,0,64,31,-31,0],"1036":[0,48,64,31,-31,0],"1031":[64,48,64,39,-31,-8],"1032":[128,48,64,23,-31,0],"1033":[192,48,64,23,-31,0],"1034":[256,48,64,39,-31,-8],"1005":[320,48,40,21,-19,5],"1006":[384,48,40,21,-19,5],"1007":[448,48,40,7,-19,4],"1008":[0,96,40,7,-19,20],"1009":[64,96,12,19,11,6],"1010":[128,96,12,19,-21,6],"1018":[192,96,64,31,-31,0],"1019":[256,96,64,31,-31,0],"1020":[320,96,64,31,-31,0],"1021":[384,96,64,31,-31,0],"1022":[448,96,64,31,-31,0],"1370":[0,144,64,31,-31,0],"1371":[64,144,64,31,-31,0],"1374":[128,144,64,31,-31,0],"1375":[192,144,64,31,-31,0],"1069":[256,144,42,26,-9,-6],"1070":[320,144,42,26,-31,-6],"1071":[384,144,42,26,-9,-6],"1072":[448,144,42,26,-31,-6],"1073":[0,192,42,32,-31,-12],"1074":[64,192,42,32,-9,-12]};
 /* The stations' buildings' cells in the atlas, as [x, y, w, h]. */
 export const STATION_BUILDINGS = [1073, 1074].map((id) => RAIL_SPRITES[id].slice(0, 4));
-/* The cells of the tiles of track, with grass beside it: all the ground
- * sprites railGroundSprite() draws. */
-export const TRACK_GROUND = [1011, 1012, 1013, 1014, 1015, 1016, 1017, 1035, 1036, 1031, 1032, 1033, 1034, 1018, 1019, 1020, 1021, 1022, 1370, 1371]
-  .map((id) => RAIL_SPRITES[id].slice(0, 4));
+/* The cells of the level crossings with grass beside them. */
+export const CROSSING_GROUND = [1370, 1371].map((id) => RAIL_SPRITES[id].slice(0, 4));
 /* Electric one-way path signals by offset from SPR_SIGNALS_BASE; also
  * printed by tools/build_opengfx_rail.py. */
 const SIGNAL_SPRITES = {"128":[128,192,5,22,-2,-20],"129":[192,192,5,22,-2,-20],"130":[256,192,4,22,-1,-20],"131":[320,192,4,22,-1,-20],"132":[384,192,4,22,-1,-20],"133":[448,192,4,22,-1,-20],"134":[0,240,5,22,-1,-20],"135":[64,240,5,22,-1,-20],"136":[128,240,5,22,-1,-20],"137":[192,240,5,22,-1,-20],"138":[256,240,5,22,-2,-20],"139":[320,240,5,22,-2,-20],"140":[384,240,6,22,-3,-20],"141":[448,240,6,22,-3,-20],"142":[0,288,6,22,-3,-20],"143":[64,288,6,22,-3,-20]};
@@ -222,7 +196,8 @@ railMethods.generateRails = function () {
   this.railStations = [];
   if (!this.towns || this.towns.length < 2) return;
   this.labelRailLand();
-  const states = n * 12;
+  /* Twice, for findRailPath()'s corners just begun. */
+  const states = 2 * n * 12;
   this.railSearch = { cost: new Float64Array(states), from: new Int32Array(states), seen: new Int32Array(states), done: new Int32Array(states), round: 0, back: new Int32Array(states), queue: new Int32Array(BACK_STATES) };
   this.railApart = new Map();
   const served = new Map(), pairs = this.railPairs();
@@ -489,6 +464,9 @@ railMethods.findRailPath = function (a, b, join) {
   const aim = b || join;
   let sx = aEnd[0] + ROAD_DIRS[a.out][1], sy = aEnd[1] + ROAD_DIRS[a.out][2], expanded = 0;
   function key(t, m, s) { return (t * 4 + m) * 3 + s + 1; }
+  /* A state whose last turn came after a straight piece is numbered `begun`
+   * higher: going straight on from it makes a sharp corner. */
+  const begun = size * size * 12;
   let heap = new Heap(), start = key(sx + sy * size, a.out, 0), goal = -1;
   if (aim && !this.mayReach(start, goalTile, goalDir, join)) {
     this.floodRailStates(start, goalTile);
@@ -498,7 +476,7 @@ railMethods.findRailPath = function (a, b, join) {
   seen[start] = round;
   heap.push(0, start);
   while (heap.size) {
-    const k = heap.pop(), s = k % 3 - 1, m = Math.floor(k / 3) % 4, t = Math.floor(k / 12);
+    const k = heap.pop(), plain = k % begun, s = plain % 3 - 1, m = Math.floor(plain / 3) % 4, t = Math.floor(plain / 12);
     if (done[k] === round) continue;
     done[k] = round;
     if (!aim && ++expanded > SITE_ESCAPE_STATES) return null;
@@ -515,13 +493,15 @@ railMethods.findRailPath = function (a, b, join) {
       let c = this.trackCost(x, y, (m + 2) % 4, e);
       if (c < 0) continue;
       if ((s === 0) !== (turn === 0)) c += COST_HEADING;
+      if (k >= begun && !turn) c += COST_SHARP;
+      if ((s && this.road[t]) || (turn && this.road[t - ROAD_DIRS[m][1] - ROAD_DIRS[m][2] * size])) c += COST_CROSSING_BEND;
       const nx = x + ROAD_DIRS[e][1], ny = y + ROAD_DIRS[e][2], nt = nx + ny * size;
       if (!aim && Math.abs(nx - sx) + Math.abs(ny - sy) >= SITE_ESCAPE) return [];
       if (nt === goalTile) {
         if (e === goalDir) { goal = k; heap.clear(); break; }
         continue;
       }
-      const nk = key(nt, e, turn), nc = cost[k] + c;
+      const nk = key(nt, e, turn) + (turn && !s ? begun : 0), nc = cost[k] + c;
       if (seen[nk] === round && nc >= cost[nk]) continue;
       seen[nk] = round;
       cost[nk] = nc;
@@ -531,7 +511,7 @@ railMethods.findRailPath = function (a, b, join) {
   }
   if (goal < 0) return null;
   const path = [];
-  for (let q = goal; q >= 0; q = q === start ? -1 : from[q]) path.unshift(q);
+  for (let q = goal; q >= 0; q = q === start ? -1 : from[q]) path.unshift(q % begun);
   const out = [];
   for (let i = 0; i < path.length; i++) {
     const mi = Math.floor(path[i] / 3) % 4, next = i + 1 < path.length ? Math.floor(path[i + 1] / 3) % 4 : goalDir;
@@ -550,7 +530,7 @@ railMethods.siteExit = function (site) {
 railMethods.searchedTiles = function () {
   const search = this.railSearch, reached = new Uint8Array(this.size * this.size);
   for (let k = 0; k < search.seen.length; k++) {
-    if (search.seen[k] === search.round) reached[Math.floor(k / 12)] = 1;
+    if (search.seen[k] === search.round) reached[Math.floor(k % (this.size * this.size * 12) / 12)] = 1;
   }
   return reached;
 };
@@ -665,7 +645,7 @@ railMethods.layTrack = function (path, junction) {
   }
   for (const tile in pieces) {
     const both = this.rail[tile] | pieces[tile];
-    if (!TRACK_SPRITE[both] && +tile !== junction) return false;
+    if (!PLAIN_TRACK.has(both) && +tile !== junction) return false;
   }
   for (const tile in pieces) this.rail[tile] |= pieces[tile];
   return true;
@@ -714,16 +694,10 @@ railMethods.railTrips = function (i) {
   return trips;
 };
 
-/* A trip's route as world points: the middle of the first entry edge,
- * then the middle of every exit edge. */
+/* A trip's route as world points along the track's curves (track.js),
+ * CURVE_STEPS to a piece. */
 railMethods.tripPoints = function (pieces) {
-  const size = this.size, points = [];
-  pieces.forEach((e, j) => {
-    const x = e[0] % size, y = (e[0] - x) / size;
-    if (j === 0) points.push([x * 16 + EDGE_MIDDLE[e[2]][0], y * 16 + EDGE_MIDDLE[e[2]][1]]);
-    points.push([x * 16 + EDGE_MIDDLE[e[3]][0], y * 16 + EDGE_MIDDLE[e[3]][1]]);
-  });
-  return points;
+  return pieces.flatMap(([t, , from, to], j) => this.trackCurve(t, from, to).slice(j ? 1 : 0));
 };
 
 /* A signal's sprite as [atlas, sx, sy, w, h, left, top], like ground
@@ -741,18 +715,7 @@ railMethods.railGroundSprite = function (x, y, slope, u, v) {
   const t = x + y * this.size, bits = this.rail[t];
   if (!bits) return null;
   if (this.road[t]) return railSprite(SPR_CROSSING_OFF_X_RAIL + (bits === TRACK_Y ? 1 : 0) + (this.paved[t] ? 4 : 0), u, v);
-  if (slope !== SLOPE_FLAT) return railSprite(TRACK_SLOPED_SPRITE[slope], u, v);
-  if (TRACK_SPRITE[bits]) return railSprite(TRACK_SPRITE[bits], u, v);
-  let offset = 0;
-  while (offset < 4 && bits & TRACK_BIT_3WAY[offset]) offset++;
-  return railSprite(SPR_RAIL_TRACK_BASE + offset, u, v);
-};
-
-/* The track pieces drawn over a junction's ground sprite. */
-railMethods.railJunctionSprites = function (x, y, u, v) {
-  const bits = this.rail[x + y * this.size];
-  if (!bits || TRACK_SPRITE[bits] || this.road[x + y * this.size]) return [];
-  return SINGLE_SPRITES.filter((p) => bits & p[0]).map((p) => railSprite(p[1], u, v));
+  return this.trackGroundSprite(x, y, slope, u, v);
 };
 
 function stationSprite(x, y, z, part) {
