@@ -2,7 +2,7 @@
  * Navigation lights: on the aircraft's wingtips, red on the left and
  * green on the right, as real aircraft have them, and a red beacon on
  * top of the helicopter, day and night; red on the bow and stern of the
- * ships at night (MODE_NIGHT in settings.js). Where they go is found
+ * ships from dusk (vehicleLit() in page/daylight.js). Where they go is found
  * from the sprites' pixels once, when their sheet is attached. They blink, each vehicle in its own time, and
  * are drawn over the night, as bright as HDR goes, as the money text is
  * (GLOW in shaders/common.js).

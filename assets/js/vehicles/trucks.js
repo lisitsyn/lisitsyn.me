@@ -11,7 +11,8 @@
  */
 import { DIR_DELTA, directionBySigns } from "../world/map.js";
 import { signCanvas } from "../extras/money.js";
-import { MODE_NIGHT, SHOW_ROAD_VEHICLES, isOn } from "../page/settings.js";
+import { SHOW_ROAD_VEHICLES, isOn } from "../page/settings.js";
+import { beamStrength, vehicleLit } from "../page/daylight.js";
 import { MAX_HEADLIGHTS } from "../render/shaders/citylights.js";
 import { ROAD_DIRS } from "../world/towns.js";
 import { Nearby } from "./nearby.js";
@@ -402,7 +403,7 @@ truckMethods.truckSprite = function (k) {
   return spriteIn(this, this.truckSprites, k.dir * TRUCK_CELL_W, k.type * TRUCK_CELL_H, v[0], v[1], r);
 };
 
-/* At night, the headlights of the road vehicles and trains' engines
+/* From dusk (vehicleLit() in page/daylight.js), the headlights of the road vehicles and trains' engines
  * (trainHeadlights() in trains.js) on screen or a beam's length off it,
  * those on screen first and then the nearest, up to MAX_HEADLIGHTS, for
  * the shaders (HEADLIGHT_GLSL in render/shaders/citylights.js), at the copy of the map
@@ -411,10 +412,11 @@ truckMethods.truckSprite = function (k) {
  * null. */
 const HEADLIGHT_FRONT = 5, CYCLIST_LIGHT = 0.45, HEADLIGHT_MARGIN = 70;
 truckMethods.headlightUniforms = function () {
-  if (!isOn(MODE_NIGHT)) return null;
+  const beam = beamStrength();
   let lights = [];
   if (this.trucks && isOn(SHOW_ROAD_VEHICLES)) {
-    this.trucks.forEach((k) => {
+    this.trucks.forEach((k, i) => {
+      if (!vehicleLit(i)) return;
       const d = DIR_DELTA[k.dir], len = Math.hypot(d[0], d[1]), dx = d[0] / len, dy = d[1] / len;
       lights.push([k.x + dx * HEADLIGHT_FRONT, k.y + dy * HEADLIGHT_FRONT, dx, dy, k.type === CYCLISTS ? CYCLIST_LIGHT : 1]);
     });
@@ -430,7 +432,7 @@ truckMethods.headlightUniforms = function () {
   });
   near.sort((a, b) => a.off - b.off);
   for (let i = 0; i < near.length && n < MAX_HEADLIGHTS; i++) {
-    const e = near[i], strength = e.l[4];
+    const e = near[i], strength = e.l[4] * beam;
     data.set([e.p[0], e.p[1], e.l[2] * strength, e.l[3] * strength], n * 4);
     n++;
   }

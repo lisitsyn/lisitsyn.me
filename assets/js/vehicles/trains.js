@@ -12,7 +12,8 @@
  */
 import { ATLAS_RAIL, DIR_DELTA, directionBySigns } from "../world/map.js";
 import { PLATFORM_LENGTH, TRACK_LEFT, TRACK_LOWER, TRACK_RIGHT, TRACK_UPPER, TRACK_X, TRACK_Y } from "../world/rails.js";
-import { MODE_NIGHT, SHOW_TRAINS, isOn } from "../page/settings.js";
+import { SHOW_TRAINS, isOn } from "../page/settings.js";
+import { vehicleLit } from "../page/daylight.js";
 import { litWindows } from "../render/citylights.js";
 import { lightSprite } from "./lights.js";
 import { spriteIn, spriteRect } from "./sprites.js";
@@ -293,13 +294,14 @@ function carEnd(k, side) {
   return [k.x + side * d[0] / n * VEHICLE_LENGTH / 2, k.y + side * d[1] / n * VEHICLE_LENGTH / 2, d[0] / n, d[1] / n];
 }
 
-/* At night, the trains' head and tail lamps on screen as entries like
+/* From dusk (vehicleLit() in page/daylight.js), the trains' head and tail lamps on screen as entries like
  * vehicleSprites()' in viewport.js, lit (as bright as HDR goes, behind
  * what is nearer the viewer). */
 trainMethods.trainLights = function () {
-  if (!this.trains || !isOn(MODE_NIGHT) || !isOn(SHOW_TRAINS)) return [];
+  if (!this.trains || !isOn(SHOW_TRAINS)) return [];
   const out = [], s = this.scale, o = this.origin(), w = this.world, W = this.canvas.width, H = this.canvas.height;
-  this.trains.forEach((train) => {
+  this.trains.forEach((train, i) => {
+    if (!vehicleLit(i)) return;
     const cars = train.cars;
     [[carEnd(cars[0], 1), HEAD_LAMP, HEADLAMP], [carEnd(cars[cars.length - 1], -1), TAIL_LAMP, TAIL_RED]].forEach((l) => {
       const p = this.nearCamera(l[0][0], l[0][1]), z = w.pixelZ(p[0], p[1]) + l[1];
@@ -314,14 +316,15 @@ trainMethods.trainLights = function () {
 /* The reflection on the carriages' panes, besides WINDOW_COLOURS. */
 const PANE_SHINE = [[88, 96, 112]];
 
-/* At night, the passenger carriages' windows, every one lit (litWindows()
+/* With those, the passenger carriages' windows, every one lit (litWindows()
  * in citylights.js), over their sprites, as entries like trainLights()',
  * marked windows. */
 trainMethods.trainWindows = function () {
-  if (!this.trainSprites || !isOn(MODE_NIGHT) || !isOn(SHOW_TRAINS)) return [];
+  if (!this.trainSprites || !isOn(SHOW_TRAINS) || !this.trains.some((_, i) => vehicleLit(i))) return [];
   if (!this.trainWindowSheet) this.trainWindowSheet = litWindows(this.trainSprites, [PASSENGER], TRAIN_CELL_H, 1, PANE_SHINE);
   const out = [];
-  this.trains.forEach((train) => {
+  this.trains.forEach((train, i) => {
+    if (!vehicleLit(i)) return;
     train.cars.forEach((k) => {
       const e = k.type === PASSENGER ? this.carSprite(k) : null;
       if (!e) return;
@@ -333,12 +336,12 @@ trainMethods.trainWindows = function () {
   return out;
 };
 
-/* At night, where the engines' headlamps are and the way they shine, as
+/* From dusk, where the engines' headlamps are and the way they shine, as
  * [x, y, dx, dy, strength] in world units, for the beams (headlightUniforms()
  * in trucks.js). */
 trainMethods.trainHeadlights = function () {
-  if (!this.trains || !isOn(MODE_NIGHT) || !isOn(SHOW_TRAINS)) return [];
-  return this.trains.map((train) => {
+  if (!this.trains || !isOn(SHOW_TRAINS)) return [];
+  return this.trains.filter((_, i) => vehicleLit(i)).map((train) => {
     const e = carEnd(train.cars[0], 1);
     return [e[0], e[1], e[2], e[3], TRAIN_BEAM];
   });

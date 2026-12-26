@@ -79,3 +79,27 @@ test("rooms go dark through the night: most lit in the evening, few in the small
     assert.ok(at(m) > 0 && at(m) <= MOST_ROOMS_LIT);
   }
 });
+
+test("vehicles put their lights on one by one before it is dark, their beams growing, and none by day", async () => {
+  const { beamStrength, chooseTime, vehicleLit } = await import("../assets/js/page/daylight.js");
+  const { EFFECT_DAYLIGHT, MODE_NIGHT, isOn, setOn } = await import("../assets/js/page/settings.js");
+  const lit = () => Array.from({ length: 100 }, (_, i) => vehicleLit(i)).filter(Boolean).length;
+  chooseTime(12 * 60);
+  assert.equal(lit(), 0, "none at noon");
+  let last = 0, beam = beamStrength(), some = false, allBefore = false;
+  for (let m = 12 * 60; m < 24 * 60; m++) {
+    chooseTime(m);
+    const n = lit(), b = beamStrength();
+    assert.ok(n >= last && b >= beam && b - beam < 0.05, `no lights off, no jump at ${m}`);
+    if (n > 0 && n < 100) some = true;
+    if (n === 100 && !isOn(MODE_NIGHT)) allBefore = true;
+    last = n;
+    beam = b;
+  }
+  assert.ok(some && allBefore, "one by one, and all before the night");
+  assert.equal(beam, 1);
+  setOn(EFFECT_DAYLIGHT, false);
+  assert.equal(lit(), 0, "none with the daylight cycle off");
+  setOn(EFFECT_DAYLIGHT, true);
+  chooseTime(null);
+});

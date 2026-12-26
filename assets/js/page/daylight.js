@@ -21,7 +21,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { pageQuery, today } from "./browser.js";
-import { EFFECT_DAYLIGHT, isOn, onEffectsChange, setNight } from "./settings.js";
+import { EFFECT_DAYLIGHT, MODE_NIGHT, isOn, onEffectsChange, setNight } from "./settings.js";
 
 /* Degrees north, and how often the clock is looked at again, in ms. */
 const LATITUDE = 52, FOLLOW_EVERY = 5000;
@@ -40,6 +40,11 @@ export const SKY = [
 export const DAY_LIGHT = SKY[0].slice(1), NIGHT_LIGHT = SKY[SKY.length - 1].slice(1);
 /* The sun's height in degrees below which it is night. */
 export const DARK_BELOW = -4;
+/* Road vehicles, trains and ships put their lights on before that, each
+ * in its own time as the sun comes down from LIGHTS_FROM to LIGHTS_BY,
+ * and off as it goes back up; their beams, all but lost in the daylight
+ * then, BEAMS_FROM of their strength, are at all of it by DARK_BELOW. */
+const LIGHTS_FROM = 6, LIGHTS_BY = 1, BEAMS_FROM = 0.25;
 const MINUTES_A_DAY = 1440;
 
 /* The sun's height in degrees at `date`, by its local time, an hour back
@@ -129,6 +134,16 @@ export function lightNow() {
 
 /* The share now, by the map's clock, for the shaders (uRoomsLit). */
 export function roomsLitNow() { return lit; }
+
+/* Whether vehicle number `i` has its lights on now. */
+export function vehicleLit(i) {
+  return isOn(MODE_NIGHT) || (isOn(EFFECT_DAYLIGHT) && height < LIGHTS_FROM - (LIGHTS_FROM - LIGHTS_BY) * (i * 0.618034 % 1));
+}
+
+/* How strong the beams of those lights are now, 0 to 1. */
+export function beamStrength() {
+  return Math.min(1, Math.max(BEAMS_FROM, 1 - (1 - BEAMS_FROM) * (height - DARK_BELOW) / (LIGHTS_FROM - DARK_BELOW)));
+}
 
 /* Night as the sun has it, and again whenever dusk or dawn passes or
  * the daylight cycle is turned on or off. */

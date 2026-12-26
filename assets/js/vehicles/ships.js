@@ -13,7 +13,8 @@ import { DIAG, DIR_DELTA, GROUND_SEA } from "../world/map.js";
 import { Heap } from "../world/heap.js";
 import { nextSpeed, speedBeforeTurn } from "./trucks.js";
 import { blinkOn, lightSprite, sheetPixels, shipLightPlan, shipLightSpots } from "./lights.js";
-import { MODE_NIGHT, SHOW_SHIPS, isOn } from "../page/settings.js";
+import { SHOW_SHIPS, isOn } from "../page/settings.js";
+import { vehicleLit } from "../page/daylight.js";
 import { litWindows } from "../render/citylights.js";
 import { spriteIn } from "./sprites.js";
 
@@ -865,14 +866,14 @@ shipMethods.shipSprite = function (k) {
   return spriteIn(this, this.shipSprites, k.dir * SHIP_CELL_W, k.type * SHIP_CELL_H, v[0], v[1], [...this.shipAt(k), v[0] * s, v[1] * s]);
 };
 
-/* At night, the passenger ships' lit windows (litWindows() in
+/* From dusk (vehicleLit() in page/daylight.js), the passenger ships' lit windows (litWindows() in
  * citylights.js), over their sprites, as bright as the buildings', as
  * drawImage()'s arguments marked glow. */
 shipMethods.shipWindows = function () {
-  if (!this.ships || !this.shipWindowSheet || !isOn(SHOW_SHIPS) || !isOn(MODE_NIGHT)) return [];
+  if (!this.ships || !this.shipWindowSheet || !isOn(SHOW_SHIPS)) return [];
   const out = [];
-  this.ships.forEach((k) => {
-    if (!PASSENGER_SHIPS.includes(k.type)) return;
+  this.ships.forEach((k, i) => {
+    if (!PASSENGER_SHIPS.includes(k.type) || !vehicleLit(i)) return;
     const e = this.shipSprite(k);
     if (!e) return;
     e[0] = this.shipWindowSheet;
@@ -882,13 +883,14 @@ shipMethods.shipWindows = function () {
   return out;
 };
 
-/* At night, the red lights on the ships' bows and sterns (lights.js),
+/* From dusk, the red lights on the ships' bows and sterns (lights.js),
  * from the middle of their sprites (shipSprite()), while they blink on;
  * a ship at anchor's white, steady (ANCHOR_LIGHT). */
 shipMethods.navLights = function () {
-  if (!this.ships || !this.shipLightPlans || !isOn(SHOW_SHIPS) || !isOn(MODE_NIGHT)) return [];
+  if (!this.ships || !this.shipLightPlans || !isOn(SHOW_SHIPS)) return [];
   const out = [], s = this.scale;
-  this.ships.forEach((k) => {
+  this.ships.forEach((k, i) => {
+    if (!vehicleLit(i)) return;
     const e = this.shipSprite(k), anchored = k.anchored > 0 || k.docked > 0;
     if (!e || !(anchored || blinkOn(k.blink))) return;
     const mx = e[5] + Math.round(e[3] / 2) * s, my = e[6] + Math.round(e[4] / 2) * s;
