@@ -15,6 +15,7 @@
 import { ATLAS_FACTORY, atlasSprite, tileHashPick } from "./map.js";
 import { Survey, buildSite, byCost, levelling, makeLayout, siteEntrance } from "./sites.js";
 import { POWER_TILE, powerBuildingSprite, powerGroundSprite } from "./power.js";
+import { REFINERY_TILE, refineryBuildingSprite, refineryGroundSprite } from "./refineries.js";
 
 export const factoryMethods = {};
 
@@ -146,17 +147,19 @@ function factorySprite(id, colour, wx, wy, z) {
 }
 
 /* A factory tile's yard, or a power station's bare ground (power.js), or
- * null off them. */
+ * a refinery's concrete (refineries.js), or null off them. */
 factoryMethods.factoryGroundSprite = function (x, y, z) {
   const k = this.factoryTile ? this.factoryTile[x + y * this.size] : -1;
+  if (k >= REFINERY_TILE) return refineryGroundSprite(ATLAS_FACTORY, x, y, z);
   if (k >= POWER_TILE) return powerGroundSprite(ATLAS_FACTORY, x, y, z);
   return k < 0 ? null : factorySprite(YARD + k % 4, k >> 2, x * 16, y * 16, z);
 };
 
 /* The building standing on a factory tile: tiles 39 to 41 have one; or
- * on a power station's, each has one. */
+ * on a power station's or a refinery's, each has one. */
 factoryMethods.factorySprites = function (x, y, z) {
   const k = this.factoryTile ? this.factoryTile[x + y * this.size] : -1;
+  if (k >= REFINERY_TILE) return [refineryBuildingSprite(ATLAS_FACTORY, k, x, y, z)];
   if (k >= POWER_TILE) return [powerBuildingSprite(ATLAS_FACTORY, k - POWER_TILE, x, y, z)];
   return k < 0 || k % 4 === 3 ? [] : [factorySprite(BUILDING + k % 4, k >> 2, x * 16, y * 16, z)];
 };

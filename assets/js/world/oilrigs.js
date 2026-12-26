@@ -12,6 +12,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { ATLAS_FACTORY, atlasSprite } from "./map.js";
+import { docksOf } from "./ports.js";
 import { makeRandom } from "./random.js";
 
 export const oilRigMethods = {};
@@ -85,7 +86,7 @@ function wrapped(d, n) { return d - Math.round(d / n) * n; }
 
 /* Everywhere a rig may stand (see RIGS), as its north tile, { x, y }. */
 oilRigMethods.rigSites = function () {
-  const size = this.size, land = this.landDistance(), water = this.seaWaters(), open = water[0], out = [];
+  const size = this.size, land = this.landDistance(), water = this.seaWaters(), open = water[0], docks = docksOf(this), out = [];
   const apart = (x, y, p) => Math.hypot(p.x - x, p.y - y);
   for (let y = 1; y + RIG_H < size - 1; y++) {
     for (let x = 1; x + RIG_W < size - 1; x++) {
@@ -94,7 +95,7 @@ oilRigMethods.rigSites = function () {
         return water[t] === open && land[t] >= RIG_OFFSHORE[0] && land[t] <= RIG_OFFSHORE[1];
       })) continue;
       if ((this.towns || []).some((town) => apart(x, y, town) < Math.sqrt(town.radii[0]) + RIG_TOWN_GAP)) continue;
-      if ((this.ports || []).some((p) => apart(x, y, p) < RIG_PORT_GAP) || (this.roll && apart(x, y, this.roll) < RIG_ROLL_GAP)) continue;
+      if (docks.some((p) => apart(x, y, p) < RIG_PORT_GAP) || (this.roll && apart(x, y, this.roll) < RIG_ROLL_GAP)) continue;
       if (this.airport && x > this.airport.x && Math.abs(y + 1 - this.airport.y - RUNWAY_ROW) < RIG_FINAL_GAP) continue;
       out.push({ x, y });
     }

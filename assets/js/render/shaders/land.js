@@ -47,9 +47,9 @@ const FOREST_SHADE = 0.45, FOREST_CANOPY = 0.5;
  * in page/daylight.js), but not alike everywhere: from HOUSE_LEAST to
  * HOUSE_MOST times that by the building, so some are all but dark; and
  * WORKS_LIT all night where people work through it, the factories, the
- * airport, the stations and the oil rigs. Each is lit
- * in its own colour, from a bulb's (WINDOW_WARM) to a brighter lamp's
- * (WINDOW_PALE), or, WINDOW_COOL_SHARE of them, a screen's or a
+ * airport, the stations and the oil rigs; and all of the oil refineries'
+ * few. Each is lit in its own colour, from a bulb's (WINDOW_WARM) to a brighter
+ * lamp's (WINDOW_PALE), or, WINDOW_COOL_SHARE of them, a screen's or a
  * tube's (WINDOW_COOL), and as brightly, WINDOW_DIM at least; brightened
  * WINDOW_GLOW of the way to as bright as HDR goes. */
 const WINDOW_ROOM = 4, WINDOW_GLOW = 0.5, HOUSE_LEAST = 0.25, HOUSE_MOST = 1.45, WORKS_LIT = 0.55;
@@ -231,7 +231,8 @@ float roomPick(vec2 at) { return roomRandom(floor(at / WINDOW_ROOM)); }
  * nearest. */
 float roomsLit(vec2 xy, vec2 at) {
   vec4 o = texture(uOrder, groundUV(xy));
-  if (o.b > 0.5) return WORKS_LIT;
+  if (o.b > 0.75) return 1.0;
+  if (o.b > 0.25) return WORKS_LIT;
   float sum = floor(o.r * 255.0 + 0.5) * 256.0 + floor(o.g * 255.0 + 0.5);
   float across = sum + 2.0 * floor((at.x / 32.0 - sum) * 0.5 + 0.5);
   return uRoomsLit * mix(HOUSE_LEAST, HOUSE_MOST, roomRandom(vec2(sum, across)));

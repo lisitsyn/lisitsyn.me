@@ -1,9 +1,8 @@
 /*
  * The towns' lights at night (MODE_NIGHT in settings.js): lit windows in
- * their buildings, the factories, the airport, the railway stations and
- * the oil rigs,
- * and lamps along their roads, the stations' platforms and the railway
- * lines.
+ * their buildings, the factories, the airport, the railway stations, the
+ * oil rigs and the oil refineries, and lamps along their roads, the
+ * stations' platforms and the railway lines.
  *
  * Windows are the glass of the OpenGFX buildings, the blue-greys of
  * WINDOW_COLOURS. markWindows() gives those pixels of the buildings'
@@ -33,10 +32,11 @@ import { AIRPORT_BUILDINGS } from "../world/airport.js";
 import { HELIPORT_LIGHTS, HELIPORT_SPRITE } from "../world/heliport.js";
 import { FACTORY_BUILDINGS, FACTORY_CHIMNEYS } from "../world/factories.js";
 import { NO_TREE } from "../world/trees.js";
-import { CRANE_TIPS, LAMP_INSET, PIER_DECK } from "../world/ports.js";
+import { CRANE_TIPS, LAMP_INSET, PIER_DECK, docksOf } from "../world/ports.js";
 import { EDGE_MIDDLE, STATION_BUILDINGS } from "../world/rails.js";
 import { RIG_BEACON, RIG_FLARE, RIG_HELIDECK, RIG_SPRITES, rigTiles } from "../world/oilrigs.js";
 import { POWER_BEACONS, POWER_TILE, powerBuildingSprite } from "../world/power.js";
+import { REFINERY_BEACONS, REFINERY_LAMPS, REFINERY_OFFICES, REFINERY_TILE, refineryPart } from "../world/refineries.js";
 import { WINDOW_ALPHA } from "./shaders/citylights.js";
 
 /* OpenGFX palette entries 128-133: window glass. */
@@ -100,10 +100,10 @@ export function markWindows(atlas, town) {
 /* A copy of the factories' atlas with their buildings' marked so
  * (FACTORY_BUILDINGS in factories.js), but not the odd dot of glass
  * colour along their feet, which is no window; and the oil rigs'
- * (oilrigs.js). */
+ * (oilrigs.js) and the refineries' offices (refineries.js). */
 export function markFactoryWindows(atlas) {
   const marked = markCells(atlas, FACTORY_BUILDINGS, (d, w) => { markPanes(d, w, true); });
-  return markCells(marked, Object.values(RIG_SPRITES), markPanes);
+  return markCells(marked, Object.values(RIG_SPRITES).concat(REFINERY_OFFICES), markPanes);
 }
 
 /* A copy of the airport's atlas with its buildings' marked so
@@ -212,7 +212,7 @@ export function townLamps(world) {
     const x = tx * 16 + LAMP_SPOT[0], y = ty * 16 + LAMP_SPOT[1];
     out.push({ x, y, z: world.pixelZ(x, y) + LAMP_HEIGHT, tx, ty });
   }
-  (world.ports || []).forEach(({ pier: [tx, ty] }) => {
+  docksOf(world).forEach(({ pier: [tx, ty] }) => {
     [[LAMP_INSET, LAMP_INSET], [16 - LAMP_INSET, LAMP_INSET], [LAMP_INSET, 16 - LAMP_INSET], [16 - LAMP_INSET, 16 - LAMP_INSET]].forEach(([i, j]) => {
       out.push({ x: tx * 16 + i, y: ty * 16 + j, z: PIER_DECK + LAMP_HEIGHT, tx, ty });
     });
@@ -223,7 +223,7 @@ export function townLamps(world) {
 /* How far a lamp's light reaches, in world units, and how it falls off.
  * The airport's ground is floodlit: AIRPORT_FLOOD at each corner of its
  * tiles (AIRPORT_TILES across, from its north corner); so are the power
- * stations' (power.js), POWER_FLOOD. */
+ * stations' (power.js) and the refineries' (refineries.js), POWER_FLOOD. */
 const LAMP_REACH = 18, LAMP_FALLOFF = 1.5, AIRPORT_FLOOD = 0.45, AIRPORT_TILES = 6, POWER_FLOOD = 0.35;
 /* How far a railway line's lamp reaches along the track. */
 const TRACK_REACH = 30;
@@ -445,11 +445,11 @@ cityLightMethods.lampSprites = function () {
     const p = this.nearCamera(l.x, l.y);
     light(p[0], p[1], l.z, LAMP_COLOURS);
   });
-  /* The power stations' and the factories' beacons, in screen pixels from
-   * the map origin at 1x, high on their chimneys, the cranes' and the oil
+  /* The power stations', the factories' and the refineries' beacons, in
+   * screen pixels from the map origin at 1x, high on their chimneys, the cranes' and the oil
    * rigs' lights: over every vehicle; but the lights set in the helipads,
    * `steady`, under a helicopter on them. */
-  if (!this.beacons) this.beacons = powerBeacons(this.world).concat(factoryBeacons(this.world), craneBeacons(this.world), rigLights(this.world), heliportLights(this.world));
+  if (!this.beacons) this.beacons = powerBeacons(this.world).concat(factoryBeacons(this.world), craneBeacons(this.world), rigLights(this.world), refineryLights(this.world), heliportLights(this.world));
   this.beacons.forEach((b) => {
     if (b.flame !== undefined ? !flameOn(b.flame, seconds) : !b.steady && !blinkOn(b.phase)) return;
     const o = this.originAtScreen(b.u, b.v), px = o[0] + b.u * s, py = o[1] + b.v * s;
@@ -463,7 +463,7 @@ cityLightMethods.lampSprites = function () {
 /* Where the docks' cranes' beacons are (CRANE_TIPS in ports.js), as
  * powerBeacons() has the power stations'. */
 function craneBeacons(world) {
-  return (world.ports || []).map(({ pier: [x, y] }) => {
+  return docksOf(world).map(({ pier: [x, y] }) => {
     const e = world.dockSprites(x, y, 0)[0], spot = CRANE_TIPS[world.dockSpriteId(x, y)];
     return { u: e[5] + spot[0], v: e[6] + spot[1], tx: x, ty: y, phase: ((x * 11 + y * 5) % 10) / 10 };
   });
@@ -486,6 +486,24 @@ export function rigLights(world) {
     RIG_HELIDECK.forEach((spot) => { add(spot, { steady: true, colours: NAV_GREEN }); });
     RIG_FLARE.forEach((spot, i) => { add(spot, { flame: r.x + r.y * 7 + i * 13, colours: FLAME_COLOURS }); });
   });
+  return out;
+}
+
+/* The refineries' lights, as rigLights() has the rigs': the beacons on
+ * their tanks and plant, and white lamps up their ladders, `steady`. The
+ * flares' flames are flares.js's. */
+export function refineryLights(world) {
+  const out = [], size = world.size;
+  for (let t = 0; world.factoryTile && t < size * size; t++) {
+    const k = world.factoryTile[t], part = refineryPart(k);
+    if (k < REFINERY_TILE) continue;
+    const x = t % size, y = (t - x) / size, [e] = world.factorySprites(x, y, world.tileHeight(x, y));
+    function add(spots, more) {
+      (spots[part] || []).forEach((spot) => { out.push({ u: e[5] + spot[0], v: e[6] + spot[1], tx: x, ty: y, ...more }); });
+    }
+    add(REFINERY_BEACONS, { phase: ((x * 7 + y * 13) % 10) / 10 });
+    add(REFINERY_LAMPS, { steady: true, colours: LAMP_COLOURS });
+  }
   return out;
 }
 

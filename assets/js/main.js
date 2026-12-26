@@ -62,6 +62,7 @@ const FACTORY_URL = "/assets/images/opengfx/factory.png";
 const STOPS_URL = "/assets/images/opengfx/stops.png";
 const POWER_URL = "/assets/images/opengfx/power.png";
 const OIL_RIG_URL = "/assets/images/opengfx/oilrig.png";
+const REFINERY_URL = "/assets/images/opengfx/refinery.png";
 const AIRCRAFT_URL = "/assets/images/opengfx/aircraft.png";
 const TRUCKS_URL = "/assets/images/opengfx/trucks.png";
 /* Drawn by OpenAI's image model through tools/build_cyclists_sprite.py. */
@@ -250,16 +251,16 @@ async function start() {
   if (!canvas || !canvas.getContext) return;
   const pause = new PauseControl(document.getElementById("pause-button"));
   const images = Promise.all([
-    loadImage(ATLAS_URL), loadImage(TREES_URL), loadImage(TOWN_URL), loadImage(RAIL_URL), loadImage(AIRPORT_URL), loadImage(FACTORY_URL), loadImage(STOPS_URL), loadImage(POWER_URL), loadImage(OIL_RIG_URL),
+    loadImage(ATLAS_URL), loadImage(TREES_URL), loadImage(TOWN_URL), loadImage(RAIL_URL), loadImage(AIRPORT_URL), loadImage(FACTORY_URL), loadImage(STOPS_URL), loadImage(POWER_URL), loadImage(OIL_RIG_URL), loadImage(REFINERY_URL),
   ]);
   /* Begun by the script at the top of index.html, which picked the seed. */
   const early = window.earlyWorld || { seed: seedFromUrl(), made: null };
   const diagnostics = attachDiagnostics(document.getElementById("diagnostics"), document.getElementById("diagnostics-button"), !!kept?.diagnostics);
   diagnostics.know({ seed: early.seed });
   Promise.all([images, earlyWorld(early.made, early.seed, TOWN_DATA, images)]).then(async ([loaded, { world, software }]) => {
-    /* The power stations' and the oil rigs' sprites go below the factories' (power.js). */
-    const [power, rigs] = loaded.splice(-2);
-    loaded[5] = withIndustrySprites(loaded[5], power, rigs);
+    /* The power stations', the oil rigs' and the oil refineries' sprites go below the factories' (power.js). */
+    const [power, rigs, refineries] = loaded.splice(-3);
+    loaded[5] = withIndustrySprites(loaded[5], power, rigs, refineries);
     /* In ATLAS_* order: the roll's goes between the airport's and the factories'. */
     loaded.splice(5, 0, rollAtlas());
     const view = new Viewport(canvas, world, loaded, pause);

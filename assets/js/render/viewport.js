@@ -27,6 +27,7 @@ import { gullMethods } from "../extras/seagulls.js";
 import { trainMethods } from "../vehicles/trains.js";
 import { truckMethods } from "../vehicles/trucks.js";
 import { cityLightMethods } from "./citylights.js";
+import { flareMethods } from "./flares.js";
 import { smokeMethods } from "./smoke.js";
 import { waterfrontMethods } from "./waterfront.js";
 import { waterMethods } from "./water.js";
@@ -589,8 +590,8 @@ export class Viewport {
      * blueprint (drawOverlay()). */
     /* The runway's lights, and at night the towns' lamps among the
      * vehicles, and the ships' and low aircraft's lights over everything,
-     * as bright as HDR goes. */
-    const lamps = this.lampSprites().concat(this.trainWindows(), this.trainLights()), lights = this.shipWindows().concat(this.navLights(), this.aircraftLights(false), this.helicopterLights());
+     * as bright as HDR goes; the refineries' flames by day too. */
+    const lamps = this.lampSprites().concat(this.flareSprites(), this.trainWindows(), this.trainLights()), lights = this.shipWindows().concat(this.navLights(), this.aircraftLights(false), this.helicopterLights());
     /* The runway's lights, flush with the ground, under every vehicle; the
      * other lamps among them by depth, so what is nearer covers them. */
     const flush = lamps.filter((v) => v.flush);
@@ -641,4 +642,4 @@ export class Viewport {
   }
 }
 
-Object.assign(Viewport.prototype, cityLightMethods, smokeMethods, waterfrontMethods, moneyMethods, aircraftMethods, truckMethods, shipMethods, rollViewMethods, trainMethods, catMethods, courierMethods, townNameMethods, gullMethods, helicopterMethods, shuttleMethods, waterMethods, gpuWaterMethods);
+Object.assign(Viewport.prototype, cityLightMethods, flareMethods, smokeMethods, waterfrontMethods, moneyMethods, aircraftMethods, truckMethods, shipMethods, rollViewMethods, trainMethods, catMethods, courierMethods, townNameMethods, gullMethods, helicopterMethods, shuttleMethods, waterMethods, gpuWaterMethods);

@@ -104,6 +104,7 @@ function mapLines(view) {
     `airport: ${w.airport ? at(w.airport) : "none"}, heliport: ${w.heliport ? at(w.heliport) : "none"}, Swiss roll: ${w.roll ? at(w.roll) : "none"}`,
     `factories: ${places(w.factories)}`,
     `power stations: ${places(w.powerStations)}`,
+    `oil refineries: ${(w.refineries || []).map((r) => `${at(r)} (dock ${at(r.dock)})`).join(" ") || "none"}`,
     `ports: ${places(w.ports)}`,
     `oil rigs: ${places(w.rigs)}`,
   ];

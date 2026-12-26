@@ -18,6 +18,12 @@ import { NO_TREE } from "./trees.js";
 
 export const portMethods = {};
 
+/* Every dock of world w, the ports' and the oil refineries' own
+ * (refineries.js), as { x, y, d, pier, berth }. */
+export function docksOf(w) {
+  return (w.ports || []).concat((w.refineries || []).map((r) => r.dock));
+}
+
 /* Atlas cells [x, y, w, h, xoffs, yoffs] by sprite number, in the stops'
  * atlas: SPR_DOCK_SLOPE_NE .. SPR_DOCK_SLOPE_NW and SPR_DOCK_FLAT_X and
  * _Y. Printed by tools/build_opengfx_stops.py. */
@@ -28,7 +34,7 @@ export const DOCK_SPRITES = {"2727":[0,350,64,32,-39,-13],"2728":[66,350,64,40,-
  * sea tile there. Per d, the shore's slope, and the building's sprite and
  * where it stands on its tile, [dx, dy]; the pier's per axis, X for NE
  * and SW, Y for SE and NW. */
-const DOCK_SLOPES = [SLOPE_S | SLOPE_W, SLOPE_N | SLOPE_W, SLOPE_N | SLOPE_E, SLOPE_S | SLOPE_E];
+export const DOCK_SLOPES = [SLOPE_S | SLOPE_W, SLOPE_N | SLOPE_W, SLOPE_N | SLOPE_E, SLOPE_S | SLOPE_E];
 const DOCK_BUILDINGS = [[2727, 0, 4], [2728, 4, 0], [2729, 0, 4], [2730, 4, 0]];
 const PIERS = [[2731, 0, 4], [2732, 4, 0]];
 
@@ -54,6 +60,7 @@ portMethods.generatePorts = function () {
   this.ports = ports;
   this.dockTile = new Int8Array(size * size).fill(-1);
   if (!this.towns || !this.quay) return;
+  (this.refineries || []).forEach((r) => { this.standDock(r.dock); });
   this.towns.forEach((town, i) => {
     const r = Math.ceil(Math.sqrt(town.radii[0])) + 2;
     let best = null;
@@ -65,7 +72,7 @@ portMethods.generatePorts = function () {
         const far = Math.hypot(x - town.x, y - town.y);
         if (best && far >= best.far) continue;
         const site = this.dockSite(x, y, d);
-        if (site && ports.every((p) => Math.hypot(p.x - x, p.y - y) >= PORT_GAP)) best = { far, town: i, x, y, d, ...site };
+        if (site && docksOf(this).every((p) => Math.hypot(p.x - x, p.y - y) >= PORT_GAP)) best = { far, town: i, x, y, d, ...site };
       }
     }
     if (!best) return;
@@ -75,10 +82,15 @@ portMethods.generatePorts = function () {
   this.buildHarbours();
 };
 
-/* Port p's dock, where a quay's house may have stood. */
+/* Port p, with its dock. */
 portMethods.placeDock = function (p) {
-  const size = this.size, t = p.x + p.y * size;
   this.ports.push(p);
+  this.standDock(p);
+};
+
+/* Dock p, where a quay's house may have stood. */
+portMethods.standDock = function (p) {
+  const size = this.size, t = p.x + p.y * size;
   this.house[t] = -1;
   this.quay[t] = 0;
   this.dockTile[t] = p.d;
@@ -201,7 +213,7 @@ portMethods.harbourOn = function (k, water, reach) {
       if (reach[b] < 0 || !(this.roadAxes[b] & axis)) continue;
       if (!this.road[b] && (this.slope(bx, by)[0] !== SLOPE_FLAT || this.slope(bx, by)[1] !== z + 1)) continue;
       if (water[x + 2 * dx + (y + 2 * dy) * size] !== k) continue;
-      const near = Math.min(Infinity, ...this.ports.map((p) => Math.hypot(p.x - x, p.y - y)));
+      const near = Math.min(Infinity, ...docksOf(this).map((p) => Math.hypot(p.x - x, p.y - y)));
       if (near < PORT_GAP) continue;
       const apart = Math.min(Infinity, ...others.map((p) => Math.hypot(p.x - x, p.y - y)));
       sites.push({ x, y, d, b, road: reach[b], far: apart >= HARBOUR_APART, apart });

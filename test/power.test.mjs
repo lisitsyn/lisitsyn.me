@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { TOWN_DATA } from "../assets/js/world/towndata.js";
 import { World } from "../assets/js/world/world.js";
 import { POWER_TILE } from "../assets/js/world/power.js";
+import { REFINERY_TILE } from "../assets/js/world/refineries.js";
 import { GROUND_SEA, GROUND_SHORE } from "../assets/js/world/map.js";
 
 test("power stations are scattered over the open country, level, apart and clear of everything", () => {
@@ -14,7 +15,7 @@ test("power stations are scattered over the open country, level, apart and clear
     }
     let tiles = 0;
     for (let t = 0; t < size * size; t++) {
-      if (w.factoryTile[t] < POWER_TILE) continue;
+      if (w.factoryTile[t] < POWER_TILE || w.factoryTile[t] >= REFINERY_TILE) continue;
       tiles++;
       const x = t % size, y = (t - x) / size;
       assert.ok(w.slope(x, y)[0] === 0, `flat at ${x},${y}`);

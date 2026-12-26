@@ -11,6 +11,7 @@
  */
 import { DIAG, DIR_DELTA, GROUND_SEA } from "../world/map.js";
 import { Heap } from "../world/heap.js";
+import { RIG_W } from "../world/oilrigs.js";
 import { nextSpeed, speedBeforeTurn } from "./trucks.js";
 import { blinkOn, lightSprite, sheetPixels, shipLightPlan, shipLightSpots } from "./lights.js";
 import { SHOW_SHIPS, isOn } from "../page/settings.js";
@@ -230,6 +231,14 @@ const FERRIES = 2, DOCK_TIME = [25, 50], DOCK_WAIT = 8, MOOR_IN = 5, MOOR_SPEED 
  * other. */
 const FERRY_PATIENCE = 4, PASS_TIME = 6;
 
+/* Oil tankers, TANKERS, carry the rigs' oil (oilrigs.js) to the
+ * refineries' docks (refineries.js) just as the ferries sail from port to
+ * port, one more of them than there are refineries: each lies LOAD_TIME
+ * seconds beside a rig, or at a refinery's dock, then sails for one of
+ * the other kind that no tanker lies at or is bound for. The other ships
+ * of their type wander, and anchor, as before; `oil` tells these. */
+const TANKERS = 0, LOAD_TIME = [45, 80];
+
 /* A ferry's route keeps to the sea, but for the piers, as near the island
  * as ships keep (SHIP_REACH); off the open sea that other ships keep to
  * (isSea()), only to come and go from a port, each tile costing
@@ -342,13 +351,27 @@ function berthCosts(w, port) {
   return out;
 }
 
-/* The ports of world w for the ferries: each as ports.js has it, with
- * the directions a ferry lies along the shore at its berth, `moor`, where
- * in the world it lies, `at`, the ferry lying there, `ship`, or bound
- * there, `coming`, and the ports a ferry can sail to from it, `others`:
- * on the same water, which the Swiss roll may cut in two. */
+/* The ports of world w for the ferries, any of them to any other. */
 function ferryPorts(w) {
-  const ports = (w.ports || []).map((p) => {
+  return callingPorts(w, w.ports || [], () => true);
+}
+
+/* The refineries' docks and the oil rigs, for the tankers, from one kind
+ * to the other: the berth at a rig the tile RIG_W + 1 tiles from its
+ * north one, off its side nearer the viewer, as at a dock facing SW. */
+function oilPorts(w) {
+  const docks = (w.refineries || []).map((r) => r.dock);
+  const rigs = (w.rigs || []).map((r) => ({ x: r.x, y: r.y, d: 2, berth: [r.x + RIG_W + 1, r.y + 1], rig: true }));
+  return callingPorts(w, docks.concat(rigs), (p, q) => !p.rig !== !q.rig);
+}
+
+/* `list` as ports to call at: each as ports.js has it, with the
+ * directions a ship lies along the shore at its berth, `moor`, where in
+ * the world it lies, `at`, the ship lying there, `ship`, or bound there,
+ * `coming`, and the ports a ship can sail to from it, `others`: those
+ * `joined` allows on the same water, which the Swiss roll may cut in two. */
+function callingPorts(w, list, joined) {
+  const ports = list.map((p) => {
     const d = 2 * p.d + 1, [dx, dy] = DIAG[p.d];
     return { ...p, moor: [(d + 2) % 8, (d + 6) % 8], at: [p.berth[0] * 16 + 8 - dx * MOOR_IN, p.berth[1] * 16 + 8 - dy * MOOR_IN], ship: null, coming: null };
   });
@@ -357,7 +380,7 @@ function ferryPorts(w) {
     p.water = water[p.berth[0] + p.berth[1] * n];
   });
   ports.forEach((p) => {
-    p.others = ports.filter((q) => q !== p && q.water && q.water === p.water);
+    p.others = ports.filter((q) => q !== p && q.water && q.water === p.water && joined(p, q));
   });
   return ports;
 }
@@ -390,22 +413,23 @@ function waters(w) {
   return out;
 }
 
-/* Ferry k lies at `port` for DOCK_TIME, facing along the shore. */
+/* Ferry k lies at `port` for DOCK_TIME, or tanker k for LOAD_TIME, facing along the shore. */
 function moor(k, port, dir) {
   port.ship = k;
   port.coming = null;
   k.port = port;
-  k.docked = DOCK_TIME[0] + Math.random() * (DOCK_TIME[1] - DOCK_TIME[0]);
+  const time = k.oil ? LOAD_TIME : DOCK_TIME;
+  k.docked = time[0] + Math.random() * (time[1] - time[0]);
   k.dir = dir;
   k.speed = 0;
   k.plan = [];
   k.route = null;
 }
 
-/* Ferry k, at its berth, for dt seconds: drawing in to it, then off for
+/* Ferry or tanker k, at its berth, for dt seconds: drawing in to it, then off for
  * another port, if one is free and it can get there; else it waits
  * DOCK_WAIT seconds more. */
-function lieAtPort(w, k, dt, ports) {
+function lieAtPort(w, k, dt) {
   const port = k.port, [ax, ay] = port.at, gx = ax - k.x, gy = ay - k.y, gap = Math.hypot(gx, gy), step = Math.min(gap, MOOR_SPEED * dt);
   if (gap > 0) {
     k.x += gx / gap * step;
@@ -423,7 +447,7 @@ function lieAtPort(w, k, dt, ports) {
   k.docked = DOCK_WAIT;
 }
 
-/* Ferry k, at a tile's middle, sets off for `port` if it can get there:
+/* Ferry or tanker k, at a tile's middle, sets off for `port` if it can get there:
  * its course from here the first of its route. One lying at a berth
  * swings round first if that way is shorter, or the only way out. */
 function sailFor(w, k, port) {
@@ -443,11 +467,12 @@ function sailFor(w, k, port) {
   return true;
 }
 
-/* A ferry that is bound nowhere, at a tile's middle, now and then
- * (FERRY_CHANCE) makes for the nearest port free; returns whether it did. */
+/* A ferry or tanker that is bound nowhere, at a tile's middle, now and
+ * then (FERRY_CHANCE) makes for the nearest port free of `ports`, its
+ * kind's; returns whether it did. */
 const FERRY_CHANCE = 0.1;
 function maybeSail(w, k, ports) {
-  if (k.type !== FERRIES || k.port || ports.length < 2 || Math.random() >= FERRY_CHANCE) return false;
+  if ((k.type !== FERRIES && !k.oil) || k.port || ports.length < 2 || Math.random() >= FERRY_CHANCE) return false;
   const n = w.size - 1, far = (p) => Math.hypot(...across(k.tx, k.ty, p.berth[0], p.berth[1], n));
   const here = waters(w)[k.tx + k.ty * n];
   const free = ports.filter((p) => !p.ship && !p.coming && p.water === here).sort((a, b) => far(a) - far(b));
@@ -580,10 +605,11 @@ shipMethods.attachShips = function () {
     });
   }
   this.placeFerries();
+  this.placeTankers();
   /* Ships already lying at each anchorage. */
   this.anchorages = findAnchorages(w);
   this.shipWind = Math.floor(Math.random() * 8);
-  const free = this.ships.filter((k) => ANCHORING_SHIPS.includes(k.type));
+  const free = this.ships.filter((k) => ANCHORING_SHIPS.includes(k.type) && !k.port);
   this.anchorages.forEach((a) => {
     for (let i = 0; i < ANCHORED_AT_START && free.length; i++) {
       const open = a.berths.filter((b) => !b.ship);
@@ -615,6 +641,22 @@ shipMethods.placeFerries = function () {
     const k = this.ships[i] || {};
     if (!this.ships[i]) this.ships.push(k);
     Object.assign(k, { type: FERRIES, tx: port.berth[0], ty: port.berth[1], x: port.at[0], y: port.at[1], blink: Math.random() });
+    moor(k, port, port.moor[Math.floor(Math.random() * 2)]);
+    k.docked *= Math.random();
+  });
+};
+
+/* The tankers that carry oil (TANKERS), of the ships there are where they
+ * are of that type: one lying at each refinery's dock, and one at a rig. */
+shipMethods.placeTankers = function () {
+  this.oilPorts = oilPorts(this.world);
+  const joined = this.oilPorts.filter((p) => p.others.length), docks = joined.filter((p) => !p.rig), rigs = joined.filter((p) => p.rig);
+  if (!docks.length) return;
+  const spare = this.ships.filter((k) => k.type === TANKERS && !k.port);
+  docks.concat(rigs[Math.floor(Math.random() * rigs.length)]).forEach((port) => {
+    const k = spare.pop() || {};
+    if (!this.ships.includes(k)) this.ships.push(k);
+    Object.assign(k, { type: TANKERS, oil: true, tx: port.berth[0], ty: port.berth[1], x: port.at[0], y: port.at[1], blink: Math.random() });
     moor(k, port, port.moor[Math.floor(Math.random() * 2)]);
     k.docked *= Math.random();
   });
@@ -695,7 +737,7 @@ function leaveBerth(k) {
 /* At a tile's middle: a free berth for ship k within ANCHOR_REACH among
  * `anchorages`, now and then (see ANCHOR_CHANCE), taken; or nothing. */
 function maybeAnchor(w, k, anchorages, now) {
-  if (!anchorages || !anchorages.length || k.berth || !ANCHORING_SHIPS.includes(k.type)) return;
+  if (!anchorages || !anchorages.length || k.berth || k.port || !ANCHORING_SHIPS.includes(k.type)) return;
   if (now - (k.weighed === undefined ? -Infinity : k.weighed) < ANCHOR_REST || Math.random() * ANCHOR_CHANCE >= 1) return;
   let n = w.size - 1, best = null;
   anchorages.forEach((a) => {
@@ -783,8 +825,8 @@ shipMethods.updateShips = function (dt) {
   this.ships.forEach((k) => {
     if (k.dir < 0) return;
     if (k.anchored > 0) return lieAtAnchor(w, k, dt, wind, now);
-    if (k.port && k.port.ship === k) return lieAtPort(w, k, dt, this.ports);
-    /* Stopped for a ship ahead: wait, then turn round; a ferry bound
+    if (k.port && k.port.ship === k) return lieAtPort(w, k, dt);
+    /* Stopped for a ship ahead: wait, then turn round; one bound
      * for a port waits longer, then sails on through (FERRY_PATIENCE). */
     if (k.stopped > 0) {
       k.stopped -= dt;
@@ -801,7 +843,7 @@ shipMethods.updateShips = function (dt) {
       return;
     }
     let want = speedBeforeTurn(straightAhead(w, k), SHIP_SPEED);
-    /* Bound for a berth, or a ferry for its port's: slowing to a stop on it over BERTH_SLOWING. */
+    /* Bound for a berth, or for a port's: slowing to a stop on it over BERTH_SLOWING. */
     const berth = k.berth || (k.port && { x: k.port.berth[0], y: k.port.berth[1] });
     if (berth) {
       const to = across(k.x / 16 - 0.5, k.y / 16 - 0.5, berth.x, berth.y, w.size - 1);
@@ -829,7 +871,7 @@ shipMethods.updateShips = function (dt) {
           moor(k, k.port, k.dir);
           break;
         }
-        if (maybeSail(w, k, this.ports || [])) continue;
+        if (maybeSail(w, k, (k.oil ? this.oilPorts : this.ports) || [])) continue;
         maybeAnchor(w, k, anchorages, now);
         planCourse(w, k);
         k.dir = k.plan.shift();

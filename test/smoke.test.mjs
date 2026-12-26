@@ -4,6 +4,7 @@ import { plume, smokeMethods, smokingMouths } from "../assets/js/render/smoke.js
 import { PUFF_FIELDS } from "../assets/js/render/shaders/smoke.js";
 import { EFFECT_SMOKE, setOn } from "../assets/js/page/settings.js";
 import { TOWN_DATA } from "../assets/js/world/towndata.js";
+import { REFINERY_TILE, refineryPart } from "../assets/js/world/refineries.js";
 import { World } from "../assets/js/world/world.js";
 
 const world = new World(3, TOWN_DATA), mouths = smokingMouths(world), STILL = [0, 0];
@@ -17,13 +18,14 @@ function puffs(mouth, seconds, wind = STILL) {
   });
 }
 
-test("each factory building smokes from one to three chimneys, and every cooling tower and stack of the power stations", () => {
+test("each factory building smokes from one to three chimneys, every cooling tower and stack of the power stations, and the refineries' flares", () => {
   const byTile = new Map();
   mouths.forEach((m) => { const t = (m.x - 8) / 16 + (m.y - 8) / 16 * world.size; byTile.set(t, (byTile.get(t) || 0) + 1); });
   let checked = 0;
   world.factoryTile.forEach((k, t) => {
     const n = byTile.get(t) || 0;
-    if (k >= 16) assert.equal(n, k - 16 < 2 ? 1 : 0, `power station tile ${k - 16}`);
+    if (k >= REFINERY_TILE) assert.equal(n, refineryPart(k) === 2 ? 1 : 0, "a refinery's flare");
+    else if (k >= 16) assert.equal(n, k - 16 < 2 ? 1 : 0, `power station tile ${k - 16}`);
     else if (k >= 0 && k % 4 === 0) assert.ok(n >= 1 && n <= 3, `${n} on a factory building`);
     else assert.equal(n, 0);
     checked += n;

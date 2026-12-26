@@ -19,6 +19,7 @@ import { EFFECT_SMOKE, isOn } from "../page/settings.js";
 import { FACTORY_CHIMNEYS } from "../world/factories.js";
 import { ATLAS_FACTORY } from "../world/map.js";
 import { POWER_MOUTHS, POWER_TILE, powerBuildingSprite } from "../world/power.js";
+import { REFINERY_MOUTHS, REFINERY_TILE, refineryPart } from "../world/refineries.js";
 import { cloudWindAt, skySeconds } from "./clouds.js";
 import { PUFF_FIELDS } from "./shaders/smoke.js";
 
@@ -29,6 +30,7 @@ import { PUFF_FIELDS } from "./shaders/smoke.js";
 const STEAM = { every: 0.5, life: 13, from: 9, to: 26, rise: 74, thick: 0.6, white: 1, mouth: 8 };
 const STACK = { every: 0.35, life: 10, from: 3.2, to: 15, rise: 56, thick: 0.6, white: 0.82, mouth: 1 };
 const SMOKE = { every: 0.35, life: 8, from: 2.2, to: 11, rise: 42, thick: 0.62, white: 0.52, mouth: 0 };
+const FLARE = { every: 0.3, life: 9, from: 1.8, to: 13, rise: 40, thick: 0.55, white: 0.22, mouth: 0 };
 /* The wind down here, as a share of the clouds'; a share of a factory's
  * chimneys, FIRES, smoke; and the most any plume reaches from its mouth,
  * in sprite pixels, for leaving out those out of view. */
@@ -54,7 +56,10 @@ export function smokingMouths(world) {
     const add = (e, spot, kind, i) => {
       out.push({ u: e[5] + spot[0] + 0.5, v: e[6] + spot[1] + 0.5, x: x * 16 + 8, y: y * 16 + 8, seed: t * 3 + i, kind });
     };
-    if (k >= POWER_TILE) {
+    if (k >= REFINERY_TILE) {
+      const mouth = REFINERY_MOUTHS[refineryPart(k)];
+      if (mouth) add(world.factorySprites(x, y, z)[0], mouth, FLARE, 0);
+    } else if (k >= POWER_TILE) {
       const mouth = POWER_MOUTHS[k - POWER_TILE];
       if (mouth) add(powerBuildingSprite(ATLAS_FACTORY, k - POWER_TILE, x, y, z), mouth, k === POWER_TILE ? STEAM : STACK, 0);
     } else if (k % 4 === 0) {

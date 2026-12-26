@@ -44,8 +44,9 @@ const CLICK_MARGIN = 24;
 
 /* Where it may hang: sea for SITE_CLEAR tiles around its middle, so its
  * reflection has water to fall on and ships keep clear, with land within
- * COAST_REACH tiles; the one nearest the start tile wins. */
-const SITE_CLEAR = 3, COAST_REACH = 6;
+ * COAST_REACH tiles, and DOCK_CLEAR from the refineries' docks; the one
+ * nearest the start tile wins. */
+const SITE_CLEAR = 3, COAST_REACH = 6, DOCK_CLEAR = 8;
 
 /* Unrolled, the sheet stands flat across the view, facing it, as its 2D
  * embedding: the place along the roll from left to right over
@@ -199,6 +200,8 @@ rollWorldMethods.generateSwissRoll = function () {
 };
 
 rollWorldMethods.rollSiteClear = function (x, y) {
+  /* Not in the way of the tankers to a refinery's dock (refineries.js). */
+  if ((this.refineries || []).some(({ dock }) => Math.hypot(dock.berth[0] - x, dock.berth[1] - y) < DOCK_CLEAR)) return false;
   for (let j = -SITE_CLEAR; j < SITE_CLEAR; j++) {
     for (let i = -SITE_CLEAR; i < SITE_CLEAR; i++) {
       if (!this.isSea(x + i, y + j) || this.isApproach(x + i + (y + j) * this.size)) return false;

@@ -1,5 +1,5 @@
 /*
- * The map: terrain, water, rough land and rocks, the start tile and ground sprites; trees, towns, the airport, factories, road stops, ports, oil rigs, the heliport, the Swiss roll and railways add their methods from trees.js, towns.js, airport.js, factories.js, stops.js, ports.js, oilrigs.js, heliport.js, swissroll.js and rails.js.
+ * The map: terrain, water, rough land and rocks, the start tile and ground sprites; trees, towns, the airport, factories, power stations, oil refineries, road stops, ports, oil rigs, the heliport, the Swiss roll and railways add their methods from trees.js, towns.js, airport.js, factories.js, power.js, refineries.js, stops.js, ports.js, oilrigs.js, heliport.js, swissroll.js and rails.js.
  *
  * Part of the OpenTTD-style map on the home page, ported from OpenTTD
  * (https://github.com/OpenTTD/OpenTTD) and drawn with OpenGFX sprites
@@ -13,6 +13,7 @@ import { ATLAS_TERRAIN, ATLAS_TOWN, CELL_H, CELL_W, DIAG, FLOOD_FROM, GROUND_ROC
 import { airportMethods } from "./airport.js";
 import { factoryMethods } from "./factories.js";
 import { powerMethods } from "./power.js";
+import { refineryMethods } from "./refineries.js";
 import { stopMethods } from "./stops.js";
 import { portMethods } from "./ports.js";
 import { heliportMethods } from "./heliport.js";
@@ -67,6 +68,7 @@ export class World {
     this.generateAirport();
     this.generateFactories();
     this.generatePowerStations();
+    this.generateRefineries();
     this.tidyRoads();
     this.generateBusStops();
     this.generateSwissRoll();
@@ -303,4 +305,4 @@ export class World {
   }
 }
 
-Object.assign(World.prototype, treeMethods, townMethods, airportMethods, factoryMethods, powerMethods, stopMethods, railMethods, rollWorldMethods, portMethods, oilRigMethods, heliportMethods);
+Object.assign(World.prototype, treeMethods, townMethods, airportMethods, factoryMethods, powerMethods, refineryMethods, stopMethods, railMethods, rollWorldMethods, portMethods, oilRigMethods, heliportMethods);

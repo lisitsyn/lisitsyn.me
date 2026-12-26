@@ -9,7 +9,7 @@
  * the industry tile less 7, so all that keeps off factories (roads,
  * railways, trees, the cat) keeps off them too, and factories.js draws
  * them from the factory atlas, to which main.js adds the power station
- * sprites in a row below the factories' (withPowerSprites()).
+ * sprites in a row below the factories' (withIndustrySprites()).
  *
  * Part of the OpenTTD-style map on the home page, ported from OpenTTD
  * (https://github.com/OpenTTD/OpenTTD) and drawn with OpenGFX sprites
@@ -21,6 +21,7 @@
  */
 import { GROUND_SEA, atlasSprite, tileHash } from "./map.js";
 import { RIG_ROW } from "./oilrigs.js";
+import { REFINERY_ROW } from "./refineries.js";
 import { Survey, buildSite, byCost, levelling, makeLayout, nearestTown, siteEntrance } from "./sites.js";
 
 export const powerMethods = {};
@@ -138,15 +139,17 @@ export function powerBuildingSprite(atlas, tile, x, y, z) {
 }
 
 /* The factory atlas `factories` with the power station sprites `power`
- * in a row POWER_ROW down, and the oil rigs' `rigs` in one RIG_ROW down
- * (oilrigs.js), for main.js. */
-export function withIndustrySprites(factories, power, rigs) {
+ * in a row POWER_ROW down, the oil rigs' `rigs` in one RIG_ROW down
+ * (oilrigs.js) and the oil refineries' `refineries` from REFINERY_ROW
+ * down (refineries.js), for main.js. */
+export function withIndustrySprites(factories, power, rigs, refineries) {
   const c = document.createElement("canvas");
-  c.width = Math.max(factories.width, power.width, rigs.width);
-  c.height = RIG_ROW + rigs.height;
+  c.width = Math.max(factories.width, power.width, rigs.width, refineries.width);
+  c.height = REFINERY_ROW + refineries.height;
   const ctx = c.getContext("2d");
   ctx.drawImage(factories, 0, 0);
   ctx.drawImage(power, 0, POWER_ROW);
   ctx.drawImage(rigs, 0, RIG_ROW);
+  ctx.drawImage(refineries, 0, REFINERY_ROW);
   return c;
 }

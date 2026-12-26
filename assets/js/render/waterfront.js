@@ -11,7 +11,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { ATLAS_FACTORY, ATLAS_STOPS, ATLAS_TOWN, GROUND_SEA } from "../world/map.js";
-import { DOCK_SPRITES } from "../world/ports.js";
+import { DOCK_SPRITES, docksOf } from "../world/ports.js";
 import { RIG_SPRITES, rigTiles, rigWaterline } from "../world/oilrigs.js";
 import { MOST_ROOMS_LIT, roomsLitNow } from "../page/daylight.js";
 import { MODE_NIGHT, isOn } from "../page/settings.js";
@@ -150,7 +150,7 @@ waterfrontMethods.waterfrontHouses = function () {
 waterfrontMethods.waterfrontDocks = function () {
   if (this.dockFronts) return this.dockFronts;
   const w = this.world, out = [];
-  (w.ports || []).forEach((p) => {
+  docksOf(w).forEach((p) => {
     [[p.x, p.y], p.pier].forEach(([x, y]) => { if (facesWater(w, x, y)) out.push([x, y]); });
   });
   return (this.dockFronts = out);
