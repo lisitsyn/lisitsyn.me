@@ -48,7 +48,7 @@ export const POWER_MOUTHS = { 0: [21, 7], 1: [24, 2] };
 
 /* _tile_table_power_station: its three layouts, as [x, y, tile - 7]; and
  * as makeLayout() has them, marked for factoryTile. */
-const LAYOUTS = [
+export const POWER_LAYOUTS = [
   [[0, 0, 0], [0, 1, 2], [1, 0, 0], [1, 1, 1], [2, 0, 0], [2, 1, 1], [3, 0, 3], [3, 1, 3]],
   [[0, 1, 0], [0, 2, 0], [1, 0, 1], [1, 1, 1], [1, 2, 0], [2, 0, 2], [2, 1, 3], [2, 2, 2]],
   [[0, 0, 0], [0, 1, 0], [1, 0, 2], [1, 1, 1], [2, 0, 3], [2, 1, 2]],
@@ -77,7 +77,7 @@ powerMethods.generatePowerStations = function () {
   let survey = new Survey(this);
   for (let y0 = EDGE_MARGIN + 1; y0 + 5 + EDGE_MARGIN < size; y0++) {
     for (let x0 = EDGE_MARGIN + 1; x0 + 5 + EDGE_MARGIN < size; x0++) {
-      for (let layout = 0; layout < LAYOUTS.length; layout++) {
+      for (let layout = 0; layout < POWER_LAYOUTS.length; layout++) {
         const site = this.powerSite(x0, y0, layout, survey);
         if (site) sites.push(site);
       }
@@ -88,7 +88,7 @@ powerMethods.generatePowerStations = function () {
     let s = sites[i];
     if (this.powerStations.some((p) => Math.hypot(p.x - s.x, p.y - s.y) < STATION_GAP)) continue;
     s = this.powerSite(s.x, s.y, s.layout, survey);
-    if (!s || !survey.mayReach(s, LAYOUTS[s.layout], s.town) || !this.buildPowerStation(s)) continue;
+    if (!s || !survey.mayReach(s, POWER_LAYOUTS[s.layout], s.town) || !this.buildPowerStation(s)) continue;
     this.powerStations.push(s);
     survey = new Survey(this);
   }
@@ -100,14 +100,14 @@ powerMethods.generatePowerStations = function () {
  * nearest, its entrance a ring tile beside one of its tiles, flat once
  * levelled, nearest the town. survey: the land as it is now (sites.js). */
 powerMethods.powerSite = function (x0, y0, layout, survey) {
-  const { width, height } = LAYOUTS[layout], gap = 1 + FACTORY_GAP;
+  const { width, height } = POWER_LAYOUTS[layout], gap = 1 + FACTORY_GAP;
   if (survey.taken.any(x0 - 1, y0 - 1, x0 + width, y0 + height)) return null;
   if (survey.works.any(x0 - gap, y0 - gap, x0 + width + FACTORY_GAP, y0 + height + FACTORY_GAP)) return null;
   const cx = x0 + width / 2, cy = y0 + height / 2;
   if (this.towns.some((town) => Math.hypot(town.x - cx, town.y - cy) < Math.sqrt(town.radii[0]) + TOWN_GAP)) return null;
   const levelled = levelling(this, x0, y0, width, height), { town } = nearestTown(this, cx, cy);
   if (!levelled || !town) return null;
-  const { level, dig } = levelled, entrance = siteEntrance(this, x0, y0, LAYOUTS[layout], level, town);
+  const { level, dig } = levelled, entrance = siteEntrance(this, x0, y0, POWER_LAYOUTS[layout], level, town);
   if (!entrance) return null;
   const cost = dig + SCATTER * (tileHash(x0 * 16, y0 * 16) % 1024) / 1024;
   return { x: x0, y: y0, layout, level, cost, town, entrance };
@@ -116,7 +116,7 @@ powerMethods.powerSite = function (x0, y0, layout, survey) {
 /* Build the station and its road to its town, which starts at a truck
  * station; or, without a road, nothing, and return false. */
 powerMethods.buildPowerStation = function (site) {
-  return buildSite(this, site, LAYOUTS[site.layout], this.factoryTile, site.entrance, site.town, true);
+  return buildSite(this, site, POWER_LAYOUTS[site.layout], this.factoryTile, site.entrance, site.town, true);
 };
 
 /* Sprite `id` of the power station row, for the sprite lists (see
@@ -146,7 +146,7 @@ export function withIndustrySprites(factories, power, rigs, refineries) {
   const c = document.createElement("canvas");
   c.width = Math.max(factories.width, power.width, rigs.width, refineries.width);
   c.height = REFINERY_ROW + refineries.height;
-  const ctx = c.getContext("2d");
+  const ctx = c.getContext("2d", { willReadFrequently: true });
   ctx.drawImage(factories, 0, 0);
   ctx.drawImage(power, 0, POWER_ROW);
   ctx.drawImage(rigs, 0, RIG_ROW);

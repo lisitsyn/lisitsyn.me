@@ -31,12 +31,20 @@ export const RIG_SPRITES = Object.fromEntries(Object.entries(RIG_CELLS).map(([id
 export const RIG_W = 2, RIG_H = 3;
 const LAYOUT = [[0, 0, 0], [0, 1, 0], [0, 2, 0], [1, 0, 2096], [1, 1, 2097], [1, 2, 2098]];
 
+/* The rig's cells, as [x, y, w, h, left, top], the last two from its north
+ * corner in screen pixels: the thirds of one picture, drawn into them from
+ * a 3D model (render/works.js). */
+export const RIG_THIRDS = LAYOUT.filter((p) => p[2]).map(([dx, dy, id]) => {
+  const [x, y, w, h, left, top] = RIG_SPRITES[id];
+  return [x, y, w, h, (dy - dx) * 32 + left, (dx + dy) * 16 + top];
+});
+
 /* Lights at night, in pixels of the rig's sprites, as [sprite, x, y]:
  * the red one that blinks on top of the derrick, the green ones round the
  * helideck, and the flare's flame. */
 export const RIG_BEACON = [2098, 9, 0];
 export const RIG_HELIDECK = [[2096, 9, 8], [2096, 25, 8], [2096, 9, 16], [2096, 25, 16]];
-export const RIG_FLARE = [[2097, 5, 3], [2097, 7, 6], [2097, 9, 9]];
+export const RIG_FLARE = [[2097, 8, 3], [2097, 10, 6], [2097, 11, 9]];
 
 /* The middle of the helideck, in world units from the rig's north corner
  * and above the sea (airport_movement.h _airport_moving_data_oilrig,
@@ -45,10 +53,9 @@ export const RIG_PAD = [31.25, 7.75, 54];
 
 /* Where a rig's legs meet the sea: the front one RIG_FOOT screen pixels
  * below its north tile's north corner, the others up along the tiles'
- * edges, a pixel up for two across, RIG_HALF pixels either way; the rig
- * is mirrored about that line (waterfront.js). What juts out beyond, the
- * helideck and the crane, is mirrored about its ends' level, or its
- * reflection would lean. */
+ * edges, a pixel up for two across, RIG_HALF pixels either way, and level
+ * beyond, under the helideck and the crane; the rig's reflection fades
+ * away from that line (waterfront.js). */
 const RIG_FOOT = 47, RIG_HALF = 27;
 /* The middles of its legs at the water, in world units from its north
  * corner, for the foam round them (sea.js). */

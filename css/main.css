@@ -215,7 +215,7 @@ body { padding-bottom: 28px; }
 #statusbar .money[hidden] { display: none; }
 @media (max-width: 480px) { #statusbar .money { width: auto; padding: 0 12px; } }
 
-/* The vehicle window (assets/js/page/vehiclewindow.js), beside the vehicle pressed; its model's pixels are 4 CSS pixels, 2 for ships and aircraft, or 1 for the airport. */
+/* The vehicle window (assets/js/page/vehiclewindow.js), beside the vehicle pressed; its model's pixels are 4 CSS pixels, 2 for ships and aircraft, or 1 for the airport and the works. */
 #vehicle { position: fixed; z-index: 3; font-family: "OpenTTD Sans", "Helvetica Neue", Helvetica, sans-serif; font-size: 20px; line-height: 24px; -webkit-font-smoothing: none; user-select: none; -webkit-user-select: none; }
 #vehicle[hidden] { display: none; }
 #vehicle .caption { display: flex; }

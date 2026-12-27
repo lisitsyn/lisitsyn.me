@@ -24,6 +24,8 @@ export const factoryMethods = {};
  * tools/build_opengfx_factory.py. */
 const FACTORY_SPRITES = {"2146":[0,64,31,-31,0],"2147":[66,64,31,-31,0],"2148":[132,64,31,-31,0],"2149":[198,64,31,-31,0],"2150":[264,57,62,-28,-37],"2151":[330,38,62,-17,-39],"2152":[396,47,54,-24,-29]};
 const CELL_H = 90, COLOURS = 4;
+/* The buildings on the yards are 3D models drawn into those cells
+ * (render/works.js), and so are the yards. */
 /* Industry tiles 39 to 42 finished: their yard and the building on it. */
 const YARD = 2146, BUILDING = 2150;
 /* At night a red light blinks on top of each chimney: where, in the
@@ -37,7 +39,7 @@ export const FACTORY_BUILDINGS = Array.from({ length: COLOURS * 3 }, (_, i) => {
 
 /* _tile_table_factory: the two layouts, three blocks of the four tiles
  * 39 to 42 each, as [x, y, tile - 39]; and as makeLayout() has them. */
-const LAYOUTS = [
+export const FACTORY_LAYOUTS = [
   [[0, 0, 0], [0, 1, 1], [1, 0, 2], [1, 1, 3], [0, 2, 0], [0, 3, 1], [1, 2, 2], [1, 3, 3], [2, 1, 0], [2, 2, 1], [3, 1, 2], [3, 2, 3]],
   [[0, 0, 0], [0, 1, 1], [1, 0, 2], [1, 1, 3], [2, 0, 0], [2, 1, 1], [3, 0, 2], [3, 1, 3], [1, 2, 0], [1, 3, 1], [2, 2, 2], [2, 3, 3]],
 ].map((tiles) => makeLayout(tiles, true));
@@ -84,7 +86,7 @@ factoryMethods.placeFactory = function (town) {
   for (let y0 = town.y - reach; y0 <= town.y + reach; y0++) {
     for (let x0 = town.x - reach; x0 <= town.x + reach; x0++) {
       if (x0 < EDGE_MARGIN + 1 || y0 < EDGE_MARGIN + 1 || x0 + SIZE + 1 + EDGE_MARGIN >= this.size || y0 + SIZE + 1 + EDGE_MARGIN >= this.size) continue;
-      for (let layout = 0; layout < LAYOUTS.length; layout++) {
+      for (let layout = 0; layout < FACTORY_LAYOUTS.length; layout++) {
         const site = this.factorySite(x0, y0, layout, town, survey);
         if (site) sites.push(site);
       }
@@ -92,7 +94,7 @@ factoryMethods.placeFactory = function (town) {
   }
   sites.sort(byCost);
   for (const site of sites) {
-    if (survey.mayReach(site, LAYOUTS[site.layout], town) && this.buildFactory(site, town)) {
+    if (survey.mayReach(site, FACTORY_LAYOUTS[site.layout], town) && this.buildFactory(site, town)) {
       this.factories.push(site);
       return;
     }
@@ -124,7 +126,7 @@ factoryMethods.factorySite = function (x0, y0, layout, town, survey) {
   }
   const levelled = levelling(this, x0, y0, SIZE, SIZE);
   if (!levelled) return null;
-  const { level, dig } = levelled, entrance = siteEntrance(this, x0, y0, LAYOUTS[layout], level, town);
+  const { level, dig } = levelled, entrance = siteEntrance(this, x0, y0, FACTORY_LAYOUTS[layout], level, town);
   if (!entrance) return null;
   const cost = dig + NEAR_COST * Math.max(0, near + SIZE / 2 - d) + FAR_COST * Math.max(0, d - far) + spread;
   return { x: x0, y: y0, layout, level, cost, entrance, colour: tileHashPick(x0 * 16, y0 * 16, COLOURS) };
@@ -133,7 +135,7 @@ factoryMethods.factorySite = function (x0, y0, layout, town, survey) {
 /* Build the factory and its road to the town, which starts at a truck
  * station; or, without a road, nothing, and return false. */
 factoryMethods.buildFactory = function (site, town) {
-  const layout = LAYOUTS[site.layout], tiles = layout.tiles.map((p) => [p[0], p[1], p[2] + 4 * site.colour]);
+  const layout = FACTORY_LAYOUTS[site.layout], tiles = layout.tiles.map((p) => [p[0], p[1], p[2] + 4 * site.colour]);
   return buildSite(this, site, { ...layout, tiles }, this.factoryTile, site.entrance, town, true);
 };
 

@@ -65,7 +65,7 @@ export const REFINERY_MOUTHS = { 2: [17, 2] };
 export const REFINERY_FLAME = [332, REFINERY_ROW, 22, 25], REFINERY_FLARE_PART = 2;
 
 /* _tile_table_oil_refinery: its two layouts, as [x, y, tile - 18]. */
-const LAYOUTS = [
+export const REFINERY_LAYOUTS = [
   [[0, 0, 2], [0, 1, 3], [0, 2, 4], [0, 3, 3], [1, 0, 2], [1, 1, 1], [1, 2, 4], [1, 3, 2], [2, 0, 5], [2, 1, 0], [2, 2, 0], [2, 3, 0], [3, 1, 5], [3, 2, 0], [3, 3, 0]],
   [[0, 0, 0], [0, 1, 0], [0, 2, 3], [0, 3, 4], [0, 4, 2], [1, 0, 0], [1, 1, 0], [1, 2, 1], [1, 3, 2], [1, 4, 5], [2, 0, 0], [2, 1, 0], [2, 2, 1], [2, 3, 4], [2, 4, 5]],
 ].map((tiles) => makeLayout(tiles, false));
@@ -94,9 +94,9 @@ refineryMethods.generateRefineries = function () {
     if (this.refineries.length >= REFINERIES) break;
     if (this.refineries.some((r) => Math.hypot(r.x - s.x, r.y - s.y) < REFINERY_GAP)) continue;
     /* A road built since may be in the way. */
-    const entrance = this.refineryDig(s.x, s.y, LAYOUTS[s.layout], survey) >= 0 && siteEntrance(this, s.x, s.y, LAYOUTS[s.layout], LEVEL, s.town);
-    if (!entrance || !survey.mayReach(s, LAYOUTS[s.layout], s.town)) continue;
-    const colour = this.refineries.length % COLOURS, layout = LAYOUTS[s.layout];
+    const entrance = this.refineryDig(s.x, s.y, REFINERY_LAYOUTS[s.layout], survey) >= 0 && siteEntrance(this, s.x, s.y, REFINERY_LAYOUTS[s.layout], LEVEL, s.town);
+    if (!entrance || !survey.mayReach(s, REFINERY_LAYOUTS[s.layout], s.town)) continue;
+    const colour = this.refineries.length % COLOURS, layout = REFINERY_LAYOUTS[s.layout];
     const tiles = layout.tiles.map((p) => [p[0], p[1], REFINERY_TILE + p[2] + REFINERY_TILES * colour]);
     if (!buildSite(this, s, { ...layout, tiles }, this.factoryTile, entrance, s.town, true)) continue;
     this.refineries.push({ x: s.x, y: s.y, layout: s.layout, colour, town: s.town, entrance, dock: s.dock });
@@ -120,7 +120,7 @@ refineryMethods.refinerySites = function () {
       if (!at || water[at.berth[0] + at.berth[1] * size] !== open) continue;
       if ([[x, y], at.pier, at.berth].some(([u, v]) => this.isApproach(u + v * size))) continue;
       const [dx, dy] = DIAG[d];
-      LAYOUTS.forEach((layout, k) => {
+      REFINERY_LAYOUTS.forEach((layout, k) => {
         const { width, height } = layout;
         layout.tiles.forEach(([i, j]) => {
           if (i + dx >= 0 && j + dy >= 0 && i + dx < width && j + dy < height) return;

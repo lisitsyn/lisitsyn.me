@@ -79,7 +79,7 @@ test("each rig has a blinking beacon, four green helideck lights and a flare, in
   }
 });
 
-test("a rig is mirrored about one line across its three sprites, lowest at the front leg", () => {
+test("a rig's reflection fades from one line across its three sprites, lowest at the front leg", () => {
   const w = worlds.get(3), [r] = w.rigs, sea = new Map();
   rigTiles(r).forEach(([x, y]) => {
     const [e] = w.rigSprites(x, y), id = w.rigSpriteId(x, y);
@@ -90,9 +90,9 @@ test("a rig is mirrored about one line across its three sprites, lowest at the f
     if (i) assert.ok(u === columns[i - 1] + 1 && Math.abs(sea.get(u) - sea.get(u - 1)) <= 1, "unbroken");
   });
   assert.equal(Math.max(...sea.values()), sea.get(front));
-  /* The helideck, 27 pixels left of the front leg and beyond, is level in its reflection. */
+  /* It is level under the helideck, 27 pixels left of the front leg and beyond. */
   const deck = columns.filter((u) => u <= front - 27).map((u) => sea.get(u));
-  assert.ok(deck.length > 30 && deck.every((v) => v === deck[0]), "the helideck's reflection does not lean");
+  assert.ok(deck.length > 30 && deck.every((v) => v === deck[0]), "level under the helideck");
 });
 
 test("the sea shader is told of every rig, and its legs stand at the waterline", async () => {

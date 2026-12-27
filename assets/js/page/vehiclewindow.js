@@ -13,13 +13,14 @@
 import { windowHeight, windowWidth } from "./browser.js";
 import { AIRPORT } from "../render/airport.js";
 import { drawModel, modelRadius } from "../render/model.js";
+import { WORKS } from "../render/works.js";
 import { AIRCRAFT } from "../vehicles/aircraftmodels.js";
 import { CYCLIST_MODELS } from "../vehicles/cyclistmodels.js";
 import { ROAD_VEHICLES } from "../vehicles/roadmodels.js";
 import { SHIPS } from "../vehicles/shipmodels.js";
 import { TRAINS } from "../vehicles/trainmodels.js";
 
-/* By kind of vehicle, and for the airport: the models, and by
+/* By kind of vehicle, and for the airport and the works: the models, and by
  * type (the rows of their sprites) the names OpenTTD gives them, or one for
  * all; the canvas's width and height, 320 CSS pixels wide on screen
  * (main.css), or `wide` where there is room; and the lowest it is seen
@@ -36,10 +37,14 @@ const KINDS = {
     set: AIRCRAFT, size: [160, 120], lowest: -Math.PI / 2,
     names: ["Yate Aerospace YAe46", "Dinger 100", "Luckett LB-11", "Darwin 400", "Darwin 300", "Yate Haugan", "Tricario Helicopter"],
   },
+  factory: { set: WORKS.factory, name: "Factory", size: [480, 360], wide: 480, lowest: 0 },
+  power: { set: WORKS.power, name: "Power Station", size: [480, 360], wide: 480, lowest: 0 },
+  refinery: { set: WORKS.refinery, name: "Oil Refinery", size: [480, 360], wide: 480, lowest: 0 },
+  rig: { set: WORKS.rig, name: "Oil Rig", size: [480, 360], wide: 480, lowest: 0 },
   airport: { set: AIRPORT, name: "City Airport", size: [480, 360], wide: 480, lowest: 0 },
 };
 const ROOM = 3;                      // canvas pixels left free around a model
-const MAX_ZOOM = { train: 2, road: 2, cyclist: 4, ship: 2.5, aircraft: 2.5, airport: 1 };
+const MAX_ZOOM = { train: 2, road: 2, cyclist: 4, ship: 2.5, aircraft: 2.5, airport: 1, factory: 2, power: 2, refinery: 2, rig: 2 };
 const MAP_TILT = Math.PI / 6;        // how high the map is seen from
 const MAX_TILT = Math.PI / 2;        // straight down
 const DRAG_TURN = 0.012;             // radians to a CSS pixel dragged

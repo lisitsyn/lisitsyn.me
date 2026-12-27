@@ -45,6 +45,7 @@ import { HELICOPTER, facingOf, turnOf } from "./vehicles/poses.js";
 import { MAIL_URL } from "./vehicles/trucks.js";
 import { TOWN_DATA } from "./world/towndata.js";
 import { withAirportModels } from "./render/airport.js";
+import { withWorksModels } from "./render/works.js";
 import { Viewport } from "./render/viewport.js";
 import { earlyWorld } from "./world/early.js";
 import { withFields } from "./world/fields.js";
@@ -107,7 +108,8 @@ function attachNewMap(button) {
  * (aircraft.js), and on the helicopter it hands the visitor its controls
  * (pilot.js) and a town asks for the cat (orders.js). On a train's car, a
  * truck, a bus, a cyclist, a ship, an aircraft, the helicopter to the oil
- * rigs or a building of the airport it shows that vehicle, or the airport
+ * rigs or a building of the airport, a factory, a power station, an oil
+ * refinery or an oil rig it shows that vehicle, or the whole of the place
  * (vehiclewindow.js), found as the press begins, as they move on.
  * Pressing and dragging also push the clouds away (waterMethods.pushClouds()). */
 const DRAG_IDLE = "idle", DRAG_DRAGGING = "dragging";
@@ -134,7 +136,7 @@ function attachPanning(canvas, view, pilot, orders, vehicleWindow) {
     const dpr = pixelRatio();
     return view.hitsAirport(e.clientX * dpr, e.clientY * dpr);
   }
-  /* The vehicle, or the airport, pressed; `above` if it flies over what else is there. */
+  /* The vehicle, the airport or the works pressed; `above` if it flies over what else is there. */
   function vehicleAt(e) {
     if (!vehicleWindow) return null;
     const dpr = pixelRatio(), x = e.clientX * dpr, y = e.clientY * dpr;
@@ -147,7 +149,9 @@ function attachPanning(canvas, view, pilot, orders, vehicleWindow) {
     if (rider) return { kind: "cyclist", type: rider.type, turn: rider.facing, above: false };
     const k = truck || view.shipOn(x, y);
     if (k) return { kind: truck ? "road" : "ship", type: k.type, turn: facingOf(k), above: false };
-    return view.hitsAirportBuilding(x, y) ? { kind: "airport", type: 0, turn: 0, above: false } : null;
+    if (view.hitsAirportBuilding(x, y)) return { kind: "airport", type: 0, turn: 0, above: false };
+    const works = view.worksAt(x, y);
+    return works && { ...works, turn: 0, above: false };
   }
   canvas.addEventListener("pointerdown", (e) => {
     view.touched();
@@ -282,7 +286,7 @@ async function start() {
     loaded[0] = withFields(loaded[0], fields);
     loaded[3] = withTrack(loaded[3], loaded[0], world);
     loaded[4] = withAirportModels(loaded[4]);
-    loaded[5] = withIndustrySprites(loaded[5], power, rigs, refineries);
+    loaded[5] = withWorksModels(withIndustrySprites(loaded[5], power, rigs, refineries));
     /* In ATLAS_* order: the roll's goes between the airport's and the factories'. */
     loaded.splice(5, 0, rollAtlas());
     const view = new Viewport(canvas, world, loaded, pause);
