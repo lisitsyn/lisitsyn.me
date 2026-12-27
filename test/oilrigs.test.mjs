@@ -94,3 +94,19 @@ test("a rig is mirrored about one line across its three sprites, lowest at the f
   const deck = columns.filter((u) => u <= front - 27).map((u) => sea.get(u));
   assert.ok(deck.length > 30 && deck.every((v) => v === deck[0]), "the helideck's reflection does not lean");
 });
+
+test("the sea shader is told of every rig, and its legs stand at the waterline", async () => {
+  const { MOST_RIGS, RIG_LEGS, RIG_SPRITES, rigUniform, rigWaterline } = await import("../assets/js/world/oilrigs.js");
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    const w = new World(seed, TOWN_DATA), told = rigUniform(w);
+    assert.ok(w.rigs.length > 0 && w.rigs.length <= MOST_RIGS);
+    for (let i = 0; i < MOST_RIGS; i++) {
+      const r = w.rigs[i];
+      assert.deepEqual([...told.slice(4 * i, 4 * i + 4)], r ? [r.x * 16, r.y * 16, 1, 0] : [0, 0, 0, 0]);
+    }
+  }
+  /* The front leg, in the middle third of the rig (tile 1, 1; at 0 across). */
+  const [x, y] = RIG_LEGS[3], s = RIG_SPRITES[2097], foot = rigWaterline(2097, -s[4]) + 32 + s[5];
+  assert.equal(x, y, "straight ahead");
+  assert.ok(Math.abs(x + y - foot) <= 2, `${x + y} down, the rig's foot ${foot}`);
+});

@@ -7,7 +7,9 @@ on tiles 26 to 28. The other three tiles are bare sea (0x833, on tile 25,
 is empty). They are drawn in the palette as they are, with no company
 colour, but for the windows of the living quarters: the dark pixels of
 its two walls (QUARTERS) become window glass, so they light up at night
-as the other buildings' do (citylights.js).
+as the other buildings' do (citylights.js); and for the splash drawn round
+the legs' feet (SPLASH), left out, as the sea makes its own foam there
+(legFoam() in shaders/sea.js).
 
 Writes <out_dir>/oilrig.png, one sprite after another in a row, and
 prints the sprite table for oilrigs.js.
@@ -31,6 +33,8 @@ GAP = 2
 QUARTERS = [(-27, -3, (-5, 7), (7, 19)), (0, 8, (4, 0), (20, 15))]
 # Darker than this, a wall's pixel is a window; glass is palette entries 128 on.
 WINDOW_DARK, GLASS = 105, (128, 129, 130)
+# The splash's blue and white palette entries, which nothing else on the rig has.
+SPLASH = (223, 224, 225, 226)
 
 
 def is_wall(u, v):
@@ -56,6 +60,9 @@ def main(src, out):
         for j in range(h):
             for i in range(w):
                 v = rows[j][sx + i]
+                if v in SPLASH:
+                    rows[j][sx + i] = 0
+                    continue
                 light = sum(palette[v]) / 3
                 if v and light < WINDOW_DARK and is_wall(left + i, top + j):
                     rows[j][sx + i] = GLASS[min(int(light / WINDOW_DARK * len(GLASS)), len(GLASS) - 1)]

@@ -50,6 +50,9 @@ export const RIG_PAD = [31.25, 7.75, 54];
  * helideck and the crane, is mirrored about its ends' level, or its
  * reflection would lean. */
 const RIG_FOOT = 47, RIG_HALF = 27;
+/* The middles of its legs at the water, in world units from its north
+ * corner, for the foam round them (sea.js). */
+export const RIG_LEGS = [[10.5, 10.5], [23, 10.5], [10.5, 23], [23, 23]];
 
 /* RIGS of them (from, to), on the open sea that reaches the map's edge,
  * RIG_OFFSHORE tiles from land (from, to), far out but where ships still
@@ -63,6 +66,7 @@ const RIG_FOOT = 47, RIG_HALF = 27;
  * last, by random numbers of their own (RIG_SEED), so the rest of the map
  * is as it was without them. */
 const RIGS = [3, 5], RIG_OFFSHORE = [16, 24], RIG_APART = 36, RIG_TOWN_GAP = 12, RIG_PORT_GAP = 9, RIG_ROLL_GAP = 9, RIG_FINAL_GAP = 7;
+export const MOST_RIGS = RIGS[1];
 const RUNWAY_ROW = 5, RIG_SEED = 0x4f494c;
 
 oilRigMethods.generateOilRigs = function () {
@@ -145,6 +149,14 @@ oilRigMethods.rigSprites = function (x, y) {
   const id = this.rigSpriteId(x, y);
   return id ? [atlasSprite(ATLAS_FACTORY, RIG_SPRITES[id], x * 16, y * 16, 0)] : [];
 };
+
+/* The rigs of world w for the sea shader's uRigs: MOST_RIGS times the
+ * world point of a rig's north corner, 1 and 0, or all 0 for none. */
+export function rigUniform(w) {
+  const out = new Float32Array(4 * MOST_RIGS);
+  (w.rigs || []).forEach((r, i) => { out.set([r.x * 16, r.y * 16, 1, 0], 4 * i); });
+  return out;
+}
 
 /* The tiles of rig r that have its sprites, as [x, y]. */
 export function rigTiles(r) {

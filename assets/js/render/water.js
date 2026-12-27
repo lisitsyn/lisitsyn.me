@@ -25,6 +25,7 @@ import { coastShaders } from "./shaders/beach.js";
 import { markBeach } from "./beach.js";
 import { CROSSING_GROUND } from "../world/rails.js";
 import { trackCells } from "../world/track.js";
+import { rigUniform } from "../world/oilrigs.js";
 import { RIPPLE_REACH } from "./shaders/grass.js";
 import { grassWind, markGrass, markVerges } from "./grass.js";
 import { makeTexture, program, programs, useDisplayP3 } from "./gl.js";
@@ -469,6 +470,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   gl.uniform1iv(sea.u.uWaves, CASCADES.map((_, i) => UNIT_WAVES + i));
   gl.uniform1iv(sea.u.uWavesNext, CASCADES.map((_, i) => UNIT_WAVES_NEXT + i));
   gl.uniform1f(sea.u.uPeriod, period);
+  gl.uniform4fv(sea.u.uRigs, rigUniform(world));
   gl.uniform1i(sea.u.uReflect, UNIT_REFLECT);
   gl.uniform1i(sea.u.uClouds, UNIT_CLOUDS);
   gl.uniform1i(sea.u.uCloudsNext, UNIT_CLOUDS + 1);

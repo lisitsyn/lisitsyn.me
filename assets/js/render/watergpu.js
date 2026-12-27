@@ -18,6 +18,7 @@ import { gpuContext, gpuMipmaps, gpuProgram, gpuTexture, mipLevels } from "./gpu
 import { grassWind } from "./grass.js";
 import { HDR_BOOST, HDR_FORMAT, hdrAvailable, hdrCanvas, hdrDevice, hdrWanted, onHdrChange } from "./hdr.js";
 import { ATLAS_RAIL } from "../world/map.js";
+import { rigUniform } from "../world/oilrigs.js";
 import { WATER_GLSL, WATER_SETUP } from "./water.js";
 import { effectsOn } from "../page/settings.js";
 import { lightNow, roomsLitNow } from "../page/daylight.js";
@@ -291,7 +292,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
     aircraft.set("uP3", p3 ? 1 : 0).set("uHdrBoost", HDR_BOOST);
     smooth.set("uPeriod", period).set("uP3", p3 ? 1 : 0).set("uHdrBoost", HDR_BOOST);
     puff.set("uP3", p3 ? 1 : 0).set("uUp", 1);
-    sea.set("uPeriod", period);
+    sea.set("uPeriod", period).set("uRigs", rigUniform(world));
 
     /* The aircraft, `list` as drawImage()'s arguments, onto their canvas
      * over the clouds' (see AIRCRAFT_SHADER in shaders/vehicles.js). Cleared only

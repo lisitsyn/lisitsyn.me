@@ -11,6 +11,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { EFFECTS_GLSL } from "./screen.js";
+import { MOST_RIGS, RIG_LEGS } from "../../world/oilrigs.js";
 import { EFFECT_REFLECTIONS, EFFECT_WAVES } from "../../page/settings.js";
 import { CLOUD_GLOSS, CLOUD_GLSL, CLOUD_SHADE } from "./clouds.js";
 import { glsl, glslConsts, glslFloat } from "./source.js";
@@ -48,6 +49,16 @@ const REFLECT_STILL = 0.2;
 const REFLECT_FADED = 0.7;
 const SHIP_REFLECTANCE = 0.45;
 
+/* Swells break on the legs of the oil rigs almost all the time: two trains
+ * of them on each leg, half a swell apart so that one's foam shows as the
+ * other's fades, each of LEG_SWELLS a loop (LOOP_SECONDS), one every 6
+ * seconds, at times of the leg's own; LEG_BREAKS of them break. As the surf
+ * on the shore, the foam is a thin line, sharp in front and trailing
+ * behind, LEG_WHITE of the way to white at most: it runs out from the leg,
+ * LEG_RADIUS world units thick, to LEG_FOAM, drifts LEG_DRIFT downwind and
+ * is gone by the next swell. */
+const LEG_SWELLS = 45, LEG_BREAKS = 0.9, LEG_RADIUS = 1.4, LEG_FOAM = 4, LEG_DRIFT = 1, LEG_WHITE = 0.45;
+
 /* The sea shader. World x and y run down-right and down-left on screen, z up; the camera
  * looks along (-1, -1, -2), as screen y = x + y - z, about 55 degrees
  * down, as from an aircraft. Light is in linear units, tone-mapped and
@@ -70,7 +81,7 @@ function seaShader(slopes) {
   const wind = [Math.cos(WIND_ANGLE), Math.sin(WIND_ANGLE)];
   return glsl`#version 300 es
 precision highp float;
-${glslConsts({ CLOUD_GLOSS, CLOUD_SHADE, SEA_HIGHLIGHTS, SEA_PIVOT, SWELL_SHARPNESS, SWELL_SLOPE, SWELL_TILES }, { EFFECT_REFLECTIONS, EFFECT_WAVES })}
+${glslConsts({ CLOUD_GLOSS, CLOUD_SHADE, LEG_BREAKS, LEG_DRIFT, LEG_FOAM, LEG_RADIUS, LEG_SWELLS, LEG_WHITE, SEA_HIGHLIGHTS, SEA_PIVOT, SWELL_SHARPNESS, SWELL_SLOPE, SWELL_TILES }, { EFFECT_REFLECTIONS, EFFECT_WAVES })}
 uniform sampler2D uGround;
 uniform sampler2D uDepth;
 uniform vec2 uSize;
@@ -90,6 +101,8 @@ uniform float uCloudBlend;
 uniform vec2 uCloudDrift;
 uniform vec4 uReflectRect;
 uniform bool uReflectOn;
+/* The oil rigs (rigUniform() in oilrigs.js). */
+uniform vec4 uRigs[${MOST_RIGS}];
 out vec4 fragColor;
 const float PI = 3.14159265;
 const vec3 MARK = vec3(${MARK.map(glslFloat).join(", ")});
@@ -164,6 +177,28 @@ vec3 toSrgb(vec3 c) {
 }
 float hash(vec2 p) {
   return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+}
+const vec2 RIG_LEGS[${RIG_LEGS.length}] = vec2[](${RIG_LEGS.map((l) => `vec2(${l.map(glslFloat).join(", ")})`).join(", ")});
+/* The foam round the oil rigs' legs at world point w, 0 to 1, before it
+ * is torn (see LEG_SWELLS). */
+float legFoam(vec2 w) {
+  float foam = 0.0;
+  for (int i = 0; i < ${MOST_RIGS}; i++) {
+    vec2 d = w - uRigs[i].xy;
+    d -= floor(d / uPeriod + 0.5) * uPeriod;
+    if (uRigs[i].z == 0.0 || d.x < 0.0 || d.y < 0.0 || d.x > 36.0 || d.y > 36.0) continue;
+    for (int k = 0; k < ${2 * RIG_LEGS.length}; k++) {
+      int leg = k / 2, train = k - 2 * leg;
+      vec2 own = vec2(float(i) + 1.0, float(leg) + 1.0);
+      float swells = uLoop * LEG_SWELLS + hash(own) + 0.5 * float(train);
+      float swell = mod(floor(swells), LEG_SWELLS), age = fract(swells);
+      if (hash(own + vec2(swell * 0.37, swell * 0.71 + float(train) * 5.3)) > LEG_BREAKS) continue;
+      float r = length(d - RIG_LEGS[leg] - WIND * LEG_DRIFT * age);
+      float reach = mix(LEG_RADIUS, LEG_FOAM, sqrt(age));
+      foam = max(foam, smoothstep(reach + 0.4, reach, r) * exp(-1.2 * max(reach - r, 0.0)) * smoothstep(0.0, 0.08, age) * (1.0 - age));
+    }
+  }
+  return foam;
 }
 float tilesAt(vec2 w) { return texture(uDepth, w / uPeriod).r * DEPTH_TILES; }
 ${GROUND_GLSL}
@@ -254,7 +289,8 @@ ${cascadeSlopes()}
     float shape = exp(SWELL_SHARPNESS * (cos(surf) - 1.0));
     slope -= SWELL_SLOPE * swell * rise * shape * sin(surf) * normalize(seaward + 1e-6);
   }
-  if (shore || breaks) {
+  float legs = legFoam(w);
+  if (shore || breaks || legs > 0.0) {
     r1 = ripple(uv, vec3(${RIPPLE_OCTAVES[0].map(glslFloat).join(", ")}, 0.0));
     r2 = ripple(uv, vec3(${RIPPLE_OCTAVES[1].map(glslFloat).join(", ")}, 0.0));
     r3 = ripple(uv, vec3(${RIPPLE_OCTAVES[2].map(glslFloat).join(", ")}, 0.0));
@@ -331,6 +367,7 @@ ${cascadeSlopes()}
   float crest = steepness + gust * 2.5 + r1.x * 1.2;
   float torn = smoothstep(-0.05, 0.2, r2.x + r3.x * 0.8);
   foam = max(foam, smoothstep(2.6, 3.1, crest) * torn * open * 0.9);
+  foam = max(foam, legs * LEG_WHITE * smoothstep(-0.2, 0.25, r2.x + r3.x * 0.8));
   if (!effect(EFFECT_WAVES)) foam = 0.0;
   c = mix(c, FOAM * light / PI, clamp(foam * (1.0 - calm), 0.0, 1.0));
   /* Tone-map the sun's glitter softly, and dither, so the dark sea's
