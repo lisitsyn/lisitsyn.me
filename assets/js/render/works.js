@@ -11,17 +11,15 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { PART_SHIFT } from "../world/airport.js";
 import { FACTORY_LAYOUTS, factoryMethods } from "../world/factories.js";
 import { RIG_THIRDS } from "../world/oilrigs.js";
 import { POWER_LAYOUTS, POWER_TILE } from "../world/power.js";
 import { REFINERY_LAYOUTS, REFINERY_TILE, REFINERY_TILES } from "../world/refineries.js";
 import { INDUSTRY_MODELS } from "./industrymodels.js";
-import { drawModel } from "./model.js";
+import { mirroredPicture, movedFaces, stillPicture } from "./still.js";
 
 export const worksViewMethods = {};
 
-const MAP_TILT = Math.PI / 6;
 /* The parts on the tiles of factoryTile, in its order, and the colours of
  * the industries, in the order of the atlas's rows. */
 const FACTORY_PARTS = ["mill", "millTower", "millHall", "yard"], FACTORY_COLOURS = ["red", "blue", "yellow", "cream"];
@@ -42,30 +40,19 @@ const { types, names, models } = INDUSTRY_MODELS;
  * `colour`; (dx, dy) sprite pixels to the right and away from the viewer. */
 function paintedFaces(part, colour, dx = 0, dy = 0) {
   const paint = new Map(colour ? ["Colour", "Rib"].map((name) => [names.indexOf(name), names.indexOf(`${name} ${colour}`)]) : []);
-  return models[types.indexOf(part)].map((face) => face.map((v, i) => i === 0 ? paint.get(v) ?? v : i % 3 === 1 ? v + dx : i % 3 === 2 ? v + dy : v));
+  return movedFaces(models[types.indexOf(part)], dx, dy).map((face) => [paint.get(face[0]) ?? face[0], ...face.slice(1)]);
 }
 
 /* A picture w by h of `part` in `colour`, its top left (left, top) screen
  * pixels from its tile's north corner, as { data, width, height }, RGBA. */
 export function worksPicture(part, colour, w, h, left, top) {
-  const out = { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) };
-  drawModel(out, { ...INDUSTRY_MODELS, models: [paintedFaces(part, colour)] }, 0, 0, MAP_TILT, 1, PART_SHIFT - left, -top);
-  return out;
+  return stillPicture(INDUSTRY_MODELS, paintedFaces(part, colour), w, h, left, top);
 }
 
 /* The same of what the still water it stands in shows of it, `squash` of
- * its height: seen from below, so its undersides and not its roofs. As
- * light as it is itself, so the light is mirrored too. */
+ * its height. */
 export function reflectedWorksPicture(part, colour, w, h, left, top, squash) {
-  const out = { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) };
-  const faces = paintedFaces(part, colour).map((face) => {
-    const mirrored = [face[0]];
-    for (let i = face.length - 3; i > 0; i -= 3) mirrored.push(face[i], face[i + 1], -squash * face[i + 2]);
-    return mirrored;
-  });
-  const [x, y, z] = INDUSTRY_MODELS.light, c = Math.cos(MAP_TILT), s = Math.sin(MAP_TILT), away = y * s - z * c, up = -(y * c + z * s);
-  drawModel(out, { ...INDUSTRY_MODELS, light: [x, away * s + up * c, up * s - away * c], models: [faces] }, 0, 0, MAP_TILT, 1, PART_SHIFT - left, -top);
-  return out;
+  return mirroredPicture(INDUSTRY_MODELS, paintedFaces(part, colour), w, h, left, top, squash);
 }
 
 /* Every cell of the factories' atlas with a building in it, as { cell:

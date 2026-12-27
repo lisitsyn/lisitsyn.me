@@ -11,11 +11,12 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { ATLAS_FACTORY, ATLAS_STOPS, ATLAS_TOWN, GROUND_SEA } from "../world/map.js";
-import { DOCK_MIRRORS, DOCK_SPRITES, PIER_DECK, docksOf } from "../world/ports.js";
+import { DOCK_CELLS, dockWaterline, docksOf } from "../world/ports.js";
 import { RIG_SPRITES, RIG_THIRDS, rigTiles, rigWaterline } from "../world/oilrigs.js";
 import { MOST_ROOMS_LIT, roomsLitNow } from "../page/daylight.js";
 import { MODE_NIGHT, isOn } from "../page/settings.js";
 import { WINDOW_COLOURS } from "./citylights.js";
+import { mirroredDockPicture } from "./docks.js";
 import { REFLECT_GLOW_ALPHA } from "./shaders/common.js";
 import { reflectedWorksPicture } from "./works.js";
 
@@ -119,13 +120,22 @@ function lightWindow(nd, at, i, col, row, fade) {
 
 /* The oil rigs' thirds, mirrored, as buildingReflections(): of their 3D
  * model, for they stand high over the water, which shows the undersides of
- * their decks between the legs. Fading away from their waterline. */
+ * their decks between the legs. */
 export function rigReflections(atlas) {
-  return mirrorSprites(atlas, RIG_SPRITES, (id, data, w, h, d, nd, tall) => {
-    const [, , , , left, top] = RIG_THIRDS.find(([x, y]) => x === RIG_SPRITES[id][0] && y === RIG_SPRITES[id][1]);
-    d.set(reflectedWorksPicture("rig", null, w, tall, left, top, REFLECT_STRETCH).data);
+  return modelReflections(atlas, RIG_SPRITES, (id, tall, squash) => {
+    const [x, y, w] = RIG_SPRITES[id], [, , , , left, top] = RIG_THIRDS.find((c) => c[0] === x && c[1] === y);
+    return reflectedWorksPicture("rig", null, w, tall, left, top, squash);
+  }, rigWaterline);
+}
+
+/* Cells `sprites` of atlas `atlas` mirrored as buildingReflections() gives
+ * them, each from its model: picture(id, tall, squash), its cell made
+ * `tall`. They fade away from row waterline(id, column). */
+function modelReflections(atlas, sprites, picture, waterline) {
+  return mirrorSprites(atlas, sprites, (id, data, w, h, d, nd, tall) => {
+    d.set(picture(id, tall, REFLECT_STRETCH).data);
     for (let col = 0; col < w; col++) {
-      const sea = rigWaterline(id, col);
+      const sea = waterline(id, col);
       for (let row = 0; row < tall; row++) {
         const at = (row * w + col) * 4;
         if (!d[at + 3]) continue;
@@ -138,53 +148,9 @@ export function rigReflections(atlas) {
   });
 }
 
-/* What stands on the docks, told from their grey decks by its colour, and
- * the lamps' bluish posts. */
-const LOOKS = {
-  green: (r, g, b) => g > r + 8 && g > b + 8,
-  ungreen: (r, g, b) => Math.max(r, g, b) - Math.min(r, g, b) > 24 && !LOOKS.green(r, g, b),
-  coloured: (r, g, b) => LOOKS.green(r, g, b) || LOOKS.ungreen(r, g, b),
-  lamp: (r, g, b) => b > r + 12 || LOOKS.ungreen(r, g, b),
-};
-
-/* The docks' sprites of atlas `atlas`, mirrored, as buildingReflections():
- * their walls about the waterline, and what stands on their decks each
- * about the sea right under its foot, so it stands as upright as it does
- * there, as much of it as shows past the wall. Mirrored as the buildings
- * are, column by column about the front edge, it would lean along that.
- * The deck itself faces up, so the water does not show it. */
+/* The docks' parts, mirrored, as buildingReflections(): of their 3D models. */
 export function dockReflections(atlas) {
-  return mirrorSprites(atlas, DOCK_SPRITES, (id, data, w, h, d, nd, tall) => {
-    const { corner, things } = DOCK_MIRRORS[id];
-    const seaAt = (col) => corner - Math.floor(Math.abs(col - w / 2) / 2);
-    /* Pixel (col, row), mirrored about row `sea`, but no higher than `least`. */
-    const put = (col, row, sea, least) => {
-      const to = sea + 1 + Math.floor((sea - row) * REFLECT_STRETCH), a = (row * w + col) * 4, b = (to * w + col) * 4;
-      if (to < least || to >= tall) return;
-      const fade = Math.max(0, 1 - REFLECT_FADE * (to - seaAt(col)) / (h * REFLECT_STRETCH));
-      for (const out of [d, nd]) {
-        for (let k = 0; k < 3; k++) out[b + k] = data[a + k];
-        out[b + 3] = data[a + 3] * fade;
-      }
-    };
-    things.forEach(([x0, x1, y0, y1, look, foot]) => {
-      for (let col = x0; col <= x1; col++) {
-        const rows = [];
-        for (let row = y0; row <= y1; row++) {
-          const a = (row * w + col) * 4;
-          if (data[a + 3] && LOOKS[look](data[a], data[a + 1], data[a + 2])) rows.push(row);
-        }
-        const sea = (foot ?? rows[rows.length - 1]) + PIER_DECK;
-        rows.forEach((row) => { put(col, row, sea, seaAt(col) + 1); });
-      }
-    });
-    for (let col = 0; col < w; col++) {
-      const sea = seaAt(col);
-      for (let row = Math.max(0, sea - PIER_DECK + 2); row <= sea && row < h; row++) {
-        if (data[(row * w + col) * 4 + 3]) put(col, row, sea, sea + 1);
-      }
-    }
-  });
+  return modelReflections(atlas, DOCK_CELLS, mirroredDockPicture, dockWaterline);
 }
 
 /* A number from 0 to 1 for room (x, y) of sprite i. */
@@ -268,7 +234,7 @@ waterfrontMethods.waterfrontReflectionSprites = function (w, h) {
   /* The docks' buildings and piers, from the water up. */
   this.waterfrontDocks().forEach(([x, y]) => {
     const z = world.slope(x, y)[1];
-    mirrored.call(this, world.dockSprites(x, y, z)[0], world.dockSpriteId(x, y), z * 8, this.dockMirror);
+    mirrored.call(this, world.dockSprites(x, y, z)[0], world.dockPart(x, y), z * 8, this.dockMirror);
   });
   (world.rigs || []).forEach((r) => {
     rigTiles(r).forEach(([x, y]) => { mirrored.call(this, world.rigSprites(x, y)[0], world.rigSpriteId(x, y), 0, this.rigMirror); });

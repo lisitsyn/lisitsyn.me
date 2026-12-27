@@ -11,7 +11,8 @@ drawn with PALETTE_MODIFIER_COLOUR, so they are recoloured into the
 company colour. So are the docks' (_station_display_datas_dock): the part
 on the sloped shore, SPR_DOCK_SLOPE_NE .. SPR_DOCK_SLOPE_NW, and the pier
 over the water, SPR_DOCK_FLAT_X and SPR_DOCK_FLAT_Y (sprites 2727 to 2732),
-which go after the rest, so the stops keep their places.
+which go after the rest, so the stops keep their places; the page draws
+3D models (models/build_docks.py) over them.
 
 Writes <out_dir>/stops.png and prints the sprite table for stops.js.
 
@@ -65,7 +66,6 @@ def main(src, out):
     out.mkdir(parents=True, exist_ok=True)
     write_png(out / "stops.png", COLUMNS * CELL_W, height, rows, sprites.palette)
     print("STOP_SPRITES =", json.dumps({k: v for k, v in table.items() if k not in DOCK}, separators=(",", ":")))
-    print("DOCK_SPRITES =", json.dumps({k: v for k, v in table.items() if k in DOCK}, separators=(",", ":")))
 
 
 if __name__ == "__main__":

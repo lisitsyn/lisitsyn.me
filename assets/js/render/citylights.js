@@ -426,7 +426,7 @@ cityLightMethods.lampSprites = function () {
  * powerBeacons() has the power stations'. */
 function craneBeacons(world) {
   return docksOf(world).map(({ pier: [x, y] }) => {
-    const e = world.dockSprites(x, y, 0)[0], spot = CRANE_TIPS[world.dockSpriteId(x, y)];
+    const e = world.dockSprites(x, y, 0)[0], spot = CRANE_TIPS[world.dockPart(x, y)];
     return { u: e[5] + spot[0], v: e[6] + spot[1], tx: x, ty: y, phase: ((x * 11 + y * 5) % 10) / 10 };
   });
 }

@@ -24,39 +24,38 @@ export function docksOf(w) {
   return (w.ports || []).concat((w.refineries || []).map((r) => r.dock));
 }
 
-/* Atlas cells [x, y, w, h, xoffs, yoffs] by sprite number, in the stops'
- * atlas: SPR_DOCK_SLOPE_NE .. SPR_DOCK_SLOPE_NW and SPR_DOCK_FLAT_X and
- * _Y. Printed by tools/build_opengfx_stops.py. */
-export const DOCK_SPRITES = {"2727":[0,350,64,32,-39,-13],"2728":[66,350,64,40,-23,-13],"2729":[132,350,64,40,-39,-13],"2730":[198,350,64,34,-23,-15],"2731":[264,350,64,55,-39,-28],"2732":[330,350,64,58,-23,-31]};
+/* The docks' parts' cells in the stops' atlas, as [x, y, w, h, left, top],
+ * the last two from their tile's north corner at sea level, in screen
+ * pixels: the building on the shore, by the way it faces, then the pier
+ * along x and along y. Drawn from 3D models (render/docks.js) over
+ * OpenGFX's sprites there. */
+const SHORE_TOP = -20, PIER_TOP = -36, CELL_FOOT = 33;
+export const DOCK_CELLS = [SHORE_TOP, SHORE_TOP, SHORE_TOP, SHORE_TOP, PIER_TOP, PIER_TOP].map((top, k) => [k * 66, 350, 64, CELL_FOOT - top, -31, top]);
 
 /* A dock is two tiles: its building on the shore, sloping down to the
  * sea towards DiagDirection d (DIAG: NE, SE, SW, NW), and its pier on the
- * sea tile there. Per d, the shore's slope, and the building's sprite and
- * where it stands on its tile, [dx, dy]; the pier's per axis, X for NE
- * and SW, Y for SE and NW. */
+ * sea tile there, along x for NE and SW, y for SE and NW. Per d, the
+ * shore's slope. */
 export const DOCK_SLOPES = [SLOPE_S | SLOPE_W, SLOPE_N | SLOPE_W, SLOPE_N | SLOPE_E, SLOPE_S | SLOPE_E];
-const DOCK_BUILDINGS = [[2727, 0, 4], [2728, 4, 0], [2729, 0, 4], [2730, 4, 0]];
-const PIERS = [[2731, 0, 4], [2732, 4, 0]];
 
-/* At night a red light blinks at the tip of the pier's crane: where, in
- * its sprite's pixels, by sprite; and lamps light the pier, LAMP_INSET
+/* At night a red light blinks at the tip of the crane on a pier along x,
+ * at CRANE_TIP in world units from its tile's north corner (CRANE_TIP in
+ * models/build_docks.py), and on one along y mirrored from that: where, in
+ * the pictures' pixels (drawn PART_SHIFT right, airport.js), by part; and lamps light the pier, LAMP_INSET
  * world units in from each corner of its tile, its deck PIER_DECK up. */
-export const CRANE_TIPS = { 2731: [11, 0], 2732: [57, 0] };
+const CRANE_TIP = [8, -1, 38];
+export const CRANE_TIPS = Object.fromEntries([1, -1].map((side, i) => {
+  const [x, y, z] = CRANE_TIP, [, , , , left, top] = DOCK_CELLS[4 + i];
+  return [4 + i, [side * (y - x) * 2 + 1 - left, x + y - z - top]];
+}));
 export const PIER_DECK = 8, LAMP_INSET = 2;
 
-/* For the docks' reflections (dockReflections() in waterfront.js), by
- * sprite: the row where its front corner, at column 32, meets the sea, and
- * what stands on its deck, as [first column, last, first row, last, look,
- * foot]: only its pixels that look so (LOOKS there), and the row it stands
- * on, or null for that of each column's lowest, for what is a box. */
-export const DOCK_MIRRORS = {
-  2727: { corner: 39, things: [[41, 46, 9, 22, "lamp", 22]] },
-  2728: { corner: 39, things: [[34, 47, 5, 16, "coloured", null], [19, 23, 10, 23, "lamp", 23]] },
-  2729: { corner: 39, things: [[20, 35, 0, 9, "coloured", null], [9, 18, 14, 20, "coloured", null], [41, 45, 10, 23, "lamp", 23]] },
-  2730: { corner: 41, things: [[25, 45, 0, 16, "coloured", null], [17, 22, 11, 24, "lamp", 24]] },
-  2731: { corner: 54, things: [[8, 21, 0, 27, "coloured", 32], [42, 56, 24, 37, "coloured", null], [31, 41, 36, 43, "coloured", null]] },
-  2732: { corner: 57, things: [[34, 60, 0, 26, "coloured", 32], [7, 19, 27, 40, "ungreen", null], [17, 31, 31, 45, "green", null]] },
-};
+/* The row of a dock's cell `k` where, at column `col`, its front edge meets
+ * the sea. */
+export function dockWaterline(k, col) {
+  const [, , , , left, top] = DOCK_CELLS[k];
+  return 31 - Math.floor(Math.abs(col + left) / 2) - top;
+}
 
 /* Each town by the sea gets a dock on one of its quays (buildWaterfronts()
  * in towns.js) whose slope goes down to the sea: the nearest its centre
@@ -372,24 +371,13 @@ portMethods.isPier = function (t) {
   return this.dockTile !== undefined && this.dockTile[t] >= 4;
 };
 
-/* The dock's building or pier on tile (x, y): [sprite, dx, dy] where it
- * stands on its tile; null for any other tile. */
-function dockPiece(w, x, y) {
-  const k = w.dockTile ? w.dockTile[x + y * w.size] : -1;
-  return k < 0 ? null : k >= 4 ? PIERS[k - 4] : DOCK_BUILDINGS[k];
-}
+/* The part of a dock on tile (x, y), its place in DOCK_CELLS; -1 for none. */
+portMethods.dockPart = function (x, y) {
+  return this.dockTile ? this.dockTile[x + y * this.size] : -1;
+};
 
 /* The dock's building or pier on tile (x, y), as parent sprites. */
 portMethods.dockSprites = function (x, y, z) {
-  const piece = dockPiece(this, x, y);
-  if (!piece) return [];
-  const [id, dx, dy] = piece;
-  return [atlasSprite(ATLAS_STOPS, DOCK_SPRITES[id], x * 16 + dx, y * 16 + dy, z * 8)];
-};
-
-/* The sprite of the dock's building or pier on tile (x, y), a key of
- * DOCK_SPRITES; -1 for any other tile. */
-portMethods.dockSpriteId = function (x, y) {
-  const piece = dockPiece(this, x, y);
-  return piece ? piece[0] : -1;
+  const k = this.dockPart(x, y);
+  return k < 0 ? [] : [atlasSprite(ATLAS_STOPS, DOCK_CELLS[k], x * 16, y * 16, z * 8)];
 };
