@@ -11,6 +11,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { windowHeight, windowWidth } from "./browser.js";
+import { AIRPORT } from "../render/airport.js";
 import { drawModel, modelRadius } from "../render/model.js";
 import { AIRCRAFT } from "../vehicles/aircraftmodels.js";
 import { CYCLIST_MODELS } from "../vehicles/cyclistmodels.js";
@@ -18,9 +19,10 @@ import { ROAD_VEHICLES } from "../vehicles/roadmodels.js";
 import { SHIPS } from "../vehicles/shipmodels.js";
 import { TRAINS } from "../vehicles/trainmodels.js";
 
-/* By kind of vehicle: the models, and by type (the rows of their sprites)
- * the names OpenTTD gives them; the canvas's width and height, 320 CSS
- * pixels wide on screen (main.css); and the lowest it is seen
+/* By kind of vehicle, and for the airport: the models, and by
+ * type (the rows of their sprites) the names OpenTTD gives them, or one for
+ * all; the canvas's width and height, 320 CSS pixels wide on screen
+ * (main.css), or `wide` where there is room; and the lowest it is seen
  * from, as only the aircraft have an underside. The helicopter is the last aircraft. */
 const KINDS = {
   train: { set: TRAINS, names: ["UU '37'", "Floss '47'", "Passenger Carriage", "Mail Van", "Goods Van"], size: [80, 60], lowest: 0 },
@@ -34,9 +36,10 @@ const KINDS = {
     set: AIRCRAFT, size: [160, 120], lowest: -Math.PI / 2,
     names: ["Yate Aerospace YAe46", "Dinger 100", "Luckett LB-11", "Darwin 400", "Darwin 300", "Yate Haugan", "Tricario Helicopter"],
   },
+  airport: { set: AIRPORT, name: "City Airport", size: [480, 360], wide: 480, lowest: 0 },
 };
 const ROOM = 3;                      // canvas pixels left free around a model
-const MAX_ZOOM = { train: 2, road: 2, cyclist: 4, ship: 2.5, aircraft: 2.5 };
+const MAX_ZOOM = { train: 2, road: 2, cyclist: 4, ship: 2.5, aircraft: 2.5, airport: 1 };
 const MAP_TILT = Math.PI / 6;        // how high the map is seen from
 const MAX_TILT = Math.PI / 2;        // straight down
 const DRAG_TURN = 0.012;             // radians to a CSS pixel dragged
@@ -123,8 +126,9 @@ export function attachVehicleWindow(win) {
       turn = vehicle.turn;
       tilt = MAP_TILT;
       [canvas.width, canvas.height] = kind.size;
+      canvas.style.width = kind.wide ? `${kind.wide}px` : "";
       image = ctx.createImageData(canvas.width, canvas.height);
-      const name = kind.names[type];
+      const name = kind.name || kind.names[type];
       title.textContent = name;
       canvas.setAttribute("aria-label", `${name}, a 3D model: the arrow keys turn it`);
       draw();

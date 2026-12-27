@@ -35,10 +35,11 @@ export function modelRadius(set, type) {
  * or the like, `zoom` pixels to a sprite pixel, transparent around it. Its
  * front points right on screen when `turn` is 0 and away from the viewer
  * at a quarter turn, in radians; `tilt` is how high the viewer looks from,
- * 0 being level with it, and less, from below. */
-export function drawModel(out, set, type, turn, tilt, zoom) {
+ * 0 being level with it, and less, from below. The point it turns about
+ * is at pixel (cx, cy). */
+export function drawModel(out, set, type, turn, tilt, zoom, cx = out.width / 2, cy = out.height / 2) {
   const ct = Math.cos(turn), st = Math.sin(turn), ce = Math.cos(tilt), se = Math.sin(tilt);
-  const paint = painter(out, set.light, out.width / 2, out.height / 2, zoom);
+  const paint = painter(out, set.light, cx, cy, zoom);
   out.data.fill(0);
   for (const face of set.models[type]) {
     const p = [];

@@ -55,7 +55,8 @@ def main(src, out):
     out.mkdir(parents=True, exist_ok=True)
     write_png(out / "airport.png", COLUMNS * CELL_W, height, rows, sprites.palette)
     print("HELIPORT_SPRITE =", json.dumps(table.pop(HELIPORT), separators=(",", ":")))
-    print("AIRPORT_SPRITES =", json.dumps(table, separators=(",", ":")))
+    # The site draws the rest from 3D models (models/build_airport.py).
+    print("GROUND_SPRITES =", json.dumps({sid: table[sid] for sid in GROUND}, separators=(",", ":")))
 
 
 if __name__ == "__main__":
