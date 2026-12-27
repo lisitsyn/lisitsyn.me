@@ -17,6 +17,7 @@ import { MAX_HEIGHT_LEVEL } from "../world/map.js";
 import { directionOf } from "./helicopter.js";
 import { NAV_GREEN, blinkOn, lightSprite, onPose } from "./lights.js";
 import { SHADOW, WINDOWS, easeTurn, endOf, partOf, pixelOf, poseOf, poseSprite, seat, steepness, turnBetween, turnOf, turnOfDir } from "./poses.js";
+import { steerAfter } from "./taxiing.js";
 import { canvasOf, picturedPose } from "../render/model.js";
 import { MODE_NIGHT, NIGHT_VEIL, SHOW_AIRCRAFT, isOn } from "../page/settings.js";
 import { TEXT_HEIGHT, TEXT_RISE } from "../extras/money.js";
@@ -51,14 +52,13 @@ const seatOf = seat("aircraft", 0, AIRCRAFT_VIEWS, true);
 /* Each type's wingtips, the left one first. */
 const WINGTIPS = AIRCRAFT_VIEWS.map((_, type) => [1, -1].map((side) => endOf("aircraft", type, [0, side, 0])));
 /* As drawn, an aircraft turns to its heading at AIR_TURN radians a second
- * at most, on the ground at GROUND_TURN, a Direction step in the time one
- * takes it (TURN_TIME). In the air it banks BANK radians for each it turns
- * a second, up to MOST_BANK. Its nose goes up as it climbs, PITCH times as
+ * at most, on the ground as steerAfter() in taxiing.js has it. In the air
+ * it banks BANK radians for each it turns a second, up to MOST_BANK. Its nose goes up as it climbs, PITCH times as
  * steeply, up to MOST_PITCH; as airliners do, it sinks with its nose hardly
  * off level, SINK_PITCH up, and raises it to FLARE_PITCH over the last
  * FLARE_HEIGHT world units to the runway. It takes up either LEAN_RATE of
  * the way a second. */
-const AIR_TURN = 3, GROUND_TURN = Math.PI / 4 / 0.12, BANK = 0.7, MOST_BANK = 0.5, PITCH = 1.3, MOST_PITCH = 0.3, SINK_PITCH = 0.04, FLARE_PITCH = 0.13, FLARE_HEIGHT = 24, LEAN_RATE = 3;
+const AIR_TURN = 3, BANK = 0.7, MOST_BANK = 0.5, PITCH = 1.3, MOST_PITCH = 0.3, SINK_PITCH = 0.04, FLARE_PITCH = 0.13, FLARE_HEIGHT = 24, LEAN_RATE = 3;
 
 /* aircraft.h: planes fly at least AIRCRAFT_MIN_FLYING_ALTITUDE above ground. */
 const FLIGHT_ALTITUDE = 120 + MAX_HEIGHT_LEVEL * 8;
@@ -238,8 +238,10 @@ const BRAKE_SHORT = 32;
 function blockOf(node) { return node in BLOCK ? BLOCK[node] : node; }
 const GATE_TIME = [8, 14];
 const HANGAR_TILE = [5, 0];
-const TURN_TIME = 0.12;
-const STOP_TIME = 0.6, CREEP = 2;
+const TURN_TIME = 0.4;
+/* At the runway's start a departure stands LINE_UP_TIME, turning round as
+ * it is drawn (taxiing.js). */
+const STOP_TIME = 0.6, LINE_UP_TIME = 2.4, CREEP = 2;
 /* Departures: DEPART_SHARE of the aircraft that stand at terminal 1
  * (DEPART_GATE) take off again rather than go to the hangar; not from
  * terminal 2, whose way out to the centre is the hangar's way in, so they
@@ -1011,6 +1013,7 @@ export function landingRoute(g, gate, depart) {
     rest = DEPART_PATH.map(taxi);
     const start = rest[rest.length - 1];
     start.v = 0;
+    start.hold = LINE_UP_TIME;
     start.face = directionOf(-1, 0);
     rest[rest.length - 2].lineUp = true;
   }
@@ -1075,19 +1078,20 @@ export function takeoffClear(a, all) {
 
 /* How long departure b has yet to take before it is off the runway: to
  * the runway's start, along its route at about DEPART_TAXI, turning and
- * standing STOP_TIME there, and its roll; or what is left of its roll. */
+ * standing LINE_UP_TIME there, and its roll; or what is left of its roll. */
 export function departLeft(b) {
   const roll = function (v) { return Math.max(0, LIFTOFF_SPEED - v) / TAKEOFF_ACCEL; };
   if (!b.route || !b.route.length) return 0;
-  if (b.route[0].takeoff) return roll(b.v);
-  let t = b.hold > 0 ? b.hold : 0, x = b.x, y = b.y;
+  const held = b.hold > 0 ? b.hold : 0;
+  if (b.route[0].takeoff) return held + roll(b.v);
+  let t = held, x = b.x, y = b.y;
   for (let i = 0; i < b.route.length && !b.route[i].takeoff; i++) {
     const q = b.route[i];
     t += Math.hypot(q.x - x, q.y - y) / DEPART_TAXI;
     x = q.x;
     y = q.y;
   }
-  return t + STOP_TIME + 4 * TURN_TIME + roll(0);
+  return t + LINE_UP_TIME + roll(0);
 }
 
 /* Departure a rolling down the runway for dt seconds, speeding up; off
@@ -1285,7 +1289,8 @@ function turnOfPlane(a) {
 export function lean(a, from, dt) {
   if (dt <= 0) return;
   const before = a.facing ?? turnOfPlane(a), flown = Math.hypot(a.x - from[0], a.y - from[1]);
-  a.facing = easeTurn(before, turnOfPlane(a), (a.route ? GROUND_TURN : AIR_TURN) * dt);
+  if (!a.route) a.facing = easeTurn(before, turnOfPlane(a), AIR_TURN * dt);
+  steerAfter(a, flown, dt);
   const bank = a.route ? 0 : -BANK * turnBetween(before, a.facing) / dt, up = a.z - from[2];
   let pitch = 0;
   if (!a.route && up > 0 && flown) pitch = PITCH * steepness(up, flown);
@@ -1415,10 +1420,15 @@ aircraftMethods.contrailUniforms = function () {
  * on a canvas of their own at its full resolution, and they fly fast
  * enough that whole sprite pixels make them judder on a sharp screen;
  * their shadows go on the ground's layer, a sprite pixel a pixel. The
- * wind moves both (buffet()). */
+ * wind moves both (buffet()), and on the ground it goes round corners in
+ * curves of its own (a.off, steerAfter() in taxiing.js). */
 aircraftMethods.aircraftSprite = function (a, x, y, z, fine, part) {
   const w = a.sway, shadow = part === SHADOW, turn = (a.facing ?? turnOfPlane(a)) + (w ? w.turn : 0);
   const pose = poseOf("aircraft", a.type, turn, shadow ? { part } : { pitch: (a.pitch ?? 0) + (w ? w.pitch : 0), roll: (a.bank ?? 0) + (w ? w.roll : 0) });
+  if (a.off) {
+    x += a.off[0];
+    y += a.off[1];
+  }
   if (w) {
     x += Math.sin(a.heading) * w.across;
     y -= Math.cos(a.heading) * w.across;
@@ -1656,7 +1666,7 @@ aircraftMethods.dissolve = function (a) {
   const e = this.aircraftSprite(a, a.x, a.y, a.z, false);
   if (!e) return;
   this.dissolves = (this.dissolves || []).concat({
-    plane: { type: a.type, dir: a.dir, facing: a.facing ?? turnOfPlane(a), pitch: a.pitch, bank: a.bank, x: a.x, y: a.y, z: a.z }, t: 0,
+    plane: { type: a.type, dir: a.dir, facing: a.facing ?? turnOfPlane(a), pitch: a.pitch, bank: a.bank, off: a.off, x: a.x, y: a.y, z: a.z }, t: 0,
     points: dissolvePoints(picturedPose(e.pose), 0, 0, e[3], e[4], Math.random),
   });
 };
