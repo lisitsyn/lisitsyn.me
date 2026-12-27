@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { picturedPose } from "../assets/js/render/model.js";
+import { wayOf } from "../assets/js/vehicles/poses.js";
 import { TOWN_DATA } from "../assets/js/world/towndata.js";
 import { World } from "../assets/js/world/world.js";
 import { trainMethods } from "../assets/js/vehicles/trains.js";
@@ -18,7 +20,7 @@ function pointAt(route, d) {
 /* Trains on a generated map, run without drawing them. */
 function railway(seed) {
   const view = Object.assign(Object.create(trainMethods), { world: new World(seed, TOWN_DATA), updateMode() {} });
-  view.attachTrains(null);
+  view.attachTrains();
   return view;
 }
 
@@ -60,4 +62,18 @@ test("a train turning round leaves from where it stopped, its cars closed up to 
     }
   }
   assert.ok(departures >= 2, `${departures} departures`);
+});
+
+test("the engine sits as low on the track as the cars behind it, whichever way they go", () => {
+  const view = Object.assign(Object.create(trainMethods), { scale: 1, canvas: { width: 1000, height: 1000 }, originAt: () => [500, 500], world: { pixelZ: () => 0 } });
+  const bottom = (type, turn) => {
+    const e = view.carSprite({ type, x: 0, y: 0, way: wayOf(turn) }), pic = picturedPose(e.pose);
+    let low = 0;
+    for (let i = 3; i < pic.data.length; i += 4) if (pic.data[i]) low = Math.floor(i / 4 / pic.width);
+    return e[6] + low;
+  };
+  for (let i = 0; i < 32; i++) {
+    const turn = i * Math.PI / 16, car = bottom(2, turn);
+    for (const engine of [0, 1]) assert.ok(Math.abs(bottom(engine, turn) - car) <= 1, `engine ${engine}, turn ${i}: ${bottom(engine, turn)}, the car ${car}`);
+  }
 });

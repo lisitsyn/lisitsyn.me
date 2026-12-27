@@ -33,7 +33,6 @@ const KINDS = {
     names: ["Yate Aerospace YAe46", "Dinger 100", "Luckett LB-11", "Darwin 400", "Darwin 300", "Yate Haugan", "Tricario Helicopter"],
   },
 };
-export const HELICOPTER = 6;
 const ROOM = 3;                      // canvas pixels left free around a model
 const MAX_ZOOM = { train: 2, road: 2, ship: 2.5, aircraft: 2.5 };
 const MAP_TILT = Math.PI / 6;        // how high the map is seen from
@@ -43,13 +42,6 @@ const KEY_TURN = Math.PI / 16;
 const KEYS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 const GAP = 24, MARGIN = 8;          // CSS pixels from the press, and from the screen's edges
 
-/* How far a vehicle going `way`, a world vector, is turned on screen: 0
- * going right, a quarter turn going up. World x runs down to the left and
- * y down to the right (RemapCoords()). */
-export function turnOf(way) {
-  return Math.atan2(-(way[0] + way[1]), way[1] - way[0]);
-}
-
 /* Canvas pixels to a sprite pixel: as many as keep all of the model in the
  * window whichever way it turns, up to MAX_ZOOM. */
 export function zoomOf(kind, type) {
@@ -58,8 +50,8 @@ export function zoomOf(kind, type) {
 }
 
 /* The window `win`; returns { show }: show(vehicle, x, y) opens it on
- * `vehicle`, { kind, type, way }, its kind (KINDS), its type and the world
- * vector it goes along, pressed at (x, y) in CSS pixels; if it is open
+ * `vehicle`, { kind, type, turn }, its kind (KINDS), its type and how far
+ * it is turned on the map (turnOf() in vehicles/poses.js), pressed at (x, y) in CSS pixels; if it is open
  * already, it stays where it is. */
 export function attachVehicleWindow(win) {
   if (!win) return null;
@@ -126,7 +118,7 @@ export function attachVehicleWindow(win) {
       kind = KINDS[vehicle.kind];
       type = vehicle.type;
       zoom = zoomOf(vehicle.kind, type);
-      turn = turnOf(vehicle.way);
+      turn = vehicle.turn;
       tilt = MAP_TILT;
       [canvas.width, canvas.height] = kind.size;
       image = ctx.createImageData(canvas.width, canvas.height);

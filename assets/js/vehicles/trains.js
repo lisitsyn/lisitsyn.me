@@ -15,9 +15,9 @@ import { PLATFORM_LENGTH, TRACK_LEFT, TRACK_LOWER, TRACK_RIGHT, TRACK_UPPER, TRA
 import { CURVE_STEPS } from "../world/track.js";
 import { SHOW_TRAINS, isOn } from "../page/settings.js";
 import { vehicleLit } from "../page/daylight.js";
-import { litWindows } from "../render/citylights.js";
 import { lightSprite } from "./lights.js";
-import { spriteIn, spriteRect } from "./sprites.js";
+import { WINDOWS, partOf, poseOf, poseSprite, seat, steepness, turnOf } from "./poses.js";
+import { spriteIn } from "./sprites.js";
 
 export const trainMethods = {};
 
@@ -48,12 +48,15 @@ export const trainMethods = {};
  * ready, and the first of them that is held only by moving trains claims
  * the tiles of its path: no train after it may reserve them meanwhile.
  *
- * Diesel engines of 1985 with passenger carriages, or mail and goods vans.
- * Per vehicle, the OpenGFX views for Direction N..E as [w, h, xoffs,
- * yoffs]; S..W use the same sprites (_engine_sprite_and is 3). Printed by
+ * Diesel engines of 1985 with passenger carriages, or mail and goods vans,
+ * as 3D models (trainmodels.js). Per vehicle, the OpenGFX views they are
+ * modelled on for Direction N..E as [w, h, xoffs, yoffs]; S..W used the
+ * same sprites (_engine_sprite_and is 3). Printed by
  * tools/build_opengfx_rail.py. */
-const TRAIN_VIEWS = [[[8,28,-3,-18],[20,22,-14,-15],[29,18,-16,-14],[20,22,-6,-15]],[[8,28,-3,-18],[20,22,-14,-15],[29,18,-16,-14],[20,22,-6,-15]],[[8,22,-3,-12],[20,16,-14,-9],[29,12,-16,-8],[20,16,-6,-9]],[[8,22,-3,-12],[20,16,-14,-9],[29,12,-16,-8],[20,16,-6,-9]],[[8,22,-3,-12],[20,16,-14,-9],[29,12,-16,-8],[20,16,-6,-9]]];
-const TRAIN_CELL_W = 32, TRAIN_CELL_H = 32;
+/* The engines' without the six blank rows on top of them, so they sit on
+ * the track as the cars do. */
+const TRAIN_VIEWS = [[[8,22,-3,-12],[20,16,-14,-9],[29,12,-16,-8],[20,16,-6,-9]],[[8,22,-3,-12],[20,16,-14,-9],[29,12,-16,-8],[20,16,-6,-9]],[[8,22,-3,-12],[20,16,-14,-9],[29,12,-16,-8],[20,16,-6,-9]],[[8,22,-3,-12],[20,16,-14,-9],[29,12,-16,-8],[20,16,-6,-9]],[[8,22,-3,-12],[20,16,-14,-9],[29,12,-16,-8],[20,16,-6,-9]]];
+const seatOf = seat("train", 0, TRAIN_VIEWS);
 const UU_37 = 0, FLOSS_47 = 1, PASSENGER = 2, MAIL = 3, GOODS = 4;
 /* Each as long as fits a platform (PLATFORM_LENGTH tiles, rails.js) with
  * BUFFER_GAP to spare: seven vehicles. */
@@ -104,9 +107,8 @@ function waitTime() {
   return STATION_WAIT[0] + Math.random() * (STATION_WAIT[1] - STATION_WAIT[0]);
 }
 
-trainMethods.attachTrains = function (sprites) {
+trainMethods.attachTrains = function () {
   const w = this.world;
-  this.trainSprites = sprites;
   this.reserved = new Map();
   this.trips = w.railStations.map((st, i) => w.railTrips(i).map((trip) => ({ to: trip.to, pieces: trip.pieces, route: routeOf(w.tripPoints(trip.pieces)) })));
   this.signals = w.railStations.map((st) => {
@@ -321,32 +323,18 @@ trainMethods.trainLights = function () {
   return out;
 };
 
-/* The reflection on the carriages' panes, besides WINDOW_COLOURS. */
-const PANE_SHINE = [[88, 96, 112]];
-/* Side on, a carriage going E or W, view SIDE_ON, shows three times the
- * glass it does on the diagonals; only the top row of its panes is lit
- * there, so it is no brighter: those SIDE_DARK [row, rows] down its cell
- * are not. */
-const SIDE_ON = 2, SIDE_DARK = [6, 2];
-
-/* With those, the passenger carriages' windows, every one lit (litWindows()
- * in citylights.js), over their sprites, as entries like trainLights()',
- * marked windows. */
+/* With those, the passenger carriages' windows, every one lit (WINDOWS in
+ * poses.js), over them, as entries like trainLights()', marked windows. */
 trainMethods.trainWindows = function () {
-  if (!this.trainSprites || !isOn(SHOW_TRAINS) || !this.trains.some((_, i) => vehicleLit(i))) return [];
-  if (!this.trainWindowSheet) {
-    this.trainWindowSheet = litWindows(this.trainSprites, [PASSENGER], TRAIN_CELL_H, 1, PANE_SHINE);
-    this.trainWindowSheet.getContext("2d").clearRect(SIDE_ON * TRAIN_CELL_W, PASSENGER * TRAIN_CELL_H + SIDE_DARK[0], TRAIN_CELL_W, SIDE_DARK[1]);
-  }
+  if (!this.trains || !isOn(SHOW_TRAINS)) return [];
   const out = [];
   this.trains.forEach((train, i) => {
     if (!vehicleLit(i)) return;
     train.cars.forEach((k) => {
       const e = k.type === PASSENGER ? this.carSprite(k) : null;
       if (!e) return;
-      e[0] = this.trainWindowSheet;
       const p = this.nearCamera(k.x, k.y);
-      out.push({ e, lit: true, windows: true, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: p[0] + p[1] });
+      out.push({ e: partOf(e, WINDOWS), lit: true, windows: true, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: p[0] + p[1] });
     });
   });
   return out;
@@ -372,11 +360,11 @@ trainMethods.signalSprite = function (signal) {
 };
 
 /* The engine or car drawn at canvas pixel (px, py), give or take CAR_SLOP
- * sprite pixels, or null: the one whose middle is nearest, as the sprites
- * of a train's cars overlap. */
+ * sprite pixels, or null: the one whose middle is nearest, as those
+ * of a train overlap. */
 const CAR_SLOP = 2;
 trainMethods.carAt = function (px, py) {
-  if (!this.trainSprites || !isOn(SHOW_TRAINS)) return null;
+  if (!this.trains || !isOn(SHOW_TRAINS)) return null;
   const pad = CAR_SLOP * this.scale;
   let best = null, least = Infinity;
   this.trains.forEach((train) => train.cars.forEach((k) => {
@@ -390,9 +378,10 @@ trainMethods.carAt = function (px, py) {
   return best;
 };
 
-/* One rail vehicle's sprite as drawImage()'s arguments (see truckSprite()
- * in trucks.js), or null when it is off screen. */
+/* One rail vehicle, turned and pitched as the track under it is, from one
+ * bogie to the other, as poseSprite() has it, or null when it is off screen. */
 trainMethods.carSprite = function (k) {
-  const view = k.dir & 3, v = TRAIN_VIEWS[k.type][view], r = spriteRect(this, k, v, k.x, k.y, this.world.pixelZ(k.x, k.y));
-  return spriteIn(this, this.trainSprites, view * TRAIN_CELL_W, k.type * TRAIN_CELL_H, v[0], v[1], r);
+  const w = this.world, turn = turnOf(k.way), bx = k.way[0] * BOGIE, by = k.way[1] * BOGIE;
+  const pitch = steepness(w.pixelZ(k.x + bx, k.y + by) - w.pixelZ(k.x - bx, k.y - by), 2 * BOGIE);
+  return poseSprite(this, k, poseOf("train", k.type, turn, { pitch }), seatOf(k.type, turn), k.x, k.y, w.pixelZ(k.x, k.y));
 };

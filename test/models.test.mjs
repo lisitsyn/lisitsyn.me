@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { HELICOPTER, turnOf, zoomOf } from "../assets/js/page/vehiclewindow.js";
+import { zoomOf } from "../assets/js/page/vehiclewindow.js";
 import { drawModel } from "../assets/js/render/model.js";
 import { AIRCRAFT_VIEW_BOXES, aircraftMethods } from "../assets/js/vehicles/aircraft.js";
 import { AIRCRAFT } from "../assets/js/vehicles/aircraftmodels.js";
+import { helicopterMethods } from "../assets/js/vehicles/helicopter.js";
 import { onSprite } from "../assets/js/vehicles/lights.js";
+import { HELICOPTER, turnOf, wayOf } from "../assets/js/vehicles/poses.js";
 import { ROAD_VEHICLES } from "../assets/js/vehicles/roadmodels.js";
 import { SHIPS } from "../assets/js/vehicles/shipmodels.js";
 import { shipMethods } from "../assets/js/vehicles/ships.js";
@@ -117,20 +119,21 @@ test("a model faces the way its vehicle goes on the map", () => {
   near(turnOf([1, 1]), -Math.PI / 2);
   near(turnOf([-1, 0]), Math.PI / 4);
   near(turnOf([0, 1]), -Math.PI / 4);
+  for (let t = -3; t < 3; t += 0.7) near(turnOf(wayOf(t)), t);
 });
 
 const screen = { scale: 2, canvas: { width: 1000, height: 1000 }, world: { pixelZ: () => 0 }, originAt: () => [500, 100] };
 
 test("a press finds the nearest of the cars it is on, and none beside the train", () => {
   const cars = [0, 1].map((i) => ({ type: 2, dir: 2, x: 100 - i * 6, y: 100 + i * 6, way: [-1, 1] }));
-  const view = Object.assign(Object.create(trainMethods), screen, { trains: [{ cars }], trainSprites: {} });
+  const view = Object.assign(Object.create(trainMethods), screen, { trains: [{ cars }] });
   for (const car of cars) {
     const e = view.carSprite(car);
     assert.equal(view.carAt(e[5] + e[7] / 2, e[6] + e[8] / 2), car);
   }
   const e = view.carSprite(cars[0]);
   assert.equal(view.carAt(e[5], e[6] - 20), null);
-  view.trainSprites = null;
+  view.trains = undefined;
   assert.equal(view.carAt(e[5] + e[7] / 2, e[6] + e[8] / 2), null);
 });
 
@@ -150,12 +153,10 @@ test("a press is on a sprite only at its opaque pixels, give or take the slop", 
 });
 
 test("a press finds the highest of the aircraft it is on, but not one gone into the hangar", () => {
-  const all = [];
-  for (let y = 0; y < 288; y++) for (let x = 0; x < 640; x++) all.push([x, y]);
   const plane = (z, more) => ({ type: 1, dir: 2, x: 100 + z / 2, y: 100 + z / 2, z, ...more });
   const low = plane(0), high = plane(40), gone = plane(80, { gone: true });
-  const view = Object.assign(Object.create(aircraftMethods), screen, { planes: {}, planePixels: sheet(640, 288, all), aircraft: [low, high, gone] });
-  const e = view.aircraftSprite(view.planes, low, low.x, low.y, low.z, true), at = [e[5] + e[7] / 2, e[6] + e[8] / 2];
+  const view = Object.assign(Object.create(aircraftMethods), screen, { aircraft: [low, high, gone] });
+  const e = view.aircraftSprite(low, low.x, low.y, low.z, true), at = [e[5] + e[7] / 2, e[6] + e[8] / 2];
   assert.equal(view.aircraftAt(...at), high);
   view.aircraft = [gone, low];
   assert.equal(view.aircraftAt(...at), low);
@@ -163,11 +164,9 @@ test("a press finds the highest of the aircraft it is on, but not one gone into 
 });
 
 test("a press finds the truck, bus or ship in front, but no cyclists", () => {
-  const all = [];
-  for (let y = 0; y < 192; y++) for (let x = 0; x < 768; x++) all.push([x, y]);
   const kinds = [
-    [truckMethods, "truckAt", "truckSprite", "trucks", { truckSprites: {}, cyclistSprites: {}, truckPixels: sheet(768, 192, all) }],
-    [shipMethods, "shipOn", "shipSprite", "ships", { shipSprites: {}, shipPixels: sheet(768, 192, all) }],
+    [truckMethods, "truckAt", "truckSprite", "trucks", { cyclistSprites: {} }],
+    [shipMethods, "shipOn", "shipSprite", "ships", {}],
   ];
   for (const [methods, find, sprite, list, more] of kinds) {
     const back = { type: 1, dir: 2, x: 100, y: 100 }, front = { type: 2, dir: 2, x: 101, y: 101 };
@@ -185,11 +184,9 @@ test("a press finds the truck, bus or ship in front, but no cyclists", () => {
 });
 
 test("a press finds the helicopter to the oil rigs, once there is one", () => {
-  const view = Object.assign(Object.create(shuttleMethods), screen, {
-    helicopterSprites: {}, helicopterPixels: sheet(40, 20, [[5, 5]]), helicopterSprite: () => [null, 0, 0, 10, 10, 100, 100, 20, 20], shuttle: null,
-  });
-  assert.equal(view.hitsShuttle(110, 110), false);
-  view.shuttle = { dir: 0, x: 0, y: 0, z: 0 };
-  assert.equal(view.hitsShuttle(110, 110), true);
-  assert.equal(view.hitsShuttle(160, 110), false);
+  const view = Object.assign(Object.create(shuttleMethods), helicopterMethods, screen, { shuttle: null });
+  assert.equal(view.hitsShuttle(500, 100), false);
+  view.shuttle = { dir: 2, x: 0, y: 0, z: 0, time: 0 };
+  assert.equal(view.hitsShuttle(500, 100), true);
+  assert.equal(view.hitsShuttle(600, 100), false);
 });

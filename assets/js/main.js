@@ -25,7 +25,7 @@ import { attachPilot } from "./page/pilot.js";
 import { nextTask } from "./page/tasks.js";
 import { watchForProblems } from "./page/problems.js";
 import { attachToolbar } from "./page/toolbar.js";
-import { HELICOPTER, attachVehicleWindow } from "./page/vehiclewindow.js";
+import { attachVehicleWindow } from "./page/vehiclewindow.js";
 import { keepWindows, keptWindows } from "./page/keep.js";
 import { CAT_URL } from "./extras/cat.js";
 import { CAT_MOVE_INTERVAL, FIRST_CAT_MOVE_DELAY } from "./vehicles/helicopter.js";
@@ -41,6 +41,7 @@ import { PROFILE_GPU } from "./render/profile.js";
 import { MONEY_INTERVAL, TEXT_FONT } from "./extras/money.js";
 import { PauseControl } from "./page/pause.js";
 import { ROLL_URL, rollAtlas } from "./extras/swissroll.js";
+import { HELICOPTER, facingOf, turnOf } from "./vehicles/poses.js";
 import { MAIL_URL } from "./vehicles/trucks.js";
 import { TOWN_DATA } from "./world/towndata.js";
 import { Viewport } from "./render/viewport.js";
@@ -48,7 +49,6 @@ import { earlyWorld } from "./world/early.js";
 import { withFields } from "./world/fields.js";
 import { withTrack } from "./world/track.js";
 import { withIndustrySprites } from "./world/power.js";
-import { DIR_DELTA } from "./world/map.js";
 import { goTo, pageQuery, pixelRatio, prefersReducedMotion, windowHeight } from "./page/browser.js";
 
 /* Atlases built from OpenGFX by tools/build_opengfx_atlas.py,
@@ -68,15 +68,10 @@ const FIELDS_URL = "/assets/images/opengfx/fields.png";
 const POWER_URL = "/assets/images/opengfx/power.png";
 const OIL_RIG_URL = "/assets/images/opengfx/oilrig.png";
 const REFINERY_URL = "/assets/images/opengfx/refinery.png";
-const AIRCRAFT_URL = "/assets/images/opengfx/aircraft.png";
-const TRUCKS_URL = "/assets/images/opengfx/trucks.png";
 /* Drawn by OpenAI's image model through tools/build_cyclists_sprite.py. */
 const CYCLISTS_URL = "/assets/images/cyclists.png";
-const SHIPS_URL = "/assets/images/opengfx/ships.png";
-const TRAINS_URL = "/assets/images/opengfx/trains.png";
 /* Drawn from a photo by tools/build_cat_sprite.py. */
 const CAT_SPRITE_URL = "/assets/images/cat.png";
-const HELICOPTER_URL = "/assets/images/opengfx/helicopter.png";
 
 function randomSeed() {
   return (Math.random() * 4294967296) >>> 0;
@@ -144,12 +139,12 @@ function attachPanning(canvas, view, pilot, orders, vehicleWindow) {
     if (!vehicleWindow) return null;
     const dpr = pixelRatio(), x = e.clientX * dpr, y = e.clientY * dpr;
     const plane = view.aircraftAt(x, y);
-    if (plane) return { kind: "aircraft", type: plane.type, way: DIR_DELTA[plane.dir], above: true };
-    if (view.hitsShuttle(x, y)) return { kind: "aircraft", type: HELICOPTER, way: DIR_DELTA[view.shuttle.dir], above: true };
+    if (plane) return { kind: "aircraft", type: plane.type, turn: facingOf(plane), above: true };
+    if (view.hitsShuttle(x, y)) return { kind: "aircraft", type: HELICOPTER, turn: facingOf(view.shuttle), above: true };
     const car = view.carAt(x, y);
-    if (car) return { kind: "train", type: car.type, way: car.way, above: false };
+    if (car) return { kind: "train", type: car.type, turn: turnOf(car.way), above: false };
     const truck = view.truckAt(x, y), k = truck || view.shipOn(x, y);
-    return k && { kind: truck ? "road" : "ship", type: k.type, way: DIR_DELTA[k.dir], above: false };
+    return k && { kind: truck ? "road" : "ship", type: k.type, turn: facingOf(k), above: false };
   }
   canvas.addEventListener("pointerdown", (e) => {
     view.touched();
@@ -322,6 +317,7 @@ async function start() {
     startTownNames(view);
     startTrucks(view);
     startShips(view);
+    await nextTask();
     startTrains(view);
     await nextTask();
     if (!prefersReducedMotion()) startSeagulls(view);
@@ -365,25 +361,17 @@ function startTrucks(view) {
   if (prefersReducedMotion()) return;
   /* The trucks go out without the cyclists if their sprite fails to load. */
   const cyclists = loadImage(CYCLISTS_URL).catch(() => null);
-  Promise.all([loadImage(TRUCKS_URL), cyclists, textFont()]).then((loaded) => { view.attachTrucks(loaded[0], loaded[1]); });
+  Promise.all([cyclists, textFont()]).then((loaded) => { view.attachTrucks(loaded[0]); });
 }
 
 function startTrains(view) {
   if (prefersReducedMotion()) return;
-  const sprites = new Image();
-  sprites.onload = function () { view.attachTrains(sprites); };
-  sprites.src = TRAINS_URL;
+  view.attachTrains();
 }
 
 function startShips(view) {
   if (prefersReducedMotion()) return;
-  const sprites = new Image();
-  sprites.onload = async function () {
-    view.attachShipSheets(sprites);
-    await nextTask();
-    view.attachShips();
-  };
-  sprites.src = SHIPS_URL;
+  view.attachShips();
 }
 
 /* The cat sits still, so it shows with reduced motion too; only then
@@ -398,29 +386,24 @@ function startCat(view, top, bottom) {
       view.setCatView(e.detail.open && holster ? holster.getBoundingClientRect().bottom : 0, bottom);
     });
     if (prefersReducedMotion()) return;
-    const helicopter = new Image();
-    helicopter.onload = function () {
-      view.attachHelicopter(helicopter);
-      view.attachShuttle();
-      /* Later visits: if the helicopter is still busy with the last one,
-       * try again every FIRST_CAT_MOVE_DELAY. */
-      function next(delay) {
-        window.setTimeout(() => {
-          if (view.canSpawn() && view.launchHelicopter(false)) next(randomBetween(CAT_MOVE_INTERVAL));
-          else next(FIRST_CAT_MOVE_DELAY);
-        }, delay);
-      }
-      /* The first visit comes as soon as the page is in view and the cat
-       * has a spot (on a phone, maybe only once the manager window is closed). */
-      function first() {
-        window.setTimeout(() => {
-          if (!view.canSpawn() || !view.launchHelicopter(true)) return first();
-          next(randomBetween(CAT_MOVE_INTERVAL));
-        }, FIRST_CAT_MOVE_DELAY);
-      }
-      first();
-    };
-    helicopter.src = HELICOPTER_URL;
+    view.attachShuttle();
+    /* Later visits: if the helicopter is still busy with the last one,
+     * try again every FIRST_CAT_MOVE_DELAY. */
+    function next(delay) {
+      window.setTimeout(() => {
+        if (view.canSpawn() && view.launchHelicopter(false)) next(randomBetween(CAT_MOVE_INTERVAL));
+        else next(FIRST_CAT_MOVE_DELAY);
+      }, delay);
+    }
+    /* The first visit comes as soon as the page is in view and the cat
+     * has a spot (on a phone, maybe only once the manager window is closed). */
+    function first() {
+      window.setTimeout(() => {
+        if (!view.canSpawn() || !view.launchHelicopter(true)) return first();
+        next(randomBetween(CAT_MOVE_INTERVAL));
+      }, FIRST_CAT_MOVE_DELAY);
+    }
+    first();
   };
   sprite.src = CAT_SPRITE_URL;
 }
@@ -428,18 +411,14 @@ function startCat(view, top, bottom) {
 /* Send an aircraft to land at the airport every now and then. */
 function startFlights(view) {
   if (prefersReducedMotion()) return;
-  const planes = new Image();
-  planes.onload = function () {
-    view.attachAircraft(planes);
-    function next(delay) {
-      window.setTimeout(() => {
-        if (view.canSpawn()) view.launchAircraft();
-        next(randomBetween(FLIGHT_INTERVAL));
-      }, delay);
-    }
-    next(randomBetween(FIRST_FLIGHT_DELAY));
-  };
-  planes.src = AIRCRAFT_URL;
+  view.attachAircraft();
+  function next(delay) {
+    window.setTimeout(() => {
+      if (view.canSpawn()) view.launchAircraft();
+      next(randomBetween(FLIGHT_INTERVAL));
+    }, delay);
+  }
+  next(randomBetween(FIRST_FLIGHT_DELAY));
 }
 
 if (document.readyState === "loading") {

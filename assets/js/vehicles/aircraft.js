@@ -14,10 +14,10 @@
  */
 import { CLOUD_MIDDLE, MAX_CONES, MAX_TRAILS, TRAIL_LIFE } from "../render/shaders/clouds.js";
 import { MAX_HEIGHT_LEVEL } from "../world/map.js";
-import { cabinSheet } from "./cabins.js";
 import { directionOf } from "./helicopter.js";
-import { NAV_GREEN, blinkOn, lightSprite, onSprite, sheetPixels, wingtips } from "./lights.js";
-import { spriteIn, spriteRect } from "./sprites.js";
+import { NAV_GREEN, blinkOn, lightSprite, onPose } from "./lights.js";
+import { SHADOW, WINDOWS, easeTurn, endOf, partOf, pixelOf, poseOf, poseSprite, seat, steepness, turnBetween, turnOf, turnOfDir } from "./poses.js";
+import { canvasOf, picturedPose } from "../render/model.js";
 import { MODE_NIGHT, NIGHT_VEIL, SHOW_AIRCRAFT, isOn } from "../page/settings.js";
 import { TEXT_HEIGHT, TEXT_RISE } from "../extras/money.js";
 
@@ -26,8 +26,8 @@ export const aircraftMethods = {};
 /* Temperate aircraft introduced in the 1980s (src/table/engines.h): YAe46,
  * Dinger 100, Luckett LB-11 and Darwin 400/500 / Airtaxi A31/A32 sprites,
  * and two heavier: the Darwin 300 jumbo and the Yate Haugan supersonic.
- * Per aircraft, the OpenGFX views for Direction N..NW as [w, h, xoffs, yoffs];
- * printed by tools/build_opengfx_aircraft.py. */
+ * Per aircraft, a 3D model (aircraftmodels.js), the OpenGFX views it is
+ * modelled on for Direction N..NW as [w, h, xoffs, yoffs]; printed by tools/build_opengfx_aircraft.py. */
 let AIRCRAFT_VIEWS = [
   [[40, 18, -20, -8], [36, 15, -18, -6], [42, 22, -21, -10], [36, 29, -18, -13], [40, 32, -20, -15], [36, 29, -18, -13], [42, 22, -21, -10], [36, 15, -18, -6]],
   [[38, 25, -19, -11], [43, 23, -21, -10], [55, 21, -27, -9], [43, 30, -21, -14], [38, 35, -19, -16], [43, 30, -21, -14], [55, 21, -27, -9], [43, 23, -21, -10]],
@@ -47,7 +47,18 @@ AIRCRAFT_VIEWS = AIRCRAFT_VIEWS.map((views) => {
   return views.map((v) => [v[0], v[1], Math.round(mx - v[0] / 2), Math.round(my - v[1] / 2)]);
 });
 export const AIRCRAFT_VIEW_BOXES = AIRCRAFT_VIEWS;
-const AIRCRAFT_CELL_W = 80, AIRCRAFT_CELL_H = 48;
+const seatOf = seat("aircraft", 0, AIRCRAFT_VIEWS, true);
+/* Each type's wingtips, the left one first. */
+const WINGTIPS = AIRCRAFT_VIEWS.map((_, type) => [1, -1].map((side) => endOf("aircraft", type, [0, side, 0])));
+/* As drawn, an aircraft turns to its heading at AIR_TURN radians a second
+ * at most, on the ground at GROUND_TURN, a Direction step in the time one
+ * takes it (TURN_TIME). In the air it banks BANK radians for each it turns
+ * a second, up to MOST_BANK. Its nose goes up as it climbs, PITCH times as
+ * steeply, up to MOST_PITCH; as airliners do, it sinks with its nose hardly
+ * off level, SINK_PITCH up, and raises it to FLARE_PITCH over the last
+ * FLARE_HEIGHT world units to the runway. It takes up either LEAN_RATE of
+ * the way a second. */
+const AIR_TURN = 3, GROUND_TURN = Math.PI / 4 / 0.12, BANK = 0.7, MOST_BANK = 0.5, PITCH = 1.3, MOST_PITCH = 0.3, SINK_PITCH = 0.04, FLARE_PITCH = 0.13, FLARE_HEIGHT = 24, LEAN_RATE = 3;
 
 /* aircraft.h: planes fly at least AIRCRAFT_MIN_FLYING_ALTITUDE above ground. */
 const FLIGHT_ALTITUDE = 120 + MAX_HEIGHT_LEVEL * 8;
@@ -269,20 +280,7 @@ const VECTOR_LATE = 200;
 
 /* --- Flights --------------------------------------------------------- */
 
-aircraftMethods.attachAircraft = function (sprites) {
-  this.planes = sprites;
-  /* Shadows: OpenTTD draws them with PALETTE_TO_TRANSPARENT, which the 32bpp
-   * blitters render by darkening what is below to 3/4. Use black silhouettes
-   * at 25% opacity for the same effect. */
-  const sil = document.createElement("canvas");
-  sil.width = sprites.width;
-  sil.height = sprites.height;
-  const c = sil.getContext("2d");
-  c.drawImage(sprites, 0, 0);
-  c.globalCompositeOperation = "source-in";
-  c.fillStyle = "#000";
-  c.fillRect(0, 0, sil.width, sil.height);
-  this.shadows = sil;
+aircraftMethods.attachAircraft = function () {
   /* Aircraft fly above the clouds, so they go on a canvas over the
    * clouds' (see waterMethods.attachWater()), which draws their
    * contrails; their shadows stay on the ground. */
@@ -291,9 +289,6 @@ aircraftMethods.attachAircraft = function (sprites) {
   this.sky.setAttribute("aria-hidden", "true");
   const clouds = document.getElementById("clouds");
   this.canvas.parentNode.insertBefore(this.sky, (clouds || this.canvas).nextSibling);
-  /* Where each view's wingtip lights go (lights.js). */
-  const pix = this.planePixels = sheetPixels(sprites);
-  this.planeTips = AIRCRAFT_VIEWS.map((views, type) => views.map((v, dir) => wingtips(pix, dir * AIRCRAFT_CELL_W, type * AIRCRAFT_CELL_H, v[0], v[1], dir)));
 };
 
 /* The airport's north corner in world units, at its copy nearest the
@@ -891,8 +886,7 @@ function callFinal(a) {
     say(a, `CLEARED ILS ${RUNWAY}`);
   } else if (!calls.land && a.path.length <= 1) {
     calls.land = true;
-    const from = Math.round(randomBetween(WIND_FROM)) * 10, knots = Math.round(randomBetween(WIND_KNOTS));
-    say(a, `RUNWAY ${RUNWAY} CLEARED TO LAND, WIND ${String(from).padStart(3, "0")} ${knots}`);
+    say(a, `RUNWAY ${RUNWAY} CLEARED TO LAND, WIND ${String(a.wind.from).padStart(3, "0")} ${a.wind.knots}`);
   }
 }
 
@@ -906,6 +900,7 @@ function goAround(a) {
   say(a, `GO AROUND, CLIMB ${feet(SEQUENCE_LEVEL)}`);
   a.level = SEQUENCE_LEVEL;
   a.towerCalls = null;
+  a.wind = null;
   a.onLeg = 0;
   a.prev = [a.x, a.y];
   a.path = [[x, g.ty], [x, y], a.fix].concat(holdingFix(g, a.side).leg.slice(1));
@@ -946,7 +941,10 @@ export function flyArrival(a, dt, all) {
       else enterHold(a, all);
     }
   } else if (a.phase === "hold") flyHold(a, dt, all);
-  if (a.phase === "merge") callFinal(a);
+  if (a.phase === "merge") {
+    if (!a.wind) a.wind = pickWind();
+    callFinal(a);
+  }
   if (a.phase === "merge" && a.x - g.tx <= DECISION && mustGoAround(a, all)) goAround(a);
   let along = a.x - g.tx, target = a.phase !== "merge" ? ARC_SPEED
     : along < MERGE ? TOUCHDOWN_SPEED + (MERGE_SPEED - TOUCHDOWN_SPEED) * Math.max(along, 0) / MERGE : MERGE_SPEED;
@@ -1277,10 +1275,82 @@ function steer(a, to, dt) {
   if (a.dir === to) a.turn = 0;
 }
 
+/* The turn aircraft a is to be drawn at: its heading in the air, its Direction on the ground. */
+function turnOfPlane(a) {
+  return a.route || a.heading === undefined ? turnOfDir(a.dir) : turnOf([Math.cos(a.heading), Math.sin(a.heading)]);
+}
+
+/* Turn, bank and pitch aircraft a as it is drawn, after it flew from
+ * `from`, [x, y, z], for dt seconds. */
+export function lean(a, from, dt) {
+  if (dt <= 0) return;
+  const before = a.facing ?? turnOfPlane(a), flown = Math.hypot(a.x - from[0], a.y - from[1]);
+  a.facing = easeTurn(before, turnOfPlane(a), (a.route ? GROUND_TURN : AIR_TURN) * dt);
+  const bank = a.route ? 0 : -BANK * turnBetween(before, a.facing) / dt, up = a.z - from[2];
+  let pitch = 0;
+  if (!a.route && up > 0 && flown) pitch = PITCH * steepness(up, flown);
+  else if (!a.route && up < 0) pitch = a.z - a.ground < FLARE_HEIGHT ? FLARE_PITCH : SINK_PITCH;
+  const share = 1 - Math.exp(-LEAN_RATE * dt);
+  a.bank = (a.bank ?? 0) + (Math.max(-MOST_BANK, Math.min(MOST_BANK, bank)) - (a.bank ?? 0)) * share;
+  a.pitch = (a.pitch ?? 0) + (Math.min(MOST_PITCH, pitch) - (a.pitch ?? 0)) * share;
+}
+
+/* The wind an aircraft lands in, as the tower gives it (callFinal()):
+ * `knots` from the compass direction `from`, its gusts `seed` of their
+ * own. */
+export function pickWind() {
+  return { from: Math.round(randomBetween(WIND_FROM)) * 10, knots: Math.round(randomBetween(WIND_KNOTS)), seed: Math.random() * 100 };
+}
+
+/* The knots of `wind` that come from the right of an aircraft of heading
+ * `heading`, less than 0 from its left: the runway's heading, RUNWAY, is
+ * towards -x, and the compass runs the other way round to the world's angles. */
+function crosswind(wind, heading) {
+  return wind.knots * Math.sin(wind.from * Math.PI / 180 - (RUNWAY * Math.PI / 18 + Math.PI - heading));
+}
+
+/* How the wind moves aircraft a, as it is drawn only, on its way in to
+ * land: a.sway = { turn, roll, pitch, across, up }, radians and world
+ * units, across being to its right. It holds its nose into a crosswind,
+ * CRAB radians a knot, up to MOST_CRAB, and gusts rock it by up to
+ * GUST_ROLL and GUST_PITCH and shift it by GUST_ACROSS and GUST_UP, less
+ * in a light wind. That comes on over WIND_ONSET seconds, and goes over
+ * the last SETTLE_HEIGHT world units down, where it lowers the wing on the
+ * wind's side by up to SLIP radians a knot as it lines up with the runway:
+ * it touches down straight and level. */
+const CRAB = 0.02, MOST_CRAB = 0.18, SLIP = 0.012, GUST_ROLL = 0.11, GUST_PITCH = 0.03, GUST_ACROSS = 2.5, GUST_UP = 1.5, WIND_ONSET = 1.5, SETTLE_HEIGHT = 30;
+export function buffet(a, dt) {
+  const landing = a.phase === "merge" && !!a.wind;
+  if (landing) a.felt = { wind: a.wind, share: a.felt?.share ?? 0, time: a.felt?.time ?? 0 };
+  const felt = a.felt;
+  if (!felt) return;
+  felt.time += dt;
+  felt.share = Math.max(0, Math.min(1, felt.share + (landing ? dt : -dt) / WIND_ONSET));
+  const high = Math.max(0, Math.min(1, (a.z - a.ground) / SETTLE_HEIGHT));
+  if (!felt.share || !high) {
+    a.sway = null;
+    if (!landing) a.felt = null;
+    return;
+  }
+  const { wind, time: t } = felt, cross = crosswind(wind, a.heading) * felt.share, k = wind.seed;
+  const gust = high * felt.share * (0.3 + 0.7 * wind.knots / WIND_KNOTS[1]);
+  /* -1 to 1, slowly and quickly by turns, never the same twice. */
+  const blow = (speed, n) => (Math.sin(t * speed + k * n) + 0.5 * Math.sin(t * speed * 2.3 + k * n * 1.7)) / 1.5;
+  a.sway = {
+    turn: -Math.max(-MOST_CRAB, Math.min(MOST_CRAB, CRAB * cross)) * high,
+    roll: gust * GUST_ROLL * blow(2.7, 1) + SLIP * cross * 4 * high * (1 - high),
+    pitch: gust * GUST_PITCH * blow(2.1, 2),
+    across: gust * GUST_ACROSS * blow(1.5, 3),
+    up: gust * GUST_UP * blow(1.9, 4),
+  };
+}
+
 aircraftMethods.updateAircraft = function (dt) {
   const now = this.skyTime += dt, all = this.aircraft;
   this.aircraft = all.filter((a) => {
-    const on = flyArrival(a, dt, all);
+    const from = [a.x, a.y, a.z], on = flyArrival(a, dt, all);
+    lean(a, from, dt);
+    buffet(a, dt);
     noteBoom(a, now);
     if (a.route && !a.gone && inHangar(a)) this.dissolve(a);
     /* The contrail stops where the descent starts, or the aircraft slows
@@ -1339,29 +1409,34 @@ aircraftMethods.contrailUniforms = function () {
   return { data, count: list.length };
 };
 
-/* Aircraft a's sprite from `img` (the planes or their shadows) at world
- * (x, y, z), as drawImage()'s arguments; null off screen. Placed to the
+/* Aircraft a at world (x, y, z), as poseSprite() has it, or its shadow
+ * (`part`), flat on the ground; null off screen. Placed to the
  * sprite pixel, or with `fine` to the canvas pixel: the planes are drawn
  * on a canvas of their own at its full resolution, and they fly fast
  * enough that whole sprite pixels make them judder on a sharp screen;
- * their shadows go on the ground's layer, a sprite pixel a pixel. */
-aircraftMethods.aircraftSprite = function (img, a, x, y, z, fine) {
-  const v = AIRCRAFT_VIEWS[a.type][a.dir], o = this.originAt(a.x, a.y), s = this.scale;
-  const r = fine ? spriteRect(this, a, v, x, y, z)
-    : [o[0] + Math.round((y - x) * 2 + v[2]) * s, o[1] + Math.round(x + y - z + v[3]) * s, v[0] * s, v[1] * s];
-  return spriteIn(this, img, a.dir * AIRCRAFT_CELL_W, a.type * AIRCRAFT_CELL_H, v[0], v[1], r);
+ * their shadows go on the ground's layer, a sprite pixel a pixel. The
+ * wind moves both (buffet()). */
+aircraftMethods.aircraftSprite = function (a, x, y, z, fine, part) {
+  const w = a.sway, shadow = part === SHADOW, turn = (a.facing ?? turnOfPlane(a)) + (w ? w.turn : 0);
+  const pose = poseOf("aircraft", a.type, turn, shadow ? { part } : { pitch: (a.pitch ?? 0) + (w ? w.pitch : 0), roll: (a.bank ?? 0) + (w ? w.roll : 0) });
+  if (w) {
+    x += Math.sin(a.heading) * w.across;
+    y -= Math.cos(a.heading) * w.across;
+    if (!shadow) z += w.up;
+  }
+  return poseSprite(this, a, pose, seatOf(a.type, turn), x, y, z, 1, !fine);
 };
 
 /* The aircraft's shadows on the ground, as entries like vehicleSprites()'
  * in viewport.js (shadow: true, see drawSprites()). Shadow placement as
  * in SetAircraftPosition(). */
 aircraftMethods.aircraftShadowSprites = function () {
-  if (!this.shadows || !isOn(SHOW_AIRCRAFT)) return [];
+  if (!isOn(SHOW_AIRCRAFT)) return [];
   const w = this.world, out = [];
   this.aircraft.forEach((a) => {
     if (a.z <= a.ground) return;
     const gy = a.y - ((a.z - w.pixelZ(a.x, a.y)) / 8);
-    const e = this.aircraftSprite(this.shadows, a, a.x, gy, w.pixelZ(a.x, gy));
+    const e = this.aircraftSprite(a, a.x, gy, w.pixelZ(a.x, gy), false, SHADOW);
     if (e) out.push({ e, shadow: true });
   });
   return out;
@@ -1371,9 +1446,9 @@ aircraftMethods.aircraftShadowSprites = function () {
  * each with how sunlit it is (sunlit()) as `sunlit`. Hidden aircraft fly
  * on unseen, so they come back mid-flight. */
 aircraftMethods.aircraftSprites = function () {
-  if (!this.planes || !isOn(SHOW_AIRCRAFT)) return [];
+  if (!isOn(SHOW_AIRCRAFT)) return [];
   return this.aircraft.filter(aboveClouds).map((a) => {
-    const e = this.aircraftSprite(this.planes, a, a.x, a.y, a.z, true);
+    const e = this.aircraftSprite(a, a.x, a.y, a.z, true);
     if (e) e.sunlit = sunlit(a);
     return e;
   }).filter(Boolean);
@@ -1408,12 +1483,11 @@ export function cabinLit(a) {
   return lineUp ? a.next !== lineUp.node : !a.route.some((p) => p.takeoff);
 }
 
-/* At night, aircraft a's cabin windows (cabins.js) over its sprite e, lit,
- * as drawImage()'s arguments marked glow; null while they are dark. */
+/* At night, aircraft a's cabin windows (WINDOWS in poses.js) over it,
+ * drawn as e, lit, marked glow; null while they are dark. */
 aircraftMethods.cabinWindows = function (a, e) {
-  if (!isOn(MODE_NIGHT) || !this.planePixels || !cabinLit(a)) return null;
-  if (!this.cabins) this.cabins = cabinSheet(this.planePixels, AIRCRAFT_VIEWS, AIRCRAFT_CELL_W, AIRCRAFT_CELL_H);
-  const out = [this.cabins, ...e.slice(1)];
+  if (!isOn(MODE_NIGHT) || !cabinLit(a)) return null;
+  const out = partOf(e, WINDOWS);
   out.glow = true;
   return out;
 };
@@ -1423,12 +1497,12 @@ aircraftMethods.cabinWindows = function (a, e) {
  * as their sprites are (aircraftSprites(), landingSprites()), the
  * wingtips' while they blink on. */
 aircraftMethods.aircraftLights = function (over) {
-  if (!this.planes || !this.planeTips || !isOn(SHOW_AIRCRAFT)) return [];
+  if (!isOn(SHOW_AIRCRAFT)) return [];
   const out = [];
   this.aircraft.forEach((a) => {
     /* Those among the trees and buildings come with their aircraft (landingSprites()). */
     if (aboveClouds(a) !== over || a.gone || (!over && amongBuildings(a))) return;
-    const e = this.aircraftSprite(this.planes, a, a.x, a.y, a.z, true);
+    const e = this.aircraftSprite(a, a.x, a.y, a.z, true);
     if (!e) return;
     const cabin = this.cabinWindows(a, e);
     if (cabin) out.push(cabin);
@@ -1442,7 +1516,7 @@ aircraftMethods.aircraftLights = function (over) {
 aircraftMethods.wingtipLights = function (a, e) {
   const s = this.scale;
   if (!blinkOn(a.blink)) return [];
-  return this.planeTips[a.type][a.dir].map((p, i) => lightSprite(p, e[5], e[6], s, i ? NAV_GREEN : null));
+  return WINGTIPS[a.type].map((p, i) => lightSprite(pixelOf(e, p), e[5], e[6], s, i ? NAV_GREEN : null));
 };
 
 /* The supersonic one (SUPERSONIC) speeding up to its cruise: the moment it
@@ -1502,12 +1576,12 @@ function amongBuildings(a) {
  * on it among the vehicles, behind the buildings nearer the viewer; and
  * the points of those that went into the hangar (dissolveSprites()). */
 aircraftMethods.landingSprites = function () {
-  if (!this.planes || !isOn(SHOW_AIRCRAFT)) return [];
+  if (!isOn(SHOW_AIRCRAFT)) return [];
   const out = [];
   this.aircraft.forEach((a) => {
     if (aboveClouds(a) || a.gone) return;
     /* To the screen pixel, so it glides (SMOOTH_VEHICLE_SHADER in land.js). */
-    const e = this.aircraftSprite(this.planes, a, a.x, a.y, a.z, true);
+    const e = this.aircraftSprite(a, a.x, a.y, a.z, true);
     if (!e) return;
     const p = this.nearCamera(a.x, a.y), tx = Math.floor(p[0] / 16), ty = Math.floor(p[1] / 16);
     /* Low over the runway or the LOW_REACH before it, or on the ground,
@@ -1535,7 +1609,7 @@ export function lowOverRunway(a) {
   return a.x >= g.ax && a.x < g.ax + RUNWAY_LENGTH + LOW_REACH && Math.floor((a.y - g.ay) / 16) === Math.floor(RUNWAY_ROW / 16);
 }
 
-/* An aircraft going into the hangar vanishes at its door, its sprite
+/* An aircraft going into the hangar vanishes at its door,
  * breaking up into its pixels, which fly apart and go out one by one:
  * each sets off from where it was at DISSOLVE_SPEED sprite pixels a
  * second, away from the sprite's middle and DISSOLVE_RISE upwards, slows
@@ -1547,8 +1621,8 @@ function inHangar(a) {
   return a.y < a.hangar[1] + 16 && a.x >= a.hangar[0];
 }
 
-/* The points the opaque pixels of the w by h cell at (sx, sy) of sheet
- * pixels pix (sheetPixels() in lights.js) break up into, as { x, y, vx,
+/* The points the opaque pixels of the w by h cell at (sx, sy) of a picture
+ * pix, { data, width }, break up into, as { x, y, vx,
  * vy, life }: where each was in the cell, its speed, and when it goes;
  * random numbers from random(). */
 export function dissolvePoints(pix, sx, sy, w, h, random) {
@@ -1579,25 +1653,29 @@ export function dissolveAt(p, t) {
 /* Aircraft a vanishing at the hangar's door: its points, set off now. */
 aircraftMethods.dissolve = function (a) {
   a.gone = true;
-  const e = this.planes && this.planePixels && this.aircraftSprite(this.planes, a, a.x, a.y, a.z, false);
+  const e = this.aircraftSprite(a, a.x, a.y, a.z, false);
   if (!e) return;
   this.dissolves = (this.dissolves || []).concat({
-    plane: { type: a.type, dir: a.dir, x: a.x, y: a.y, z: a.z }, t: 0,
-    points: dissolvePoints(this.planePixels, e[1], e[2], e[3], e[4], Math.random),
+    plane: { type: a.type, dir: a.dir, facing: a.facing ?? turnOfPlane(a), pitch: a.pitch, bank: a.bank, x: a.x, y: a.y, z: a.z }, t: 0,
+    points: dissolvePoints(picturedPose(e.pose), 0, 0, e[3], e[4], Math.random),
   });
 };
 
 /* The points of the aircraft vanishing at the hangar's door, as entries
  * like vehicleSprites()' in viewport.js, over everything on the ground:
- * each its pixel of the aircraft's sprite. */
+ * each its `pixel` of the aircraft. */
 aircraftMethods.dissolveSprites = function () {
   const out = [], s = this.scale;
   (this.dissolves || []).forEach((d) => {
-    const a = d.plane, e = this.aircraftSprite(this.planes, a, a.x, a.y, a.z, false);
+    const a = d.plane, e = this.aircraftSprite(a, a.x, a.y, a.z, false);
     if (!e) return;
     d.points.forEach((p) => {
       const at = dissolveAt(p, d.t);
-      if (at) out.push({ e: [e[0], e[1] + p.x, e[2] + p.y, 1, 1, e[5] + at[0] * s, e[6] + at[1] * s, s, s], over: true });
+      if (!at) return;
+      const point = [e[0], 0, 0, 1, 1, e[5] + at[0] * s, e[6] + at[1] * s, s, s];
+      point.pose = e.pose;
+      point.pixel = [p.x, p.y];
+      out.push({ e: point, over: true });
     });
   });
   return out;
@@ -1621,7 +1699,7 @@ aircraftMethods.drawAircraft = function () {
   if (this.gpuWater?.active || this.water?.planesDrawn) return;
   ctx.imageSmoothingEnabled = false;
   this.aircraftSprites().forEach((e) => {
-    ctx.drawImage(...e);
+    ctx.drawImage(...canvasOf(e));
     drawn.push(e.slice(5));
   });
   /* At night, under the moon as the GPU shows the rest (NIGHT_GLSL);
@@ -1634,7 +1712,7 @@ aircraftMethods.drawAircraft = function () {
     ctx.restore();
   }
   this.aircraftLights(true).forEach((e) => {
-    ctx.drawImage(...e);
+    ctx.drawImage(...canvasOf(e));
     drawn.push(e.slice(5));
   });
 };
@@ -1665,12 +1743,12 @@ aircraftMethods.toggleApproachChart = function () {
  * of a sprite's box is empty. */
 const PLANE_SLOP = 3;
 aircraftMethods.aircraftAt = function (px, py) {
-  if (!this.planes || !isOn(SHOW_AIRCRAFT)) return null;
+  if (!isOn(SHOW_AIRCRAFT)) return null;
   let top = null;
   this.aircraft.forEach((a) => {
     if (a.gone || (top && top.z >= a.z)) return;
-    const e = this.aircraftSprite(this.planes, a, a.x, a.y, a.z, true);
-    if (e && onSprite(this.planePixels, e, px, py, PLANE_SLOP)) top = a;
+    const e = this.aircraftSprite(a, a.x, a.y, a.z, true);
+    if (e && onPose(e, px, py, PLANE_SLOP)) top = a;
   });
   return top;
 };

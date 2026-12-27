@@ -1,29 +1,28 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { aircraftMethods, cabinLit, flyArrival, landingRoute, newArrival, approachGeometry } from "../assets/js/vehicles/aircraft.js";
-import { cabinWindows } from "../assets/js/vehicles/cabins.js";
+import { WINDOWS, poseOf } from "../assets/js/vehicles/poses.js";
+import { picturedPose } from "../assets/js/render/model.js";
 import { setNight } from "../assets/js/page/settings.js";
 import { trainMethods } from "../assets/js/vehicles/trains.js";
 
-const E = 2, SE = 3, S = 4, GREEN = [84, 132, 20], DARK = [32, 32, 32], GREY = [64, 64, 64];
-
-/* A sheet of one w by h cell of `fill`, with `pixels` [x, y, colour] on it. */
-function sheet(w, h, fill, pixels) {
-  const data = new Uint8ClampedArray(w * h * 4);
-  for (let i = 0; i < w * h; i++) data.set([...fill, 255], i * 4);
-  pixels.forEach(([x, y, c]) => { data.set(c, (y * w + x) * 4); });
-  return { data, width: w };
-}
-const row = (n, x, y, dx, dy, c) => Array.from({ length: n }, (_, k) => [x + k * dx, y + k * dy, c]);
-
-test("the windows are the rows of dark dots along the fuselage", () => {
-  const across = row(6, 3, 4, 2, 0, DARK), down = row(6, 3, 2, 2, 1, DARK);
-  const places = (list) => list.map((p) => p.slice(0, 2));
-  assert.deepEqual(cabinWindows(sheet(20, 10, GREEN, across), 0, 0, 20, 10, 1, E), places(across));
-  assert.deepEqual(cabinWindows(sheet(20, 10, GREEN, down), 0, 0, 20, 10, 1, SE), places(down));
-  assert.deepEqual(cabinWindows(sheet(20, 10, GREEN, across), 0, 0, 20, 10, 1, S), [], "none from ahead");
-  assert.deepEqual(cabinWindows(sheet(20, 10, GREY, across), 0, 0, 20, 10, 1, E), [], "nor the shading of the grey belly");
-  assert.deepEqual(cabinWindows(sheet(20, 10, GREEN, across.slice(0, 3)), 0, 0, 20, 10, 1, E), [], "nor a few odd dots");
+test("only the windows of a carriage, a ferry and a jet show when they are lit, warm, and only where they are not hidden", () => {
+  for (const [kind, type] of [["train", 2], ["ship", 2], ["aircraft", 1]]) {
+    const across = picturedPose(poseOf(kind, type, 0, { part: WINDOWS })), body = picturedPose(poseOf(kind, type, 0));
+    let lit = 0, solid = 0;
+    for (let i = 0; i < across.data.length; i += 4) {
+      if (body.data[i + 3]) solid++;
+      if (!across.data[i + 3]) continue;
+      lit++;
+      assert.ok(body.data[i + 3], `${kind}: on it`);
+      assert.ok(across.data[i] > across.data[i + 2], `${kind}: warm`);
+    }
+    assert.ok(lit > 5 && lit < solid / 2, `${kind}: ${lit} of ${solid} pixels lit`);
+  }
+  const ahead = picturedPose(poseOf("aircraft", 1, -Math.PI / 2, { part: WINDOWS }));
+  let shown = 0;
+  for (let i = 3; i < ahead.data.length; i += 4) if (ahead.data[i]) shown++;
+  assert.ok(shown <= 4, `hardly any from ahead: ${shown}`);
 });
 
 /* Fly one aircraft in, down, to the terminal and out again, noting where
@@ -46,19 +45,20 @@ test("the cabin lights go off to land and to take off, and are on in between", (
   assert.deepEqual([...new Set(seen)], ["arriving on", "final off", "touchdown off", "stand on", "takeoff off", "climbing off", "away on"]);
 });
 
-test("at night before the trains' sprites are in, no windows are drawn", () => {
+test("at night before there are trains, no windows are drawn", () => {
   setNight(true);
   assert.deepEqual(trainMethods.trainWindows.call({ trains: [] }), []);
   setNight(false);
 });
 
 test("a cabin's windows are drawn as one sprite over the aircraft's, at night only", () => {
-  const cabins = {}, a = { type: 1, dir: 2, z: 1000, ground: 8, phase: "inbound" };
-  const view = Object.assign(Object.create(aircraftMethods), { planes: {}, planePixels: {}, planeTips: [[], [[], [], []]], cabins, aircraft: [a], aircraftSprite: () => [view.planes, 1, 2, 3, 4, 5, 6, 7, 8] });
+  const a = { type: 1, dir: 2, x: 0, y: 0, z: 1000, ground: 8, phase: "inbound" };
+  const view = Object.assign(Object.create(aircraftMethods), { scale: 1, canvas: { width: 2000, height: 2000 }, originAt: () => [500, 1500], aircraft: [a], wingtipLights: () => [] });
   setNight(true);
-  const lit = view.aircraftLights(true);
+  const lit = view.aircraftLights(true), body = view.aircraftSprites()[0];
   assert.equal(lit.length, 1);
-  assert.deepEqual([...lit[0]], [cabins, 1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.deepEqual(lit[0].slice(), body.slice(), "where it is");
+  assert.deepEqual(lit[0].pose, { ...body.pose, part: WINDOWS });
   assert.equal(lit[0].glow, true);
   setNight(false);
   assert.deepEqual(view.aircraftLights(true), []);

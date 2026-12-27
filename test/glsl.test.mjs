@@ -5,6 +5,8 @@ import { WATER_GLSL } from "../assets/js/render/water.js";
 import { CLOUDS_GLSL } from "../assets/js/render/shaders/clouds.js";
 import { SMOOTH_VEHICLE_SHADER } from "../assets/js/render/shaders/land.js";
 import { PLANE_VERTEX_SHADER, VEHICLE_VERTEX_SHADER } from "../assets/js/render/shaders/vehicles.js";
+import { MESH_NAMES } from "../assets/js/render/meshes.js";
+import { MESH_SHADER, MESH_VERTEX_SHADER } from "../assets/js/render/shaders/meshes.js";
 
 const vehicleAttributes = { attributes: ["aPos", "aFrom", "aTo", "aMeta"] };
 
@@ -15,6 +17,7 @@ test("the shaders the WebGPU renderer draws with translate to WGSL", () => {
     ["vehicle", G.vehicle, G.vehicleVertex, vehicleAttributes], ["reflection", G.reflection, G.vehicleVertex, vehicleAttributes],
     ["aircraft", G.aircraft, G.vehicleVertex, vehicleAttributes],
     ["smooth vehicles", G.smoothVehicle, G.vehicleVertex, { ...vehicleAttributes, flipY: true }],
+    ["meshes", MESH_SHADER, MESH_VERTEX_SHADER, { attributes: MESH_NAMES }],
     ["smoke", G.puff, G.puffVertex, { attributes: ["aPos", "aPuff", "aLook"] }],
     ["cloud shapes", CLOUDS_GLSL.shape], ["cloud light", CLOUDS_GLSL.light], ["clouds", CLOUDS_GLSL.draw, null, { flipY: true }],
   ];

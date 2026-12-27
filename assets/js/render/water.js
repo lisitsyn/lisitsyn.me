@@ -29,6 +29,8 @@ import { rigUniform } from "../world/oilrigs.js";
 import { RIPPLE_REACH } from "./shaders/grass.js";
 import { grassWind, markGrass, markVerges } from "./grass.js";
 import { makeTexture, program, programs, useDisplayP3 } from "./gl.js";
+import { LIVE_SIZE, glMeshes, layOutPoses } from "./meshes.js";
+import { LIVE } from "../vehicles/poses.js";
 import { mipLevels } from "./gpu.js";
 import { cpu, mark, now as profileNow } from "./profile.js";
 import { EFFECT_REFLECTIONS, SHOW_SHIPS, effectsOn, isOn } from "../page/settings.js";
@@ -122,13 +124,19 @@ function depthField(world) {
 
 /* The vehicles' images (see vehicleSprites() in viewport.js), but the
  * rail atlas's, which the GPU has, stacked in one canvas for it, in
- * `pack` as { images, y, canvas }: made anew when `vehicles` bring one
- * it has not got, as the images load one by one; returns whether it was. */
+ * `pack` as { images, y, canvas, width, height }: made anew when
+ * `vehicles` bring one it has not got, as the images load one by one;
+ * returns whether it was. The texture the canvas goes in is `width` by
+ * `height`: from row `top`, below the images, it has room for the cells
+ * the 3D models are drawn in every frame, laid out in `laid`
+ * (layOutPoses() in meshes.js). */
 function packVehicles(pack, vehicles, rail) {
-  let images = pack.images || (pack.images = []), added = false;
+  let images = pack.images || (pack.images = []), added = !pack.canvas;
+  pack.laid = layOutPoses(pack.laid || {}, vehicles.map((v) => v.e).filter(Boolean));
   vehicles.forEach((v) => {
     if (!v.e) return;
     const img = v.e[0];
+    if (img === LIVE) return;
     if (img === rail || images.includes(img)) return;
     images.push(img);
     added = true;
@@ -147,7 +155,25 @@ function packVehicles(pack, vehicles, rail) {
   const ctx = c.getContext("2d");
   ctx.clearRect(0, 0, c.width, c.height);
   images.forEach((img, i) => { ctx.drawImage(img, 0, pack.y[i]); });
+  pack.width = Math.max(w, LIVE_SIZE);
+  pack.top = c.height;
+  pack.height = c.height + LIVE_SIZE;
   return true;
+}
+
+/* The row of `pack`'s texture that image `img` starts at. */
+function rowOf(pack, img) {
+  return img === LIVE ? pack.top : pack.y[pack.images.indexOf(img)];
+}
+
+/* `pack` onto the texture bound to the active unit: its images, if they
+ * are `anew`, and its models, drawn by `meshes` (glMeshes()). */
+function uploadPack(gl, pack, anew, meshes) {
+  if (anew) {
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, pack.width, pack.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, pack.canvas);
+  }
+  meshes.draw(pack.top, pack.laid);
 }
 
 /* `vehicles` as instances for VEHICLE_SHADER into `data`: their places in
@@ -162,7 +188,7 @@ function vehicleInstances(pack, vehicles, rail, phase, scale, data) {
       split = n;
       return;
     }
-    const e = v.e, onRail = e[0] === rail, sy = e[2] + (onRail ? 0 : pack.y[pack.images.indexOf(e[0])]);
+    const e = v.e, onRail = e[0] === rail, sy = e[2] + (onRail ? 0 : rowOf(pack, e[0]));
     /* Lit entries (lamps) are as bright as the glowing ones but behind what is nearer. */
     const kind = v.glow || v.lit ? GLOW : v.shadow ? SHADOW : onRail ? 1 : v.standing || v.over ? STANDING : 0;
     data.set([e[1], sy, e[3], e[4], (e[5] - phase[0]) / scale + 1, (e[6] - phase[1]) / scale + 1, e[7] / scale, e[8] / scale,
@@ -183,8 +209,8 @@ export function makePlanes() {
   const canvas = document.createElement("canvas");
   const gl = canvas.getContext && canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false });
   if (!gl) return null;
-  const p3 = useDisplayP3(gl), draw = program(gl, AIRCRAFT_SHADER, PLANE_VERTEX_SHADER, ["aPos", "aFrom", "aTo", "aMeta"]);
-  if (!draw) return null;
+  const p3 = useDisplayP3(gl), draw = program(gl, AIRCRAFT_SHADER, PLANE_VERTEX_SHADER, ["aPos", "aFrom", "aTo", "aMeta"]), meshes = glMeshes(gl);
+  if (!draw || !meshes) return null;
   gl.useProgram(draw);
   gl.uniform1i(draw.u.uPlanes, 0);
   gl.uniform1i(draw.u.uP3, p3 ? 1 : 0);
@@ -212,17 +238,18 @@ export function makePlanes() {
     if (!list.length && !shown) return;
     shown = list.length > 0;
     mark(gl, "aircraft");
+    if (list.length) {
+      const anew = packVehicles(pack, list.map((e) => ({ e })), null);
+      gl.activeTexture(gl.TEXTURE0);
+      uploadPack(gl, pack, anew, meshes);
+    }
     gl.viewport(0, 0, width, height);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     if (list.length) {
-      if (packVehicles(pack, list.map((e) => ({ e })), null)) {
-        gl.activeTexture(gl.TEXTURE0);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pack.canvas);
-      }
       if (data.length < list.length * VEHICLE_FIELDS) data = new Float32Array(list.length * VEHICLE_FIELDS * 2);
       list.forEach((e, i) => {
-        data.set([e[1], e[2] + pack.y[pack.images.indexOf(e[0])], e[3], e[4], e[5], e[6], e[7], e[8], e.glow ? GLOW : 0, e.sunlit ?? 1], i * VEHICLE_FIELDS);
+        data.set([e[1], e[2] + rowOf(pack, e[0]), e[3], e[4], e[5], e[6], e[7], e[8], e.glow ? GLOW : 0, e.sunlit ?? 1], i * VEHICLE_FIELDS);
       });
       gl.useProgram(draw);
       gl.uniform2f(draw.u.uSize, width, height);
@@ -252,14 +279,15 @@ function splitVehicles(vehicles) {
  * Returns how many. */
 function smoothInstances(pack, vehicles, rail, data) {
   vehicles.forEach((v, n) => {
-    const e = v.e, onRail = e[0] === rail, sy = e[2] + (onRail ? 0 : pack.y[pack.images.indexOf(e[0])]);
+    const e = v.e, onRail = e[0] === rail, sy = e[2] + (onRail ? 0 : rowOf(pack, e[0]));
     const kind = v.glow || v.lit ? GLOW : onRail ? 1 : v.standing || v.over ? STANDING : 0;
     data.set([e[1], sy, e[3], e[4], e[5], e[6], e[7], e[8], kind, v.glow || v.over ? OVER_ALL : v.tx + v.ty + ORDER_BASE], n * VEHICLE_FIELDS);
   });
   return vehicles.length;
 }
 
-/* The ships' reflections (shipReflectionSprites() in ships.js), each
+/* The reflections of ships (shipReflectionSprites() in ships.js) and of
+ * the waterfront's buildings (waterfront.js), each
  * [sheet, sx, sy, sw, sh, x, y, glow], a cell of the reflections' sheet,
  * where it goes in sprite pixels from the canvas's corner, and how bright
  * its lit windows are (1 where not given), as instances
@@ -268,7 +296,7 @@ function smoothInstances(pack, vehicles, rail, data) {
  * `pack` (see packVehicles()). Returns how many. */
 function reflectionInstances(pack, sprites, border, data) {
   sprites.forEach((p, i) => {
-    const top = pack.y[pack.images.indexOf(p[0])];
+    const top = rowOf(pack, p[0]);
     data.set([p[1], top + p[2], p[3], p[4], p[5] + border, p[6] + border, p[3], p[4], p[7] ?? 1, 0], i * VEHICLE_FIELDS);
   });
   return sprites.length;
@@ -348,7 +376,8 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   /* After the triangle, which they are drawn with. */
   const skies = cloudKeys(gl, UNIT_CLOUDS);
-  if (!skies) return null;
+  const meshes = glMeshes(gl);
+  if (!skies || !meshes) return null;
 
   const n = world.size - 1;
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
@@ -673,30 +702,29 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     e.preventDefault();
     shader.lost = true;
   });
-  /* The images `pack` holds (see packVehicles()) onto texture unit `unit`. */
-  function uploadPack(unit, held) {
+  /* The images and models of `vehicles` (see packVehicles()), kept in `held`, onto texture unit `unit`. */
+  function packOnto(unit, held, vehicles, rail) {
+    const anew = packVehicles(held, vehicles, rail);
     if (!held.texture) {
       makeTexture(gl, unit, gl.NEAREST, gl.CLAMP_TO_EDGE);
       held.texture = true;
     }
     gl.activeTexture(gl.TEXTURE0 + unit);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, held.canvas);
+    uploadPack(gl, held, anew, meshes);
     gl.activeTexture(gl.TEXTURE0 + UNIT_GROUND);
   }
   /* The ships' reflections (see reflectionInstances()) and the roll's,
    * into the reflection layer, reflection.rect, for the sea shader. */
   function drawReflections(reflection, roll) {
     const rect = reflection.rect, border = -rect[0];
-    const layer = fullTarget(reflectHeld, UNIT_REFLECT, rect[2], rect[3], gl.RGBA8, gl.LINEAR);
+    const layer = fullTarget(reflectHeld, UNIT_REFLECT, rect[2], rect[3], gl.RGBA8, gl.LINEAR), sprites = reflection.sprites;
+    if (sprites.length) packOnto(UNIT_REFLECT_PACK, reflectPack, sprites.map((e) => ({ e })), null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, layer.fb);
     gl.viewport(0, 0, rect[2], rect[3]);
     gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    const sprites = reflection.sprites;
     if (sprites.length) {
-      const list = sprites.map((p) => ({ e: [p[0]] }));
-      if (packVehicles(reflectPack, list, null)) uploadPack(UNIT_REFLECT_PACK, reflectPack);
       if (vehicleData.length < sprites.length * VEHICLE_FIELDS) vehicleData = new Float32Array(sprites.length * VEHICLE_FIELDS * 2);
       const count = reflectionInstances(reflectPack, sprites, border, vehicleData);
       vehicleFrom(0);
@@ -789,6 +817,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     const landW = Math.ceil(canvas.width / scale) + 2, landH = Math.ceil(canvas.height / scale) + 2;
     const land = fullTarget(landHeld, UNIT_LAND, landW, landH);
     mark(gl, "vehicles");
+    if (vehicles?.length) packOnto(UNIT_VEHICLES, pack, vehicles, atlases[ATLAS_RAIL]);
     const layer = fullTarget(vehicleLayerHeld, UNIT_VEHICLE_LAYER, landW, landH);
     gl.bindFramebuffer(gl.FRAMEBUFFER, layer.fb);
     gl.viewport(0, 0, landW, landH);
@@ -796,7 +825,6 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     /* The shadows and the roll on this layer; the rest at full
      * resolution after the upscale (SMOOTH_VEHICLE_SHADER). */
     const split = splitVehicles(vehicles || []), moving = split.smooth;
-    if (vehicles?.length && packVehicles(pack, vehicles, atlases[ATLAS_RAIL])) uploadPack(UNIT_VEHICLES, pack);
     vehicles = split.layered;
     if (vehicles.length) {
       if (vehicleData.length < vehicles.length * VEHICLE_FIELDS) vehicleData = new Float32Array(vehicles.length * VEHICLE_FIELDS * 2);
@@ -917,7 +945,7 @@ const SURF_WAVES = 22;
 export const WATER_SETUP = {
   LOOP_SECONDS, WAVE_STEPS, CASCADES, SURF_WAVES, SPRITE_FIELDS,
   VEHICLE_FIELDS, splitVehicles, smoothInstances, initialSpectra, depthField, lowGround,
-  packVehicles, vehicleInstances, reflectionInstances, BALL_FIELDS, ORDER_BASE, PUFF_FIELDS,
+  packVehicles, rowOf, vehicleInstances, reflectionInstances, BALL_FIELDS, ORDER_BASE, PUFF_FIELDS,
 };
 export const WATER_GLSL = {
   spectrum: SPECTRUM_SHADER, fft: FFT_SHADER, sea: SEA_SHADER, composite: COMPOSITE_SHADER, upscale: UPSCALE_SHADER,

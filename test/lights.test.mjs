@@ -1,46 +1,46 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { blinkOn, shipLightSpots, topmost, wingtips } from "../assets/js/vehicles/lights.js";
+import { afterEach, beforeEach, test } from "node:test";
+import { setNight } from "../assets/js/page/settings.js";
+import { aircraftMethods } from "../assets/js/vehicles/aircraft.js";
+import { blinkOn, onPose } from "../assets/js/vehicles/lights.js";
+import { shipMethods } from "../assets/js/vehicles/ships.js";
 import { DIR_DELTA } from "../assets/js/world/map.js";
 
+/* A light's image is a canvas (lightSprite() in lights.js). */
+beforeEach(() => {
+  globalThis.document = { createElement: () => ({ getContext: () => ({ createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData() {} }) }) };
+});
+afterEach(() => { delete globalThis.document; });
+
+/* A viewport at scale 1 with the map's origin in the middle of its canvas. */
+const screen = { scale: 1, canvas: { width: 1000, height: 1000 }, originAt: () => [500, 500], origin: () => [500, 500], world: { pixelZ: () => 0 } };
+
 test("a ship's lights stay at its bow and stern as it turns", () => {
-  const plan = { half: 12, deck: 4 };
-  for (let d = 0; d < 8; d++) {
-    const [bow, stern] = shipLightSpots(plan, d), [back, front] = shipLightSpots(plan, (d + 4) % 8);
-    assert.deepEqual([bow, stern], [front, back], `turning round swaps bow and stern, Direction ${d}`);
-    assert.ok(Math.abs((bow[1] + stern[1]) / 2 - plan.deck) <= 0.5, "both at deck height");
-  }
-  const [e] = shipLightSpots(plan, 2);
-  assert.ok(Math.abs(Math.abs(e[0]) - Math.round(12 * 2 * Math.SQRT2)) <= 1 && e[1] === 4, "sailing E, across the screen");
-});
-
-test("an aircraft's first wingtip, where its red light goes, is on its left as seen from above, whichever way it flies", () => {
-  for (let d = 0; d < 8; d++) {
-    /* A cross-shaped aircraft, as RemapCoords() shows it: fuselage along
-     * its heading on screen, wings across it. */
-    const [dx, dy] = DIR_DELTA[d], size = 41, mid = 20;
-    const ahead = [2 * (dy - dx), dx + dy], across = [2 * (dx + dy), dx - dy];
-    const norm = (v) => { const n = Math.hypot(v[0], v[1]); return [v[0] / n, v[1] / n]; };
-    const f = norm(ahead), g = norm(across), data = new Uint8Array(size * size * 4);
-    for (let k = -12; k <= 12; k++) {
-      for (const v of [f, g]) data[(Math.round(mid + v[1] * k) * size + Math.round(mid + v[0] * k)) * 4 + 3] = 255;
+  for (let type = 0; type < 3; type++) {
+    for (let dir = 0; dir < 8; dir++) {
+      const view = { ...screen, ...shipMethods, ships: [{ type, dir, x: 0, y: 0, anchored: 1 }] };
+      setNight(true);
+      const [bow, stern] = view.navLights().map((e) => [e[5] + 1.5, e[6] + 1.5]), body = view.shipSprite(view.ships[0]);
+      setNight(false);
+      const [dx, dy] = DIR_DELTA[dir], ahead = [2 * (dy - dx), dx + dy], along = (bow[0] - stern[0]) * ahead[0] + (bow[1] - stern[1]) * ahead[1];
+      assert.ok(along > 0, `ship ${type}, Direction ${dir}: the first ahead`);
+      for (const [x, y] of [bow, stern]) assert.ok(onPose(body, x, y, 3), `ship ${type}, Direction ${dir}: on its hull`);
     }
-    const [left, right] = wingtips({ data, width: size }, 0, 0, size, size, d);
-    /* Screen rows run down: left of a heading has a negative cross product. */
-    const side = (p) => f[0] * (p[1] - mid) - f[1] * (p[0] - mid);
-    assert.ok(side(left) < 0 && side(right) > 0, `direction ${d}: left ${left}, right ${right}`);
   }
 });
 
-test("the helicopter's beacon goes on top of its body, in the middle of its topmost pixels", () => {
-  /* A 9 by 6 cell at (3, 2) of a 16 by 10 sheet: a body with a three pixel wide roof at row 1. */
-  const width = 16, data = new Uint8Array(width * 10 * 4);
-  const fill = (x, y) => { data[((2 + y) * width + 3 + x) * 4 + 3] = 255; };
-  for (let x = 3; x <= 5; x++) fill(x, 1);
-  for (let y = 2; y < 6; y++) for (let x = 0; x < 9; x++) fill(x, y);
-  fill(12, 0); /* Next door's pixel, outside the cell. */
-  assert.deepEqual(topmost({ data, width }, 3, 2, 9, 6), [4, 1]);
-  assert.equal(topmost({ data: new Uint8Array(width * 10 * 4), width }, 3, 2, 9, 6), null, "none on an empty cell");
+test("an aircraft's first wingtip light, the red one, is on its left as seen from above, whichever way it flies", () => {
+  for (let type = 0; type < 6; type++) {
+    for (let dir = 0; dir < 8; dir++) {
+      const view = { ...screen, ...aircraftMethods }, a = { type, dir, x: 0, y: 0, z: 0 }, e = view.aircraftSprite(a, 0, 0, 0, true);
+      let tips = [];
+      for (let phase = 0; phase < 1 && !tips.length; phase += 0.3) tips = view.wingtipLights({ ...a, blink: phase }, e);
+      const [left, right] = tips.map((l) => [l[5] + 1.5, l[6] + 1.5]), [dx, dy] = DIR_DELTA[dir], f = [2 * (dy - dx), dx + dy];
+      /* Screen rows run down: left of a heading has a negative cross product. */
+      assert.ok(f[0] * (left[1] - right[1]) - f[1] * (left[0] - right[0]) < 0, `type ${type}, Direction ${dir}: left ${left}, right ${right}`);
+      for (const [x, y] of [left, right]) assert.ok(onPose(e, x, y, 2), `type ${type}, Direction ${dir}: on its wing`);
+    }
+  }
 });
 
 test("lights blink, on for under half the time, each in its own phase", (t) => {

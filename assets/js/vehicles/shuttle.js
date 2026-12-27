@@ -13,8 +13,9 @@
  */
 import { HELIPORT_PAD } from "../world/heliport.js";
 import { RIG_PAD } from "../world/oilrigs.js";
-import { onSprite } from "./lights.js";
-import { CLIMB_SPEED, CRUISE_HEIGHT, FLY_SPEED, ROTOR_Z_OFFSET, directionOf, rotorFrame } from "./helicopter.js";
+import { onPose } from "./lights.js";
+import { SHADOW } from "./poses.js";
+import { CLIMB_SPEED, CRUISE_HEIGHT, FLY_SPEED, directionOf, leanHelicopter } from "./helicopter.js";
 
 export const shuttleMethods = {};
 
@@ -67,6 +68,12 @@ function towards(from, to, by) {
 shuttleMethods.updateShuttle = function (dt) {
   const k = this.shuttle;
   if (!k) return;
+  const { x, y } = k;
+  this.flyShuttle(k, dt);
+  leanHelicopter(k, x, y, dt);
+};
+
+shuttleMethods.flyShuttle = function (k, dt) {
   const cruise = this.world.pixelZ(k.x, k.y) + CRUISE_HEIGHT;
   if (k.phase === "wait") {
     k.wait -= dt;
@@ -116,23 +123,18 @@ function surface(world, k, x, y) {
 }
 
 /* It in view, as entries like vehicleSprites()' in viewport.js: { shadows,
- * among, over }, its body and rotor in `among`, to go among the buildings
+ * among, over }, itself in `among`, to go among the buildings
  * by depth, while it is low over a helipad, else in `over`. */
 shuttleMethods.shuttleSprites = function () {
   const k = this.shuttle, out = { shadows: [], among: [], over: [] };
-  if (!k || !this.helicopterSprites) return out;
+  if (!k) return out;
   const under = surface(this.world, k, k.x, k.y), gy = k.y - (k.z - under) / 8;
-  const shows = (e) => e[5] + e[7] >= 0 && e[6] + e[8] >= 0 && e[5] <= this.canvas.width && e[6] <= this.canvas.height;
-  const shadow = this.helicopterSprite(this.helicopterShadow, 0, k.dir, k.x, gy, surface(this.world, k, k.x, gy), k);
-  if (k.phase !== "wait" && shows(shadow)) out.shadows.push({ e: shadow, shadow: true });
+  const shadow = this.helicopterSprite(k, k.x, gy, surface(this.world, k, k.x, gy), SHADOW);
+  if (k.phase !== "wait" && shadow) out.shadows.push({ e: shadow, shadow: true });
   const low = k.phase !== "fly" && k.pads.some((p) => p[0] === k.x && p[1] === k.y && k.z - p[2] < PAD_LOW);
-  const p = this.nearCamera(k.x, k.y);
-  [this.helicopterSprite(this.helicopterSprites, 0, k.dir, k.x, k.y, k.z, k),
-    this.helicopterSprite(this.helicopterSprites, 1, rotorTurns(k) ? rotorFrame(k.time) : 0, k.x, k.y, k.z + ROTOR_Z_OFFSET, k)].forEach((e) => {
-    if (!shows(e)) return;
-    if (low) out.among.push({ e, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: p[0] + p[1], standing: true });
-    else out.over.push({ e, over: true });
-  });
+  const p = this.nearCamera(k.x, k.y), e = this.helicopterSprite(k, k.x, k.y, k.z);
+  if (e && low) out.among.push({ e, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: p[0] + p[1], standing: true });
+  else if (e) out.over.push({ e, over: true });
   return out;
 };
 
@@ -142,10 +144,10 @@ shuttleMethods.shuttleMoving = function (sprites) {
 };
 
 /* Whether it is drawn at canvas pixel (px, py), give or take SHUTTLE_SLOP
- * sprite pixels; its rotor does not count. */
+ * sprite pixels. */
 const SHUTTLE_SLOP = 3;
 shuttleMethods.hitsShuttle = function (px, py) {
   const k = this.shuttle;
-  if (!k || !this.helicopterSprites) return false;
-  return onSprite(this.helicopterPixels, this.helicopterSprite(this.helicopterSprites, 0, k.dir, k.x, k.y, k.z, k), px, py, SHUTTLE_SLOP);
+  const e = k && this.helicopterSprite(k, k.x, k.y, k.z);
+  return !!e && onPose(e, px, py, SHUTTLE_SLOP);
 };

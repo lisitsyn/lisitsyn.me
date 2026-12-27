@@ -82,7 +82,8 @@ const UNFILTERABLE = { rgba32float: 1, r32float: 1 };
  * options: flipY (drawing to a canvas, see glsl.js), attributes (as for
  * gl.js's program()), vertexBuffers (WebGPU vertex buffer layouts),
  * unfilterable (names of textures it is given in formats that cannot be
- * filtered), blend (for every target). Resolves to null where it does
+ * filtered), blend (for every target), depth (the format of a depth
+ * buffer, for the nearest to cover the rest). Resolves to null where it does
  * not compile, with the error in console. */
 export function gpuProgram(gpu, fragment, vertex, formats, options) {
   options = options || {};
@@ -107,6 +108,7 @@ export function gpuProgram(gpu, fragment, vertex, formats, options) {
     vertex: { module, entryPoint: "vs_main", buffers: options.vertexBuffers || [] },
     fragment: { module, entryPoint: "fs_main", targets: formats.map((f) => options.blend ? { format: f, blend: options.blend } : { format: f }) },
     primitive: { topology: "triangle-list" },
+    ...(options.depth ? { depthStencil: { format: options.depth, depthWriteEnabled: true, depthCompare: "less" } } : {}),
   }).then((pipeline) => makeProgram(gpu, info, pipeline, bindLayout), (e) => {
     console.error(e, info.code);
     noteProblem(e);
@@ -151,9 +153,11 @@ function makeProgram(gpu, info, pipeline, bindLayout) {
     pass.draw(vertices || 3, instances || 1);
     pass.end();
   };
-  p.begin = function (encoder, targets, clear) {
+  /* As draw(), for draws of its own; `depth`, a view of the depth buffer, cleared, if it has one. */
+  p.begin = function (encoder, targets, clear, depth) {
     const pass = encoder.beginRenderPass({
       colorAttachments: targets.map((view, i) => clear ? { view, loadOp: "clear", storeOp: "store", clearValue: clear[i] } : { view, loadOp: "load", storeOp: "store" }),
+      ...(depth ? { depthStencilAttachment: { view: depth, depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: "discard" } } : {}),
     });
     pass.setPipeline(pipeline);
     return pass;

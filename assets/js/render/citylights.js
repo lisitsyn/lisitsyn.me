@@ -44,45 +44,6 @@ export const WINDOW_COLOURS = [[36, 40, 68], [48, 52, 84], [64, 64, 100], [80, 8
 const LAMP_HEIGHT = 7, LAMP_SPOT = [2, 2];
 export const LAMP_COLOURS = [[255, 240, 190], [255, 176, 64]];
 
-/* The windows of the cells in rows `rows` of sheet `image` (CELL_H pixels
- * high each) lit as the buildings' are at night (COMPOSITE_SHADER in
- * shaders/land.js): a canvas the size of the sheet holding only the
- * window pixels of `share` of the rooms, WINDOW_ROOM_PIXELS square, in
- * warm light, shaded as the glass was; for the ships' and the trains',
- * whose panes have more colours, `more`. */
-const WINDOW_LIT_SHARE = 0.9, WINDOW_ROOM_PIXELS = 2;
-export function litWindows(image, rows, cellH, share = WINDOW_LIT_SHARE, more = []) {
-  const c = document.createElement("canvas");
-  c.width = image.width;
-  c.height = image.height;
-  const ctx = c.getContext("2d", { willReadFrequently: true });
-  ctx.drawImage(image, 0, 0);
-  const key = {};
-  WINDOW_COLOURS.concat(more).forEach((w) => { key[(w[0] << 16) | (w[1] << 8) | w[2]] = true; });
-  const img = ctx.getImageData(0, 0, c.width, c.height), d = img.data;
-  for (let y = 0; y < c.height; y++) {
-    const lit = rows.includes(Math.floor(y / cellH));
-    for (let x = 0; x < c.width; x++) {
-      const p = (y * c.width + x) * 4;
-      if (!lit || d[p + 3] !== 255 || !key[(d[p] << 16) | (d[p + 1] << 8) | d[p + 2]]) {
-        d[p + 3] = 0;
-        continue;
-      }
-      const pick = roomPick(Math.floor(x / WINDOW_ROOM_PIXELS), Math.floor(y / WINDOW_ROOM_PIXELS));
-      if (pick >= share) {
-        d[p + 3] = 0;
-        continue;
-      }
-      const glass = (0.3 * d[p] + 0.3 * d[p + 1] + 0.4 * d[p + 2]) / 255, k = (0.75 + 0.6 * glass) * (0.85 + 0.3 * ((pick * 97) % 1));
-      d[p] = Math.min(255, Math.round(255 * k));
-      d[p + 1] = Math.min(255, Math.round(204 * k));
-      d[p + 2] = Math.min(255, Math.round(115 * k));
-    }
-  }
-  ctx.putImageData(img, 0, 0);
-  return c;
-}
-
 /* As the composite shader's roomPick(): a number from 0 to 1 for room (x, y). */
 function roomPick(x, y) {
   const v = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;

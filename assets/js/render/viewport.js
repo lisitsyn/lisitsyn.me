@@ -27,6 +27,7 @@ import { gullMethods } from "../extras/seagulls.js";
 import { trainMethods } from "../vehicles/trains.js";
 import { truckMethods } from "../vehicles/trucks.js";
 import { cityLightMethods } from "./citylights.js";
+import { canvasOf } from "./model.js";
 import { flareMethods } from "./flares.js";
 import { smokeMethods } from "./smoke.js";
 import { waterfrontMethods } from "./waterfront.js";
@@ -420,7 +421,7 @@ export class Viewport {
     vehicles.forEach((v) => {
       /* The Swiss roll's place (rollEntry()): the ground has it here. */
       if (!v.e) return;
-      ctx.drawImage(...v.e);
+      ctx.drawImage(...canvasOf(v.e));
       this.drawOccluders(v.tx, v.ty, v.e.slice(5));
     });
   }
@@ -446,7 +447,7 @@ export class Viewport {
     ctx.imageSmoothingEnabled = false;
     list.forEach((v) => {
       ctx.globalAlpha = v.shadow ? 0.25 : 1;
-      ctx.drawImage(...v.e);
+      ctx.drawImage(...canvasOf(v.e));
     });
     ctx.globalAlpha = 1;
   }
@@ -456,7 +457,7 @@ export class Viewport {
   drawVeiled(list) {
     const ctx = this.ctx, c = this.veilCanvas || (this.veilCanvas = document.createElement("canvas"));
     list.forEach((v) => {
-      const e = v.e, w = Math.ceil(e[7]), h = Math.ceil(e[8]);
+      const e = canvasOf(v.e), w = Math.ceil(e[7]), h = Math.ceil(e[8]);
       if (c.width < w) c.width = w;
       if (c.height < h) c.height = h;
       const g = c.getContext("2d");
@@ -477,7 +478,7 @@ export class Viewport {
   drawWindows(list) {
     const ctx = this.ctx, c = this.windowCanvas || (this.windowCanvas = document.createElement("canvas")), g = c.getContext("2d");
     list.forEach((v) => {
-      const e = v.e, w = Math.ceil(e[7]), h = Math.ceil(e[8]);
+      const e = canvasOf(v.e), w = Math.ceil(e[7]), h = Math.ceil(e[8]);
       if (c.width < w) c.width = w;
       if (c.height < h) c.height = h;
       g.setTransform(1, 0, 0, 1, 0, 0);

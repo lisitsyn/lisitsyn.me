@@ -13,11 +13,10 @@ import { DIAG, DIR_DELTA, GROUND_SEA } from "../world/map.js";
 import { Heap } from "../world/heap.js";
 import { RIG_W } from "../world/oilrigs.js";
 import { nextSpeed, speedBeforeTurn } from "./trucks.js";
-import { blinkOn, lightSprite, onSprite, sheetPixels, shipLightPlan, shipLightSpots } from "./lights.js";
+import { blinkOn, lightSprite, onPose } from "./lights.js";
+import { LIVE, REFLECTION, WINDOWS, endOf, facingOf, partOf, pixelOf, poseOf, poseSprite, seat, turnBetween, turnOfDir, easeTurn } from "./poses.js";
 import { SHOW_SHIPS, isOn } from "../page/settings.js";
 import { vehicleLit } from "../page/daylight.js";
-import { litWindows } from "../render/citylights.js";
-import { spriteIn } from "./sprites.js";
 
 export const shipMethods = {};
 
@@ -27,15 +26,17 @@ export const shipMethods = {};
  * round like OpenTTD's ships. It turns back only when cornered. Like the
  * road vehicles (speedBeforeTurn() in trucks.js), it speeds up on a long
  * straight course and slows for a turn, planning SHIP_PLAN tiles ahead. Per ship,
- * the OpenGFX views for Direction N..NW as [w, h, xoffs, yoffs]; printed
- * by tools/build_opengfx_ships.py. */
+ * a 3D model (shipmodels.js), the OpenGFX views it is modelled on for
+ * Direction N..NW as [w, h, xoffs, yoffs]; printed by
+ * tools/build_opengfx_ships.py. */
 const SHIP_VIEWS = [[[19,39,-8,-15],[56,32,-44,-1],[73,18,-35,-6],[56,33,-5,-2],[19,42,-8,-18],[56,33,-44,-4],[73,18,-37,-7],[56,31,-8,0]],[[19,51,-8,-19],[67,41,-62,-3],[86,22,-42,-9],[67,42,-5,-4],[19,53,-8,-25],[66,42,-60,-4],[86,22,-44,-10],[66,42,-3,-3]],[[16,32,-7,-15],[42,28,-44,2],[52,19,-24,-6],[42,25,2,3],[16,26,-7,-12],[42,25,-45,4],[52,19,-26,-8],[42,28,2,1]]];
-const SHIP_CELL_W = 96, SHIP_CELL_H = 56;
-/* The passenger ships, by row of the sheet, whose windows are lit at
+/* The passenger ships, by type, whose windows are lit at
  * night (shipWindows()). */
 const PASSENGER_SHIPS = [2];
-/* The view whose length is across the screen, sailing E, for lights.js. */
-const SHIP_LIGHT_VIEW = 2;
+/* A ship swings round to its Direction at TURN_SPEED radians a second, and
+ * TURN_HASTE a second faster for each radian it is off it; at anchor, at
+ * SWING_SPEED. */
+const TURN_SPEED = 0.6, TURN_HASTE = 0.5, SWING_SPEED = Math.PI / 10;
 const SHIP_SPEED = 12;               // world units per second, under a tile
 const SEA_TILES_PER_SHIP = 200, MAX_SHIPS = 40;
 const KEEP_COURSE = 0.75;            // chance to sail straight on when it can
@@ -455,7 +456,11 @@ function sailFor(w, k, port) {
   let route = ferryRoute(w, k.tx, k.ty, k.dir, port);
   if (k.docked > 0 || k.port?.ship === k) {
     const back = ferryRoute(w, k.tx, k.ty, (k.dir + 4) % 8, port);
-    if (length(back) < length(route)) route = back;
+    /* Swung round before it is seen to leave: there is no room to at the berth. */
+    if (length(back) < length(route)) {
+      route = back;
+      k.facing = undefined;
+    }
   }
   if (!route || !route.length) return false;
   port.coming = k;
@@ -478,114 +483,6 @@ function maybeSail(w, k, ports) {
   const free = ports.filter((p) => !p.ship && !p.coming && p.water === here).sort((a, b) => far(a) - far(b));
   return free.length > 0 && sailFor(w, k, free[0]);
 }
-
-/* Each view's reflection in calm water, all in one sheet laid out as
- * the ships' sheet, a row per type and a column per direction, in cells
- * SHIP_CELL_W wide and tall enough for the tallest view and its
- * reflection; as { sheet, cells }, cells[type][dir] the view's
- * [x, y, w, h] in the sheet, the sprite's top left at the cell's. A
- * point's reflection lies as far below the water under it as the point
- * is above it. The sprites hold no
- * depth, so the water under a pixel is guessed from the hull's outline:
- *
- *   - the near edge, in each column the lowest pixel, where the hull's
- *     near side meets the water;
- *   - the waterline's middle: the hull's footprint on the water is taken
- *     to be symmetric about its centre, which lies halfway between the
- *     bottoms of the outline's leftmost and rightmost columns (bow and
- *     stern, or the two sides when the ship is seen head on), so its far
- *     edge is the near edge turned round that centre.
- *
- * Pixels below the middle, the hull's near side, are mirrored about the
- * near edge; all others, the decks, superstructure, masts and cranes,
- * about the middle. Most of those land behind the hull, which is drawn
- * over its reflection, so, as seen from high above, only the hull's side
- * and what stands tall shows. Lower pixels are mirrored last, so they
- * cover what stands behind them. The reflection fades away from the
- * water.
- *
- * Seen head on (Direction N or S), the outline's leftmost and rightmost
- * columns are the two sides, which give no middle to mirror about; there
- * the reflection is cut HEAD_ON_REFLECTION pixels below the near end, as
- * the hull hides what stands behind that. */
-const HEAD_ON_REFLECTION = 9;
-/* Reflections reach this many times further below the water than the
- * ship stands above it, more than a calm mirror would, so that from high
- * above more of them shows past the hull. */
-const REFLECTION_STRETCH = 1.4;
-const DIR_N = 0, DIR_S = 4;
-function reflections(sprites) {
-  const sheet = document.createElement("canvas");
-  sheet.width = sprites.width;
-  sheet.height = sprites.height;
-  const sctx = sheet.getContext("2d", { willReadFrequently: true });
-  sctx.drawImage(sprites, 0, 0);
-  const cellH = Math.max(...SHIP_VIEWS.map((views) => Math.max(...views.map((v) => reflectionHeight(v[1])))));
-  const out = document.createElement("canvas");
-  out.width = SHIP_CELL_W * Math.max(...SHIP_VIEWS.map((views) => views.length));
-  out.height = cellH * SHIP_VIEWS.length;
-  const ctx = out.getContext("2d");
-  const cells = SHIP_VIEWS.map((views, type) => views.map((v, dir) => {
-    const w = v[0], h = v[1], src = sctx.getImageData(dir * SHIP_CELL_W, type * SHIP_CELL_H, w, h).data;
-    let top = [], bottom = [], left = -1, right = -1;
-    for (let x = 0; x < w; x++) {
-      top[x] = bottom[x] = -1;
-      for (let y = 0; y < h; y++) {
-        if (!src[(y * w + x) * 4 + 3]) continue;
-        if (top[x] < 0) top[x] = y;
-        bottom[x] = y;
-      }
-      if (bottom[x] >= 0) {
-        if (left < 0) left = x;
-        right = x;
-      }
-    }
-    const headOn = dir === DIR_N || dir === DIR_S;
-    const cx = (left + right) / 2, cy = (bottom[left] + bottom[right]) / 2, tall = Math.max(...bottom) - Math.min(...top.filter((t) => t >= 0)) + 1;
-    const height = reflectionHeight(h), img = ctx.createImageData(w, height), d = img.data;
-    for (let x = 0; x < w; x++) {
-      if (bottom[x] < 0) continue;
-      const across = bottom[Math.max(left, Math.min(right, Math.round(2 * cx - x)))];
-      const middle = across < 0 || headOn ? bottom[x] : Math.min(bottom[x], cy + (bottom[x] - across) / 2);
-      /* Each reflection row from the pixel it mirrors, the lower of the
-         * two candidates, mirrored about the near edge or the middle. */
-      const length = headOn ? HEAD_ON_REFLECTION : height;
-      for (let ry = bottom[x] + 1; ry < height && ry <= bottom[x] + length; ry++) {
-        let y = -1, water = 0;
-        [bottom[x], middle].forEach((wl) => {
-          const sy = Math.round(wl - (ry - 1 - wl) / REFLECTION_STRETCH);
-          if (sy > y && sy >= top[x] && (wl === middle ? sy <= middle : sy > middle) && src[(sy * w + x) * 4 + 3]) {
-            y = sy;
-            water = wl;
-          }
-        });
-        if (y < 0) continue;
-        const a = (y * w + x) * 4, b = (ry * w + x) * 4;
-        d[b] = src[a];
-        d[b + 1] = src[a + 1];
-        d[b + 2] = src[a + 2];
-        d[b + 3] = src[a + 3] * Math.max(0, 1 - 0.7 * (ry - water) / (headOn ? HEAD_ON_REFLECTION : tall * REFLECTION_STRETCH));
-      }
-    }
-    ctx.putImageData(img, dir * SHIP_CELL_W, type * cellH);
-    return [dir * SHIP_CELL_W, type * cellH, w, height];
-  }));
-  return { sheet: out, cells };
-}
-
-function reflectionHeight(h) {
-  return h + Math.ceil(h * REFLECTION_STRETCH) + 1;
-}
-
-/* What is drawn from the ships' sheet, before attachShips(). */
-shipMethods.attachShipSheets = function (sprites) {
-  this.shipSprites = sprites;
-  this.shipReflections = reflections(sprites);
-  this.shipWindowSheet = litWindows(sprites, PASSENGER_SHIPS, SHIP_CELL_H);
-  /* Where each type's lights go (lights.js), from its view sailing E. */
-  const pix = this.shipPixels = sheetPixels(sprites);
-  this.shipLightPlans = SHIP_VIEWS.map((views, type) => shipLightPlan(pix, SHIP_LIGHT_VIEW * SHIP_CELL_W, type * SHIP_CELL_H, views[SHIP_LIGHT_VIEW][0], views[SHIP_LIGHT_VIEW][1]));
-};
 
 shipMethods.attachShips = function () {
   const w = this.world, tiles = [];
@@ -811,6 +708,12 @@ function straightAhead(w, k) {
   return d;
 }
 
+/* Turn ship k, as it is drawn, towards its Direction for dt seconds. */
+function face(k, dt) {
+  const to = turnOfDir(k.dir), off = k.facing === undefined ? 0 : Math.abs(turnBetween(k.facing, to));
+  k.facing = easeTurn(k.facing, to, (k.anchored > 0 ? SWING_SPEED : TURN_SPEED + TURN_HASTE * off) * dt);
+}
+
 shipMethods.updateShips = function (dt) {
   const w = this.world, ships = this.ships, period = (w.size - 1) * 16, anchorages = this.anchorages;
   const now = this.shipTime = (this.shipTime || 0) + dt;
@@ -824,6 +727,7 @@ shipMethods.updateShips = function (dt) {
   const wind = this.shipWind;
   this.ships.forEach((k) => {
     if (k.dir < 0) return;
+    face(k, dt);
     if (k.anchored > 0) return lieAtAnchor(w, k, dt, wind, now);
     if (k.port && k.port.ship === k) return lieAtPort(w, k, dt);
     /* Stopped for a ship ahead: wait, then turn round; one bound
@@ -886,86 +790,89 @@ shipMethods.updateShips = function (dt) {
 
 /* OpenGFX puts a ship's position at its stern, the hull reaching out
  * ahead, so turning swung it round there and its middle jumped some 20
- * pixels at each turn. Ships are drawn with the middle of their view on
- * their position instead, so a turn turns them where they are; raised
- * by SHIP_RISE[type], the middle of all its views' offsets on average,
- * so they sit as high as before. */
-const SHIP_RISE = SHIP_VIEWS.map((views) => views.reduce((sum, v) => sum + v[3] + v[1] / 2, 0) / views.length);
+ * pixels at each turn. Ships are drawn with their middle on their position
+ * instead, so a turn turns them where they are; raised by the middle of
+ * all its views' offsets on average, so they sit as high as before. */
+const seatOf = seat("ship", 0, SHIP_VIEWS.map((views) => {
+  const rise = views.reduce((sum, v) => sum + v[3] + v[1] / 2, 0) / views.length;
+  return views.map((v) => [v[0], v[1], -v[0] / 2, rise - v[1] / 2]);
+}), true);
 
-/* Where ship k's sprite goes on the canvas, [x, y], at its copy nearest
- * the camera. */
-shipMethods.shipAt = function (k) {
-  const s = this.scale, o = this.originAt(k.x, k.y), v = SHIP_VIEWS[k.type][k.dir];
-  /* To the screen pixel, so it glides (SMOOTH_VEHICLE_SHADER in land.js). */
-  return [o[0] + Math.round(((k.y - k.x) * 2 - v[0] / 2) * s), o[1] + Math.round((k.x + k.y + SHIP_RISE[k.type] - v[1] / 2) * s)];
-};
-
-/* A ship's sprite as drawImage()'s arguments (see truckSprite()), or
- * null off screen. */
+/* A ship as poseSprite() has it, or null off screen. */
 shipMethods.shipSprite = function (k) {
   if (k.dir < 0) return null;
-  const s = this.scale, v = SHIP_VIEWS[k.type][k.dir];
-  return spriteIn(this, this.shipSprites, k.dir * SHIP_CELL_W, k.type * SHIP_CELL_H, v[0], v[1], [...this.shipAt(k), v[0] * s, v[1] * s]);
+  const turn = facingOf(k);
+  return poseSprite(this, k, poseOf("ship", k.type, turn), seatOf(k.type, turn), k.x, k.y, 0);
 };
 
 /* The ship drawn at canvas pixel (px, py), give or take SHIP_SLOP sprite
  * pixels, the one in front if several, or null. */
 const SHIP_SLOP = 2;
 shipMethods.shipOn = function (px, py) {
-  if (!this.shipSprites || !isOn(SHOW_SHIPS)) return null;
+  if (!isOn(SHOW_SHIPS)) return null;
   let front = null;
   this.ships.forEach((k) => {
     if (front && front.x + front.y >= k.x + k.y) return;
     const e = this.shipSprite(k);
-    if (e && onSprite(this.shipPixels, e, px, py, SHIP_SLOP)) front = k;
+    if (e && onPose(e, px, py, SHIP_SLOP)) front = k;
   });
   return front;
 };
 
-/* From dusk (vehicleLit() in page/daylight.js), the passenger ships' lit windows (litWindows() in
- * citylights.js), over their sprites, as bright as the buildings', as
- * drawImage()'s arguments marked glow. */
+/* From dusk (vehicleLit() in page/daylight.js), the passenger ships' lit
+ * windows (WINDOWS in poses.js), over them, as bright as the buildings',
+ * as drawImage()'s arguments marked glow. */
 shipMethods.shipWindows = function () {
-  if (!this.ships || !this.shipWindowSheet || !isOn(SHOW_SHIPS)) return [];
+  if (!this.ships || !isOn(SHOW_SHIPS)) return [];
   const out = [];
   this.ships.forEach((k, i) => {
     if (!PASSENGER_SHIPS.includes(k.type) || !vehicleLit(i)) return;
-    const e = this.shipSprite(k);
-    if (!e) return;
-    e[0] = this.shipWindowSheet;
+    const body = this.shipSprite(k);
+    if (!body) return;
+    const e = partOf(body, WINDOWS);
     e.glow = true;
     out.push(e);
   });
   return out;
 };
 
-/* From dusk, the red lights on the ships' bows and sterns (lights.js),
- * from the middle of their sprites (shipSprite()), while they blink on;
- * a ship at anchor's white, steady (ANCHOR_LIGHT). */
+/* Where each type's lights go on its model: on the middle line, SHIP_INSET
+ * of the way in from its bow and its stern, as high as the hull is there. */
+const SHIP_INSET = 0.08;
+const LIGHTS = SHIP_VIEWS.map((_, type) => [1, -1].map((side) => {
+  const [x, , z] = endOf("ship", type, [side, 0, 0.1]);
+  return [x * (1 - 2 * SHIP_INSET), 0, z];
+}));
+
+/* From dusk, the red lights on the ships' bows and sterns (LIGHTS), while
+ * they blink on; a ship at anchor's white, steady (ANCHOR_LIGHT). */
 shipMethods.navLights = function () {
-  if (!this.ships || !this.shipLightPlans || !isOn(SHOW_SHIPS)) return [];
-  const out = [], s = this.scale;
+  if (!this.ships || !isOn(SHOW_SHIPS)) return [];
+  const out = [];
   this.ships.forEach((k, i) => {
     if (!vehicleLit(i)) return;
-    const e = this.shipSprite(k), anchored = k.anchored > 0 || k.docked > 0;
-    if (!e || !(anchored || blinkOn(k.blink))) return;
-    const mx = e[5] + Math.round(e[3] / 2) * s, my = e[6] + Math.round(e[4] / 2) * s;
-    shipLightSpots(this.shipLightPlans[k.type], k.dir).forEach((p) => { out.push(lightSprite(p, mx, my, s, anchored ? ANCHOR_LIGHT : null)); });
+    const anchored = k.anchored > 0 || k.docked > 0, e = anchored || blinkOn(k.blink) ? this.shipSprite(k) : null;
+    if (!e) return;
+    LIGHTS[k.type].forEach((p) => { out.push(lightSprite(pixelOf(e, p), e[5], e[6], this.scale, anchored ? ANCHOR_LIGHT : null)); });
   });
   return out;
 };
 
-/* The ships' reflections in view of a screen w by h sprite pixels, as
- * [sheet, sx, sy, sw, sh, x, y]: the cell in the reflections' sheet and
- * where it goes, in sprite pixels (see reflectionLayer() in water.js). */
+/* The ships' reflections in view of a screen w by h sprite pixels, their
+ * models mirrored in the water (REFLECTION in poses.js), fading away from
+ * it, as [sheet, sx, sy, sw, sh, x, y], where each goes in sprite pixels
+ * (see reflectionLayer() in water.js). */
 shipMethods.shipReflectionSprites = function (w, h) {
-  const s = this.scale, out = [], sheet = this.shipReflections.sheet;
+  const out = [], s = this.scale;
   this.ships.forEach((k) => {
     if (k.dir < 0) return;
-    const c = this.shipReflections.cells[k.type][k.dir], at = this.shipAt(k);
-    const x = Math.floor(at[0] / s), y = Math.floor(at[1] / s);
-    if (x + c[2] < 0 || x > w || y + c[3] < 0 || y > h) return;
-    out.push([sheet, c[0], c[1], c[2], c[3], x, y]);
+    const turn = facingOf(k), pose = poseOf("ship", k.type, turn, { part: REFLECTION }), off = seatOf(k.type, turn), at = this.originAt(k.x, k.y);
+    /* Where shipSprite() has the ship, to the sprite pixel. */
+    const x = Math.floor(at[0] / s + (k.y - k.x) * 2 + off[0]) + pose.box[0], y = Math.floor(at[1] / s + k.x + k.y + off[1]) + pose.box[1];
+    if (x + pose.box[2] < 0 || x > w || y + pose.box[3] < 0 || y > h) return;
+    const p = [LIVE, 0, 0, pose.box[2], pose.box[3], x, y, 1];
+    p.pose = pose;
+    out.push(p);
   });
   return out;
 };

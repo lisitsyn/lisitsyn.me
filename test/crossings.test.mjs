@@ -22,7 +22,7 @@ afterEach(() => {
  * it, but no mail van (its sign needs a canvas). */
 function traffic(seed) {
   const w = new World(seed, TOWN_DATA), view = { ...trainMethods, ...truckMethods, world: w, updateMode() {} };
-  view.attachTrains(null);
+  view.attachTrains();
   const tiles = [];
   for (let t = 0; t < w.road.length; t++) if (w.road[t] && w.roadExits(t % w.size, Math.floor(t / w.size)).length) tiles.push(t);
   const counts = roadVehicleCounts(tiles.length);

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import { directionOf } from "../assets/js/vehicles/helicopter.js";
 import { DIR_DELTA } from "../assets/js/world/map.js";
 import { makeRandom } from "../assets/js/world/random.js";
+import { poseOf } from "../assets/js/vehicles/poses.js";
 import { AIRCRAFT_VIEW_BOXES, aircraftMethods, approachGeometry, crossesHold, dissolveAt, dissolvePoints, flyArrival, glideHeight, flyLanding, holdExit, holdTrack, holdingFix, takeoffClear, inboundStart, landingRoute, likelyClear, lowOverRunway, newArrival, runwayLeft, sequencePath, toTouchdown, turnInLanes } from "../assets/js/vehicles/aircraft.js";
 
 /* The same random numbers every run, so every test flies the same. */
@@ -22,7 +23,7 @@ const plane = { type: 0, dir: 2 };
 
 /* Where the plane's sprite goes, in canvas pixels, at world (x, 500, 100). */
 function leftAt(x, fine) {
-  return aircraftMethods.aircraftSprite.call(view, null, plane, x, 500, 100, fine)[5];
+  return aircraftMethods.aircraftSprite.call(view, plane, x, 500, 100, fine)[5];
 }
 
 test("a plane moves a canvas pixel at a time, not a sprite pixel", () => {
@@ -358,8 +359,7 @@ test("an aircraft going into the hangar breaks up into its pixels, which fly apa
 
 test("an aircraft vanishes at the hangar's door into points, which go out soon after", () => {
   const view = {
-    ...aircraftMethods, skyTime: 0, contrails: [], scale: 1, planes: {}, planePixels: { data: new Uint8Array(4 * 4 * 4).fill(255), width: 4 },
-    aircraftSprite: () => [{}, 0, 0, 4, 4, 0, 0, 4, 4], passCall() {},
+    ...aircraftMethods, skyTime: 0, contrails: [], scale: 1, canvas: { width: 9000, height: 9000 }, originAt: () => [4000, 0], passCall() {},
   };
   view.aircraft = [newArrival(geo, 0, 1600, 1600, 200, -1)];
   const a = view.aircraft[0];
@@ -372,7 +372,8 @@ test("an aircraft vanishes at the hangar's door into points, which go out soon a
       goneAt = [a.x - geo.ax, a.y - geo.ay];
       assert.equal(view.dissolves.length, 1, "its points set off");
       const drawn = view.landingSprites();
-      assert.equal(drawn.length, 16, "only its points drawn, not the aircraft");
+      assert.ok(drawn.length > 200, `only its points drawn, not the aircraft: ${drawn.length}`);
+      assert.ok(drawn.every((v) => v.e.pose && v.e.pixel), "each a pixel of it");
       assert.ok(drawn.every((v) => v.over && v.e[3] === 1 && v.e[4] === 1), "a pixel each, over the hangar");
     }
     assert.ok(t < 300);
@@ -641,10 +642,10 @@ test("an aircraft among the buildings has its wingtip lights right after it, beh
   const hadDocument = "document" in globalThis, realDocument = globalThis.document;
   globalThis.document = { createElement: () => ({ getContext: () => ({ createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData() {} }) }) };
   try {
-    const sprite = [{}, 0, 0, 4, 4, 100, 100, 8, 8];
+    const sprite = () => Object.assign([{}, 0, 0, 40, 40, 100, 100, 80, 80], { pose: poseOf("aircraft", 0, 0) });
     const view = {
-      ...aircraftMethods, scale: 2, planes: {}, planeTips: [[[[1, 1], [3, 1]], [[1, 1], [3, 1]], [[1, 1], [3, 1]], [[1, 1], [3, 1]], [[1, 1], [3, 1]], [[1, 1], [3, 1]], [[1, 1], [3, 1]], [[1, 1], [3, 1]]]],
-      aircraftSprite: () => sprite.slice(), nearCamera: (x, y) => [x, y], dissolveSprites: () => [],
+      ...aircraftMethods, scale: 2,
+      aircraftSprite: sprite, nearCamera: (x, y) => [x, y], dissolveSprites: () => [],
     };
     const taxiing = { geo, type: 0, dir: 2, x: geo.ax + 40, y: geo.ay + 60, z: geo.ground, ground: geo.ground, blink: onNow() };
     const flying = { geo, type: 0, dir: 2, x: geo.ax + 400, y: geo.ay + 60, z: geo.ground + 60, ground: geo.ground, blink: onNow() };

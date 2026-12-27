@@ -9,14 +9,15 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { DIR_DELTA, directionBySigns } from "../world/map.js";
+import { directionBySigns } from "../world/map.js";
 import { signCanvas } from "../extras/money.js";
 import { SHOW_ROAD_VEHICLES, isOn } from "../page/settings.js";
 import { beamStrength, vehicleLit } from "../page/daylight.js";
 import { MAX_HEADLIGHTS } from "../render/shaders/citylights.js";
 import { ROAD_DIRS } from "../world/towns.js";
-import { onSprite, sheetPixels } from "./lights.js";
+import { onPose } from "./lights.js";
 import { Nearby } from "./nearby.js";
+import { facingOf, poseOf, poseSprite, seat, steepness, turnOf, easeTurn, wayOf } from "./poses.js";
 import { spriteIn, spriteRect } from "./sprites.js";
 
 export const truckMethods = {};
@@ -28,7 +29,7 @@ export const truckMethods = {};
 export const MAIL_ADDRESS = "lisitsyn@hey.com", MAIL_URL = `mailto:${MAIL_ADDRESS}`;
 const MAIL_TRUCK = 0;                // row of the MPS Mail Truck in TRUCK_VIEWS
 const SIGN_FILL = "#548414";
-const SIGN_GAP = 2;                  // px above the truck
+const SIGN_RISE = 10;                // px above the road, over the truck
 
 /* Mail and goods trucks and buses of 1985 wander the roads: at each tile
  * a vehicle picks a random way on, never back unless the road ends. They
@@ -36,10 +37,15 @@ const SIGN_GAP = 2;                  // px above the truck
  * (see FOLLOW_LOOK), speed up on long straights and slow for turns (see
  * SPRINT_TILES), and round a tile's corner when turning,
  * the way OpenTTD's road vehicles follow _road_drive_data. Per
- * vehicle, trucks first, then buses, the OpenGFX views for Direction
- * N..NW as [w, h, xoffs, yoffs]; printed by tools/build_opengfx_trucks.py. */
+ * vehicle, trucks first, then buses, 3D models (roadmodels.js), the
+ * OpenGFX views they are modelled on for Direction N..NW as [w, h, xoffs,
+ * yoffs]; printed by tools/build_opengfx_trucks.py. */
 const TRUCK_VIEWS = [[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]],[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]],[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]],[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]],[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]],[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]]];
-const TRUCK_CELL_W = 32, TRUCK_CELL_H = 32;
+const seatOf = seat("road", 0, TRUCK_VIEWS);
+/* A vehicle turns to the way it moves by up to TURN_SPEED radians a second,
+ * and stands on the road as far as AXLE world units ahead and behind it,
+ * tilted STEEPEST radians at most. */
+const TURN_SPEED = 5, AXLE = 3, STEEPEST = 0.25;
 const TRUCK_SPEED = 24;              // world units per second, about 1.5 tiles
 const ROAD_TILES_PER_TRUCK = 3, MAX_TRUCKS = 96;
 const TRUCK_TYPES = 4, ROAD_TILES_PER_BUS = 6, MAX_BUSES = 48;
@@ -101,10 +107,6 @@ export const CYCLISTS = -1;               // the type of a group of cyclists
  * the road they are at: beside its houses they look too big. */
 const ROAD_SIZE = 0.75;
 
-function viewOf(k) {
-  return k.type === CYCLISTS ? CYCLIST_VIEWS[k.dir] : TRUCK_VIEWS[k.type][k.dir];
-}
-
 /* Direction (N..NW) of a world movement, by the signs of its steps; a
  * step less than DIAGONAL of the other counts as none, so a vehicle
  * shows a diagonal view only well into a turn. */
@@ -159,8 +161,7 @@ export function newTruck(w, t, type) {
   };
 }
 
-truckMethods.attachTrucks = function (sprites, cyclistSprites) {
-  this.truckSprites = sprites;
+truckMethods.attachTrucks = function (cyclistSprites) {
   this.cyclistSprites = cyclistSprites;
   const w = this.world, tiles = [];
   for (let t = 0; t < w.road.length; t++) {
@@ -388,6 +389,7 @@ truckMethods.updateTrucks = function (dt) {
         left = 0;
       }
     }
+    k.facing = easeTurn(k.facing, turnOf(motionOf(k)), TURN_SPEED * dt);
     /* Those after it see it where it is now. */
     places[i * PLACE_FIELDS] = k.x;
     places[i * PLACE_FIELDS + 1] = k.y;
@@ -395,31 +397,31 @@ truckMethods.updateTrucks = function (dt) {
   });
 };
 
-/* A truck's screen rectangle as [x, y, w, h]. */
-truckMethods.truckRect = function (k) {
-  const s = this.scale, view = viewOf(k).map((v) => Math.round(v * ROAD_SIZE * s) / s);
-  return spriteRect(this, k, view, k.x, k.y, this.world.pixelZ(k.x, k.y));
-};
-
-/* A truck's, bus's or cyclists' sprite as [image, sx, sy, sw, sh, dx,
- * dy, dw, dh], drawImage()'s arguments, or null off screen. */
+/* A truck or bus, turned as it is and tilted as the road under it, as
+ * poseSprite() has it, or the cyclists' sprite, as [image, sx, sy, sw, sh,
+ * dx, dy, dw, dh], drawImage()'s arguments, or null off screen. */
 truckMethods.truckSprite = function (k) {
-  const r = this.truckRect(k), v = viewOf(k);
-  if (k.type === CYCLISTS) return spriteIn(this, this.cyclistSprites, k.dir * CYCLIST_CELL_W, 0, v[0], v[1], r);
-  return spriteIn(this, this.truckSprites, k.dir * TRUCK_CELL_W, k.type * TRUCK_CELL_H, v[0], v[1], r);
+  const w = this.world, z = w.pixelZ(k.x, k.y), s = this.scale;
+  if (k.type === CYCLISTS) {
+    const v = CYCLIST_VIEWS[k.dir];
+    return spriteIn(this, this.cyclistSprites, k.dir * CYCLIST_CELL_W, 0, v[0], v[1], spriteRect(this, k, v.map((n) => Math.round(n * ROAD_SIZE * s) / s), k.x, k.y, z));
+  }
+  const turn = facingOf(k), way = wayOf(turn), ax = way[0] * AXLE, ay = way[1] * AXLE;
+  const slope = steepness(w.pixelZ(k.x + ax, k.y + ay) - w.pixelZ(k.x - ax, k.y - ay), 2 * AXLE);
+  const pose = poseOf("road", k.type, turn, { pitch: Math.max(-STEEPEST, Math.min(STEEPEST, slope)) });
+  return poseSprite(this, k, pose, seatOf(k.type, turn).map((v) => v * ROAD_SIZE), k.x, k.y, z, ROAD_SIZE);
 };
 
 /* The truck or bus drawn at canvas pixel (px, py), give or take TRUCK_SLOP
  * sprite pixels, the one in front if several, or null; not cyclists. */
 const TRUCK_SLOP = 2;
 truckMethods.truckAt = function (px, py) {
-  if (!this.truckSprites || !isOn(SHOW_ROAD_VEHICLES)) return null;
-  this.truckPixels ||= sheetPixels(this.truckSprites);
+  if (!isOn(SHOW_ROAD_VEHICLES)) return null;
   let front = null;
   this.trucks.forEach((k) => {
     if (k.type === CYCLISTS || (front && front.x + front.y >= k.x + k.y)) return;
     const e = this.truckSprite(k);
-    if (e && onSprite(this.truckPixels, e, px, py, TRUCK_SLOP)) front = k;
+    if (e && onPose(e, px, py, TRUCK_SLOP)) front = k;
   });
   return front;
 };
@@ -438,7 +440,7 @@ truckMethods.headlightUniforms = function () {
   if (this.trucks && isOn(SHOW_ROAD_VEHICLES)) {
     this.trucks.forEach((k, i) => {
       if (!vehicleLit(i)) return;
-      const d = DIR_DELTA[k.dir], len = Math.hypot(d[0], d[1]), dx = d[0] / len, dy = d[1] / len;
+      const [dx, dy] = wayOf(facingOf(k));
       lights.push([k.x + dx * HEADLIGHT_FRONT, k.y + dy * HEADLIGHT_FRONT, dx, dy, k.type === CYCLISTS ? CYCLIST_LIGHT : 1]);
     });
   }
@@ -462,8 +464,8 @@ truckMethods.headlightUniforms = function () {
 
 /* The mail truck's sign, centred above it. */
 truckMethods.mailSignRect = function () {
-  const s = this.scale, r = this.truckRect(this.mailTruck), c = this.mailSign;
-  return [Math.round(r[0] + (r[2] - c.width * s) / 2), r[1] - (c.height + SIGN_GAP) * s, c.width * s, c.height * s];
+  const k = this.mailTruck, c = this.mailSign;
+  return spriteRect(this, k, [c.width, c.height, -c.width / 2, -c.height - SIGN_RISE], k.x, k.y, this.world.pixelZ(k.x, k.y));
 };
 
 /* The sign, as an entry like vehicleSprites()' in viewport.js, or null:
@@ -478,5 +480,6 @@ truckMethods.mailSignSprite = function () {
 /* Is canvas pixel (px, py) on the mail truck or its sign? */
 truckMethods.hitsMailTruck = function (px, py) {
   if (!this.mailTruck || !isOn(SHOW_ROAD_VEHICLES)) return false;
-  return [this.truckRect(this.mailTruck), this.mailSignRect()].some((r) => px >= r[0] && py >= r[1] && px < r[0] + r[2] && py < r[1] + r[3]);
+  const e = this.truckSprite(this.mailTruck);
+  return [e ? e.slice(5) : [0, 0, 0, 0], this.mailSignRect()].some((r) => px >= r[0] && py >= r[1] && px < r[0] + r[2] && py < r[1] + r[3]);
 };

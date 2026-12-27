@@ -10,8 +10,8 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { DIR_DELTA } from "../world/map.js";
-import { lightSprite, sheetPixels, topmost } from "./lights.js";
-import { spriteRect } from "./sprites.js";
+import { lightSprite } from "./lights.js";
+import { HELICOPTER, SHADOW, endOf, facingOf, pixelOf, poseOf, poseSprite, seat, turnBetween, turnOf, easeTurn } from "./poses.js";
 import { clock } from "../page/browser.js";
 
 export const helicopterMethods = {};
@@ -19,16 +19,20 @@ export const helicopterMethods = {};
 /* The Tricario Helicopter, the one OpenTTD sells in 1985, flies in from
  * off screen, hovers down over the cat and hooks it on a rope, carries it
  * to a free spot in view, lowers it to the ground, where the cat says
- * MEOW in rising green text like the GMV (money.js), and flies off. Its
- * rotor is a separate sprite ROTOR_Z_OFFSET above it, turning through
- * three frames (aircraft_cmd.cpp HelicopterTickHandler()).
- * The OpenGFX views for Direction N..NW and the rotor frames as [w, h,
- * xoffs, yoffs]; printed by tools/build_opengfx_helicopter.py. */
+ * MEOW in rising green text like the GMV (money.js), and flies off. A 3D
+ * model (the last of aircraftmodels.js), its rotors turning ROTOR_SPEED
+ * radians a second. The OpenGFX views it is modelled on, without the
+ * rotor, for Direction N..NW as [w, h, xoffs, yoffs]; printed by
+ * tools/build_opengfx_helicopter.py. */
 const HELICOPTER_VIEWS = [[12,16,-7,-8],[24,14,-14,-5],[33,10,-21,-4],[28,18,-17,-9],[12,22,-6,-13],[25,19,-9,-11],[33,13,-16,-6],[28,14,-14,-7]];
-const ROTOR_VIEWS = [[22,10,-10,-3],[30,14,-14,-5],[30,14,-14,-5],[30,14,-14,-5]];
-const HELICOPTER_CELL_W = 40, HELICOPTER_CELL_H = 32;
-export const ROTOR_Z_OFFSET = 5;     // aircraft.h
-const ROTOR_FRAME_TIME = 0.05;       // seconds per rotor frame
+const seatOf = seat("aircraft", HELICOPTER, [HELICOPTER_VIEWS], true);
+const ROTOR_SPEED = 16;
+/* Its highest point, the tip of its tail fin, where its beacon goes. */
+const TOP = endOf("aircraft", HELICOPTER, [0, 0, 1]);
+/* It turns to the way it flies by up to TURN_SPEED radians a second,
+ * leaning into the turn by BANK radians for each of them, and flies NOSE_DOWN
+ * radians nose down at full speed, taking up either LEAN_RATE of the way a second. */
+const TURN_SPEED = 3, BANK = 0.12, NOSE_DOWN = 0.2, LEAN_RATE = 4;
 export const CRUISE_HEIGHT = 120;    // world units above the ground
 /* World units between the ground and the paws of a cat on the rope, so
  * the cat, nearly as tall as the rope is long, clears the ground and its
@@ -65,33 +69,25 @@ export function directionOf(dx, dy) {
   return best;
 }
 
-helicopterMethods.attachHelicopter = function (sprites) {
-  this.helicopterSprites = sprites;
-  /* A black silhouette for the shadow, as in aircraftMethods.attachAircraft(). */
-  const sil = document.createElement("canvas");
-  sil.width = sprites.width;
-  sil.height = sprites.height;
-  const c = sil.getContext("2d");
-  c.drawImage(sprites, 0, 0);
-  c.globalCompositeOperation = "source-in";
-  c.fillStyle = "#000";
-  c.fillRect(0, 0, sil.width, sil.height);
-  this.helicopterShadow = sil;
-  /* Where its beacon goes in each view: on top of its body (lights.js). */
-  const pix = this.helicopterPixels = sheetPixels(sprites);
-  this.helicopterBeacons = HELICOPTER_VIEWS.map((v, dir) => topmost(pix, dir * HELICOPTER_CELL_W, 0, v[0], v[1]));
-};
+/* Turn helicopter h and lean it as it is drawn, after it flew from
+ * (x, y) for dt seconds. */
+export function leanHelicopter(h, x, y, dt) {
+  if (dt <= 0) return;
+  const dx = h.x - x, dy = h.y - y, speed = Math.hypot(dx, dy) / dt, before = facingOf(h);
+  h.facing = speed > 1 ? easeTurn(before, turnOf([dx, dy]), TURN_SPEED * dt) : before;
+  const share = 1 - Math.exp(-LEAN_RATE * dt), bank = -BANK * turnBetween(before, h.facing) / dt, pitch = -NOSE_DOWN * Math.min(1, speed / FLY_SPEED);
+  h.bank = (h.bank ?? 0) + (bank - (h.bank ?? 0)) * share;
+  h.pitch = (h.pitch ?? 0) + (pitch - (h.pitch ?? 0)) * share;
+}
 
 /* The red anti-collision beacon on top of the body of the helicopter, and of the oil rigs' (shuttle.js), day and night,
  * flashing BEACON_ON of every BEACON_PERIOD seconds, as drawImage()'s
  * arguments marked glow (lightSprite() in lights.js). */
 const BEACON_PERIOD = 1, BEACON_ON = 0.15;
 helicopterMethods.helicopterLights = function () {
-  if (!this.helicopterBeacons || !beaconOn()) return [];
-  return [this.helicopter, this.shuttle].filter((h) => h && this.helicopterBeacons[h.dir]).map((h) => {
-    const e = this.helicopterSprite(this.helicopterSprites, 0, h.dir, h.x, h.y, h.z, h);
-    return lightSprite(this.helicopterBeacons[h.dir], e[5], e[6], this.scale);
-  });
+  if (!beaconOn()) return [];
+  return [this.helicopter, this.shuttle].map((h) => h && this.helicopterSprite(h, h.x, h.y, h.z)).filter(Boolean)
+    .map((e) => lightSprite(pixelOf(e, TOP), e[5], e[6], this.scale));
 };
 function beaconOn() {
   const t = clock() / 1000;
@@ -105,7 +101,7 @@ function beaconOn() {
  * back. Returns whether it went. */
 helicopterMethods.launchHelicopter = function (nearby) {
   const cat = this.cat, h = this.helicopter;
-  if (!cat || cat.z !== null || !this.helicopterSprites) return false;
+  if (!cat || cat.z !== null) return false;
   if (h && (h.piloted || h.carrying || h.steps.length > 1)) return false;
   /* Fly within the copy of the map in view (Viewport.prototype.period()). */
   let near = this.nearCamera(cat.x, cat.y);
@@ -168,8 +164,9 @@ helicopterMethods.offScreenReach = function () {
 };
 
 helicopterMethods.updateHelicopter = function (dt) {
-  let h = this.helicopter, w = this.world;
+  let h = this.helicopter;
   if (!h) return;
+  const x = h.x, y = h.y;
   h.time += dt;
   /* Flown by the visitor, it follows h.steps only while it hooks or
    * sets down the cat, and is steered between. */
@@ -210,6 +207,7 @@ helicopterMethods.updateHelicopter = function (dt) {
     if (!h.steps.length && !h.piloted) this.helicopter = h = null;
     else if (!h.steps.length) this.notifyPilot();
   }
+  if (h) leanHelicopter(h, x, y, dt);
   if (h?.carrying) {
     this.cat.x = h.x;
     this.cat.y = h.y;
@@ -218,18 +216,13 @@ helicopterMethods.updateHelicopter = function (dt) {
   if (h?.piloted) this.followHelicopter(dt);
 };
 
-/* A helicopter sprite or its shadow, as drawImage()'s arguments: row 0
- * the body in view `col`, row 1 the rotor in frame `col`, at world
- * (x, y, z), of helicopter `k`. */
-helicopterMethods.helicopterSprite = function (img, row, col, x, y, z, k = this.helicopter) {
-  const v = (row ? ROTOR_VIEWS : HELICOPTER_VIEWS)[col];
-  return [img, col * HELICOPTER_CELL_W, row * HELICOPTER_CELL_H, v[0], v[1], ...spriteRect(this, k, v, x, y, z)];
+/* Helicopter h at world (x, y, z), or its shadow (`part`), flat on the
+ * ground, as poseSprite() has it; null off screen. */
+helicopterMethods.helicopterSprite = function (h, x, y, z, part) {
+  const turn = facingOf(h), spin = h.time * ROTOR_SPEED % (2 * Math.PI);
+  const pose = poseOf("aircraft", HELICOPTER, turn, part === SHADOW ? { spin, part } : { spin, pitch: h.pitch, roll: h.bank });
+  return poseSprite(this, h, pose, seatOf(HELICOPTER, turn), x, y, z);
 };
-
-/* The frame a rotor that has turned for `time` seconds shows. */
-export function rotorFrame(time) {
-  return 1 + Math.floor(time / ROTOR_FRAME_TIME) % 3;
-}
 
 /* One pixel of the rope's colour, stretched along it. */
 let rope = null;
@@ -247,14 +240,13 @@ function ropePixel() {
 /* The helicopter, as entries like vehicleSprites()' in viewport.js:
  * its shadow and that of the cat it carries (shadow: true, see
  * drawSprites()), then, over everything
- * but aircraft (over: true), the cat it carries on a rope, its body and
- * its rotor. */
+ * but aircraft (over: true), the cat it carries on a rope, and itself. */
 helicopterMethods.helicopterSpriteList = function () {
   const h = this.helicopter, w = this.world;
   if (!h) return [];
   /* Shadow placement as in SetAircraftPosition(). */
   const gy = h.y - (h.z - w.pixelZ(h.x, h.y)) / 8;
-  const out = [{ e: this.helicopterSprite(this.helicopterShadow, 0, h.dir, h.x, gy, w.pixelZ(h.x, gy)), shadow: true }];
+  const out = [{ e: this.helicopterSprite(h, h.x, gy, w.pixelZ(h.x, gy), SHADOW), shadow: true }];
   const catShadow = h.carrying ? this.catShadowSprite() : null;
   if (catShadow) out.push({ e: catShadow, shadow: true });
   if (h.carrying) {
@@ -263,9 +255,8 @@ helicopterMethods.helicopterSpriteList = function () {
     out.push({ e: [ropePixel(), 0, 0, 1, 1, Math.round(r[0] + r[2] / 2 - s / 2), top, s, r[1] - top], over: true });
     if (cat) out.push({ e: cat, over: true });
   }
-  out.push({ e: this.helicopterSprite(this.helicopterSprites, 0, h.dir, h.x, h.y, h.z), over: true });
-  out.push({ e: this.helicopterSprite(this.helicopterSprites, 1, rotorFrame(h.time), h.x, h.y, h.z + ROTOR_Z_OFFSET), over: true });
-  return out;
+  out.push({ e: this.helicopterSprite(h, h.x, h.y, h.z), over: true });
+  return out.filter((v) => v.e);
 };
 
 /* The world direction, of length 1, that moves a point the way screen
@@ -276,12 +267,12 @@ export function screenToWorld(sx, sy) {
   return len ? [wx / len, wy / len] : [0, 0];
 }
 
-/* Is canvas pixel (px, py) on the helicopter's body, give or take HIT_SLOP? */
+/* Is canvas pixel (px, py) on the helicopter, give or take HIT_SLOP? */
 helicopterMethods.hitsHelicopter = function (px, py) {
   const h = this.helicopter;
-  if (!h || !this.helicopterSprites) return false;
-  const e = this.helicopterSprite(this.helicopterSprites, 0, h.dir, h.x, h.y, h.z), pad = HIT_SLOP * this.scale;
-  return px >= e[5] - pad && py >= e[6] - pad && px < e[5] + e[7] + pad && py < e[6] + e[8] + pad;
+  if (!h) return false;
+  const e = this.helicopterSprite(h, h.x, h.y, h.z), pad = HIT_SLOP * this.scale;
+  return !!e && px >= e[5] - pad && py >= e[6] - pad && px < e[5] + e[7] + pad && py < e[6] + e[8] + pad;
 };
 
 /* The visitor takes the controls: the helicopter stops its errand and

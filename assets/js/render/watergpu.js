@@ -23,6 +23,8 @@ import { WATER_GLSL, WATER_SETUP } from "./water.js";
 import { effectsOn } from "../page/settings.js";
 import { lightNow, roomsLitNow } from "../page/daylight.js";
 import { GLOW } from "./shaders/common.js";
+import { LIVE_SIZE, MESH_FIELDS, MESH_INSTANCE_FIELDS, MESH_NAMES, RAMPS, meshVertices } from "./meshes.js";
+import { MESH_ATTRIBUTES, MESH_INSTANCE_ATTRIBUTES, MESH_SHADER, MESH_VERTEX_SHADER } from "./shaders/meshes.js";
 import { GROUND_TEXEL, cityGlow, groundTexels } from "./citylights.js";
 import { showsP3 } from "../page/browser.js";
 
@@ -36,7 +38,7 @@ const PREMULTIPLIED = {
   alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha", operation: "add" },
 };
 const BLACK = [0, 0, 0, 1], CLEAR = [0, 0, 0, 0];
-const CANVAS_FORMAT = HDR_FORMAT;
+const CANVAS_FORMAT = HDR_FORMAT, DEPTH_FORMAT = "depth24plus";
 
 /* The clouds' key frames, as cloudKeys() in clouds.js makes them. */
 function gpuCloudKeys(gpu, mipmaps, shape, light) {
@@ -86,6 +88,16 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
     arrayStride: PUFF_FIELDS * 4, stepMode: "instance",
     attributes: [{ shaderLocation: 1, offset: 0, format: "float32x4" }, { shaderLocation: 2, offset: 16, format: "float32x2" }],
   }];
+  let slot = 0;
+  const meshBuffers = [[MESH_ATTRIBUTES, MESH_FIELDS, "vertex"], [MESH_INSTANCE_ATTRIBUTES, MESH_INSTANCE_FIELDS, "instance"]].map(([list, fields, stepMode]) => {
+    let offset = 0;
+    const attributes = list.map(([, size]) => {
+      const a = { shaderLocation: slot++, offset, format: `float32x${size}` };
+      offset += size * 4;
+      return a;
+    });
+    return { arrayStride: fields * 4, stepMode, attributes };
+  });
   const vehicleOptions = { attributes: ["aPos", "aFrom", "aTo", "aMeta"], vertexBuffers: vehicleBuffers };
   const ballOptions = { attributes: ["aPos", "aBall", "aTint"], vertexBuffers: ballBuffers };
   return Promise.all([
@@ -109,6 +121,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
     gpuProgram(gpu, G.aircraft, G.vehicleVertex, [CANVAS_FORMAT], vehicleOptions),
     gpuProgram(gpu, G.smoothVehicle, G.vehicleVertex, [CANVAS_FORMAT], {flipY: true, ...vehicleOptions}),
     gpuProgram(gpu, G.puff, G.puffVertex, [CANVAS_FORMAT], { blend: PREMULTIPLIED, attributes: ["aPos", "aPuff", "aLook"], vertexBuffers: puffBuffers }),
+    gpuProgram(gpu, MESH_SHADER, MESH_VERTEX_SHADER, ["rgba8unorm"], { attributes: MESH_NAMES, vertexBuffers: meshBuffers, depth: DEPTH_FORMAT }),
   ]).then((p) => {
     if (p.some((x) => !x)) return null;
     return build(p);
@@ -117,7 +130,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
   function build(p) {
     const sprite = p[0], coastRows = p[1], coastColumns = p[2], grass = p[3], spectrum = p[4], fft = p[5], fftLast = p[6];
     const sea = p[7], composite = p[8], shape = p[9], light = p[10], cloudDraw = p[11], upscale = p[12], vehicle = p[13];
-    const reflect = p[14], ballUp = p[15], ballDown = p[16], aircraft = p[17], smooth = p[18], puff = p[19];
+    const reflect = p[14], ballUp = p[15], ballDown = p[16], aircraft = p[17], smooth = p[18], puff = p[19], mesh = p[20];
     ballUp.set("uReflected", 0);
     ballDown.set("uReflected", 1);
     const skies = gpuCloudKeys(gpu, mipmaps, shape, light);
@@ -184,17 +197,38 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
       return held[name];
     }
     let drawnFor = null, noReflection = gpuTexture(gpu, 1, 1, "rgba8unorm", "linear", "clamp");
-    /* Images stacked for the GPU (see packVehicles() in water.js) and
+    /* Images and models stacked for the GPU (see packVehicles() in water.js) and
      * instances, the vehicles' and the reflections': made anew as they
      * grow. */
-    function packed(held, list) {
-      if (WATER_SETUP.packVehicles(held, list, atlases[ATLAS_RAIL]) || !held.tex) {
+    function packed(encoder, held, list) {
+      if (WATER_SETUP.packVehicles(held, list, atlases[ATLAS_RAIL])) {
         if (held.tex) held.tex.destroy();
         const c = held.canvas;
-        held.tex = gpuTexture(gpu, c ? c.width : 1, c ? c.height : 1, "rgba8unorm", "nearest", "clamp");
-        if (c) device.queue.copyExternalImageToTexture({ source: c }, { texture: held.tex.texture }, [c.width, c.height]);
+        held.tex = gpuTexture(gpu, held.width, held.height, "rgba8unorm", "nearest", "clamp");
+        device.queue.copyExternalImageToTexture({ source: c }, { texture: held.tex.texture }, [c.width, c.height]);
       }
+      drawMeshes(encoder, held);
       return held.tex;
+    }
+    /* The models `held` has laid out, into their cells of its texture, as
+     * glMeshes() in meshes.js draws them. */
+    const corners = meshVertices(), cornerBuffer = device.createBuffer({ size: corners.data.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(cornerBuffer, 0, corners.data);
+    const live = device.createTexture({ size: [LIVE_SIZE, LIVE_SIZE], format: "rgba8unorm", usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+    const liveView = live.createView(), liveDepth = device.createTexture({ size: [LIVE_SIZE, LIVE_SIZE], format: DEPTH_FORMAT, usage: GPUTextureUsage.RENDER_ATTACHMENT }).createView();
+    mesh.set("uSize", LIVE_SIZE, LIVE_SIZE).set("uRamps", RAMPS);
+    function drawMeshes(encoder, held) {
+      const laid = held.laid;
+      if (!laid.count) return;
+      const buffer = instances(held.models || (held.models = {}), laid.data.length).buffer;
+      device.queue.writeBuffer(buffer, 0, laid.data, 0, laid.count * MESH_INSTANCE_FIELDS);
+      const pass = mesh.begin(encoder, [liveView], [CLEAR], liveDepth);
+      pass.setBindGroup(0, mesh.bind({}));
+      pass.setVertexBuffer(0, cornerBuffer);
+      pass.setVertexBuffer(1, buffer);
+      laid.draws.forEach(([model, first, count]) => { pass.draw(corners.ranges[model][1], count, corners.ranges[model][0], first); });
+      pass.end();
+      encoder.copyTextureToTexture({ texture: live }, { texture: held.tex.texture, origin: [0, held.top] }, [LIVE_SIZE, laid.height]);
     }
     function instances(held, floats) {
       if (!held.data || held.data.length < floats) {
@@ -221,9 +255,9 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
     function drawReflections(encoder, reflection, roll) {
       const rect = reflection.rect, border = -rect[0], sprites = reflection.sprites;
       const layer = sized("reflect", rect[2], rect[3], "rgba8unorm", "linear");
+      const tex = sprites.length ? packed(encoder, reflectPack, sprites.map((e) => ({ e }))) : null;
       const pass = reflect.begin(encoder, [layer.target], [CLEAR]);
       if (sprites.length) {
-        const tex = packed(reflectPack, sprites.map((p) => ({ e: [p[0]] })));
         const rh = instances(reflectHeld, sprites.length * VEHICLE_FIELDS);
         const count = WATER_SETUP.reflectionInstances(reflectPack, sprites, border, rh.data);
         device.queue.writeBuffer(rh.buffer, 0, rh.data, 0, count * VEHICLE_FIELDS);
@@ -305,12 +339,12 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
       }
       if (!list.length && !planesShown) return;
       planesShown = list.length > 0;
+      const tex = list.length ? packed(encoder, planePack, list.map((e) => ({ e }))) : null;
       const pass = aircraft.begin(encoder, [planes.ctx.getCurrentTexture().createView()], [CLEAR]);
       if (list.length) {
-        const tex = packed(planePack, list.map((e) => ({ e })));
         const ph = instances(planeHeld, list.length * VEHICLE_FIELDS);
         list.forEach((e, i) => {
-          ph.data.set([e[1], e[2] + planePack.y[planePack.images.indexOf(e[0])], e[3], e[4], e[5], e[6], e[7], e[8], e.glow ? GLOW : 0, e.sunlit ?? 1], i * VEHICLE_FIELDS);
+          ph.data.set([e[1], e[2] + WATER_SETUP.rowOf(planePack, e[0]), e[3], e[4], e[5], e[6], e[7], e[8], e.glow ? GLOW : 0, e.sunlit ?? 1], i * VEHICLE_FIELDS);
         });
         device.queue.writeBuffer(ph.buffer, 0, ph.data, 0, list.length * VEHICLE_FIELDS);
         aircraft.set("uSize", width, height);
@@ -376,12 +410,11 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
       const landW = Math.ceil(width / scale) + 2, landH = Math.ceil(height / scale) + 2;
       const land = sized("land", landW, landH, "rgba16float", "nearest");
       /* The vehicles on a layer like the land's (see VEHICLE_SHADER in water.js). */
-      const layer = sized("vehicles", landW, landH, "rgba8unorm", "nearest");
+      const layer = sized("vehicles", landW, landH, "rgba8unorm", "nearest"), packTex = vehicles?.length ? packed(encoder, pack, vehicles) : null;
       const vpass = vehicle.begin(encoder, [layer.target], [CLEAR]);
       /* The shadows and the roll on this layer; the rest at full
        * resolution after the upscale (SMOOTH_VEHICLE_SHADER). */
       const split = WATER_SETUP.splitVehicles(vehicles || []), moving = split.smooth, rail = atlases[ATLAS_RAIL];
-      const packTex = vehicles?.length ? packed(pack, vehicles) : null;
       vehicles = split.layered;
       if (vehicles.length) {
         const vh = instances(vehicleHeld, vehicles.length * VEHICLE_FIELDS);
