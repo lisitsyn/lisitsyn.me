@@ -44,6 +44,20 @@ const PIERS = [[2731, 0, 4], [2732, 4, 0]];
 export const CRANE_TIPS = { 2731: [11, 0], 2732: [57, 0] };
 export const PIER_DECK = 8, LAMP_INSET = 2;
 
+/* For the docks' reflections (dockReflections() in waterfront.js), by
+ * sprite: the row where its front corner, at column 32, meets the sea, and
+ * what stands on its deck, as [first column, last, first row, last, look,
+ * foot]: only its pixels that look so (LOOKS there), and the row it stands
+ * on, or null for that of each column's lowest, for what is a box. */
+export const DOCK_MIRRORS = {
+  2727: { corner: 39, things: [[41, 46, 9, 22, "lamp", 22]] },
+  2728: { corner: 39, things: [[34, 47, 5, 16, "coloured", null], [19, 23, 10, 23, "lamp", 23]] },
+  2729: { corner: 39, things: [[20, 35, 0, 9, "coloured", null], [9, 18, 14, 20, "coloured", null], [41, 45, 10, 23, "lamp", 23]] },
+  2730: { corner: 41, things: [[25, 45, 0, 16, "coloured", null], [17, 22, 11, 24, "lamp", 24]] },
+  2731: { corner: 54, things: [[8, 21, 0, 27, "coloured", 32], [42, 56, 24, 37, "coloured", null], [31, 41, 36, 43, "coloured", null]] },
+  2732: { corner: 57, things: [[34, 60, 0, 26, "coloured", 32], [7, 19, 27, 40, "ungreen", null], [17, 31, 31, 45, "green", null]] },
+};
+
 /* Each town by the sea gets a dock on one of its quays (buildWaterfronts()
  * in towns.js) whose slope goes down to the sea: the nearest its centre
  * of those with the open sea, which ships keep to, within PORT_REACH tiles
