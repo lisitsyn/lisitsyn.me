@@ -618,12 +618,12 @@ export class Viewport {
         this.ctx.fillStyle = NIGHT_VEIL;
         this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
       }
-      /* What glows at night (town labels) again over the night. */
+      /* What glows at night, over the night. */
       this.drawSprites(flush);
       /* Aircraft on the runway over its lights, under the night as before. */
       if (flush.length) this.drawVeiled(vehicles.filter((v) => v.aircraft));
       this.drawWindows(vehicles.concat(lamps).filter((v) => v.windows));
-      this.drawSprites(lamps.filter((v) => !v.flush && !v.windows).concat(lights.map((e) => ({ e })), flying.over.filter((v) => v.glow)));
+      this.drawSprites(lamps.filter((v) => !v.flush && !v.windows).concat(lights.map((e) => ({ e }))));
       this.drawTexts();
     }
     this.drawAircraft();

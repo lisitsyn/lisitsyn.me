@@ -16,7 +16,6 @@
  */
 import { signCanvas } from "./money.js";
 import { makeRandom } from "../world/random.js";
-import { MODE_NIGHT, isOn } from "../page/settings.js";
 
 export const townNameMethods = {};
 
@@ -49,17 +48,16 @@ townNameMethods.attachTownNames = function () {
 };
 
 /* The labels in view, as entries like vehicleSprites()', over everything
- * (over: true); at night as bright as the money text (glow: true), left
- * out of the night (MODE_NIGHT in settings.js). */
+ * (over: true), and as dark at night as the mail truck's sign. */
 townNameMethods.townLabelSprites = function () {
   if (!this.townLabels) return [];
-  const w = this.world, s = this.scale, W = this.canvas.width, H = this.canvas.height, out = [], night = isOn(MODE_NIGHT);
+  const w = this.world, s = this.scale, W = this.canvas.width, H = this.canvas.height, out = [];
   w.towns.forEach((t, i) => {
     const c = this.townLabels[i], u = (t.y - t.x) * 32, v = (t.x + t.y) * 16 - w.tileHeight(t.x, t.y) * 8;
     const o = this.originAtScreen(u, v), dw = c.width * s, dh = c.height * s;
     const x = Math.round(o[0] + u * s - dw / 2), y = Math.round(o[1] + (v - LABEL_LIFT) * s - dh);
     if (x + dw < 0 || x > W || y + dh < 0 || y > H) return;
-    out.push({ e: [c, 0, 0, c.width, c.height, x, y, dw, dh], over: true, glow: night });
+    out.push({ e: [c, 0, 0, c.width, c.height, x, y, dw, dh], over: true });
   });
   return out;
 };
