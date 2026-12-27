@@ -160,7 +160,14 @@ void main() {
   }
   vec2 at = floor((gl_FragCoord.xy - uOrigin) / uScale);
   float d = texelFetch(uCoast, ivec2(gl_FragCoord.xy / uScale), 0).r * BEACH_REACH;
-  fragColor = beach(grassy ? cover(grass(grassColour(ground.rgb) * hillLight(at + 0.5), at, uPeriod), at, ivec2(gl_FragCoord.xy)) : vec3(0.0), grassy, at, d, uPeriod);
+  vec3 turf = vec3(0.0);
+  if (grassy) {
+    vec3 sprite, tone = hillTone(at + 0.5, sprite);
+    /* Without the hills lit smoothly the sprites' own light is kept. */
+    bool plain = isPlain(ground.rgb) && effect(EFFECT_GRASS) && effect(EFFECT_HILLS);
+    turf = cover(grass((plain ? plainGrass(at, uPeriod) : grassColour(ground.rgb) / sprite) * tone, at, uPeriod), at, ivec2(gl_FragCoord.xy));
+  }
+  fragColor = beach(turf, grassy, at, d, uPeriod);
   if (grassy && fragColor.a == 1.0) fragColor.a = GRASS_ALPHA;
   /* The sand's alpha is how far it is from the water; kept clear of
    * WINDOW_ALPHA, or the night would light it as a window. */

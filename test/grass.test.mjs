@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { markVerges } from "../assets/js/render/grass.js";
-import { MARK_B, MARK_R } from "../assets/js/render/shaders/grass.js";
+import { MARK_B, MARK_R, PLAIN } from "../assets/js/render/shaders/grass.js";
 import { TOWN_DATA } from "../assets/js/world/towndata.js";
 import { CROSSING_GROUND } from "../assets/js/world/rails.js";
 import { trackCells } from "../assets/js/world/track.js";
@@ -33,5 +33,5 @@ test("the green beside the track is marked as grass, the ballast's browns are no
   }) };
   markVerges(canvas, CROSSING_GROUND);
   assert.equal(seen.size, CROSSING_GROUND.length);
-  assert.deepEqual([...seen.values()][0], [MARK_R, 3, MARK_B, 255, 32, 24, 0, 255, 64, 112, 12, 0]);
+  assert.deepEqual([...seen.values()][0], [MARK_R, PLAIN + 3, MARK_B, 255, 32, 24, 0, 255, 64, 112, 12, 0]);
 });

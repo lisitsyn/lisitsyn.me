@@ -13,13 +13,13 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { CELL_H, CELL_W, ROW_GRASS, ROW_WATER } from "../world/map.js";
-import { GRASS_COLOURS, GUST_CELLS, GUST_SECONDS, MARK_B, MARK_R, WIND_TILES_PER_SECOND } from "./shaders/grass.js";
+import { GRASS_COLOURS, GUST_CELLS, GUST_SECONDS, MARK_B, MARK_R, PLAIN, WIND_TILES_PER_SECOND } from "./shaders/grass.js";
 
 /* Mark the grass in the grass, rough land, rocks and shore rows of
  * terrain atlas canvas c, in place. */
 export function markGrass(c) {
   for (let y = ROW_GRASS * CELL_H; y <= ROW_WATER * CELL_H; y += CELL_H) {
-    for (let x = 0; x < c.width; x += CELL_W) markCell(c, [x, y, CELL_W, CELL_H], GRASS_COLOURS);
+    for (let x = 0; x < c.width; x += CELL_W) markCell(c, [x, y, CELL_W, CELL_H], GRASS_COLOURS, y === ROW_GRASS * CELL_H);
   }
 }
 
@@ -29,12 +29,12 @@ export function markGrass(c) {
  * grass's colours too. */
 export function markVerges(c, cells) {
   const green = GRASS_COLOURS.map((g) => (g[1] > g[0] && g[1] > g[2] ? g : null));
-  cells.forEach((cell) => { markCell(c, cell, green); });
+  cells.forEach((cell) => { markCell(c, cell, green, true); });
 }
 
 /* Mark the pixels of `colours`, GRASS_COLOURS or null for those to leave,
- * in cell [x, y, w, h] of canvas c. */
-function markCell(c, [x, y, w, h], colours) {
+ * in cell [x, y, w, h] of canvas c, as plain grass or not. */
+function markCell(c, [x, y, w, h], colours, plain) {
   const key = {};
   colours.forEach((g, i) => { if (g) key[(g[0] << 16) | (g[1] << 8) | g[2]] = i + 1; });
   const ctx = c.getContext("2d");
@@ -43,7 +43,7 @@ function markCell(c, [x, y, w, h], colours) {
     const i = key[(d[p] << 16) | (d[p + 1] << 8) | d[p + 2]];
     if (!i || d[p + 3] === 0) continue;
     d[p] = MARK_R;
-    d[p + 1] = i;
+    d[p + 1] = plain ? PLAIN + i : i;
     d[p + 2] = MARK_B;
   }
   hideEdges(d, w, h);
@@ -56,7 +56,7 @@ function markCell(c, [x, y, w, h], colours) {
  * in, as in a mirror, where both are marked as grass. */
 const EDGE = 4;
 function hideEdges(d, w, h) {
-  const grassy = (p) => d[p] === MARK_R && d[p + 2] === MARK_B && d[p + 1] <= GRASS_COLOURS.length && d[p + 3] !== 0;
+  const grassy = (p) => d[p] === MARK_R && d[p + 2] === MARK_B && d[p + 1] % PLAIN <= GRASS_COLOURS.length && d[p + 3] !== 0;
   for (let y = 0; y < h; y++) {
     let from = 0, to = w - 1;
     while (from < w && d[(y * w + from) * 4 + 3] === 0) from++;

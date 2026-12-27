@@ -24,16 +24,32 @@ export const GRASS_COLOURS = [
   [128, 168, 44], [96, 60, 8], [128, 148, 92], [108, 176, 64],
 ];
 export const MARK_R = 255, MARK_B = 200;
+/* On the plain grass tiles, and beside tracks and roads, it is (255,
+ * PLAIN + i + 1, 200): the same picture on every tile makes a grid of
+ * its dots and blotches, so the shader paints that grass itself, in
+ * PLAIN_MIX, OpenGFX's level tile's colours as often as it has them,
+ * each PLAIN_CONTRAST as far from their mean. */
+export const PLAIN = 32;
+const PLAIN_CONTRAST = 0.6;
+const PLAIN_MIX = [[60, 88, 48, 5], [48, 96, 4, 4], [44, 68, 32, 3], [32, 80, 4, 2], [64, 112, 12, 1], [32, 72, 44, 1]]
+  .flatMap(([r, g, b, times]) => Array(times).fill([r, g, b]));
+const PLAIN_MEAN = [0, 1, 2].map((k) => PLAIN_MIX.reduce((sum, c) => sum + c[k] / PLAIN_MIX.length, 0));
 /* The ground's alpha where a crop grows (world/fields.js), for GRASS_SHADER
  * to light it as the hills are. */
 export const CROP_ALPHA = 0.6;
 
 /* Lush and dry patches two to six tiles across, and tufts two world units
  * (an eighth of a tile) apart, as cells per map period, so they repeat
- * with the map (mapCells() in map.js). Blades are BLADE_PX sprite pixels tall. */
+ * with the map (mapCells() in map.js). Blades are BLADE_PX sprite pixels
+ * tall, in columns that sway by up to BLADE_BEND pixels over
+ * BEND_CELLS, or they look woven. */
 const PATCH_CELLS = [mapCells(21), mapCells(61)];
-const TUFT_CELLS = mapCells(1016);
-const BLADE_PX = 3;
+/* The tufts' cells are turned by a slope of 1 in 2 against the tiles, or
+ * they line up with them, eight to a side, as stripes; that makes them
+ * 2.24 times as small as TUFT_CELLS says. */
+const TUFT_CELLS = mapCells(454);
+const BLADE_PX = 3, BLADE_BEND = 5;
+const BEND_CELLS = mapCells(508);
 /* The sun, as in the sea shader (sea.js): across the ground, toward it. */
 const SUN_XY = [-0.3009, -0.9537];
 
@@ -43,12 +59,15 @@ function vec3(c) { return `vec3(${c.map((v) => glslFloat(v / 255)).join(", ")})`
  * grassColour(c) for the OpenGFX colour of grass c, and grass(base, at,
  * period) for that grass with its surface at the sprite pixel `at` from
  * the map origin. */
-export const GRASS_GLSL = glsl`${glslConsts({ BLADE_PX, MARK_B, MARK_R, PATCH_CELLS, TUFT_CELLS }, { EFFECT_GRASS })}
+export const GRASS_GLSL = glsl`${glslConsts({ BEND_CELLS, BLADE_BEND, BLADE_PX, MARK_B, MARK_R, PATCH_CELLS, PLAIN, PLAIN_CONTRAST, TUFT_CELLS }, { EFFECT_GRASS })}
 const vec3 GRASS[${GRASS_COLOURS.length}] = vec3[](${GRASS_COLOURS.map(vec3).join(", ")});
+const vec3 PLAIN_MIX[${PLAIN_MIX.length}] = vec3[](${PLAIN_MIX.map(vec3).join(", ")});
 bool isGrass(vec3 c) {
   vec3 b = floor(c * 255.0 + 0.5);
-  return b.r == MARK_R && b.b == MARK_B && b.g >= 1.0 && b.g <= ${glslFloat(GRASS_COLOURS.length)};
+  float i = b.g > PLAIN ? b.g - PLAIN : b.g;
+  return b.r == MARK_R && b.b == MARK_B && i >= 1.0 && i <= ${glslFloat(GRASS_COLOURS.length)};
 }
+bool isPlain(vec3 c) { return c.g * 255.0 > PLAIN + 0.5; }
 uint grassHash(uvec2 v) {
   uint h = v.x * 1664525u ^ v.y * 22695477u;
   h = h * 747796405u + 2891336453u;
@@ -91,7 +110,13 @@ vec4 grassCells(vec2 p, float n) {
   return vec4(f1, f2, away);
 }
 vec3 grassColour(vec3 c) {
-  return GRASS[int(floor(c.g * 255.0 + 0.5)) - 1];
+  int i = int(floor(c.g * 255.0 + 0.5));
+  return GRASS[(i > int(PLAIN) ? i - int(PLAIN) : i) - 1];
+}
+/* The plain grass at sprite pixel at, as if level. */
+vec3 plainGrass(vec2 at, float period) {
+  int i = int(grassRandom(grassKey(at, period), 5u) * ${glslFloat(PLAIN_MIX.length)});
+  return mix(${vec3(PLAIN_MEAN)}, PLAIN_MIX[i], PLAIN_CONTRAST);
 }
 vec3 grass(vec3 base, vec2 at, float period) {
   if (!effect(EFFECT_GRASS)) return base;
@@ -103,15 +128,17 @@ vec3 grass(vec3 base, vec2 at, float period) {
   vec3 g = base * mix(vec3(0.86, 1.02, 0.84), vec3(1.16, 1.08, 0.72), smoothstep(-0.35, 0.35, dryness));
   /* Tufts, lying flat on the ground: lit on the side toward the sun,
    * in shadow in the gaps between them. */
-  vec4 tuft = grassCells(p * TUFT_CELLS, TUFT_CELLS);
-  float lit = dot(normalize(tuft.zw + 1e-4), vec2(${SUN_XY.map(glslFloat).join(", ")})) * smoothstep(0.05, 0.6, tuft.x);
+  vec4 tuft = grassCells(vec2(2.0 * p.x - p.y, p.x + 2.0 * p.y) * TUFT_CELLS, TUFT_CELLS);
+  vec2 side = vec2(2.0 * tuft.z + tuft.w, 2.0 * tuft.w - tuft.z);
+  float lit = dot(normalize(side + 1e-4), vec2(${SUN_XY.map(glslFloat).join(", ")})) * smoothstep(0.05, 0.6, tuft.x);
   float gap = smoothstep(0.0, 0.12, tuft.y - tuft.x);
   g *= (1.0 + 0.22 * lit) * mix(0.68, 1.0, gap);
   /* Blades: strokes BLADE_PX tall, staggered by column, each its own
    * shade with a lighter tip. */
-  float stagger = floor(grassRandom(grassKey(vec2(at.x, 0.0), period), 3u) * BLADE_PX);
+  float column = at.x + floor(BLADE_BEND * grassNoise(p * BEND_CELLS, BEND_CELLS) + 0.5);
+  float stagger = floor(grassRandom(grassKey(vec2(column, 0.0), period), 3u) * BLADE_PX);
   float row = mod(at.y + stagger, BLADE_PX);
-  float shade = grassRandom(grassKey(vec2(at.x, at.y - row), period), 1u);
+  float shade = grassRandom(grassKey(vec2(column, at.y - row), period), 1u);
   return g * (0.86 + 0.26 * shade + (row == 0.0 ? 0.08 : 0.0));
 }`;
 
@@ -146,9 +173,10 @@ const HILL_REACH = 12, HILL_CONTRAST = 1.6, HILL_TINT = 0.35;
 const FOLD_BLEND = 3;
 
 /* GLSL for the grass shader, given uHeight (each tile corner's height in
- * levels), uPeriod and EFFECTS_GLSL: hillLight(at), what each channel of the grass at
- * point `at` from the map origin, in sprite pixels, is multiplied by to light it
- * smoothly instead of as its sprite. Pass a pixel's centre: its corner lies on the
+ * levels), uPeriod and EFFECTS_GLSL: hillTone(at, sprite), what each
+ * channel of level grass at point `at` from the map origin, in sprite
+ * pixels, is multiplied by to light it smoothly; divided by `sprite`, what
+ * its sprite's is. Pass a pixel's centre: its corner lies on the
  * edge between two faces for the pixels along tile edges and folds, and the wrong
  * face's colour there shows as a line. */
 export const HILL_GLSL = glsl`${glslConsts({ FOLD_BLEND, HILL_CONTRAST, HILL_REACH, HILL_TINT }, { EFFECT_HILLS })}
@@ -232,10 +260,7 @@ vec3 hillTone(vec2 at, out vec3 sprite) {
   sprite = hillFaceColour(w, face) / level;
   return pow(shade, HILL_CONTRAST) * tint;
 }
-vec3 hillLight(vec2 at) {
-  vec3 sprite, tone = hillTone(at, sprite);
-  return tone / sprite;
-}`;
+`;
 
 /* The wind, for the trees to sway in (see treeWind() in
  * land.js): soft, round gusts a few tiles across, each swelling
