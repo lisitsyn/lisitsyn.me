@@ -59,6 +59,13 @@ const SHIP_REFLECTANCE = 0.45;
  * is gone by the next swell. */
 const LEG_SWELLS = 45, LEG_BREAKS = 0.9, LEG_RADIUS = 1.4, LEG_FOAM = 4, LEG_DRIFT = 1, LEG_WHITE = 0.45;
 
+/* The ships' wakes (shaders/wakes.js): their waves add to the sea's; where
+ * they break, they are foam WAKE_WHITE of the way to white at most, torn by
+ * the ripples. The water churned up behind a ship is full of fine bubbles,
+ * paler by CHURN_PALE, with foam CHURN_WHITE at most in it, and the waves
+ * in it down by CHURN_CALM. */
+const WAKE_WHITE = 0.8, CHURN_WHITE = 0.55, CHURN_PALE = 0.5, CHURN_CALM = 0.7;
+
 /* The sea shader. World x and y run down-right and down-left on screen, z up; the camera
  * looks along (-1, -1, -2), as screen y = x + y - z, about 55 degrees
  * down, as from an aircraft. Light is in linear units, tone-mapped and
@@ -81,7 +88,7 @@ function seaShader(slopes) {
   const wind = [Math.cos(WIND_ANGLE), Math.sin(WIND_ANGLE)];
   return glsl`#version 300 es
 precision highp float;
-${glslConsts({ CLOUD_GLOSS, CLOUD_SHADE, LEG_BREAKS, LEG_DRIFT, LEG_FOAM, LEG_RADIUS, LEG_SWELLS, LEG_WHITE, SEA_HIGHLIGHTS, SEA_PIVOT, SWELL_SHARPNESS, SWELL_SLOPE, SWELL_TILES }, { EFFECT_REFLECTIONS, EFFECT_WAVES })}
+${glslConsts({ CHURN_CALM, CHURN_PALE, CHURN_WHITE, CLOUD_GLOSS, CLOUD_SHADE, LEG_BREAKS, LEG_DRIFT, LEG_FOAM, LEG_RADIUS, LEG_SWELLS, LEG_WHITE, SEA_HIGHLIGHTS, SEA_PIVOT, SWELL_SHARPNESS, SWELL_SLOPE, SWELL_TILES, WAKE_WHITE }, { EFFECT_REFLECTIONS, EFFECT_WAVES })}
 uniform sampler2D uGround;
 uniform sampler2D uDepth;
 uniform vec2 uSize;
@@ -101,6 +108,9 @@ uniform float uCloudBlend;
 uniform vec2 uCloudDrift;
 uniform vec4 uReflectRect;
 uniform bool uReflectOn;
+/* The wakes' layer (WAKE_SHADER), a pixel of it to each of the sea's. */
+uniform sampler2D uWakes;
+uniform bool uWakesOn;
 /* The oil rigs (rigUniform() in oilrigs.js). */
 uniform vec4 uRigs[${MOST_RIGS}];
 out vec4 fragColor;
@@ -132,6 +142,8 @@ const vec3 SEABED = vec3(0.22, 0.20, 0.14);
 const vec3 FOAM = vec3(0.92, 0.93, 0.93);
 /* Sand and mud the surf stirs up, clouding the shallows. */
 const vec3 SILT = vec3(0.10, 0.095, 0.07);
+/* Water full of fine bubbles. */
+const vec3 BUBBLES = vec3(0.12, 0.19, 0.19);
 const float EXPOSURE = 1.25;
 /* Sprite pixels a reflection moves per unit of wave slope, how much
  * of a ship's light the water sends back, and the sprites' colours
@@ -290,7 +302,11 @@ ${cascadeSlopes()}
     slope -= SWELL_SLOPE * swell * rise * shape * sin(surf) * normalize(seaward + 1e-6);
   }
   float legs = legFoam(w);
-  if (shore || breaks || legs > 0.0) {
+  vec4 wake = vec4(0.0);
+  if (uWakesOn) wake = texelFetch(uWakes, ivec2(at / uSeaScale), 0);
+  wake.zw = min(wake.zw, vec2(1.0));
+  slope = slope * (1.0 - CHURN_CALM * wake.z) + wake.xy;
+  if (shore || breaks || legs > 0.0 || wake.z + wake.w > 0.0) {
     r1 = ripple(uv, vec3(${RIPPLE_OCTAVES[0].map(glslFloat).join(", ")}, 0.0));
     r2 = ripple(uv, vec3(${RIPPLE_OCTAVES[1].map(glslFloat).join(", ")}, 0.0));
     r3 = ripple(uv, vec3(${RIPPLE_OCTAVES[2].map(glslFloat).join(", ")}, 0.0));
@@ -313,6 +329,7 @@ ${cascadeSlopes()}
   vec3 through = exp(-2.0 * ATTENUATION * depth);
   vec3 seabed = SEABED * (1.0 + near * 0.3 * r3.x) * (1.0 + caustics * 0.6);
   vec3 below = light / PI * mix(mix(DEEP_WATER, seabed, through), SILT, 0.5 * exp(-tiles * 1.4));
+  below = mix(below, light / PI * BUBBLES, CHURN_PALE * wake.z * (0.85 + 0.3 * r1.x));
   below *= 1.0 - fresnel(cosView);
   /* The sky reflected. */
   vec3 r = reflect(-VIEW, n);
@@ -368,6 +385,8 @@ ${cascadeSlopes()}
   float torn = smoothstep(-0.05, 0.2, r2.x + r3.x * 0.8);
   foam = max(foam, smoothstep(2.6, 3.1, crest) * torn * open * 0.9);
   foam = max(foam, legs * LEG_WHITE * smoothstep(-0.2, 0.25, r2.x + r3.x * 0.8));
+  foam = max(foam, wake.w * WAKE_WHITE * smoothstep(-0.4, 0.2, r2.x + r3.x * 0.8));
+  foam = max(foam, wake.z * wake.z * CHURN_WHITE * smoothstep(-0.75, 0.55, r2.x + r3.x * 0.8 + r1.x * 0.5));
   if (!effect(EFFECT_WAVES)) foam = 0.0;
   c = mix(c, FOAM * light / PI, clamp(foam * (1.0 - calm), 0.0, 1.0));
   /* Tone-map the sun's glitter softly, and dither, so the dark sea's

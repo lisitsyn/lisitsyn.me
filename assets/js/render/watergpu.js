@@ -37,6 +37,11 @@ const PREMULTIPLIED = {
   color: { srcFactor: "one", dstFactor: "one-minus-src-alpha", operation: "add" },
   alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha", operation: "add" },
 };
+/* Adding up, for the wakes. */
+const ADDED = {
+  color: { srcFactor: "one", dstFactor: "one", operation: "add" },
+  alpha: { srcFactor: "one", dstFactor: "one", operation: "add" },
+};
 const BLACK = [0, 0, 0, 1], CLEAR = [0, 0, 0, 0];
 const CANVAS_FORMAT = HDR_FORMAT, DEPTH_FORMAT = "depth24plus";
 
@@ -122,6 +127,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
     gpuProgram(gpu, G.smoothVehicle, G.vehicleVertex, [CANVAS_FORMAT], {flipY: true, ...vehicleOptions}),
     gpuProgram(gpu, G.puff, G.puffVertex, [CANVAS_FORMAT], { blend: PREMULTIPLIED, attributes: ["aPos", "aPuff", "aLook"], vertexBuffers: puffBuffers }),
     gpuProgram(gpu, MESH_SHADER, MESH_VERTEX_SHADER, ["rgba8unorm"], { attributes: MESH_NAMES, vertexBuffers: meshBuffers, depth: DEPTH_FORMAT }),
+    gpuProgram(gpu, G.wake, G.wakeVertex, ["rgba16float"], { blend: ADDED, ...vehicleOptions }),
   ]).then((p) => {
     if (p.some((x) => !x)) return null;
     return build(p);
@@ -130,7 +136,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
   function build(p) {
     const sprite = p[0], coastRows = p[1], coastColumns = p[2], grass = p[3], spectrum = p[4], fft = p[5], fftLast = p[6];
     const sea = p[7], composite = p[8], shape = p[9], light = p[10], cloudDraw = p[11], upscale = p[12], vehicle = p[13];
-    const reflect = p[14], ballUp = p[15], ballDown = p[16], aircraft = p[17], smooth = p[18], puff = p[19], mesh = p[20];
+    const reflect = p[14], ballUp = p[15], ballDown = p[16], aircraft = p[17], smooth = p[18], puff = p[19], mesh = p[20], wake = p[21];
     ballUp.set("uReflected", 0);
     ballDown.set("uReflected", 1);
     const skies = gpuCloudKeys(gpu, mipmaps, shape, light);
@@ -238,7 +244,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
       }
       return held;
     }
-    let pack = {}, reflectPack = {}, planePack = {}, vehicleHeld = {}, smoothHeld = {}, reflectHeld = {}, planeHeld = {}, puffHeld = {}, planesShown = false;
+    let pack = {}, reflectPack = {}, planePack = {}, vehicleHeld = {}, smoothHeld = {}, reflectHeld = {}, planeHeld = {}, wakeHeld = {}, puffHeld = {}, planesShown = false;
     /* The Swiss roll's balls, upright and reflected, written when it moves. */
     const balls = [{ held: {}, data: null }, { held: {}, data: null }];
     function ballBuffer(i, data) {
@@ -273,6 +279,19 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
         pass.setVertexBuffer(0, ballBuffer(1, roll.reflected));
         pass.draw(6, roll.count);
       }
+      pass.end();
+      return layer;
+    }
+
+    /* The ships' wakes into the layer the sea shader reads (see drawWakes() in water.js). */
+    function drawWakes(encoder, wakes, w, h) {
+      const layer = sized("wakes", w, h, "rgba16float", "nearest"), wh = instances(wakeHeld, wakes.count * VEHICLE_FIELDS);
+      device.queue.writeBuffer(wh.buffer, 0, wakes.data, 0, wakes.count * VEHICLE_FIELDS);
+      wake.set("uSize", w, h);
+      const pass = wake.begin(encoder, [layer.target], [CLEAR]);
+      pass.setBindGroup(0, wake.bind({}));
+      pass.setVertexBuffer(0, wh.buffer);
+      pass.draw(6, wakes.count);
       pass.end();
       return layer;
     }
@@ -392,12 +411,13 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
         reflectTex = drawReflections(encoder, reflection, roll);
         sea.set("uReflectRect", reflection.rect);
       }
+      const wakes = skyData.wakes, wakeTex = wakes ? drawWakes(encoder, wakes, lw, lh) : noReflection;
       const surf = WATER_SETUP.SURF_WAVES * 2 * Math.PI * loop;
       sea.set("uLoop", loop).set("uWaveBlend", t - step).set("uSurf", surf).set("uCloudDrift", drift[0], drift[1]).set("uCloudBlend", keys.blend)
-        .set("uSize", width, height).set("uOrigin", origin[0], origin[1]).set("uScale", scale).set("uSeaScale", scale).set("uReflectOn", reflecting ? 1 : 0)
+        .set("uSize", width, height).set("uOrigin", origin[0], origin[1]).set("uScale", scale).set("uSeaScale", scale).set("uReflectOn", reflecting ? 1 : 0).set("uWakesOn", wakes ? 1 : 0)
         .set("uGroundGrid", low.grid).set("uGroundSize", low.w, low.h);
       setSky(sea, skyData);
-      const seaTextures = { uDepth: depth, uClouds: keys.now, uCloudsNext: keys.next, uGround: held.ground, uReflect: reflectTex };
+      const seaTextures = { uDepth: depth, uClouds: keys.now, uCloudsNext: keys.next, uGround: held.ground, uReflect: reflectTex, uWakes: wakeTex };
       cascades.forEach((c, i) => {
         seaTextures[`uWaves_${i}`] = c.waves[slots[0]];
         seaTextures[`uWavesNext_${i}`] = c.waves[slots[1]];

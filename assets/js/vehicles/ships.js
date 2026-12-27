@@ -17,6 +17,8 @@ import { blinkOn, lightSprite, onPose } from "./lights.js";
 import { LIVE, REFLECTION, WINDOWS, endOf, facingOf, partOf, pixelOf, poseOf, poseSprite, seat, turnBetween, turnOfDir, easeTurn } from "./poses.js";
 import { SHOW_SHIPS, isOn } from "../page/settings.js";
 import { vehicleLit } from "../page/daylight.js";
+import { VEHICLE_FIELDS } from "../render/shaders/vehicles.js";
+import { followWake, wakeInstances, wakeSpans } from "./wakes.js";
 
 export const shipMethods = {};
 
@@ -786,6 +788,7 @@ shipMethods.updateShips = function (dt) {
       }
     }
   });
+  this.ships.forEach((k) => { followWake(k, dt, period); });
 };
 
 /* OpenGFX puts a ship's position at its stern, the hull reaching out
@@ -856,6 +859,28 @@ shipMethods.navLights = function () {
     LIGHTS[k.type].forEach((p) => { out.push(lightSprite(pixelOf(e, p), e[5], e[6], this.scale, anchored ? ANCHOR_LIGHT : null)); });
   });
   return out;
+};
+
+/* Half of how long each type of ship is, in world units: its model is
+ * turned as wayOf() has it, 2 sqrt(2) sprite pixels to a world unit. */
+const HALF_LENGTH = SHIP_VIEWS.map((_, type) => endOf("ship", type, [1, 0, 0])[0] / (2 * Math.SQRT2));
+
+/* The ships' wakes (wakes.js) in view, for a layer a pixel per sprite
+ * pixel (WAKE_VERTEX_SHADER), as { data, count }, or null without any. */
+let wakeData = new Float32Array(0);
+shipMethods.shipWakes = function () {
+  if (!this.ships || !isOn(SHOW_SHIPS)) return null;
+  const s = this.scale, w = Math.ceil(this.canvas.width / s), h = Math.ceil(this.canvas.height / s);
+  const wakes = this.ships.map((k) => (k.dir < 0 ? [] : wakeSpans(k, HALF_LENGTH[k.type]))), most = wakes.reduce((sum, l) => sum + l.length, 0) * VEHICLE_FIELDS;
+  if (wakeData.length < most) wakeData = new Float32Array(most * 2);
+  let count = 0;
+  wakes.forEach((spans, i) => {
+    if (!spans.length) return;
+    /* Where shipSprite() has the ship. */
+    const k = this.ships[i], at = this.originAt(k.x, k.y), off = seatOf(k.type, facingOf(k)), ox = at[0] / s + off[0], oy = at[1] / s + off[1];
+    count = wakeInstances(spans, (p) => [ox + (p[1] - p[0]) * 2, oy + p[0] + p[1]], w, h, wakeData, count);
+  });
+  return count ? { data: wakeData, count } : null;
 };
 
 /* The ships' reflections in view of a screen w by h sprite pixels, their
