@@ -186,8 +186,9 @@ export function townLamps(world) {
  * tiles (AIRPORT_TILES across, from its north corner); so are the power
  * stations' (power.js) and the refineries' (refineries.js), POWER_FLOOD. */
 const LAMP_REACH = 18, LAMP_FALLOFF = 1.5, AIRPORT_FLOOD = 0.45, AIRPORT_TILES = 6, POWER_FLOOD = 0.35;
-/* How far a railway line's lamp reaches along the track. */
-const TRACK_REACH = 30;
+/* How far a railway line's lamp reaches along the track: less than half
+ * way to the next (TRACK_LAMP_EVERY), so it is dark between them. */
+const TRACK_REACH = 22;
 
 /* The ground texture of the shaders (uHeight): per tile corner, the
  * corners of the map's tiles but its last row and column (which are its

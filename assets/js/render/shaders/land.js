@@ -77,7 +77,7 @@ const HALO_RINGS = 3, HALO_STEP = 2.5, HALO_POINTS = 12, HALO_LIGHT = [0.42, 0.2
  * them: its colour times how much of it falls there, at most. */
 /* How bright the railway lines' lamps light the track, and how much of
  * that what is round it, the grass and the trees, gets. */
-const TRACK_LIGHT = 1.8, TRACK_SPILL = 0.12;
+const TRACK_LIGHT = 0.6, TRACK_SPILL = 0.12;
 const LAMP_LIGHT = [1.1, 0.74, 0.36], HEADLIGHT = [2.4, 2.3, 2.0];
 
 /* Grass, with its surface (grass.js) and what grows on it (cover.js), and beaches (beach.js), shaded
