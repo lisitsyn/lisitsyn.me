@@ -371,6 +371,25 @@ trainMethods.signalSprite = function (signal) {
   return spriteIn(this, this.atlases[ATLAS_RAIL], e[1], e[2], e[3], e[4], [o[0] + e[5] * s, o[1] + e[6] * s, e[3] * s, e[4] * s]);
 };
 
+/* The engine or car drawn at canvas pixel (px, py), give or take CAR_SLOP
+ * sprite pixels, or null: the one whose middle is nearest, as the sprites
+ * of a train's cars overlap. */
+const CAR_SLOP = 2;
+trainMethods.carAt = function (px, py) {
+  if (!this.trainSprites || !isOn(SHOW_TRAINS)) return null;
+  const pad = CAR_SLOP * this.scale;
+  let best = null, least = Infinity;
+  this.trains.forEach((train) => train.cars.forEach((k) => {
+    const e = this.carSprite(k);
+    if (!e || px < e[5] - pad || py < e[6] - pad || px >= e[5] + e[7] + pad || py >= e[6] + e[8] + pad) return;
+    const d = Math.hypot(px - e[5] - e[7] / 2, py - e[6] - e[8] / 2);
+    if (d >= least) return;
+    best = k;
+    least = d;
+  }));
+  return best;
+};
+
 /* One rail vehicle's sprite as drawImage()'s arguments (see truckSprite()
  * in trucks.js), or null when it is off screen. */
 trainMethods.carSprite = function (k) {

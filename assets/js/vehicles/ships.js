@@ -13,7 +13,7 @@ import { DIAG, DIR_DELTA, GROUND_SEA } from "../world/map.js";
 import { Heap } from "../world/heap.js";
 import { RIG_W } from "../world/oilrigs.js";
 import { nextSpeed, speedBeforeTurn } from "./trucks.js";
-import { blinkOn, lightSprite, sheetPixels, shipLightPlan, shipLightSpots } from "./lights.js";
+import { blinkOn, lightSprite, onSprite, sheetPixels, shipLightPlan, shipLightSpots } from "./lights.js";
 import { SHOW_SHIPS, isOn } from "../page/settings.js";
 import { vehicleLit } from "../page/daylight.js";
 import { litWindows } from "../render/citylights.js";
@@ -583,7 +583,7 @@ shipMethods.attachShipSheets = function (sprites) {
   this.shipReflections = reflections(sprites);
   this.shipWindowSheet = litWindows(sprites, PASSENGER_SHIPS, SHIP_CELL_H);
   /* Where each type's lights go (lights.js), from its view sailing E. */
-  const pix = sheetPixels(sprites);
+  const pix = this.shipPixels = sheetPixels(sprites);
   this.shipLightPlans = SHIP_VIEWS.map((views, type) => shipLightPlan(pix, SHIP_LIGHT_VIEW * SHIP_CELL_W, type * SHIP_CELL_H, views[SHIP_LIGHT_VIEW][0], views[SHIP_LIGHT_VIEW][1]));
 };
 
@@ -906,6 +906,20 @@ shipMethods.shipSprite = function (k) {
   if (k.dir < 0) return null;
   const s = this.scale, v = SHIP_VIEWS[k.type][k.dir];
   return spriteIn(this, this.shipSprites, k.dir * SHIP_CELL_W, k.type * SHIP_CELL_H, v[0], v[1], [...this.shipAt(k), v[0] * s, v[1] * s]);
+};
+
+/* The ship drawn at canvas pixel (px, py), give or take SHIP_SLOP sprite
+ * pixels, the one in front if several, or null. */
+const SHIP_SLOP = 2;
+shipMethods.shipOn = function (px, py) {
+  if (!this.shipSprites || !isOn(SHOW_SHIPS)) return null;
+  let front = null;
+  this.ships.forEach((k) => {
+    if (front && front.x + front.y >= k.x + k.y) return;
+    const e = this.shipSprite(k);
+    if (e && onSprite(this.shipPixels, e, px, py, SHIP_SLOP)) front = k;
+  });
+  return front;
 };
 
 /* From dusk (vehicleLit() in page/daylight.js), the passenger ships' lit windows (litWindows() in

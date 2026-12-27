@@ -13,6 +13,7 @@
  */
 import { HELIPORT_PAD } from "../world/heliport.js";
 import { RIG_PAD } from "../world/oilrigs.js";
+import { onSprite } from "./lights.js";
 import { CLIMB_SPEED, CRUISE_HEIGHT, FLY_SPEED, ROTOR_Z_OFFSET, directionOf, rotorFrame } from "./helicopter.js";
 
 export const shuttleMethods = {};
@@ -138,4 +139,13 @@ shuttleMethods.shuttleSprites = function () {
 /* Whether it is in view and moving, for the frame rate (frameMs() in viewport.js). */
 shuttleMethods.shuttleMoving = function (sprites) {
   return !!this.shuttle && rotorTurns(this.shuttle) && sprites.among.length + sprites.over.length > 0;
+};
+
+/* Whether it is drawn at canvas pixel (px, py), give or take SHUTTLE_SLOP
+ * sprite pixels; its rotor does not count. */
+const SHUTTLE_SLOP = 3;
+shuttleMethods.hitsShuttle = function (px, py) {
+  const k = this.shuttle;
+  if (!k || !this.helicopterSprites) return false;
+  return onSprite(this.helicopterPixels, this.helicopterSprite(this.helicopterSprites, 0, k.dir, k.x, k.y, k.z, k), px, py, SHUTTLE_SLOP);
 };

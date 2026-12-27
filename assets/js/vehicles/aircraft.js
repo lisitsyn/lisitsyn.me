@@ -16,7 +16,7 @@ import { CLOUD_MIDDLE, MAX_CONES, MAX_TRAILS, TRAIL_LIFE } from "../render/shade
 import { MAX_HEIGHT_LEVEL } from "../world/map.js";
 import { cabinSheet } from "./cabins.js";
 import { directionOf } from "./helicopter.js";
-import { NAV_GREEN, blinkOn, lightSprite, sheetPixels, wingtips } from "./lights.js";
+import { NAV_GREEN, blinkOn, lightSprite, onSprite, sheetPixels, wingtips } from "./lights.js";
 import { spriteIn, spriteRect } from "./sprites.js";
 import { MODE_NIGHT, NIGHT_VEIL, SHOW_AIRCRAFT, isOn } from "../page/settings.js";
 import { TEXT_HEIGHT, TEXT_RISE } from "../extras/money.js";
@@ -1658,6 +1658,21 @@ const CHART_FONT = '"OpenTTD Small"', CHART_TEXT = 12;
 
 aircraftMethods.toggleApproachChart = function () {
   this.approachChart = !this.approachChart;
+};
+
+/* The aircraft drawn at canvas pixel (px, py), the highest if several, or
+ * null: on its sprite, or within PLANE_SLOP sprite pixels of it, as much
+ * of a sprite's box is empty. */
+const PLANE_SLOP = 3;
+aircraftMethods.aircraftAt = function (px, py) {
+  if (!this.planes || !isOn(SHOW_AIRCRAFT)) return null;
+  let top = null;
+  this.aircraft.forEach((a) => {
+    if (a.gone || (top && top.z >= a.z)) return;
+    const e = this.aircraftSprite(this.planes, a, a.x, a.y, a.z, true);
+    if (e && onSprite(this.planePixels, e, px, py, PLANE_SLOP)) top = a;
+  });
+  return top;
 };
 
 /* Whether canvas pixel (px, py) is on the airport's ground. */

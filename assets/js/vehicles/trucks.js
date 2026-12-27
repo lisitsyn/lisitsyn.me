@@ -15,6 +15,7 @@ import { SHOW_ROAD_VEHICLES, isOn } from "../page/settings.js";
 import { beamStrength, vehicleLit } from "../page/daylight.js";
 import { MAX_HEADLIGHTS } from "../render/shaders/citylights.js";
 import { ROAD_DIRS } from "../world/towns.js";
+import { onSprite, sheetPixels } from "./lights.js";
 import { Nearby } from "./nearby.js";
 import { spriteIn, spriteRect } from "./sprites.js";
 
@@ -406,6 +407,21 @@ truckMethods.truckSprite = function (k) {
   const r = this.truckRect(k), v = viewOf(k);
   if (k.type === CYCLISTS) return spriteIn(this, this.cyclistSprites, k.dir * CYCLIST_CELL_W, 0, v[0], v[1], r);
   return spriteIn(this, this.truckSprites, k.dir * TRUCK_CELL_W, k.type * TRUCK_CELL_H, v[0], v[1], r);
+};
+
+/* The truck or bus drawn at canvas pixel (px, py), give or take TRUCK_SLOP
+ * sprite pixels, the one in front if several, or null; not cyclists. */
+const TRUCK_SLOP = 2;
+truckMethods.truckAt = function (px, py) {
+  if (!this.truckSprites || !isOn(SHOW_ROAD_VEHICLES)) return null;
+  this.truckPixels ||= sheetPixels(this.truckSprites);
+  let front = null;
+  this.trucks.forEach((k) => {
+    if (k.type === CYCLISTS || (front && front.x + front.y >= k.x + k.y)) return;
+    const e = this.truckSprite(k);
+    if (e && onSprite(this.truckPixels, e, px, py, TRUCK_SLOP)) front = k;
+  });
+  return front;
 };
 
 /* From dusk (vehicleLit() in page/daylight.js), the headlights of the road vehicles and trains' engines

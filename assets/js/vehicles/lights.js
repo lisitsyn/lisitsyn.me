@@ -89,6 +89,19 @@ export function sheetPixels(image) {
   return { data: ctx.getImageData(0, 0, c.width, c.height).data, width: c.width };
 }
 
+/* Whether the sprite drawn as `e` (drawImage()'s arguments) has an opaque
+ * pixel of its sheet's pixels `pix` within `slop` sprite pixels of canvas
+ * pixel (px, py). */
+export function onSprite(pix, e, px, py, slop) {
+  const x = Math.floor((px - e[5]) * e[3] / e[7]), y = Math.floor((py - e[6]) * e[4] / e[8]);
+  for (let j = Math.max(y - slop, 0); j <= Math.min(y + slop, e[4] - 1); j++) {
+    for (let i = Math.max(x - slop, 0); i <= Math.min(x + slop, e[3] - 1); i++) {
+      if (pix.data[((e[2] + j) * pix.width + e[1] + i) * 4 + 3] > 128) return true;
+    }
+  }
+  return false;
+}
+
 /* The opaque pixels of the w by h cell at (sx, sy), as [x, y] in it. */
 function opaque(pix, sx, sy, w, h) {
   const out = [];

@@ -1,0 +1,144 @@
+/*
+ * The vehicle window (#vehicle): a press on a train's engine or car, a
+ * truck, a bus, a ship, an aircraft or the helicopter to the oil rigs
+ * (main.js) opens it beside the press, showing that vehicle's model (render/model.js) as it
+ * was on the map. Dragging the model, or the arrow keys, turn it.
+ *
+ * Part of the OpenTTD-style map on the home page; see main.js.
+ *
+ * This file is free software; you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free Software
+ * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+ */
+import { windowHeight, windowWidth } from "./browser.js";
+import { drawModel, modelRadius } from "../render/model.js";
+import { AIRCRAFT } from "../vehicles/aircraftmodels.js";
+import { ROAD_VEHICLES } from "../vehicles/roadmodels.js";
+import { SHIPS } from "../vehicles/shipmodels.js";
+import { TRAINS } from "../vehicles/trainmodels.js";
+
+/* By kind of vehicle: the models, and by type (the rows of their sprites) the
+ * names OpenTTD gives them; the canvas's width and height, 320 CSS pixels
+ * wide on screen (main.css); and the lowest it is seen from, as only the
+ * aircraft have an underside. The helicopter is the last aircraft. */
+const KINDS = {
+  train: { set: TRAINS, names: ["UU '37'", "Floss '47'", "Passenger Carriage", "Mail Van", "Goods Van"], size: [80, 60], lowest: 0 },
+  road: {
+    set: ROAD_VEHICLES, size: [80, 60], lowest: 0,
+    names: ["MPS Mail Truck", "Reynard Mail Truck", "Balogh Goods Truck", "Craighead Goods Truck", "MPS Regal Bus", "Hereford Leopard Bus"],
+  },
+  ship: { set: SHIPS, names: ["MPS Oil Tanker", "Yate Cargo Ship", "MPS Passenger Ferry"], size: [160, 120], lowest: 0 },
+  aircraft: {
+    set: AIRCRAFT, size: [160, 120], lowest: -Math.PI / 2,
+    names: ["Yate Aerospace YAe46", "Dinger 100", "Luckett LB-11", "Darwin 400", "Darwin 300", "Yate Haugan", "Tricario Helicopter"],
+  },
+};
+export const HELICOPTER = 6;
+const ROOM = 3;                      // canvas pixels left free around a model
+const MAX_ZOOM = { train: 2, road: 2, ship: 2.5, aircraft: 2.5 };
+const MAP_TILT = Math.PI / 6;        // how high the map is seen from
+const MAX_TILT = Math.PI / 2;        // straight down
+const DRAG_TURN = 0.012;             // radians to a CSS pixel dragged
+const KEY_TURN = Math.PI / 16;
+const KEYS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+const GAP = 24, MARGIN = 8;          // CSS pixels from the press, and from the screen's edges
+
+/* How far a vehicle going `way`, a world vector, is turned on screen: 0
+ * going right, a quarter turn going up. World x runs down to the left and
+ * y down to the right (RemapCoords()). */
+export function turnOf(way) {
+  return Math.atan2(-(way[0] + way[1]), way[1] - way[0]);
+}
+
+/* Canvas pixels to a sprite pixel: as many as keep all of the model in the
+ * window whichever way it turns, up to MAX_ZOOM. */
+export function zoomOf(kind, type) {
+  const { set, size } = KINDS[kind];
+  return Math.min((size[1] / 2 - ROOM) / modelRadius(set, type), MAX_ZOOM[kind]);
+}
+
+/* The window `win`; returns { show }: show(vehicle, x, y) opens it on
+ * `vehicle`, { kind, type, way }, its kind (KINDS), its type and the world
+ * vector it goes along, pressed at (x, y) in CSS pixels; if it is open
+ * already, it stays where it is. */
+export function attachVehicleWindow(win) {
+  if (!win) return null;
+  const canvas = win.querySelector("canvas"), title = win.querySelector("h2");
+  const ctx = canvas.getContext("2d");
+  const statusbar = document.getElementById("statusbar");
+  let image = null, kind = KINDS.train, type = 0, zoom = 1, turn = 0, tilt = MAP_TILT, held = null;
+
+  function draw() {
+    drawModel(image, kind.set, type, turn, tilt, zoom);
+    ctx.putImageData(image, 0, 0);
+  }
+  function rotate(by, up) {
+    turn = (turn + by) % (2 * Math.PI);
+    tilt = Math.min(Math.max(tilt + up, kind.lowest), MAX_TILT);
+    draw();
+  }
+  function close() { win.hidden = true; }
+  /* On screen, above the status bar. */
+  function moveTo(left, top) {
+    const right = windowWidth() - win.offsetWidth - MARGIN;
+    const bottom = windowHeight() - (statusbar ? statusbar.offsetHeight : 0) - win.offsetHeight - MARGIN;
+    win.style.left = `${Math.round(Math.max(Math.min(left, right), MARGIN))}px`;
+    win.style.top = `${Math.round(Math.max(Math.min(top, bottom), MARGIN))}px`;
+  }
+
+  canvas.addEventListener("pointerdown", (e) => {
+    if (held || e.button !== 0) return;
+    held = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    canvas.setPointerCapture(e.pointerId);
+    canvas.classList.add("dragging");
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!held || e.pointerId !== held.id) return;
+    rotate((e.clientX - held.x) * DRAG_TURN, (e.clientY - held.y) * DRAG_TURN);
+    held.x = e.clientX;
+    held.y = e.clientY;
+  });
+  function release(e) {
+    if (!held || e.pointerId !== held.id) return;
+    held = null;
+    canvas.classList.remove("dragging");
+  }
+  canvas.addEventListener("pointerup", release);
+  canvas.addEventListener("pointercancel", release);
+  canvas.addEventListener("keydown", (e) => {
+    const k = KEYS[e.key];
+    if (!k || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    /* Not to the helicopter's controls too (pilot.js). */
+    e.stopPropagation();
+    rotate(k[0] * KEY_TURN, k[1] * KEY_TURN);
+  });
+  win.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    e.stopPropagation();
+    close();
+  });
+  win.querySelector(".closebox").addEventListener("click", close);
+  window.addEventListener("resize", () => { if (!win.hidden) moveTo(win.offsetLeft, win.offsetTop); });
+
+  return {
+    show(vehicle, x, y) {
+      kind = KINDS[vehicle.kind];
+      type = vehicle.type;
+      zoom = zoomOf(vehicle.kind, type);
+      turn = turnOf(vehicle.way);
+      tilt = MAP_TILT;
+      [canvas.width, canvas.height] = kind.size;
+      image = ctx.createImageData(canvas.width, canvas.height);
+      title.textContent = kind.names[type];
+      canvas.setAttribute("aria-label", `${kind.names[type]}, a 3D model: the arrow keys turn it`);
+      draw();
+      if (win.hidden) {
+        win.hidden = false;
+        const fits = x + GAP + win.offsetWidth + MARGIN <= windowWidth();
+        moveTo(fits ? x + GAP : x - GAP - win.offsetWidth, y - win.offsetHeight / 2);
+      }
+      canvas.focus({ preventScroll: true, focusVisible: false });
+    },
+  };
+}

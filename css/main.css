@@ -215,6 +215,19 @@ body { padding-bottom: 28px; }
 #statusbar .money[hidden] { display: none; }
 @media (max-width: 480px) { #statusbar .money { width: auto; padding: 0 12px; } }
 
+/* The vehicle window (assets/js/page/vehiclewindow.js), beside the vehicle pressed; its model's pixels are 4 CSS pixels, or 2 for ships and aircraft. */
+#vehicle { position: fixed; z-index: 3; font-family: "OpenTTD Sans", "Helvetica Neue", Helvetica, sans-serif; font-size: 20px; line-height: 24px; -webkit-font-smoothing: none; user-select: none; -webkit-user-select: none; }
+#vehicle[hidden] { display: none; }
+#vehicle .caption { display: flex; }
+#vehicle .closebox, #vehicle h2, #vehicle .body { border: 2px solid; border-color: #a8a8a8 #626562 #626562 #a8a8a8; background: #838583; }
+#vehicle .closebox { flex: none; box-sizing: content-box; width: 24px; height: 24px; margin: 0; padding: 0; border-radius: 0; color: #101010; font: inherit; line-height: 24px; text-align: center; cursor: pointer; }
+#vehicle .closebox:active { border-color: #626562 #a8a8a8 #a8a8a8 #626562; }
+#vehicle h2 { flex: 1; margin: 0; padding: 0 6px; background: #548414; color: #fcfcfc; font: inherit; text-shadow: 2px 2px 0 #101010; }
+#vehicle .body { padding: 6px; }
+#vehicle canvas { display: block; width: 320px; max-width: calc(100vw - 52px); height: auto; border: 2px solid; border-color: #626562 #a8a8a8 #a8a8a8 #626562; background: #a8a8a8; image-rendering: pixelated; touch-action: none; cursor: grab; }
+#vehicle canvas.dragging { cursor: grabbing; }
+#vehicle canvas:focus:not(:focus-visible) { outline: none; }
+
 /* The diagnostics window (assets/js/page/diagnostics.js), over the others: its text can be selected. */
 #diagnostics { position: fixed; top: 52px; left: 16px; z-index: 4; box-sizing: border-box; width: 640px; max-width: calc(100vw - 32px); font-family: "OpenTTD Sans", "Helvetica Neue", Helvetica, sans-serif; font-size: 20px; line-height: 24px; -webkit-font-smoothing: none; }
 #diagnostics[hidden] { display: none; }

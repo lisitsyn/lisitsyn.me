@@ -25,6 +25,7 @@ import { attachPilot } from "./page/pilot.js";
 import { nextTask } from "./page/tasks.js";
 import { watchForProblems } from "./page/problems.js";
 import { attachToolbar } from "./page/toolbar.js";
+import { HELICOPTER, attachVehicleWindow } from "./page/vehiclewindow.js";
 import { keepWindows, keptWindows } from "./page/keep.js";
 import { CAT_URL } from "./extras/cat.js";
 import { CAT_MOVE_INTERVAL, FIRST_CAT_MOVE_DELAY } from "./vehicles/helicopter.js";
@@ -47,6 +48,7 @@ import { earlyWorld } from "./world/early.js";
 import { withFields } from "./world/fields.js";
 import { withTrack } from "./world/track.js";
 import { withIndustrySprites } from "./world/power.js";
+import { DIR_DELTA } from "./world/map.js";
 import { goTo, pageQuery, pixelRatio, prefersReducedMotion, windowHeight } from "./page/browser.js";
 
 /* Atlases built from OpenGFX by tools/build_opengfx_atlas.py,
@@ -109,12 +111,14 @@ function attachNewMap(button) {
  * around the Swiss roll ROLL_URL; hovering there unrolls it,
  * on the airport it shows or hides its approach chart (aircraft.js), and on
  * the helicopter it hands the visitor its controls (pilot.js) and a town
- * asks for the cat (orders.js).
+ * asks for the cat (orders.js). On a train's car, a truck, a bus, a
+ * ship, an aircraft or the helicopter to the oil rigs it shows that vehicle
+ * (vehiclewindow.js), found as the press begins, as they move on.
  * Pressing and dragging also push the clouds away (waterMethods.pushClouds()). */
 const DRAG_IDLE = "idle", DRAG_DRAGGING = "dragging";
 const CLICK_SLOP = 4;                // CSS pixels a click may wander
-function attachPanning(canvas, view, pilot, orders) {
-  let drag = { state: DRAG_IDLE, id: null, x: 0, y: 0, moved: 0 };
+function attachPanning(canvas, view, pilot, orders, vehicleWindow) {
+  let drag = { state: DRAG_IDLE, id: null, x: 0, y: 0, moved: 0, vehicle: null };
   /* A flick glides on after the pointer lets go (glide.js), but not with reduced motion. */
   let trail = new DragTrail(), glide = null;
   const still = prefersReducedMotion();
@@ -135,6 +139,18 @@ function attachPanning(canvas, view, pilot, orders) {
     const dpr = pixelRatio();
     return view.hitsAirport(e.clientX * dpr, e.clientY * dpr);
   }
+  /* The vehicle pressed; `above` if it flies over what else is there. */
+  function vehicleAt(e) {
+    if (!vehicleWindow) return null;
+    const dpr = pixelRatio(), x = e.clientX * dpr, y = e.clientY * dpr;
+    const plane = view.aircraftAt(x, y);
+    if (plane) return { kind: "aircraft", type: plane.type, way: DIR_DELTA[plane.dir], above: true };
+    if (view.hitsShuttle(x, y)) return { kind: "aircraft", type: HELICOPTER, way: DIR_DELTA[view.shuttle.dir], above: true };
+    const car = view.carAt(x, y);
+    if (car) return { kind: "train", type: car.type, way: car.way, above: false };
+    const truck = view.truckAt(x, y), k = truck || view.shipOn(x, y);
+    return k && { kind: truck ? "road" : "ship", type: k.type, way: DIR_DELTA[k.dir], above: false };
+  }
   canvas.addEventListener("pointerdown", (e) => {
     view.touched();
     if (drag.state !== DRAG_IDLE || e.button !== 0) return;
@@ -143,7 +159,7 @@ function attachPanning(canvas, view, pilot, orders) {
     glide = null;
     trail = new DragTrail();
     trail.add(e.timeStamp, e.clientX, e.clientY);
-    drag = { state: DRAG_DRAGGING, id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0 };
+    drag = { state: DRAG_DRAGGING, id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0, vehicle: vehicleAt(e) };
     canvas.setPointerCapture(e.pointerId);
     canvas.classList.add("dragging");
     view.pushClouds(e.clientX, e.clientY);
@@ -151,7 +167,7 @@ function attachPanning(canvas, view, pilot, orders) {
   canvas.addEventListener("pointermove", (e) => {
     view.touched();
     if (drag.state !== DRAG_DRAGGING) {
-      canvas.classList.toggle("on-link", linkAt(e) !== null || onAirport(e) || (onHelicopter(e) && !view.piloting()));
+      canvas.classList.toggle("on-link", linkAt(e) !== null || vehicleAt(e) !== null || onAirport(e) || (onHelicopter(e) && !view.piloting()));
       if (e.pointerType === "mouse") view.hoverRoll(onRoll(e));
       return;
     }
@@ -166,19 +182,21 @@ function attachPanning(canvas, view, pilot, orders) {
   function end(e) {
     if (drag.state !== DRAG_DRAGGING || e.pointerId !== drag.id) return;
     const click = e.type === "pointerup" && drag.moved <= CLICK_SLOP;
+    const vehicle = click ? drag.vehicle : null;
     const flick = !click && !still && e.type === "pointerup" ? trail.flick(e.timeStamp) : null;
     if (flick) glide = startGlide(flick, (dx, dy) => { view.pan(dx, dy); });
-    drag = { state: DRAG_IDLE, id: null, x: 0, y: 0, moved: 0 };
+    drag = { state: DRAG_IDLE, id: null, x: 0, y: 0, moved: 0, vehicle: null };
     canvas.classList.remove("dragging");
     view.releaseClouds();
     /* The helicopter flies over everything, the cat on its rope too. */
     const flying = click && pilot && !view.piloting() && onHelicopter(e);
-    const link = click && !flying ? linkAt(e) : null;
+    const link = click && !flying && !vehicle?.above ? linkAt(e) : null;
     if (flying && view.takeHelicopter()) {
       pilot.show();
       if (orders) orders.show();
     }
     else if (link) goTo(link);
+    else if (vehicle) vehicleWindow.show(vehicle, e.clientX, e.clientY);
     else if (click && onAirport(e)) view.toggleApproachChart();
   }
   canvas.addEventListener("pointerup", end);
@@ -297,7 +315,7 @@ async function start() {
     window.addEventListener("resize", () => { view.resize(); });
     const orders = attachOrders(news, document.getElementById("courier-arrow"), document.getElementById("statusbar-money"), view);
     const pilot = attachPilot(document.getElementById("pilot"), view, orders && orders.hide);
-    attachPanning(canvas, view, pilot, orders);
+    attachPanning(canvas, view, pilot, orders, attachVehicleWindow(document.getElementById("vehicle")));
     await nextTask();
     startFlights(view);
     startMoney(view);

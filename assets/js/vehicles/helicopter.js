@@ -78,7 +78,7 @@ helicopterMethods.attachHelicopter = function (sprites) {
   c.fillRect(0, 0, sil.width, sil.height);
   this.helicopterShadow = sil;
   /* Where its beacon goes in each view: on top of its body (lights.js). */
-  const pix = sheetPixels(sprites);
+  const pix = this.helicopterPixels = sheetPixels(sprites);
   this.helicopterBeacons = HELICOPTER_VIEWS.map((v, dir) => topmost(pix, dir * HELICOPTER_CELL_W, 0, v[0], v[1]));
 };
 
