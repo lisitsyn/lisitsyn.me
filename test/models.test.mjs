@@ -163,9 +163,9 @@ test("a press finds the highest of the aircraft it is on, but not one gone into 
   assert.equal(view.aircraftAt(at[0], at[1] + 200), null);
 });
 
-test("a press finds the truck, bus or ship in front, but no cyclists", () => {
+test("a press finds the truck, bus or ship in front", () => {
   const kinds = [
-    [truckMethods, "truckAt", "truckSprite", "trucks", { cyclistSprites: {} }],
+    [truckMethods, "truckAt", "truckSprite", "trucks", {}],
     [shipMethods, "shipOn", "shipSprite", "ships", {}],
   ];
   for (const [methods, find, sprite, list, more] of kinds) {
@@ -177,10 +177,17 @@ test("a press finds the truck, bus or ship in front, but no cyclists", () => {
     assert.equal(view[find](...at), back);
     assert.equal(view[find](at[0], at[1] + 100), null);
   }
-  const riders = { type: CYCLISTS, dir: 2, x: 100, y: 100 };
-  const view = Object.assign(Object.create(truckMethods), screen, kinds[0][4], { trucks: [riders] });
-  const e = view.truckSprite(riders);
-  assert.equal(view.truckAt(e[5] + e[7] / 2, e[6] + e[8] / 2), null);
+});
+
+test("a press finds each cyclist of a group, not the group as a truck", () => {
+  const group = { type: CYCLISTS, dir: 5, heading: 0, route: [[200, 100]], x: 100, y: 100 };
+  const view = Object.assign(Object.create(truckMethods), screen, { trucks: [group] });
+  view.riders().forEach((r) => {
+    const e = view.riderSprite(r), at = [e[5] + e[7] / 2, e[6] + e[8] / 2];
+    assert.equal(view.riderAt(...at).type, r.type);
+    assert.equal(view.truckAt(...at), null);
+  });
+  assert.equal(view.riderAt(500, 5000), null);
 });
 
 test("a press finds the helicopter to the oil rigs, once there is one", () => {

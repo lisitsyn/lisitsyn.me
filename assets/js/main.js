@@ -68,8 +68,6 @@ const FIELDS_URL = "/assets/images/opengfx/fields.png";
 const POWER_URL = "/assets/images/opengfx/power.png";
 const OIL_RIG_URL = "/assets/images/opengfx/oilrig.png";
 const REFINERY_URL = "/assets/images/opengfx/refinery.png";
-/* Drawn by OpenAI's image model through tools/build_cyclists_sprite.py. */
-const CYCLISTS_URL = "/assets/images/cyclists.png";
 /* Drawn from a photo by tools/build_cat_sprite.py. */
 const CAT_SPRITE_URL = "/assets/images/cat.png";
 
@@ -104,10 +102,11 @@ function attachNewMap(button) {
  * pointers are ignored while dragging. A press that barely moves is a
  * click: on the cat it opens CAT_URL, on the mail truck or its sign MAIL_URL,
  * around the Swiss roll ROLL_URL; hovering there unrolls it,
- * on the airport it shows or hides its approach chart (aircraft.js), and on
- * the helicopter it hands the visitor its controls (pilot.js) and a town
- * asks for the cat (orders.js). On a train's car, a truck, a bus, a
- * ship, an aircraft or the helicopter to the oil rigs it shows that vehicle
+ * on the airport it shows or hides its approach chart
+ * (aircraft.js), and on the helicopter it hands the visitor its controls
+ * (pilot.js) and a town asks for the cat (orders.js). On a train's car, a
+ * truck, a bus, a cyclist, a ship, an aircraft or the helicopter to the
+ * oil rigs it shows that vehicle
  * (vehiclewindow.js), found as the press begins, as they move on.
  * Pressing and dragging also push the clouds away (waterMethods.pushClouds()). */
 const DRAG_IDLE = "idle", DRAG_DRAGGING = "dragging";
@@ -143,7 +142,9 @@ function attachPanning(canvas, view, pilot, orders, vehicleWindow) {
     if (view.hitsShuttle(x, y)) return { kind: "aircraft", type: HELICOPTER, turn: facingOf(view.shuttle), above: true };
     const car = view.carAt(x, y);
     if (car) return { kind: "train", type: car.type, turn: turnOf(car.way), above: false };
-    const truck = view.truckAt(x, y), k = truck || view.shipOn(x, y);
+    const truck = view.truckAt(x, y), rider = !truck && view.riderAt(x, y);
+    if (rider) return { kind: "cyclist", type: rider.type, turn: rider.facing, above: false };
+    const k = truck || view.shipOn(x, y);
     return k && { kind: truck ? "road" : "ship", type: k.type, turn: facingOf(k), above: false };
   }
   canvas.addEventListener("pointerdown", (e) => {
@@ -359,9 +360,7 @@ function startTownNames(view) {
 /* The mail truck's sign is drawn in TEXT_FONT, so wait for it too. */
 function startTrucks(view) {
   if (prefersReducedMotion()) return;
-  /* The trucks go out without the cyclists if their sprite fails to load. */
-  const cyclists = loadImage(CYCLISTS_URL).catch(() => null);
-  Promise.all([cyclists, textFont()]).then((loaded) => { view.attachTrucks(loaded[0]); });
+  textFont().then(() => { view.attachTrucks(); });
 }
 
 function startTrains(view) {

@@ -15,6 +15,7 @@ import { SHOW_ROAD_VEHICLES, isOn } from "../page/settings.js";
 import { beamStrength, vehicleLit } from "../page/daylight.js";
 import { MAX_HEADLIGHTS } from "../render/shaders/citylights.js";
 import { ROAD_DIRS } from "../world/towns.js";
+import { GROUP_LENGTH, layTracks, rearOf, riderPose, ridersOf } from "./cyclists.js";
 import { onPose } from "./lights.js";
 import { Nearby } from "./nearby.js";
 import { facingOf, poseOf, poseSprite, seat, steepness, turnOf, easeTurn, wayOf } from "./poses.js";
@@ -94,11 +95,7 @@ export function roadVehicleCounts(roadTiles) {
   };
 }
 
-/* Groups of road cyclists ride the roads the same way, slower. Their
- * views, laid out like TRUCK_VIEWS in one row, are printed by
- * tools/build_cyclists_sprite.py. */
-const CYCLIST_VIEWS = [[26,22,-13,-14],[26,22,-13,-14],[33,22,-16,-15],[33,22,-16,-15],[33,22,-16,-15],[33,22,-16,-15],[26,22,-13,-14],[26,22,-13,-14]];
-const CYCLIST_CELL_W = 40, CYCLIST_CELL_H = 32;
+/* Groups of road cyclists (cyclists.js) ride the roads the same way, slower. */
 const CYCLIST_SPEED = 14;
 const ROAD_TILES_PER_CYCLISTS = 48, MAX_CYCLISTS = 4;
 export const CYCLISTS = -1;               // the type of a group of cyclists
@@ -161,8 +158,7 @@ export function newTruck(w, t, type) {
   };
 }
 
-truckMethods.attachTrucks = function (cyclistSprites) {
-  this.cyclistSprites = cyclistSprites;
+truckMethods.attachTrucks = function () {
   const w = this.world, tiles = [];
   for (let t = 0; t < w.road.length; t++) {
     if (w.road[t] && w.roadExits(t % w.size, Math.floor(t / w.size)).length) tiles.push(t);
@@ -174,7 +170,7 @@ truckMethods.attachTrucks = function (cyclistSprites) {
       ? Math.floor(Math.random() * TRUCK_TYPES)
       : TRUCK_TYPES + Math.floor(Math.random() * (TRUCK_VIEWS.length - TRUCK_TYPES))));
   }
-  const cyclists = cyclistSprites ? Math.min(MAX_CYCLISTS, Math.round(tiles.length / ROAD_TILES_PER_CYCLISTS)) : 0;
+  const cyclists = Math.min(MAX_CYCLISTS, Math.round(tiles.length / ROAD_TILES_PER_CYCLISTS));
   for (let i = 0; i < cyclists; i++) this.trucks.push(newTruck(w, tiles[Math.floor(Math.random() * tiles.length)], CYCLISTS));
   this.mailTruck = null;
   if (tiles.length) {
@@ -284,7 +280,7 @@ function crossingAhead(w, k, closed, full) {
     const on = i === 0 && crossing({ x: k.tx, y: k.ty });
     let shut = false;
     for (let j = i; j <= end; j++) shut = shut || closed.has(k.plan[j].x + k.plan[j].y * w.size);
-    if (!shut && !(full && full(d + 16 * (end + 1) + FOLLOW_GAP))) continue;
+    if (!shut && !(full && full(d + 16 * (end + 1) + FOLLOW_GAP + (k.type === CYCLISTS ? GROUP_LENGTH : 0)))) continue;
     if (on) return -1;
     const stop = d + 16 * i - CROSSING_STOP;
     return stop > -CROSSING_SLACK ? Math.max(0, stop) : stop;
@@ -293,21 +289,25 @@ function crossingAhead(w, k, closed, full) {
 }
 
 /* Per road vehicle, its place and the way it is moving (motionOf()), as
- * [x, y, mx, my] one after another: every vehicle looks at those near it
- * each frame, and reading them from here is several times faster than
- * from the vehicles themselves. */
+ * [x, y, mx, my] one after another, with a group of cyclists where its
+ * rear is: every vehicle looks at those near it each frame, and reading
+ * them from here is several times faster than from the vehicles
+ * themselves. */
 const PLACE_FIELDS = 4;
 function placesOf(trucks) {
   const places = new Float64Array(trucks.length * PLACE_FIELDS);
   trucks.forEach((k, i) => {
-    const m = motionOf(k), p = i * PLACE_FIELDS;
-    places[p] = k.x;
-    places[p + 1] = k.y;
+    const m = motionOf(k), p = i * PLACE_FIELDS, at = seenAt(k, m);
+    places[p] = at[0];
+    places[p + 1] = at[1];
     places[p + 2] = m[0];
     places[p + 3] = m[1];
   });
   return places;
 }
+
+/* Where the vehicles behind k, which moves the way m, see it. */
+function seenAt(k, m) { return k.type === CYCLISTS ? rearOf(k, m) : [k.x, k.y]; }
 
 /* The vehicles of `places` in a grid (nearby.js). */
 export function gridOf(places) {
@@ -319,15 +319,14 @@ export function gridOf(places) {
 /* How far ahead of vehicle i of `places` the nearest one in its lane
  * going its way is, along its way, and which: [gap, j], the first of any
  * as near; [Infinity, -1] if none is within `look`. `grid` has them all
- * where `places` does. */
-export function gapAhead(places, grid, i, look) {
-  const at = i * PLACE_FIELDS, x = places[at], y = places[at + 1], mx = places[at + 2], my = places[at + 3];
+ * where `places` does; its own front is at (x, y). */
+export function gapAhead(places, grid, i, look, x = places[i * PLACE_FIELDS], y = places[i * PLACE_FIELDS + 1]) {
+  const at = i * PLACE_FIELDS, mx = places[at + 2], my = places[at + 3];
   const endX = x + mx * look, endY = y + my * look;
   let gap = Infinity, ahead = -1;
   grid.within(Math.min(x, endX) - LANE_HALF, Math.min(y, endY) - LANE_HALF, Math.max(x, endX) + LANE_HALF, Math.max(y, endY) + LANE_HALF, (j) => {
     const p = j * PLACE_FIELDS, rx = places[p] - x, ry = places[p + 1] - y, along = rx * mx + ry * my;
-    /* Itself among them, at 0. */
-    if (along <= 0 || along > look || along > gap || (along === gap && j > ahead)) return;
+    if (j === i || along <= 0 || along > look || along > gap || (along === gap && j > ahead)) return;
     if (Math.abs(rx * my - ry * mx) > LANE_HALF) return;
     if (places[p + 2] * mx + places[p + 3] * my < FOLLOW_SAME) return;
     gap = along;
@@ -342,7 +341,7 @@ truckMethods.updateTrucks = function (dt) {
   trucks.forEach((k, i) => {
     const base = k.type === CYCLISTS ? CYCLIST_SPEED : TRUCK_SPEED;
     /* The nearest ahead as far as CROSSING_SEE, which is further than FOLLOW_LOOK. */
-    const [far, beyond] = k.ghost > 0 ? [Infinity, -1] : gapAhead(places, grid, i, CROSSING_SEE);
+    const [far, beyond] = k.ghost > 0 ? [Infinity, -1] : gapAhead(places, grid, i, CROSSING_SEE, k.x, k.y);
     const stop = crossingAhead(w, k, closed, (d) => far < d && trucks[beyond].speed < CROSSING_CRAWL * base);
     const train = stop < Infinity ? crossingAhead(w, k, closed, null) : Infinity;
     let want = speedBeforeTurn(straightAhead(w, k), base);
@@ -390,26 +389,45 @@ truckMethods.updateTrucks = function (dt) {
       }
     }
     k.facing = easeTurn(k.facing, turnOf(motionOf(k)), TURN_SPEED * dt);
+    if (k.type === CYCLISTS) layTracks(k);
     /* Those after it see it where it is now. */
-    places[i * PLACE_FIELDS] = k.x;
-    places[i * PLACE_FIELDS + 1] = k.y;
-    grid.place(i, k.x, k.y);
+    const [x, y] = seenAt(k, motionOf(k));
+    places[i * PLACE_FIELDS] = x;
+    places[i * PLACE_FIELDS + 1] = y;
+    grid.place(i, x, y);
   });
 };
 
 /* A truck or bus, turned as it is and tilted as the road under it, as
- * poseSprite() has it, or the cyclists' sprite, as [image, sx, sy, sw, sh,
- * dx, dy, dw, dh], drawImage()'s arguments, or null off screen. */
+ * poseSprite() has it, or null off screen. */
 truckMethods.truckSprite = function (k) {
-  const w = this.world, z = w.pixelZ(k.x, k.y), s = this.scale;
-  if (k.type === CYCLISTS) {
-    const v = CYCLIST_VIEWS[k.dir];
-    return spriteIn(this, this.cyclistSprites, k.dir * CYCLIST_CELL_W, 0, v[0], v[1], spriteRect(this, k, v.map((n) => Math.round(n * ROAD_SIZE * s) / s), k.x, k.y, z));
-  }
+  const w = this.world, z = w.pixelZ(k.x, k.y);
   const turn = facingOf(k), way = wayOf(turn), ax = way[0] * AXLE, ay = way[1] * AXLE;
   const slope = steepness(w.pixelZ(k.x + ax, k.y + ay) - w.pixelZ(k.x - ax, k.y - ay), 2 * AXLE);
   const pose = poseOf("road", k.type, turn, { pitch: Math.max(-STEEPEST, Math.min(STEEPEST, slope)) });
   return poseSprite(this, k, pose, seatOf(k.type, turn).map((v) => v * ROAD_SIZE), k.x, k.y, z, ROAD_SIZE);
+};
+
+/* All the cyclists, each on its own (ridersOf() in cyclists.js). */
+truckMethods.riders = function () {
+  return this.trucks.filter((k) => k.type === CYCLISTS).flatMap((k) => ridersOf(k, motionOf(k)));
+};
+truckMethods.riderSprite = function (r) { return riderPose(this, r); };
+
+/* The road vehicles in view's lists, as [vehicle, the method that draws it]. */
+truckMethods.roadSprites = function () {
+  return this.trucks.filter((k) => k.type !== CYCLISTS).map((k) => [k, this.truckSprite]).concat(this.riders().map((r) => [r, this.riderSprite]));
+};
+
+/* The cyclist drawn at canvas pixel (px, py), give or take RIDER_SLOP
+ * sprite pixels, the one in front if several, or null. */
+const RIDER_SLOP = 3;
+truckMethods.riderAt = function (px, py) {
+  if (!isOn(SHOW_ROAD_VEHICLES)) return null;
+  return this.riders().sort((a, b) => b.x + b.y - a.x - a.y).find((r) => {
+    const e = this.riderSprite(r);
+    return e && onPose(e, px, py, RIDER_SLOP);
+  }) || null;
 };
 
 /* The truck or bus drawn at canvas pixel (px, py), give or take TRUCK_SLOP

@@ -8,7 +8,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { COS_VIEW, MODELS, REFLECTION, SHADOW, SIN_VIEW, TAIL_ROTOR, WINDOWS } from "../../vehicles/poses.js";
+import { COS_VIEW, MODELS, REFLECTION, SHADOW, SIN_VIEW, TAIL_ROTOR, LEFT_LEG, WINDOWS } from "../../vehicles/poses.js";
 import { glsl, glslConsts, glslFloat } from "./source.js";
 
 /* Every colour of every material's ramp, dark to light, one ramp after
@@ -43,7 +43,7 @@ export const MESH_INSTANCE_ATTRIBUTES = [["aCell", 2], ["aTurn", 4], ["aForm", 4
 const FADED = 0.7;
 export const MESH_VERTEX_SHADER = glsl`#version 300 es
 precision highp float;
-${glslConsts({ COS_VIEW, SIN_VIEW, FADED, TAIL_ROTOR })}
+${glslConsts({ COS_VIEW, SIN_VIEW, FADED, TAIL_ROTOR, LEFT_LEG })}
 in vec3 aPoint;
 in vec3 aNormal;
 in vec3 aHub;
@@ -79,7 +79,11 @@ vec3 seen(vec3 p) {
 void main() {
   vec3 p = aPoint;
   vec3 n = aNormal;
-  if (aKind.z > 0.5) {
+  if (aKind.z > LEFT_LEG - 0.5) {
+    /* A leg: aHub is the crank's length, the leg's and the hip's height. */
+    float by = (aKind.z > LEFT_LEG + 0.5 ? -aHub.x : aHub.x) * clamp((aHub.z - p.z) / aHub.y, 0.0, 1.0);
+    p += vec3(by * cos(aTurn.w), 0.0, -by * sin(aTurn.w));
+  } else if (aKind.z > 0.5) {
     p -= aHub;
     if (aKind.z > TAIL_ROTOR - 0.5) {
       vec2 a = turned(p.xz, aTurn.w);

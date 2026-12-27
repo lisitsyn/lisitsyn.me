@@ -205,5 +205,5 @@ def build():
 
 
 def export():
-    return write_models("shipmodels.js", "SHIPS", "build_ships.py", "ships", LIGHT, MIDDLE,
+    return write_models("vehicles/shipmodels.js", "SHIPS", "build_ships.py", "ships", LIGHT, MIDDLE,
                         MATERIALS, [model() for _, model in SHIPS])

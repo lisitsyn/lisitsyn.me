@@ -375,7 +375,7 @@ export class Viewport {
   vehicleSprites() {
     const list = [];
     /* Road vehicles, ships and trains the settings menu hides still run, unseen. */
-    if (isOn(SHOW_ROAD_VEHICLES)) this.trucks.forEach((k) => { list.push([k, this.truckSprite]); });
+    if (isOn(SHOW_ROAD_VEHICLES)) list.push(...this.roadSprites());
     if (isOn(SHOW_SHIPS)) this.ships.forEach((k) => { list.push([k, this.shipSprite]); });
     if (isOn(SHOW_TRAINS)) {
       this.trains.forEach((train) => {

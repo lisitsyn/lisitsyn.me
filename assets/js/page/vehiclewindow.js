@@ -1,6 +1,6 @@
 /*
  * The vehicle window (#vehicle): a press on a train's engine or car, a
- * truck, a bus, a ship, an aircraft or the helicopter to the oil rigs
+ * truck, a bus, a cyclist, a ship, an aircraft or the helicopter to the oil rigs
  * (main.js) opens it beside the press, showing that vehicle's model (render/model.js) as it
  * was on the map. Dragging the model, or the arrow keys, turn it.
  *
@@ -13,20 +13,22 @@
 import { windowHeight, windowWidth } from "./browser.js";
 import { drawModel, modelRadius } from "../render/model.js";
 import { AIRCRAFT } from "../vehicles/aircraftmodels.js";
+import { CYCLIST_MODELS } from "../vehicles/cyclistmodels.js";
 import { ROAD_VEHICLES } from "../vehicles/roadmodels.js";
 import { SHIPS } from "../vehicles/shipmodels.js";
 import { TRAINS } from "../vehicles/trainmodels.js";
 
-/* By kind of vehicle: the models, and by type (the rows of their sprites) the
- * names OpenTTD gives them; the canvas's width and height, 320 CSS pixels
- * wide on screen (main.css); and the lowest it is seen from, as only the
- * aircraft have an underside. The helicopter is the last aircraft. */
+/* By kind of vehicle: the models, and by type (the rows of their sprites)
+ * the names OpenTTD gives them; the canvas's width and height, 320 CSS
+ * pixels wide on screen (main.css); and the lowest it is seen
+ * from, as only the aircraft have an underside. The helicopter is the last aircraft. */
 const KINDS = {
   train: { set: TRAINS, names: ["UU '37'", "Floss '47'", "Passenger Carriage", "Mail Van", "Goods Van"], size: [80, 60], lowest: 0 },
   road: {
     set: ROAD_VEHICLES, size: [80, 60], lowest: 0,
     names: ["MPS Mail Truck", "Reynard Mail Truck", "Balogh Goods Truck", "Craighead Goods Truck", "MPS Regal Bus", "Hereford Leopard Bus"],
   },
+  cyclist: { set: CYCLIST_MODELS, names: ["Cyclist in Red", "Cyclist in Yellow", "Cyclist in Blue", "Cyclist in White"], size: [80, 60], lowest: 0 },
   ship: { set: SHIPS, names: ["MPS Oil Tanker", "Yate Cargo Ship", "MPS Passenger Ferry"], size: [160, 120], lowest: 0 },
   aircraft: {
     set: AIRCRAFT, size: [160, 120], lowest: -Math.PI / 2,
@@ -34,7 +36,7 @@ const KINDS = {
   },
 };
 const ROOM = 3;                      // canvas pixels left free around a model
-const MAX_ZOOM = { train: 2, road: 2, ship: 2.5, aircraft: 2.5 };
+const MAX_ZOOM = { train: 2, road: 2, cyclist: 4, ship: 2.5, aircraft: 2.5 };
 const MAP_TILT = Math.PI / 6;        // how high the map is seen from
 const MAX_TILT = Math.PI / 2;        // straight down
 const DRAG_TURN = 0.012;             // radians to a CSS pixel dragged
@@ -122,8 +124,9 @@ export function attachVehicleWindow(win) {
       tilt = MAP_TILT;
       [canvas.width, canvas.height] = kind.size;
       image = ctx.createImageData(canvas.width, canvas.height);
-      title.textContent = kind.names[type];
-      canvas.setAttribute("aria-label", `${kind.names[type]}, a 3D model: the arrow keys turn it`);
+      const name = kind.names[type];
+      title.textContent = name;
+      canvas.setAttribute("aria-label", `${name}, a 3D model: the arrow keys turn it`);
       draw();
       if (win.hidden) {
         win.hidden = false;

@@ -46,6 +46,12 @@ RAMPS = {
     "Deck": [0x18, 0x19, 0x1A, 0x1B],
     "Sea": [0x9A, 0x9B, 0x9C],
     "Brown": [0x68, 0x69, 0x6A, 0x6B, 0x6C, 0x6D],
+    "Blue": [0x91, 0x92, 0x93, 0x94, 0x95, 0x96],
+    "Yellow": [0xBC, 0xBD, 0xBE, 0xBF, 0x34],
+    "Pale": [0x9F, 0xA0, 0xD4, 0xD3, 0xD2],
+    "Skin": [0x73, 0x74, 0x75, 0x76, 0x77, 0x78],
+    "Trim": [0x35, 0x36, 0x37, 0x38, 0x39, 0x3A],
+    "Grass": [0x51, 0x52, 0x59, 0x5A, 0x53],
 }
 
 
@@ -377,22 +383,26 @@ HEADER = """/*
 """
 
 
-def write_models(file, constant, script, what, light, middle, materials, models):
-    """Write the page's copy of `models`, a list, as assets/js/vehicles/<file>."""
+def write_models(file, constant, script, what, light, middle, materials, models, types=None, header=HEADER):
+    """Write the page's copy of `models`, a list, as assets/js/<file>, with the
+    names `types` of the models if given."""
     def line(value):
         return json.dumps(value, separators=(",", ":"))
 
-    names, out = list(materials), [HEADER % (script, what), f"export const {constant} = {{\n"]
+    names, out = list(materials), [header % (script, what), f"export const {constant} = {{\n"]
     out.append(f"  light: {line(light)},\n  middle: {middle},\n  materials: [\n")
     for ramp, *numbers in materials.values():
         out.append(f"    {line([[list(PALETTE[i][:3]) for i in RAMPS[ramp]], *numbers])},\n")
-    out.append(f"  ],\n  names: {line(names)},\n  models: [\n")
+    out.append(f"  ],\n  names: {line(names)},\n")
+    if types:
+        out.append(f"  types: {line(types)},\n")
+    out.append("  models: [\n")
     for m in models:
         out.append("    [\n")
         for material, face in zip(m.names, m.faces):
             out.append(f"      {line([names.index(material), *(round(c, 2) for i in face for c in m.vertices[i])])},\n")
         out.append("    ],\n")
     out.append("  ],\n};\n")
-    path = ROOT / "assets/js/vehicles" / file
+    path = ROOT / "assets/js" / file
     path.write_text("".join(out))
     return path.stat().st_size

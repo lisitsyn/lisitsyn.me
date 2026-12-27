@@ -207,5 +207,5 @@ def build():
 
 
 def export():
-    return write_models("roadmodels.js", "ROAD_VEHICLES", "build_road.py", "trucks and buses", LIGHT, MIDDLE,
+    return write_models("vehicles/roadmodels.js", "ROAD_VEHICLES", "build_road.py", "trucks and buses", LIGHT, MIDDLE,
                         MATERIALS, [model() for _, model in VEHICLES])

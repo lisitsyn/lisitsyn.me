@@ -256,5 +256,5 @@ def build():
 
 
 def export():
-    return write_models("aircraftmodels.js", "AIRCRAFT", "build_aircraft.py", "aircraft", LIGHT, 0,
+    return write_models("vehicles/aircraftmodels.js", "AIRCRAFT", "build_aircraft.py", "aircraft", LIGHT, 0,
                         MATERIALS, [model() for _, model in [*AIRCRAFT, HELICOPTER]])

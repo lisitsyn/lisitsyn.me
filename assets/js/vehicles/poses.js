@@ -1,6 +1,6 @@
 /*
  * How the vehicles' 3D models (trainmodels.js, roadmodels.js,
- * shipmodels.js, aircraftmodels.js) stand on the map: which way each is
+ * shipmodels.js, aircraftmodels.js, cyclistmodels.js) stand on the map: which way each is
  * turned, pitched and banked, and where on the canvas that puts it.
  * render/meshes.js draws them with the GPU, render/model.js without.
  *
@@ -11,6 +11,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { AIRCRAFT } from "./aircraftmodels.js";
+import { CYCLIST_MODELS } from "./cyclistmodels.js";
 import { ROAD_VEHICLES } from "./roadmodels.js";
 import { SHIPS } from "./shipmodels.js";
 import { TRAINS } from "./trainmodels.js";
@@ -43,6 +44,7 @@ const SETS = {
   road: { set: ROAD_VEHICLES, squash: [WHOLE, [0.75, 0.95, 0.9], [0.72, 1, 1]] },
   ship: { set: SHIPS, squash: [WHOLE, [0.96, 0.95, 1], WHOLE] },
   aircraft: { set: AIRCRAFT, squash: [WHOLE, WHOLE, WHOLE] },
+  cyclist: { set: CYCLIST_MODELS, squash: [WHOLE, WHOLE, WHOLE] },
 };
 /* The helicopter is the last of the aircraft's models. */
 export const HELICOPTER = 6;
@@ -57,8 +59,13 @@ const GLOWS = {
   aircraft: { names: ["Window"], colour: CABIN, share: 1, vary: 0 },
 };
 
-/* The rotors: what turns, and about which axis. The tail's is behind TAIL. */
-export const STILL = 0, MAIN_ROTOR = 1, TAIL_ROTOR = 2;
+/* The rotors: what turns, and about which axis. The tail's is behind TAIL.
+ * And a cyclist's legs, whose feet go round with the pedals: a point of
+ * them as far as it is down from the hip, HIP high, to the pedals, LEG
+ * lower, on a circle of radius CRANK; the right leg half a turn after
+ * the left. */
+export const STILL = 0, MAIN_ROTOR = 1, TAIL_ROTOR = 2, LEFT_LEG = 3, RIGHT_LEG = 4;
+const CRANK = 0.9, LEG = 3.1, HIP = 5.3;
 const TAIL = -10;
 
 function meanOf(points) {
@@ -67,7 +74,8 @@ function meanOf(points) {
 
 /* A model as it is drawn: its faces as { points, shade, glow, spin, hub },
  * shade being its material's [ramp, base, gain, across, dither], glow its
- * colour when lit, or null, and hub the point it spins about; `points`,
+ * colour when lit, or null, and hub the point it spins about, or a
+ * leg's [CRANK, LEG, HIP]; `points`,
  * the corners of all that does not spin; `reach`, [low, high] corners of
  * the box all of it stays in; and `light`. */
 function modelFrom(kind, set, model) {
@@ -76,8 +84,9 @@ function modelFrom(kind, set, model) {
     for (let i = 1; i < face.length; i += 3) points.push(face.slice(i, i + 3));
     const name = set.names[face[0]], pick = (Math.sin((n + 1) * 12.9898) * 43758.5453 % 1 + 1) % 1;
     const lit = glows?.names.includes(name) && pick < glows.share, k = 1 + (glows?.vary ?? 0) * (((pick * 97) % 1) - 0.5);
-    const spin = name !== "Rotor" ? STILL : points[0][0] < TAIL ? TAIL_ROTOR : MAIN_ROTOR;
-    return { points, shade: set.materials[face[0]], glow: lit ? glows.colour.map((c) => Math.min(255, Math.round(c * k))) : null, spin, hub: [0, 0, 0] };
+    const leg = kind === "cyclist" && name.startsWith("Leg");
+    const spin = leg ? meanOf(points)[1] > 0 ? LEFT_LEG : RIGHT_LEG : name !== "Rotor" ? STILL : points[0][0] < TAIL ? TAIL_ROTOR : MAIN_ROTOR;
+    return { points, shade: set.materials[face[0]], glow: lit ? glows.colour.map((c) => Math.min(255, Math.round(c * k))) : null, spin, hub: leg ? [CRANK, LEG, HIP] : [0, 0, 0] };
   });
   const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
   function reachTo(p, by) {
@@ -88,6 +97,7 @@ function modelFrom(kind, set, model) {
   }
   const points = faces.filter((f) => f.spin === STILL).flatMap((f) => f.points);
   points.forEach((p) => { reachTo(p, [0, 0, 0]); });
+  faces.filter((f) => f.spin >= LEFT_LEG).forEach((f) => { f.points.forEach((p) => { reachTo(p, [CRANK, 0, CRANK]); }); });
   [MAIN_ROTOR, TAIL_ROTOR].forEach((spin) => {
     const blades = faces.filter((f) => f.spin === spin);
     if (!blades.length) return;
@@ -189,10 +199,14 @@ export function placer(pose) {
   };
 }
 
-/* Point p of a spinning face, its rotor turned by `spin`. */
+/* Point p of a spinning face, its rotor, or the pedals, turned by `spin`. */
 export function spun(face, p, spin) {
   if (face.spin === STILL) return p;
   const c = Math.cos(spin), s = Math.sin(spin), h = face.hub, x = p[0] - h[0];
+  if (face.spin >= LEFT_LEG) {
+    const by = (face.spin === LEFT_LEG ? 1 : -1) * h[0] * Math.max(0, Math.min(1, (h[2] - p[2]) / h[1]));
+    return [p[0] + by * c, p[1], p[2] - by * s];
+  }
   if (face.spin === MAIN_ROTOR) return [h[0] + x * c - (p[1] - h[1]) * s, h[1] + x * s + (p[1] - h[1]) * c, p[2]];
   return [h[0] + x * c - (p[2] - h[2]) * s, p[1], h[2] + x * s + (p[2] - h[2]) * c];
 }

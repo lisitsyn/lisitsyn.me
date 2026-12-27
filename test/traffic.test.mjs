@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
+import { GROUP_LENGTH } from "../assets/js/vehicles/cyclists.js";
 import { CYCLISTS, lanePoint, newTruck, roadVehicleCounts, truckMethods } from "../assets/js/vehicles/trucks.js";
 import { makeRandom } from "../assets/js/world/random.js";
 import { TOWN_DATA } from "../assets/js/world/towndata.js";
@@ -87,9 +88,11 @@ describe("Road vehicles", () => {
     const cyclists = vehicleOn(CYCLISTS, 12, SW), truck = vehicleOn(TRUCK, 10, SW);
     const view = { world: straightRoad, trucks: [cyclists, truck] };
     let closest = Infinity;
-    drive(view, 30, () => { closest = Math.min(closest, cyclists.x - truck.x); });
-    assert.ok(closest > 8.9, `closest ${closest.toFixed(2)} world units behind`);
-    assert.ok(cyclists.x - truck.x < 16, "it keeps up with them");
+    /* From the last one's back wheel to the truck's middle. */
+    const behind = () => cyclists.x - GROUP_LENGTH - truck.x;
+    drive(view, 30, () => { closest = Math.min(closest, behind()); });
+    assert.ok(closest > 3, `closest ${closest.toFixed(2)} world units behind`);
+    assert.ok(behind() < 12, `it keeps up with them: ${behind().toFixed(2)}`);
   });
 
   test("trucks heading at each other on the same road pass without stopping", () => {
