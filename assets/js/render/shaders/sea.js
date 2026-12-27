@@ -38,8 +38,14 @@ export const DEPTH_TILES = 8;
  * leave the ships' reflections all but invisible; they are made
  * stronger, as the eye expects them on a calm sea. */
 export const REFLECT_WOBBLE = 6;
-/* How far a reflection is blurred, in sprite pixels either way. */
-export const REFLECT_BLUR = 1;
+/* How far a reflection is blurred, in sprite pixels either way, at its
+ * far end: right by what it reflects it is sharp, and waves move it only
+ * REFLECT_STILL as much, as light from there has no way to spread. */
+export const REFLECT_BLUR = 2;
+const REFLECT_STILL = 0.2;
+/* How much of a reflection's alpha is gone at its far end (REFLECT_FADE in
+ * waterfront.js, and the ships' and the Swiss roll's, or about that). */
+const REFLECT_FADED = 0.7;
 const SHIP_REFLECTANCE = 0.45;
 
 /* The sea shader. World x and y run down-right and down-left on screen, z up; the camera
@@ -120,6 +126,8 @@ const float EXPOSURE = 1.25;
 const float REFLECT_WOBBLE = ${glslFloat(REFLECT_WOBBLE)};
 const float SHIP_REFLECTANCE = ${glslFloat(SHIP_REFLECTANCE)};
 const float REFLECT_BLUR = ${glslFloat(REFLECT_BLUR)};
+const float REFLECT_STILL = ${glslFloat(REFLECT_STILL)};
+const float REFLECT_FADED = ${glslFloat(REFLECT_FADED)};
 const float SHIP_ALBEDO_SCALE = 2.0;
 /* The reflection layer at sprite pixel p of it, less its lit windows'
  * light, which is red that no premultiplied colour has (REFLECT_GLOW_ALPHA
@@ -131,6 +139,14 @@ vec4 reflectedAt(vec2 p) {
 float glowAt(vec2 p) {
   vec4 c = texture(uReflect, p / uReflectRect.zw);
   return clamp(c.r - c.a, 0.0, 1.0);
+}
+
+/* How far down a reflection sprite pixel p of the layer is, 0 where it
+ * meets what it reflects to 1 at its far end or where there is none:
+ * from how faded the least faded of it round there is. */
+float reflectedFar(vec2 p) {
+  float a = max(reflectedAt(p).a, max(max(reflectedAt(p + vec2(2.0, 0.0)).a, reflectedAt(p - vec2(2.0, 0.0)).a), max(reflectedAt(p + vec2(0.0, 1.0)).a, reflectedAt(p - vec2(0.0, 1.0)).a)));
+  return clamp((1.0 - a) / REFLECT_FADED, 0.0, 1.0);
 }
 
 /* Fresnel reflectance of water (refractive index 1.333) for
@@ -275,17 +291,22 @@ ${cascadeSlopes()}
   /* Ships reflected, in front of the sky: their reflections (one pixel
    * per sprite pixel, alpha premultiplied, see reflectionLayer()) are
    * looked up where the waves tilt the view, so they waver and break,
-   * and blurred: the mean of four points REFLECT_BLUR either way, each
-   * smoothed by the texture's filter. */
+   * and blurred, the more the further from what they reflect: the mean
+   * of eight points up to REFLECT_BLUR off, each smoothed by the
+   * texture's filter; and on whole pixels right by it, so sharp. */
   float glow = 0.0;
   if (uReflectOn && effect(EFFECT_REFLECTIONS)) {
-    vec2 tilt = vec2(2.0 * (slope.y - slope.x), slope.x + slope.y) * REFLECT_WOBBLE;
-    vec2 p = at / uSeaScale + tilt - uReflectRect.xy, a = vec2(REFLECT_BLUR, REFLECT_BLUR), b = vec2(REFLECT_BLUR, -REFLECT_BLUR);
-    vec4 ship = (reflectedAt(p + a) + reflectedAt(p - a) + reflectedAt(p + b) + reflectedAt(p - b)) / 4.0;
+    vec2 p = at / uSeaScale - uReflectRect.xy;
+    float far = reflectedFar(p), blur = REFLECT_BLUR * far;
+    p += vec2(2.0 * (slope.y - slope.x), slope.x + slope.y) * REFLECT_WOBBLE * mix(REFLECT_STILL, 1.0, far);
+    p = mix(floor(p) + 0.5, p, min(3.0 * far, 1.0));
+    vec2 a = vec2(blur, blur), b = vec2(blur, -blur), u = vec2(0.7 * blur, 0.0), v = vec2(0.0, 0.7 * blur);
+    vec4 ship = (reflectedAt(p + a) + reflectedAt(p - a) + reflectedAt(p + b) + reflectedAt(p - b)
+      + reflectedAt(p + u) + reflectedAt(p - u) + reflectedAt(p + v) + reflectedAt(p - v)) / 8.0;
     /* The windows' light, passed on to UPSCALE_SHADER in the alpha: from
-     * points half as far, or each window would show as four. */
-    a *= 0.5;
-    b *= 0.5;
+     * points a quarter as far, or each window would show as four. */
+    a *= 0.25;
+    b *= 0.25;
     glow = (glowAt(p + a) + glowAt(p - a) + glowAt(p + b) + glowAt(p - b)) / 4.0;
     vec3 seen = toLinear(ship.rgb / max(ship.a, 1e-3)) * light / PI * SHIP_ALBEDO_SCALE;
     c = mix(c, below + seen * SHIP_REFLECTANCE, ship.a);
