@@ -4,7 +4,7 @@ import { directionOf } from "../assets/js/vehicles/helicopter.js";
 import { DIR_DELTA } from "../assets/js/world/map.js";
 import { makeRandom } from "../assets/js/world/random.js";
 import { poseOf } from "../assets/js/vehicles/poses.js";
-import { AIRCRAFT_VIEW_BOXES, aircraftMethods, approachGeometry, crossesHold, dissolveAt, dissolvePoints, flyArrival, glideHeight, flyLanding, holdExit, holdTrack, holdingFix, takeoffClear, inboundStart, landingRoute, likelyClear, lowOverRunway, newArrival, runwayLeft, sequencePath, toTouchdown, turnInLanes } from "../assets/js/vehicles/aircraft.js";
+import { AIRCRAFT_VIEW_BOXES, aircraftMethods, approachGeometry, crossesHold, dissolveAt, dissolvePoints, flyArrival, glideHeight, flyLanding, holdExit, holdTrack, holdingFix, takeoffClear, inboundStart, landingRoute, likelyClear, newArrival, runwayLeft, sequencePath, toTouchdown, turnInLanes } from "../assets/js/vehicles/aircraft.js";
 
 /* The same random numbers every run, so every test flies the same. */
 let realRandom;
@@ -324,13 +324,6 @@ test("aircraft land first come, first served, and one that goes around joins the
   assert.ok(wentAround > 0, "some went around, and were queued again");
 });
 
-test("a landing aircraft goes among the trees two tiles before the runway, and stays over them further out or beside it", () => {
-  const at = (x, y) => lowOverRunway({ geo, x: geo.ax + x, y: geo.ay + y });
-  assert.ok(at(127, 87) && at(100, 87) && at(20, 87) && at(120, 81), "over the runway's row up to two tiles out");
-  assert.ok(!at(129, 87) && !at(200, 87), "further out");
-  assert.ok(!at(100, 79) && !at(100, 96), "beside the runway's row");
-});
-
 test("an aircraft going into the hangar breaks up into its pixels, which fly apart and go out within a second", () => {
   /* A 6 by 4 cell at (2, 1) of an 8 by 6 sheet, opaque but for its corners. */
   const width = 8, data = new Uint8Array(width * 6 * 4);
@@ -635,7 +628,7 @@ test("with the GPU drawing the aircraft over the clouds, the 2D sky canvas only 
   assert.ok(calls.includes("draw"), "drawn on the 2D canvas without the GPU");
 });
 
-test("an aircraft among the buildings has its wingtip lights right after it, behind what covers it; one in the air keeps them over everything", () => {
+test("an aircraft among the buildings has its wingtip lights right after it, behind what covers it, on the ground and in the air", () => {
   /* Lights on now: the blink's phase put at the start of its on time. */
   const onNow = () => 1 - ((performance.now() / 1000 / 1.2) % 1);
   /* A light's image is a canvas (lightSprite() in lights.js). */
@@ -651,16 +644,21 @@ test("an aircraft among the buildings has its wingtip lights right after it, beh
     const flying = { geo, type: 0, dir: 2, x: geo.ax + 400, y: geo.ay + 60, z: geo.ground + 60, ground: geo.ground, blink: onNow() };
     view.aircraft = [taxiing, flying];
     const list = view.landingSprites();
-    const at = list.findIndex((v) => v.aircraft);
-    assert.ok(at >= 0, "the taxiing aircraft is among the vehicles");
-    const lights = list.slice(at + 1, at + 3);
-    assert.equal(lights.length, 2);
-    for (const l of lights) {
-      assert.ok(l.lit && !l.over && !l.glow, "lit, as a lamp, not over everything");
-      assert.deepEqual([l.tx, l.ty, l.depth], [list[at].tx, list[at].ty, list[at].depth], "where its aircraft is in the order");
-    }
-    assert.ok(list.some((v) => v.over && !v.lit), "the one in the air over everything");
-    assert.equal(view.aircraftLights(false).length, 2, "only the one in the air's lights go over everything");
+    assert.ok(list.every((v) => !v.over), "nothing over everything");
+    [taxiing, flying].forEach((a) => {
+      /* In the order by the ground under it, however high it is. */
+      const at = list.findIndex((v) => !v.lit && v.depth === a.x + a.y);
+      assert.ok(at >= 0, "among the vehicles");
+      assert.deepEqual([list[at].tx, list[at].ty], [Math.floor(a.x / 16), Math.floor(a.y / 16)]);
+      assert.equal(list[at].standing, a === flying, "no headlights reach one in the air");
+      const lights = list.slice(at + 1, at + 3);
+      assert.equal(lights.length, 2);
+      for (const l of lights) {
+        assert.ok(l.lit && !l.over && !l.glow, "lit, as a lamp, not over everything");
+        assert.deepEqual([l.tx, l.ty, l.depth], [list[at].tx, list[at].ty, list[at].depth], "where its aircraft is in the order");
+      }
+    });
+    assert.equal(view.aircraftLights().length, 0, "those over the clouds alone have theirs apart");
   } finally {
     if (hadDocument) globalThis.document = realDocument;
     else delete globalThis.document;

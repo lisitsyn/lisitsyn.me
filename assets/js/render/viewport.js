@@ -372,8 +372,8 @@ export class Viewport {
    * the parent sprites (ViewportSortParentSprites()): trees and buildings
    * on tiles nearer the viewer, with a bigger x + y, cover them. Where the
    * GPU draws the ground it draws these too (see VEHICLE_SHADER in
-   * water.js); else drawVehicles() does. Aircraft fly above everything but
-   * when they land (landingSprites() in aircraft.js). */
+   * water.js); else drawVehicles() does. Aircraft go among them below the
+   * clouds (landingSprites() in aircraft.js). */
   vehicleSprites() {
     const list = [];
     /* Road vehicles, ships and trains the settings menu hides still run, unseen. */
@@ -397,9 +397,8 @@ export class Viewport {
       const p = this.nearCamera(v[0].x, v[0].y);
       out.push({ e, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: p[0] + p[1], standing: v[1] === this.catSpriteAt });
     });
-    /* Aircraft landing on the airport, once on the ground (aircraft.js). */
+    /* Aircraft landing at the airport (aircraft.js). */
     this.landingSprites().forEach((v) => {
-      if (v.over) return;
       out.push(v);
       moving = true;
     });
@@ -430,15 +429,15 @@ export class Viewport {
 
   /* What goes over the vehicles but under the clouds, as entries like
    * vehicleSprites()': { shadows, over }, the shadows of the aircraft, the
-   * helicopters and the seagulls, and then the seagulls, aircraft coming in to land, the mail truck's
+   * helicopters and the seagulls, and then the seagulls, the mail truck's
    * sign, the helicopter and the town names. */
   flyingSprites() {
     const heli = this.helicopterSpriteList(), sign = this.mailSignSprite();
-    const landing = this.landingSprites().filter((v) => v.over), gulls = this.seagullSprites(), shuttle = this.shuttleSprites();
+    const gulls = this.seagullSprites(), shuttle = this.shuttleSprites();
     this.gullsInView = gulls.over.length > 0;
     return {
       shadows: this.aircraftShadowSprites().concat(heli.filter((v) => v.shadow), shuttle.shadows, gulls.shadows),
-      over: gulls.over.concat(landing, sign ? [sign] : [], shuttle.over, heli.filter((v) => !v.shadow), this.townLabelSprites()),
+      over: gulls.over.concat(sign ? [sign] : [], shuttle.over, heli.filter((v) => !v.shadow), this.townLabelSprites()),
     };
   }
 
@@ -592,9 +591,9 @@ export class Viewport {
      * text are drawn there too, and this canvas has only the factory's
      * blueprint (drawOverlay()). */
     /* The runway's lights, and at night the towns' lamps among the
-     * vehicles, and the ships' and low aircraft's lights over everything,
+     * vehicles, and the ships' and helicopter's lights over everything,
      * as bright as HDR goes; the refineries' flames by day too. */
-    const lamps = this.lampSprites().concat(this.flareSprites(), this.trainWindows(), this.trainLights()), lights = this.shipWindows().concat(this.navLights(), this.aircraftLights(false), this.helicopterLights());
+    const lamps = this.lampSprites().concat(this.flareSprites(), this.trainWindows(), this.trainLights()), lights = this.shipWindows().concat(this.navLights(), this.helicopterLights());
     /* The runway's lights, flush with the ground, under every vehicle; the
      * other lamps among them by depth, so what is nearer covers them. */
     const flush = lamps.filter((v) => v.flush);

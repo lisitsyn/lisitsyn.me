@@ -1479,7 +1479,7 @@ function aboveClouds(a) { return a.z > CLOUD_MIDDLE; }
 /* The aircraft and, at night, their wingtip lights over the clouds, for
  * their canvas (drawAircraft(), or watergpu.js): the lights marked glow. */
 aircraftMethods.skySprites = function () {
-  return this.aircraftSprites().concat(this.aircraftLights(true));
+  return this.aircraftSprites().concat(this.aircraftLights());
 };
 
 /* Whether aircraft a has its cabin lights on at night: off, as airlines
@@ -1503,15 +1503,14 @@ aircraftMethods.cabinWindows = function (a, e) {
 };
 
 /* The lit cabin windows, and the red and green lights on the wingtips
- * (lights.js), of the aircraft over the clouds, or of those under them not gone into the hangar, placed
- * as their sprites are (aircraftSprites(), landingSprites()), the
- * wingtips' while they blink on. */
-aircraftMethods.aircraftLights = function (over) {
+ * (lights.js), of the aircraft over the clouds, placed as their sprites
+ * are (aircraftSprites()), the wingtips' while they blink on; those under
+ * the clouds come with their aircraft (landingSprites()). */
+aircraftMethods.aircraftLights = function () {
   if (!isOn(SHOW_AIRCRAFT)) return [];
   const out = [];
   this.aircraft.forEach((a) => {
-    /* Those among the trees and buildings come with their aircraft (landingSprites()). */
-    if (aboveClouds(a) !== over || a.gone || (!over && amongBuildings(a))) return;
+    if (!aboveClouds(a) || a.gone) return;
     const e = this.aircraftSprite(a, a.x, a.y, a.z, true);
     if (!e) return;
     const cabin = this.cabinWindows(a, e);
@@ -1574,17 +1573,11 @@ aircraftMethods.coneUniforms = function () {
   return { data, count };
 };
 
-/* Whether aircraft a, under the clouds, is drawn among the trees and
- * buildings, behind those nearer the viewer: on the ground, or low over
- * the runway or the LOW_REACH before it (landingSprites()). */
-function amongBuildings(a) {
-  return a.z <= a.ground || lowOverRunway(a);
-}
-
 /* Landing aircraft below the clouds, as entries like vehicleSprites()'
- * in viewport.js: in the air over everything on the ground (over: true);
- * on it among the vehicles, behind the buildings nearer the viewer; and
- * the points of those that went into the hangar (dissolveSprites()). */
+ * in viewport.js: in the air and on the ground among the vehicles, behind
+ * the trees and buildings nearer the viewer than the ground right under
+ * them, which only those tall enough to reach up to them cover; and the
+ * points of those that went into the hangar (dissolveSprites()). */
 aircraftMethods.landingSprites = function () {
   if (!isOn(SHOW_AIRCRAFT)) return [];
   const out = [];
@@ -1594,30 +1587,17 @@ aircraftMethods.landingSprites = function () {
     const e = this.aircraftSprite(a, a.x, a.y, a.z, true);
     if (!e) return;
     const p = this.nearCamera(a.x, a.y), tx = Math.floor(p[0] / 16), ty = Math.floor(p[1] / 16);
-    /* Low over the runway or the LOW_REACH before it, or on the ground,
-     * among the trees and buildings, so those nearer the viewer cover it,
-     * and its wingtip lights, which come right after it, as bright as
-     * lamps (lit); elsewhere over everything on the ground. */
-    if (!amongBuildings(a)) {
-      out.push({ e, over: true });
-      return;
-    }
-    out.push({ e, tx, ty, depth: p[0] + p[1], aircraft: a.z <= a.ground });
+    /* What covers it covers its wingtip lights too, which come right after
+     * it, as bright as lamps (lit). In the air no headlights reach it
+     * (standing). */
+    const flying = a.z > a.ground;
+    out.push({ e, tx, ty, depth: p[0] + p[1], aircraft: !flying, standing: flying });
     const cabin = this.cabinWindows(a, e);
     if (cabin) out.push({ e: cabin, lit: true, windows: true, tx, ty, depth: p[0] + p[1] });
     this.wingtipLights(a, e).forEach((l) => { out.push({ e: l, lit: true, tx, ty, depth: p[0] + p[1] }); });
   });
   return out.concat(this.dissolveSprites());
 };
-
-/* Whether aircraft a flies over the runway's row of tiles, from its far
- * end to LOW_REACH before its near one (the approach the airport keeps
- * clear, APPROACH in airport.js). */
-const RUNWAY_LENGTH = 96, LOW_REACH = 32;
-export function lowOverRunway(a) {
-  const g = a.geo;
-  return a.x >= g.ax && a.x < g.ax + RUNWAY_LENGTH + LOW_REACH && Math.floor((a.y - g.ay) / 16) === Math.floor(RUNWAY_ROW / 16);
-}
 
 /* An aircraft going into the hangar vanishes at its door,
  * breaking up into its pixels, which fly apart and go out one by one:
@@ -1721,7 +1701,7 @@ aircraftMethods.drawAircraft = function () {
     drawn.forEach((r) => { ctx.fillRect(r[0], r[1], r[2], r[3]); });
     ctx.restore();
   }
-  this.aircraftLights(true).forEach((e) => {
+  this.aircraftLights().forEach((e) => {
     ctx.drawImage(...canvasOf(e));
     drawn.push(e.slice(5));
   });

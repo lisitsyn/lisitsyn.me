@@ -55,11 +55,11 @@ test("a cabin's windows are drawn as one sprite over the aircraft's, at night on
   const a = { type: 1, dir: 2, x: 0, y: 0, z: 1000, ground: 8, phase: "inbound" };
   const view = Object.assign(Object.create(aircraftMethods), { scale: 1, canvas: { width: 2000, height: 2000 }, originAt: () => [500, 1500], aircraft: [a], wingtipLights: () => [] });
   setNight(true);
-  const lit = view.aircraftLights(true), body = view.aircraftSprites()[0];
+  const lit = view.aircraftLights(), body = view.aircraftSprites()[0];
   assert.equal(lit.length, 1);
   assert.deepEqual(lit[0].slice(), body.slice(), "where it is");
   assert.deepEqual(lit[0].pose, { ...body.pose, part: WINDOWS });
   assert.equal(lit[0].glow, true);
   setNight(false);
-  assert.deepEqual(view.aircraftLights(true), []);
+  assert.deepEqual(view.aircraftLights(), []);
 });
