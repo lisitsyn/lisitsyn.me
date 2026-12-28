@@ -25,7 +25,7 @@ test("vehicles back into a station's bays, one each, one at a time and none touc
     view.updateTrucks(FRAME);
     const yards = new Map();
     view.trucks.forEach((k) => {
-      const was = stages.get(k), stage = k.park && k.park.stage;
+      const was = stages.get(k), stage = isYard(w, k.station) ? k.park && k.park.stage : undefined;
       if (was !== stage) {
         assert.equal(stage, was ? { in: "back", back: "stay", stay: "out", out: undefined }[was] : "in", `after ${was}`);
         if (was === "out") left.add(k);

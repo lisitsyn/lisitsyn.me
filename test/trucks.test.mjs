@@ -61,9 +61,9 @@ test("trucks and buses show two red tail lamps by night and each cyclist one, on
 });
 
 /* Per type, half the way between its model's wheels, how far in it cuts at
- * most, turning back at a road's end, the most it turns in a world unit, and
- * the most its turning changes in a frame on the road, in radians a second. */
-const DRIVES = [[0, 2.36, 3.8, 0.23, 0.7], [4, 2.36, 3.8, 0.23, 0.7], [FIRST_CAR, 1.43, 1.9, 0.4, 1.1], [FIRST_CAR + 6, 1.43, 1.9, 0.4, 1.1]];
+ * most, the most it turns in a world unit, leaving
+ * a road's end where it turned back, and the most its turning changes in a frame on the road, in radians a second. */
+const DRIVES = [[0, 2.36, 3.8, 0.25, 0.7], [4, 2.36, 3.8, 0.25, 0.7], [FIRST_CAR, 1.43, 1.9, 0.4, 1.1], [FIRST_CAR + 6, 1.43, 1.9, 0.4, 1.1]];
 
 test("trucks, buses and cars never drift: they turn smoothly, only as they roll, the way their wheels point, and go straight on after", () => {
   const w = worldOf(3), roads = roadTiles(w), dt = 1 / 60;
@@ -92,5 +92,48 @@ test("trucks, buses and cars never drift: they turn smoothly, only as they roll,
       }
     }
     assert.ok(turned > 40, `type ${type}: ${turned} radians of turns`);
+  }
+});
+
+/* A world of one straight road over tile (30, 30), which it enters by ROAD_DIRS[d], and ends on. */
+function endingRoad(d) {
+  const [, dx, dy] = ROAD_DIRS[d], size = 61, on = (x, y) => (dx ? y === 30 && (x - 30) * dx <= 0 : x === 30 && (y - 30) * dy <= 0) && Math.min(x, y) >= 0 && Math.max(x, y) < size;
+  return { size, road: Array.from({ length: size * size }, (_, t) => on(t % size, Math.floor(t / size))), roadExits: (x, y) => ROAD_DIRS.flatMap(([, i, j], e) => on(x + i, y + j) ? [e] : []) };
+}
+
+test("where a road ends, trucks, buses and cars turn back in three goes, one at a time, their wheels on the road and turned no more than they can", () => {
+  const dt = 1 / 60;
+  for (const [d, [, dx, dy]] of ROAD_DIRS.entries()) {
+    for (const [type, half, most] of [[0, 2.36, 55], [4, 2.36, 55], [FIRST_CAR, 1.43, 46]]) {
+      const w = endingRoad(d), trucks = [3, 4].map((n) => {
+        const x = dx ? 30 - dx * n : 30, y = dy ? 30 - dy * n : 30, p = lanePoint(x, y, d, 0);
+        return { type, x: p[0], y: p[1], tx: x, ty: y, heading: d, route: [lanePoint(x, y, d, 8)] };
+      });
+      const view = { world: w, trucks }, name = `type ${type}, ROAD_DIRS[${d}]`, stages = trucks.map(() => []), last = [];
+      for (let f = 0; f < 16 / dt; f++) {
+        truckMethods.updateTrucks.call(view, dt);
+        assert.ok(trucks.filter((k) => k.park).length <= 1, `${name}: one at a time`);
+        trucks.forEach((k, i) => {
+          const way = wayOf(facingOf(k)), middle = middleOf(k), axles = [-half, half].map((a) => [middle[0] + way[0] * a, middle[1] + way[1] * a]), before = last[i];
+          last[i] = axles;
+          if (!k.park) return;
+          if (stages[i].at(-1) !== k.park.stage) stages[i].push(k.park.stage);
+          for (const [x, y] of axles) {
+            const deep = dx ? 8 + (x - 488) * dx : 8 + (y - 488) * dy, across = dx ? y - 480 : x - 480;
+            assert.ok(deep < 8.5 && across > 3 && across < 12, `${name}: a wheel off the road at ${across}, ${deep}`);
+          }
+          /* Which way the front wheels point, from how they rolled. */
+          const roll = [0, 1].map((n) => axles[1][n] - before[1][n]), far = Math.hypot(...roll);
+          if (far < 0.03) return;
+          const steer = Math.asin(Math.min(1, Math.abs(roll[0] * way[1] - roll[1] * way[0]) / far)) * 180 / Math.PI;
+          assert.ok(steer < most, `${name}: wheels turned ${steer} degrees`);
+        });
+      }
+      trucks.forEach((k, i) => {
+        assert.deepEqual(stages[i], ["in", "back", "out"], name);
+        const lane = lanePoint(k.tx, k.ty, (d + 2) % 4, 0);
+        assert.ok(Math.abs(dx ? k.y - lane[1] : k.x - lane[0]) < 1e-6, `${name}: away in its lane`);
+      });
+    }
   }
 });

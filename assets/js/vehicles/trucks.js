@@ -20,7 +20,7 @@ import { CARS } from "./cars.js";
 import { GROUP_LENGTH, layTracks, rearOf, riderPose, ridersOf } from "./cyclists.js";
 import { LAMP_SIZE, lampSprite, onPose } from "./lights.js";
 import { Nearby } from "./nearby.js";
-import { gateAhead, isYard, parkOn, spurStation, startParking } from "./parking.js";
+import { gateAhead, isYard, parkOn, spurEnd, spurStation, startParking, startTurningBack } from "./parking.js";
 import { facingOf, placer, poseOf, poseSprite, seat, steepness, turnOf, wayOf } from "./poses.js";
 import { spriteIn, spriteRect } from "./sprites.js";
 
@@ -89,9 +89,8 @@ const CROSSING_CRAWL = 0.3, CROSSING_SEE = 16 * (CROSSING_LOOK + 2) + FOLLOW_GAP
 
 /* Speeding up and slowing down, as fractions of a vehicle's own speed
  * (TRUCK_SPEED or CYCLIST_SPEED): with SPRINT_TILES or more of straight
- * road ahead it speeds up to SPRINT; it takes turns, and turns back at a
- * road's end, at CORNER, braking in time to be down to it there, and
- * drives about a station (parking.js) at YARD_SPEED. It
+ * road ahead it speeds up to SPRINT; it takes turns at CORNER, braking in time to be down to it there, and
+ * drives about a station, or turns back at a road's end (parking.js), at YARD_SPEED. It
  * gains ACCELERATION and sheds up to BRAKING of its speed a second. It
  * picks its way PLAN_TILES ahead, so it knows how far the road runs
  * straight: enough for SPRINT_TILES and the braking after them. */
@@ -149,8 +148,9 @@ export function lanePoint(x, y, d, along) {
  * `to`. A turn is a curve from lane to lane, TURN_STEPS waypoints along
  * it, bent towards where the lanes cross: a right turn's crossing is out
  * by the tile's corner, which the road's curve leaves as grass. Where the
- * road ends it turns back round a half circle, or one stretched on to
- * TURN_BACK beyond the tile's middle. */
+ * road ends cyclists turn back round a half circle, or one stretched on to
+ * TURN_BACK beyond the tile's middle; the rest are too long for it, and
+ * turn back in three goes (startTurningBack() in parking.js). */
 const TURN_STEPS = 16, TURN_BACK = 4;
 function truckRoute(x, y, from, to) {
   if (to === from) return [lanePoint(x, y, to, 8)];
@@ -174,9 +174,10 @@ function truckRoute(x, y, from, to) {
   return out;
 }
 
-/* Per world, how many vehicles are on their way to each station, or in it. */
+/* Per world, how many vehicles are on their way to each station and road's
+ * end, or in it, and how many there is room for. */
 const bookings = new WeakMap();
-const BAYS = 2;
+const BAYS = 2, AT_END = 1;
 function bookStations(w, trucks) {
   const booked = new Map();
   trucks.forEach((k) => { if (k.station !== undefined) booked.set(k.station, (booked.get(k.station) || 0) + 1); });
@@ -184,18 +185,20 @@ function bookStations(w, trucks) {
 }
 
 /* Those of the ways `exits` out of tile (x, y) that vehicle k may take: not
- * to a station with a vehicle coming or parked for each of its bays, but
- * all of them if there is no other way; and cyclists to none at all: with
- * no other way they turn back. */
+ * to a station with a vehicle coming or parked for each of its bays, nor
+ * to a road's end with one coming to turn back, lest a queue for it block
+ * the junction, but all of them if there is no other way. Cyclists turn
+ * back anywhere, but go to no station at all, rather turning back. */
 function openExits(w, k, x, y, exits) {
   const open = exits.filter((d) => {
-    const t = spurStation(w, x, y, d);
-    return t < 0 || (k.type !== CYCLISTS && (bookings.get(w)?.get(t) || 0) < BAYS);
+    if (k.type === CYCLISTS) return spurStation(w, x, y, d) < 0;
+    const t = spurEnd(w, x, y, d);
+    return t < 0 || (bookings.get(w)?.get(t) || 0) < (isYard(w, t) ? BAYS : AT_END);
   });
   return open.length || k.type === CYCLISTS ? open : exits;
 }
 
-/* Vehicle k is on its way to the station on tile t. */
+/* Vehicle k is on its way to the station or road's end on tile t. */
 function book(w, k, t) {
   if (k.station === t) return;
   k.station = t;
@@ -249,7 +252,7 @@ truckMethods.attachTrucks = function () {
 /* Fill truck k's `plan` up to PLAN_TILES tiles past the one it is on:
  * for each, the tile, the way it enters by (`from`) and the way it
  * leaves by (`to`), picked at random, never back unless the road ends;
- * but no further than a station to park at. */
+ * but no further than a station to park at or a road's end to turn back at. */
 function planAhead(w, k) {
   const plan = k.plan || (k.plan = []);
   let last = plan[plan.length - 1], x = last ? last.x : k.tx, y = last ? last.y : k.ty, heading = last ? last.to : k.heading;
@@ -257,12 +260,12 @@ function planAhead(w, k) {
     const h = ROAD_DIRS[heading], back = (heading + 2) % 4;
     x += h[1];
     y += h[2];
-    if (plan.length && parksAt(w, k, plan[plan.length - 1])) return;
+    if (plan.length && (parksAt(w, k, plan[plan.length - 1]) || turnsBackAt(w, k, plan[plan.length - 1]))) return;
     const exits = openExits(w, k, x, y, w.roadExits(x, y).filter((d) => d !== back));
     const to = exits.length ? exits[Math.floor(Math.random() * exits.length)] : back;
     plan.push({ x, y, from: heading, to });
     if (k.type !== CYCLISTS) {
-      const t = isYard(w, x + y * w.size) ? x + y * w.size : exits.length > 1 ? spurStation(w, x, y, to) : -1;
+      const t = to === back ? x + y * w.size : exits.length > 1 ? spurEnd(w, x, y, to) : -1;
       if (t >= 0) book(w, k, t);
     }
     heading = to;
@@ -271,6 +274,9 @@ function planAhead(w, k) {
 
 /* Whether vehicle k parks on tile p of its plan. */
 function parksAt(w, k, p) { return k.type !== CYCLISTS && isYard(w, p.x + p.y * w.size); }
+
+/* Whether vehicle k turns back on tile p of its plan, in three goes, as its road ends there. */
+function turnsBackAt(w, k, p) { return k.type !== CYCLISTS && p.to === (p.from + 2) % 4 && !parksAt(w, k, p); }
 
 /* A truck crosses one tile at a time, following `route`, the waypoints
  * through tile (tx, ty). Using up the route means it is at the tile's edge:
@@ -301,14 +307,26 @@ function routeLeft(k) {
   return d;
 }
 
+/* Whether tile p is a level crossing. */
+function isCrossing(w, p) { return Boolean(w.rail?.[p.x + p.y * w.size] && w.road[p.x + p.y * w.size]); }
+
 /* How far vehicle k can go before it stops at a bus stop, or to wait for a
- * bay of the station it parks at next: Infinity if it does neither. */
+ * bay of the station it parks at next, or for the end of its road to be
+ * clear to turn back at: Infinity if it does none. */
 function stopAhead(w, k, trucks) {
   planAhead(w, k);
   const d = routeLeft(k);
   if (k.halt > 0) return Math.max(0, d - 8);
   if (k.plan.length && parksAt(w, k, k.plan[0])) return gateAhead(trucks, k, d, axleOf(k));
-  for (let i = 0; i < Math.min(HALT_LOOK, k.plan.length); i++) if (haltsAt(w, k, k.plan[i])) return d + 16 * i + 8;
+  for (let i = 0; i < Math.min(HALT_LOOK, k.plan.length); i++) {
+    const p = k.plan[i];
+    if (haltsAt(w, k, p)) return d + 16 * i + 8;
+    if (!turnsBackAt(w, k, p)) continue;
+    /* It waits before a crossing just before the end, not on it. */
+    let first = i;
+    while (first > 0 && isCrossing(w, k.plan[first - 1])) first--;
+    return gateAhead(trucks, k, d + 16 * first, axleOf(k), true);
+  }
   return Infinity;
 }
 
@@ -423,7 +441,7 @@ function crossingAhead(w, k, closed, full) {
     x = p[0];
     y = p[1];
   });
-  const crossing = (p) => w.rail?.[p.x + p.y * w.size] && w.road[p.x + p.y * w.size];
+  const crossing = (p) => isCrossing(w, p);
   const look = Math.min(CROSSING_LOOK, k.plan.length);
   for (let i = 0; i < look; i++) {
     if (!crossing(k.plan[i]) || (i > 0 && crossing(k.plan[i - 1]))) continue;
@@ -496,7 +514,8 @@ truckMethods.updateTrucks = function (dt) {
   trucks.forEach((k, i) => {
     const base = k.type === CYCLISTS ? CYCLIST_SPEED : TRUCK_SPEED;
     if (k.park) {
-      parkOn(k, trucks, dt, forward);
+      const out = ROAD_DIRS[k.park.exit.heading];
+      parkOn(k, trucks, dt, forward, closed.has(k.tx + out[1] + (k.ty + out[2]) * w.size));
       k.waitsFor = null;
       k.atCrossing = false;
       const p = i * PLACE_FIELDS;
@@ -559,9 +578,10 @@ truckMethods.updateTrucks = function (dt) {
     }
     steer(w, k);
     const toEdge = routeLeft(k);
-    if (k.bay !== undefined && k.plan.length && parksAt(w, k, k.plan[0]) && toEdge <= axleOf(k)) {
+    const parks = k.plan.length && parksAt(w, k, k.plan[0]);
+    if (k.bay !== undefined && toEdge <= axleOf(k) && (parks || (k.plan.length && turnsBackAt(w, k, k.plan[0])))) {
       const { x, y, from } = k.plan.shift();
-      startParking(k, x, y, from, axleOf(k) - toEdge, axleOf(k), k.type < FIRST_CAR);
+      (parks ? startParking : startTurningBack)(k, x, y, from, axleOf(k) - toEdge, axleOf(k), k.type < FIRST_CAR);
     }
     if (k.type === CYCLISTS) layTracks(k);
     /* Those after it see it where it is now. */
