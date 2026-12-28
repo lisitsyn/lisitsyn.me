@@ -41,8 +41,11 @@ const MAX_LIGHT = 6;
  * TREE_LEAN times TREE_SWAY. */
 const TREE_SWAY = 2, TREE_SWAYS = 90, TREE_SHIMMER = 0.12, TREE_PUSH = 2.5, TREE_LEAN = 2.5;
 /* The trees' shade on the ground deep in a forest, as a share of its
- * light, and on their own crowns, as a share of that (COMPOSITE_SHADER). */
-const FOREST_SHADE = 0.45, FOREST_CANOPY = 0.5;
+ * light, and on their own crowns, as a share of that (COMPOSITE_SHADER).
+ * Their roots and trunks are under the crowns, so darker: at the foot
+ * FOREST_ROOTS times as deep in shade as the ground, easing off to the
+ * crowns' FOREST_CROWN of the way up. */
+const FOREST_SHADE = 0.45, FOREST_CANOPY = 0.5, FOREST_ROOTS = 1.6, FOREST_CROWN = 0.4;
 
 /* The shade where buildings and trees meet the ground, up to
  * CONTACT_SHADE of its light, fading out over CONTACT_REACH sprite
@@ -184,7 +187,7 @@ void main() {
  * beaches here, in time with the surf (see the sea shader). */
 export const COMPOSITE_SHADER = glsl`#version 300 es
 precision highp float;
-${glslConsts({ CONTACT_REACH, CONTACT_SHADE, FOREST_SHADE, FOREST_CANOPY, BEACH_REACH, MAX_LIGHT, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_DIM, SHADOW_MARK, TEXT_MARK, TREE_LEAN, TREE_PUSH, TREE_SHIMMER, TREE_SWAY, TREE_SWAYS, STANDING_MARK, HOUSE_LEAST, HOUSE_MOST, WINDOW_ALPHA, WINDOW_COOL, WINDOW_COOL_SHARE, WINDOW_DIM, WINDOW_GLOW, WINDOW_PALE, WINDOW_ROOM, WINDOW_WARM, LAMP_LIGHT, HEADLIGHT, HALO_HDR, HALO_LIGHT, HALO_STEP }, { CONTACT_FIRST, CONTACT_POINTS, EFFECT_TREES, EFFECT_WAVES, MODE_NIGHT, HALO_POINTS, HALO_RINGS, ORDER_BASE })}
+${glslConsts({ CONTACT_REACH, CONTACT_SHADE, FOREST_SHADE, FOREST_CANOPY, FOREST_ROOTS, FOREST_CROWN, BEACH_REACH, MAX_LIGHT, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_DIM, SHADOW_MARK, TEXT_MARK, TREE_LEAN, TREE_PUSH, TREE_SHIMMER, TREE_SWAY, TREE_SWAYS, STANDING_MARK, HOUSE_LEAST, HOUSE_MOST, WINDOW_ALPHA, WINDOW_COOL, WINDOW_COOL_SHARE, WINDOW_DIM, WINDOW_GLOW, WINDOW_PALE, WINDOW_ROOM, WINDOW_WARM, LAMP_LIGHT, HEADLIGHT, HALO_HDR, HALO_LIGHT, HALO_STEP }, { CONTACT_FIRST, CONTACT_POINTS, EFFECT_TREES, EFFECT_WAVES, MODE_NIGHT, HALO_POINTS, HALO_RINGS, ORDER_BASE })}
 uniform sampler2D uGround;
 uniform sampler2D uVehicleLayer;
 uniform vec2 uLowGrid;
@@ -406,11 +409,11 @@ void main() {
     c = grassMoving(c, g.xy, g.z, uLoop, uPeriod);
   }
   /* In the trees' shade (forestShade() in citylights.js): the ground
-   * FOREST_SHADE darker deep in a forest, the trees' crowns FOREST_CANOPY
-   * of that, the buildings not at all; and where things meet the ground. */
+   * FOREST_SHADE darker deep in a forest, the trees' roots more and their
+   * crowns FOREST_CANOPY of that, the buildings not at all; and where things meet the ground. */
   if (leaf || !standing(src)) {
     if (!gKnown) { g = groundPoint(at); gKnown = true; }
-    c *= 1.0 - FOREST_SHADE * texture(uHeight, (g.xy + 8.0) / uPeriod).b * (leaf ? FOREST_CANOPY : 1.0);
+    c *= 1.0 - FOREST_SHADE * texture(uHeight, (g.xy + 8.0) / uPeriod).b * (leaf ? mix(FOREST_ROOTS, FOREST_CANOPY, smoothstep(0.0, FOREST_CROWN, treeAt(src).g)) : 1.0);
     if (!leaf) c *= 1.0 - CONTACT_SHADE * contactShade(src, g);
   }
   /* Leaves flicker as they turn in the wind. */
