@@ -60,7 +60,7 @@ test("a plume moves smoothly from frame to frame, and leans the way the wind blo
 
 test("only plumes in view are drawn, and none with smoke turned off or no GPU", () => {
   const m = mouths[0], view = {
-    ...smokeMethods, world, scale: 2, canvas: { width: 800, height: 600 }, water: { ms: 60000 },
+    ...smokeMethods, flamesInView: () => [], world, scale: 2, canvas: { width: 800, height: 600 }, water: { ms: 60000 },
     period: () => (world.size - 1) * 16, originAtScreen: () => [400 - m.u * 2, 300 - m.v * 2],
   };
   const all = view.smokePuffs();
@@ -71,4 +71,29 @@ test("only plumes in view are drawn, and none with smoke turned off or no GPU", 
   setOn(EFFECT_SMOKE, false);
   assert.equal(view.smokePuffs(), null);
   setOn(EFFECT_SMOKE, true);
+});
+
+test("every refinery's flame burns on its pipe, over the smoke, leaning with the wind, with the smoke turned off too", async () => {
+  const { flamePuff, flareMethods, flares } = await import("../assets/js/render/flares.js");
+  const seen = flares(world), f = seen[0], view = {
+    ...smokeMethods, ...flareMethods, world, scale: 2, canvas: { width: 800, height: 600 }, water: { ms: 60000 },
+    period: () => (world.size - 1) * 16, originAtScreen: () => [400 - f.u * 2, 300 - f.v * 2],
+  };
+  const { FLAME_FOOT } = await import("../assets/js/render/shaders/smoke.js");
+  assert.ok(seen.length > 0);
+  const flames = (puffed) => Array.from({ length: puffed.count }, (_, i) => Array.from(puffed.data.subarray(i * PUFF_FIELDS, (i + 1) * PUFF_FIELDS))).map((p, i) => [p, i]).filter(([p]) => p[4] < 0);
+  const both = view.smokePuffs(), burning = flames(both);
+  assert.ok(burning.length > 0 && burning.length < both.count);
+  burning.forEach(([, i]) => { assert.ok(i >= both.count - burning.length, "over the smoke"); });
+  /* The pipe's top is 11.5, 25 sprite pixels into the flame's sprite, at (400, 300). */
+  const [x, y, r] = burning[0][0];
+  assert.ok(Math.abs(x - 423) < 0.01 && Math.abs(y + FLAME_FOOT * r - 350) < 0.01, `foot at ${x}, ${y + FLAME_FOOT * r}`);
+  setOn(EFFECT_SMOKE, false);
+  try {
+    assert.equal(view.smokePuffs().count, burning.length);
+  } finally {
+    setOn(EFFECT_SMOKE, true);
+  }
+  const lean = (wind) => { const d = new Float32Array(PUFF_FIELDS); flamePuff(f, 10, wind, 0, 0, 1, d, 0); return d[4]; };
+  assert.ok(lean([3, -3]) < lean([0, 0]) && lean([0, 0]) < lean([-3, 3]) && lean([-500, 500]) < -2, "y - x is to the right on the screen");
 });

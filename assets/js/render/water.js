@@ -532,6 +532,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   gl.uniform1i(upscale.u.uP3, p3 ? 1 : 0);
   gl.useProgram(puff);
   gl.uniform1i(puff.u.uP3, p3 ? 1 : 0);
+  gl.uniform1f(puff.u.uHdrBoost, 0);
   gl.uniform1f(puff.u.uUp, -1);
   /* The ground, and the ground with its grass shaded, at full
    * resolution: a texture on `unit` and a framebuffer to draw into it,

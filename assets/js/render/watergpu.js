@@ -344,7 +344,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
     cloudDraw.set("uPeriod", period).set("uP3", p3 ? 1 : 0).set("uHdrBoost", HDR_BOOST);
     aircraft.set("uP3", p3 ? 1 : 0).set("uHdrBoost", HDR_BOOST);
     smooth.set("uPeriod", period).set("uP3", p3 ? 1 : 0).set("uHdrBoost", HDR_BOOST);
-    puff.set("uP3", p3 ? 1 : 0).set("uUp", 1);
+    puff.set("uP3", p3 ? 1 : 0).set("uUp", 1).set("uHdrBoost", HDR_BOOST);
     sea.set("uPeriod", period).set("uRigs", rigUniform(world));
 
     /* The aircraft, `list` as drawImage()'s arguments, onto their canvas

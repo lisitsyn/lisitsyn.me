@@ -58,11 +58,11 @@ export const REFINERY_LAMPS = {
   3: [[2, 11], [50, 15], [30, 26], [50, 50], [30, 58]],
   4: [[6, 34], [38, 28], [32, 48], [57, 47]],
 };
-export const REFINERY_MOUTHS = { 2: [17, 2] };
+export const REFINERY_MOUTHS = { 2: [9, 5] };
 /* The flare's flame, animated (render/flares.js): its cell in the atlas,
  * [x, y, w, h], whose top left is the column's sprite's, and the column's
- * tile less 18. */
-export const REFINERY_FLAME = [332, REFINERY_ROW, 22, 25], REFINERY_FLARE_PART = 2;
+ * tile less 18; and the top of the pipe it burns on, in that sprite. */
+export const REFINERY_FLAME = [332, REFINERY_ROW, 22, 25], REFINERY_FLARE_PART = 2, REFINERY_PIPE = [9.5, 25];
 
 /* _tile_table_oil_refinery: its two layouts, as [x, y, tile - 18]. */
 export const REFINERY_LAYOUTS = [

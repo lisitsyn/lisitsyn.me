@@ -2,6 +2,8 @@
  * The oil refineries' flares: the flames on top of their distillation
  * columns (refineries.js), burning day and night as bright as HDR goes.
  *
+ * With a GPU each is a turbulent fire leaning with the wind, drawn with the
+ * smoke (flame() in shaders/smoke.js). Without one they are OpenGFX's:
  * OpenTTD animates them by turning the seven colours of its palette's
  * refinery fire round (palette.cpp DoPaletteAnimations(), palettes.h
  * oil_refinery); so does this, and it bends the flame in the wind too.
@@ -16,10 +18,46 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { clock } from "../page/browser.js";
+import { FLAME_FOOT, FLAME_LENGTH, FLAME_MARK, PUFF_FIELDS } from "./shaders/smoke.js";
 import { ATLAS_FACTORY } from "../world/map.js";
-import { REFINERY_FLAME, REFINERY_FLARE_PART, refineryPart } from "../world/refineries.js";
+import { REFINERY_FLAME, REFINERY_FLARE_PART, REFINERY_PIPE, refineryPart } from "../world/refineries.js";
 
 export const flareMethods = {};
+
+/* A flame with a GPU is FLAME_HEIGHT sprite pixels long on average, and its
+ * tip leans as far as the wind blows in FLAME_BLOWN seconds, MOST_LEAN of
+ * its length at most. Its clock starts again every FLAME_LOOP seconds, to
+ * keep the numbers in the shader small. */
+const FLAME_HEIGHT = 27, FLAME_BLOWN = 1.6, MOST_LEAN = 0.7, FLAME_LOOP = 600;
+/* What it takes to see it: how far its quad reaches from its middle, in
+ * sprite pixels. */
+const FLAME_REACH = FLAME_HEIGHT / FLAME_LENGTH;
+
+/* How far a flame leans in `wind`, to the right, in its lengths. */
+function leanIn(wind) {
+  return Math.max(-MOST_LEAN, Math.min(MOST_LEAN, 2 * (wind[1] - wind[0]) * FLAME_BLOWN / FLAME_HEIGHT));
+}
+
+/* How far right of its foot a flame's smoke starts, in sprite pixels: over most of it. */
+export function flameTip(wind) { return leanIn(wind) * FLAME_HEIGHT * 0.65; }
+
+/* Put flame f (flares()) at `seconds` into `data` as instance n, as
+ * PUFF_VERTEX_SHADER takes it: its foot at canvas pixel (px, py), sprite
+ * scale s, in `wind`, world units a second. */
+export function flamePuff(f, seconds, wind, px, py, s, data, n) {
+  const r = FLAME_REACH * s;
+  data.set([px, py - FLAME_FOOT * r, r, (seconds + f.phase * 7.3) % FLAME_LOOP, leanIn(wind) - FLAME_MARK, f.phase / FRAMES], n * PUFF_FIELDS);
+}
+
+/* The flames in view, as [flame, x, y], the canvas pixel its foot is on. */
+flareMethods.flamesInView = function () {
+  if (!this.flares) this.flares = flares(this.world);
+  const s = this.scale, reach = 2 * FLAME_REACH * s;
+  return this.flares.map((f) => {
+    const u = f.u + BORDER + REFINERY_PIPE[0], v = f.v + REFINERY_PIPE[1], o = this.originAtScreen(u, v);
+    return [f, o[0] + u * s, o[1] + v * s];
+  }).filter(([, x, y]) => x > -reach && y > -reach && x < this.canvas.width + reach && y < this.canvas.height + reach);
+};
 
 /* The flame's colours, in the order they turn: OpenGFX's palette entries
  * 232 to 238. */
@@ -77,8 +115,9 @@ export function flares(world) {
   return out;
 }
 
-/* The flames in view, as lampSprites() has the lamps (citylights.js). */
+/* Without a GPU, the flames in view, as lampSprites() has the lamps (citylights.js). */
 flareMethods.flareSprites = function () {
+  if (this.water) return [];
   if (!this.flares) this.flares = flares(this.world);
   if (!this.flares.length) return [];
   if (!this.flameSheet) this.flameSheet = flameSheet(this.atlases[ATLAS_FACTORY]);

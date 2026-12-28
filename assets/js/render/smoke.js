@@ -20,6 +20,7 @@ import { FACTORY_CHIMNEYS } from "../world/factories.js";
 import { ATLAS_FACTORY } from "../world/map.js";
 import { POWER_MOUTHS, POWER_TILE, powerBuildingSprite } from "../world/power.js";
 import { REFINERY_MOUTHS, REFINERY_TILE, refineryPart } from "../world/refineries.js";
+import { flamePuff, flameTip } from "./flares.js";
 import { cloudWindAt, skySeconds } from "./clouds.js";
 import { PUFF_FIELDS } from "./shaders/smoke.js";
 
@@ -95,25 +96,29 @@ export function plume(mouth, seconds, wind, px, py, s, data, n) {
   return n;
 }
 
-/* The puffs in view, as { data, count }, or null where there are none. */
+/* The puffs in view, and over them the refineries' flames (flares.js), which
+ * burn with the smoke turned off too, as { data, count }, or null where
+ * there are none. */
 smokeMethods.smokePuffs = function () {
-  if (!isOn(EFFECT_SMOKE) || !this.water) return null;
+  if (!this.water) return null;
   if (!this.mouths) this.mouths = smokingMouths(this.world);
   const s = this.scale, reach = PLUME_REACH * s, seconds = this.water.ms / 1000, W = this.canvas.width, H = this.canvas.height;
-  const seen = [];
-  let most = 0;
-  this.mouths.forEach((m) => {
+  const seen = [], flames = this.flamesInView();
+  let most = flames.length;
+  if (isOn(EFFECT_SMOKE)) this.mouths.forEach((m) => {
     const o = this.originAtScreen(m.u, m.v), px = o[0] + m.u * s, py = o[1] + m.v * s;
     if (px < -reach || py < -reach || px > W + reach || py > H + reach) return;
     seen.push([m, px, py]);
     most += Math.ceil(m.kind.life / m.kind.every);
   });
-  if (!seen.length) return null;
+  if (!most) return null;
   if (!this.puffData || this.puffData.length < most * PUFF_FIELDS) this.puffData = new Float32Array(most * PUFF_FIELDS * 2);
+  const windAt = (x, y) => cloudWindAt(x, y, skySeconds(seconds), this.period()).map((v) => v * LOW_WIND);
   let count = 0;
   seen.sort((a, b) => a[2] - b[2]).forEach(([m, px, py]) => {
-    const wind = cloudWindAt(m.x, m.y, skySeconds(seconds), this.period()).map((v) => v * LOW_WIND);
-    count = plume(m, seconds, wind, px, py, s, this.puffData, count);
+    const wind = windAt(m.x, m.y);
+    count = plume(m, seconds, wind, px + (m.kind === FLARE ? flameTip(wind) * s : 0), py, s, this.puffData, count);
   });
+  flames.forEach(([f, px, py]) => { flamePuff(f, seconds, windAt(f.tx * 16 + 8, f.ty * 16 + 8), px, py, s, this.puffData, count++); });
   return { data: this.puffData, count };
 };
