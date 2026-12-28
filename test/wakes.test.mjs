@@ -4,7 +4,7 @@ import { DIR_DELTA } from "../assets/js/world/map.js";
 import { VEHICLE_FIELDS } from "../assets/js/render/shaders/vehicles.js";
 import { WAKE_SPREAD, wakeReach } from "../assets/js/render/shaders/wakes.js";
 import { turnOf } from "../assets/js/vehicles/poses.js";
-import { WAKE_SECONDS, followWake, wakeInstances, wakeSpans } from "../assets/js/vehicles/wakes.js";
+import { CHURN_SECONDS, WAKE_SECONDS, followWake, wakeInstances, wakeSpans } from "../assets/js/vehicles/wakes.js";
 
 const DT = 1 / 60, PERIOD = 1600, SPEED = 12, HALF = 13;
 
@@ -50,8 +50,20 @@ test("a wake fades away with distance, and all of it once the ship has lain stil
   assert.ok(strong.length > 20);
   for (let i = 1; i < strong.length; i++) assert.ok(strong[i] <= strong[i - 1] + 1e-9, "weaker further back");
   assert.ok(k.wake.length < 45, `${k.wake.length} places kept`);
-  sail(k, WAKE_SECONDS + 1, 0);
+  sail(k, CHURN_SECONDS + 1, 0);
   assert.deepEqual(wakeSpans(k, HALF), []);
+});
+
+test("the churned water reaches further back than the waves", () => {
+  const k = { x: 800, y: 800, dir: 5 };
+  sail(k, 20);
+  const furthest = (churned) => Math.max(...wakeSpans(k, HALF).filter((s) => s[2] === churned).map(([a]) => a.behind));
+  /* The ship's place is kept every 3 world units or a little more, so the
+   * last span starts up to two of those short of where the wake ends. */
+  for (const [churned, seconds] of [[false, WAKE_SECONDS], [true, CHURN_SECONDS]]) {
+    const short = seconds * SPEED - furthest(churned);
+    assert.ok(short >= 0 && short < 7, `${short} short of ${seconds} seconds back`);
+  }
 });
 
 test("a slow ship leaves less of a wake", () => {

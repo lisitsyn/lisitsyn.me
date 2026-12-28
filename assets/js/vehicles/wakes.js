@@ -15,11 +15,11 @@ import { VEHICLE_FIELDS } from "../render/shaders/vehicles.js";
 import { wakeReach } from "../render/shaders/wakes.js";
 import { facingOf, wayOf } from "./poses.js";
 
-/* What is left of a wake fades out over WAKE_SECONDS, the churned water
- * over CHURN_SECONDS. The ship's place is kept every WAKE_STEP world units
+/* The waves of a wake fade out over WAKE_SECONDS, the churned water, which
+ * stays longer, over CHURN_SECONDS. The ship's place is kept every WAKE_STEP world units
  * it sails. The stern's waves are STERN_SHARE as strong as the bow's. */
-export const WAKE_SECONDS = 9;
-const CHURN_SECONDS = 9, WAKE_STEP = 3, STERN_SHARE = 0.6;
+export const WAKE_SECONDS = 5, CHURN_SECONDS = 9;
+const WAKE_STEP = 3, STERN_SHARE = 0.6;
 /* A ship at FULL_WAKE world units a second or more leaves all of it, a
  * slower one less; how fast it goes is evened out over WAY_SECONDS. */
 const FULL_WAKE = 12, WAY_SECONDS = 0.7;
@@ -44,7 +44,7 @@ export function followWake(k, dt, period) {
   k.wakeAt = [k.x, k.y];
   k.way = (k.way ?? speed) + (speed - (k.way ?? speed)) * Math.min(1, dt / WAY_SECONDS);
   wake.forEach((p) => { p.age += dt; });
-  while (wake.length && wake[wake.length - 1].age > WAKE_SECONDS) wake.pop();
+  while (wake.length && wake[wake.length - 1].age > CHURN_SECONDS) wake.pop();
   const newest = wake[0];
   if (speed > 0 && (!newest || Math.hypot(k.x - newest.x, k.y - newest.y) >= WAKE_STEP)) wake.unshift(wakePlace(k));
 }
