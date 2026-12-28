@@ -116,7 +116,6 @@ portMethods.clearTrees = function (t) {
   if (!this.treeType) return;
   this.treeType[t] = NO_TREE;
   this.treeCount[t] = 0;
-  this.treeGrowth[t] = 0;
 };
 
 /* Every map has ferries: where the towns' docks leave no water with two

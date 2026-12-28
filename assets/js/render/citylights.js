@@ -260,7 +260,7 @@ function groundLight(world, lamps) {
  * and a wood thickening into forest darkens the more; FOREST_FULL of
  * the tiles round full of trees is full shade, as deep as the forests
  * grow (about two trees a tile; trees.js). */
-const TREES_FULL = 4, FOREST_SPREAD = 3, FOREST_FULL = 0.45;
+const TREES_FULL = 4, FOREST_SPREAD = 3, FOREST_FULL = 0.57;
 export function forestShade(world) {
   let n = world.size - 1, field = new Float32Array(n * n);
   if (!world.treeType) return field;
