@@ -16,6 +16,7 @@ import { DOCKS } from "../render/docks.js";
 import { drawModel, modelRadius } from "../render/model.js";
 import { WORKS } from "../render/works.js";
 import { AIRCRAFT } from "../vehicles/aircraftmodels.js";
+import { CARS, CAR_NAMES } from "../vehicles/cars.js";
 import { CYCLIST_MODELS } from "../vehicles/cyclistmodels.js";
 import { ROAD_VEHICLES } from "../vehicles/roadmodels.js";
 import { SHIPS } from "../vehicles/shipmodels.js";
@@ -32,6 +33,7 @@ const KINDS = {
     set: ROAD_VEHICLES, size: [80, 60], lowest: 0,
     names: ["MPS Mail Truck", "Reynard Mail Truck", "Balogh Goods Truck", "Craighead Goods Truck", "MPS Regal Bus", "Hereford Leopard Bus"],
   },
+  car: { set: CARS, names: CAR_NAMES, size: [80, 60], lowest: 0 },
   cyclist: { set: CYCLIST_MODELS, names: ["Cyclist in Red", "Cyclist in Yellow", "Cyclist in Blue", "Cyclist in White"], size: [80, 60], lowest: 0 },
   ship: { set: SHIPS, names: ["MPS Oil Tanker", "Yate Cargo Ship", "MPS Passenger Ferry"], size: [160, 120], lowest: 0 },
   aircraft: {
@@ -46,7 +48,7 @@ const KINDS = {
   airport: { set: AIRPORT, name: "City Airport", size: [480, 360], wide: 480, lowest: 0 },
 };
 const ROOM = 3;                      // canvas pixels left free around a model
-const MAX_ZOOM = { train: 2, road: 2, cyclist: 4, ship: 2.5, aircraft: 2.5, airport: 1, dock: 2, factory: 2, power: 2, refinery: 2, rig: 2 };
+const MAX_ZOOM = { train: 2, road: 2, car: 3, cyclist: 4, ship: 2.5, aircraft: 2.5, airport: 1, dock: 2, factory: 2, power: 2, refinery: 2, rig: 2 };
 const MAP_TILT = Math.PI / 6;        // how high the map is seen from
 const MAX_TILT = Math.PI / 2;        // straight down
 const DRAG_TURN = 0.012;             // radians to a CSS pixel dragged

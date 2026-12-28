@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { GROUP_LENGTH } from "../assets/js/vehicles/cyclists.js";
-import { CYCLISTS, lanePoint, newTruck, roadVehicleCounts, truckMethods } from "../assets/js/vehicles/trucks.js";
+import { CYCLISTS, FIRST_CAR, lanePoint, newTruck, roadVehicleCounts, truckMethods } from "../assets/js/vehicles/trucks.js";
 import { makeRandom } from "../assets/js/world/random.js";
 import { TOWN_DATA } from "../assets/js/world/towndata.js";
 import { World } from "../assets/js/world/world.js";
@@ -77,10 +77,10 @@ describe("Road vehicles", () => {
     }
   });
 
-  test("there are four times as many trucks and buses as there were", () => {
+  test("there are four times as many trucks and buses as there were, and as many cars as buses", () => {
     for (const tiles of [48, 120, 240, 395, 923]) {
       const before = { trucks: Math.min(24, Math.round(tiles / 12)), buses: Math.min(12, Math.round(tiles / 24)) };
-      assert.deepEqual(roadVehicleCounts(tiles), { trucks: 4 * before.trucks, buses: 4 * before.buses }, `${tiles} road tiles`);
+      assert.deepEqual(roadVehicleCounts(tiles), { trucks: 4 * before.trucks, buses: 4 * before.buses, cars: 4 * before.buses }, `${tiles} road tiles`);
     }
   });
 
@@ -106,23 +106,25 @@ describe("Road vehicles", () => {
     const w = new World(3, TOWN_DATA), tiles = [];
     for (let t = 0; t < w.road.length; t++) if (w.road[t] && w.roadExits(t % w.size, Math.floor(t / w.size)).length) tiles.push(t);
     const counts = roadVehicleCounts(tiles.length), view = { world: w, trucks: [] };
-    for (let i = 0; i < counts.trucks + counts.buses; i++) view.trucks.push(newTruck(w, tiles[Math.floor(Math.random() * tiles.length)], i < counts.trucks ? TRUCK : 4));
-    const travelled = view.trucks.map(() => 0);
+    for (let i = 0; i < counts.trucks + counts.buses + counts.cars; i++) view.trucks.push(newTruck(w, tiles[Math.floor(Math.random() * tiles.length)], i < counts.trucks ? TRUCK : i < counts.trucks + counts.buses ? 4 : FIRST_CAR));
+    const travelled = view.trucks.map(() => 0), driving = view.trucks.map(() => 0);
     let close = 0, samples = 0, frame = 0, last = view.trucks.map((k) => [k.x, k.y]);
     drive(view, 60, () => {
-      view.trucks.forEach((k, i) => { travelled[i] += Math.hypot(k.x - last[i][0], k.y - last[i][1]); });
+      view.trucks.forEach((k, i) => { travelled[i] += Math.hypot(k.x - last[i][0], k.y - last[i][1]); if (!k.park && !(k.halt > 0 && k.speed < 1)) driving[i] += FRAME; });
       last = view.trucks.map((k) => [k.x, k.y]);
       if (frame++ % 60) return;
       samples++;
       const ks = view.trucks;
       for (let i = 0; i < ks.length; i++) {
         for (let j = i + 1; j < ks.length; j++) {
-          if (ks[i].heading === ks[j].heading && Math.hypot(ks[i].x - ks[j].x, ks[i].y - ks[j].y) < 4) close++;
+          if (!ks[i].park && !ks[j].park && ks[i].heading === ks[j].heading && Math.hypot(ks[i].x - ks[j].x, ks[i].y - ks[j].y) < 4) close++;
         }
       }
     });
-    assert.equal(view.trucks.length, 144);
-    assert.ok(Math.min(...travelled) > 0.5 * 24 * 60, `the slowest covers ${Math.min(...travelled).toFixed(0)} of 1440 world units`);
+    assert.equal(view.trucks.length, 192);
+    /* But for its time in stations and at bus stops. */
+    const pace = Math.min(...travelled.map((d, i) => d / driving[i] / 24));
+    assert.ok(pace > 0.4, `the slowest drives at ${pace.toFixed(2)} of its own speed`);
     assert.ok(close / samples < 1, `${(close / samples).toFixed(2)} pairs a second drive through one another`);
   });
 });

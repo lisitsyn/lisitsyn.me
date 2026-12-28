@@ -10,7 +10,7 @@ import { shipMethods } from "../assets/js/vehicles/ships.js";
 import { trainMethods } from "../assets/js/vehicles/trains.js";
 import { truckMethods } from "../assets/js/vehicles/trucks.js";
 
-const COUNTS = { train: 5, road: 6, ship: 3, aircraft: 7, cyclist: 4 };
+const COUNTS = { train: 5, road: 6, car: 12, ship: 3, aircraft: 7, cyclist: 4 };
 const screen = { scale: 2, canvas: { width: 4000, height: 4000 }, world: { pixelZ: () => 0 }, originAt: () => [2000, 2000] };
 
 /* What is drawn of a pose, as [left, top, right, bottom] from its origin. */

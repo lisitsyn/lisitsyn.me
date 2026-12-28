@@ -27,7 +27,7 @@ function traffic(seed) {
   for (let t = 0; t < w.road.length; t++) if (w.road[t] && w.roadExits(t % w.size, Math.floor(t / w.size)).length) tiles.push(t);
   const counts = roadVehicleCounts(tiles.length);
   view.trucks = [];
-  for (let i = 0; i < counts.trucks + counts.buses; i++) view.trucks.push(newTruck(w, tiles[Math.floor(Math.random() * tiles.length)], i % 4));
+  for (let i = 0; i < counts.trucks + counts.buses + counts.cars; i++) view.trucks.push(newTruck(w, tiles[Math.floor(Math.random() * tiles.length)], i % 18));
   return view;
 }
 

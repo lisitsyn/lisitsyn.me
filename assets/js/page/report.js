@@ -21,7 +21,7 @@ import { GROUND_GRASS, GROUND_ROCKS, GROUND_ROUGH, GROUND_SEA, GROUND_SHORE } fr
 
 const DIRECTIONS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"], ROAD_WAYS = ["NW", "SW", "SE", "NE"];
 const GROUNDS = { [GROUND_GRASS]: "grass", [GROUND_ROUGH]: "rough", [GROUND_ROCKS]: "rocks", [GROUND_SEA]: "sea", [GROUND_SHORE]: "shore" };
-const ROAD_VEHICLE_NAMES = { "-1": "cyclists" }, FIRST_BUS = 4;
+const ROAD_VEHICLE_NAMES = { "-1": "cyclists" }, FIRST_BUS = 4, FIRST_CAR = 6;
 /* Vehicles up to NEAR world units, two tiles, from where the map was pressed. */
 const NEAR = 32;
 
@@ -84,8 +84,8 @@ function renderer(view) {
 }
 
 function roadVehicle(k) {
-  const name = ROAD_VEHICLE_NAMES[k.type] || (k.type < FIRST_BUS ? "truck" : "bus");
-  return `${name} type ${k.type} at ${k.tx},${k.ty} heading ${ROAD_WAYS[k.heading]}, speed ${round(k.speed)}${k.waited > 0 ? `, held up ${round(k.waited)} s` : ""}${k.ghost > 0 ? ", driving through" : ""}${k.atCrossing ? ", at a crossing" : k.waitsFor ? ", queued for a crossing" : ""}`;
+  const name = ROAD_VEHICLE_NAMES[k.type] || (k.type < FIRST_BUS ? "truck" : k.type < FIRST_CAR ? "bus" : "car");
+  return `${name} type ${k.type} at ${k.tx},${k.ty} heading ${ROAD_WAYS[k.heading]}, speed ${round(k.speed)}${k.waited > 0 ? `, held up ${round(k.waited)} s` : ""}${k.ghost > 0 ? ", driving through" : ""}${k.atCrossing ? ", stopped at a crossing or station" : k.waitsFor ? ", queued behind one that is" : ""}${k.park ? `, parking (${k.park.stage})` : ""}`;
 }
 
 function near(view, point) {
@@ -114,7 +114,7 @@ function mapLines(view) {
 function trafficLines(view) {
   const held = view.trucks.filter((k) => k.waited > 0).length, waiting = view.trucks.filter((k) => k.waitsFor).length;
   const lines = [
-    `road vehicles: ${view.trucks.length}, held up ${held}, waiting for trains ${waiting}`,
+    `road vehicles: ${view.trucks.length}, held up ${held}, waiting at crossings and stations ${waiting}, parking ${view.trucks.filter((k) => k.park).length}`,
     `ships: ${view.ships.length}, at anchor ${view.ships.filter((k) => k.anchored > 0).length}, in port ${view.ships.filter((k) => k.docked > 0).length}`,
     `seagulls: ${view.gulls.length}`,
   ];

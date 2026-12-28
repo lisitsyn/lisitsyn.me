@@ -11,6 +11,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { AIRCRAFT } from "./aircraftmodels.js";
+import { CARS } from "./cars.js";
 import { CYCLIST_MODELS } from "./cyclistmodels.js";
 import { ROAD_VEHICLES } from "./roadmodels.js";
 import { SHIPS } from "./shipmodels.js";
@@ -39,9 +40,11 @@ const FLAT = 0.001;
  * models, each kind its length, width and height by these: side on, on
  * the diagonals the roads and tracks run along, and end on. */
 const WHOLE = [1, 1, 1];
+const ON_THE_ROAD = [WHOLE, [0.75, 0.95, 0.9], [0.72, 1, 1]];
 const SETS = {
   train: { set: TRAINS, squash: [WHOLE, [0.75, 0.95, 0.86], WHOLE] },
-  road: { set: ROAD_VEHICLES, squash: [WHOLE, [0.75, 0.95, 0.9], [0.72, 1, 1]] },
+  road: { set: ROAD_VEHICLES, squash: ON_THE_ROAD },
+  car: { set: CARS, squash: ON_THE_ROAD },
   ship: { set: SHIPS, squash: [WHOLE, [0.96, 0.95, 1], WHOLE] },
   aircraft: { set: AIRCRAFT, squash: [WHOLE, WHOLE, WHOLE] },
   cyclist: { set: CYCLIST_MODELS, squash: [WHOLE, WHOLE, WHOLE] },

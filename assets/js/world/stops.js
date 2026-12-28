@@ -24,7 +24,8 @@ export const STOP_SPRITES = {"2692":[0,0,64,31,-31,0],"2693":[66,0,64,37,-31,-6]
  * the way into it, an index into ROAD_DIRS (towns.js: north-west,
  * south-west, south-east, north-east); a drive-through stop is its kind
  * plus 0 along x, 1 along y. */
-const BUS_BAY = 0, TRUCK_BAY = 4, BUS_THROUGH = 8;
+const BUS_BAY = 0, TRUCK_BAY = 4;
+export const BUS_THROUGH = 8;
 /* ROAD_DIRS index to OpenTTD's DiagDirection (NE, SE, SW, NW). */
 function diagDir(d) { return 3 - d; }
 

@@ -42,7 +42,7 @@ import { MONEY_INTERVAL, TEXT_FONT } from "./extras/money.js";
 import { PauseControl } from "./page/pause.js";
 import { ROLL_URL, rollAtlas } from "./extras/swissroll.js";
 import { HELICOPTER, facingOf, turnOf } from "./vehicles/poses.js";
-import { MAIL_URL } from "./vehicles/trucks.js";
+import { MAIL_URL, roadModel } from "./vehicles/trucks.js";
 import { TOWN_DATA } from "./world/towndata.js";
 import { withAirportModels } from "./render/airport.js";
 import { withDockModels } from "./render/docks.js";
@@ -149,7 +149,7 @@ function attachPanning(canvas, view, pilot, orders, vehicleWindow) {
     const truck = view.truckAt(x, y), rider = !truck && view.riderAt(x, y);
     if (rider) return { kind: "cyclist", type: rider.type, turn: rider.facing, above: false };
     const k = truck || view.shipOn(x, y);
-    if (k) return { kind: truck ? "road" : "ship", type: k.type, turn: facingOf(k), above: false };
+    if (k) return { ...(truck ? roadModel(k) : { kind: "ship", type: k.type }), turn: facingOf(k), above: false };
     if (view.hitsAirportBuilding(x, y)) return { kind: "airport", type: 0, turn: 0, above: false };
     const works = view.worksAt(x, y) || view.dockAt(x, y);
     return works && { ...works, turn: 0, above: false };

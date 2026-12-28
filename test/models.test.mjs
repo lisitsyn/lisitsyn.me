@@ -4,6 +4,7 @@ import { zoomOf } from "../assets/js/page/vehiclewindow.js";
 import { drawModel } from "../assets/js/render/model.js";
 import { AIRCRAFT_VIEW_BOXES, aircraftMethods } from "../assets/js/vehicles/aircraft.js";
 import { AIRCRAFT } from "../assets/js/vehicles/aircraftmodels.js";
+import { CARS, CAR_NAMES } from "../assets/js/vehicles/cars.js";
 import { helicopterMethods } from "../assets/js/vehicles/helicopter.js";
 import { onSprite } from "../assets/js/vehicles/lights.js";
 import { HELICOPTER, turnOf, wayOf } from "../assets/js/vehicles/poses.js";
@@ -13,12 +14,13 @@ import { shipMethods } from "../assets/js/vehicles/ships.js";
 import { shuttleMethods } from "../assets/js/vehicles/shuttle.js";
 import { TRAINS } from "../assets/js/vehicles/trainmodels.js";
 import { trainMethods } from "../assets/js/vehicles/trains.js";
-import { CYCLISTS, truckMethods } from "../assets/js/vehicles/trucks.js";
+import { CYCLISTS, FIRST_CAR, roadModel, truckMethods } from "../assets/js/vehicles/trucks.js";
 
 const MAP_TILT = Math.PI / 6;
 const KINDS = [
   { kind: "train", set: TRAINS, w: 80, h: 60, tilts: [0, MAP_TILT, 1, Math.PI / 2] },
   { kind: "road", set: ROAD_VEHICLES, w: 80, h: 60, tilts: [0, MAP_TILT, 1, Math.PI / 2] },
+  { kind: "car", set: CARS, w: 80, h: 60, tilts: [0, MAP_TILT, 1, Math.PI / 2] },
   { kind: "ship", set: SHIPS, w: 160, h: 120, tilts: [0, MAP_TILT, 1, Math.PI / 2] },
   { kind: "aircraft", set: AIRCRAFT, w: 160, h: 120, tilts: [-Math.PI / 2, -0.6, 0, MAP_TILT, Math.PI / 2] },
 ];
@@ -196,4 +198,25 @@ test("a press finds the helicopter to the oil rigs, once there is one", () => {
   view.shuttle = { dir: 2, x: 0, y: 0, z: 0, time: 0 };
   assert.equal(view.hitsShuttle(500, 100), true);
   assert.equal(view.hitsShuttle(600, 100), false);
+});
+
+test("the cars come in both models and every colour, painted all over in it, each with a name", () => {
+  assert.equal(CARS.models.length, 12);
+  assert.equal(new Set(CAR_NAMES).size, 12);
+  CARS.models.forEach((model, type) => {
+    const paints = new Set(model.map((f) => f[0]).filter((m) => m < 6));
+    assert.deepEqual([...paints], [type % 6], `car ${type}`);
+    assert.ok(CAR_NAMES[type].endsWith(CARS.names[type % 6]));
+    assert.deepEqual(roadModel({ type: FIRST_CAR + type }), { kind: "car", type });
+  });
+  assert.deepEqual(roadModel({ type: FIRST_CAR - 1 }), { kind: "road", type: 5 });
+  assert.equal(CARS.names[6], "Glass", "the colours are the first six materials");
+});
+
+test("a car on the map is shorter than a bus, and its wheels are where a bus's are", () => {
+  const view = Object.assign(Object.create(truckMethods), screen), at = (type) => view.truckSprite({ type, dir: 2, x: 100, y: 100 });
+  const bus = at(4), car = at(FIRST_CAR), tall = at(FIRST_CAR + 6);
+  assert.ok(car[7] < 0.75 * bus[7] && car[7] > 0.5 * bus[7], `${car[7]} by ${bus[7]} long`);
+  assert.ok(tall[8] > car[8], "the 4x4 is taller");
+  assert.ok(Math.abs(car[6] + car[8] - bus[6] - bus[8]) <= 4, "on the same road");
 });

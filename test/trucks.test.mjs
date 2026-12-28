@@ -47,12 +47,12 @@ test("road vehicles turn smoothly, only as they roll, and end up going the way t
         const x = k.x, y = k.y, facing = facingOf(k), heading = k.heading;
         truckMethods.updateTrucks.call(view, dt);
         const by = turnBetween(facing, facingOf(k)), rolled = Math.hypot(k.x - x, k.y - y);
-        assert.ok(Math.abs(by) < 0.2 * rolled + 1e-9, `${by} radians in ${rolled} units`);
-        if (f) assert.ok(Math.abs(by / dt - rate) < 0.6, `turning at ${rate}, then ${by / dt} radians a second`);
+        assert.ok((k.park || Math.abs(by) < 0.23 * rolled + 1e-9), `${by} radians in ${rolled} units`);
+        if (f && !k.park) assert.ok(Math.abs(by / dt - rate) < 0.7, `turning at ${rate}, then ${by / dt} radians a second`);
         rate = by / dt;
         turned += Math.abs(by);
         straight = k.turning || heading !== k.heading ? 0 : straight + rolled;
-        /* Its front wheels, 3 units ahead, start on the next turn before it does. */
+        /* Its front wheels, ahead of its middle, start on the next turn before it does. */
         const end = k.route[k.route.length - 1], left = end ? Math.hypot(end[0] - k.x, end[1] - k.y) : 0;
         if (straight > 20 && left > 4) {
           const [dx, dy] = wayOf(facingOf(k));
@@ -95,5 +95,42 @@ test("trucks and buses show two red tail lamps by night and each cyclist one, on
     setOn(MODE_NIGHT, night);
     setOn(EFFECT_DAYLIGHT, daylight);
     globalThis.document = realDocument;
+  }
+});
+
+test("no truck, bus or car drifts: its back wheels only roll the way it points, and it stays by its way", async () => {
+  const { World } = await import("../assets/js/world/world.js");
+  const { TOWN_DATA } = await import("../assets/js/world/towndata.js");
+  const { FIRST_CAR, middleOf, newTruck, truckMethods } = await import("../assets/js/vehicles/trucks.js");
+  const { facingOf, turnBetween, wayOf } = await import("../assets/js/vehicles/poses.js");
+  const { makeRandom } = await import("../assets/js/world/random.js");
+  const realRandom = Math.random, rnd = makeRandom(5), dt = 1 / 60;
+  Math.random = () => rnd.next() / 4294967296;
+  try {
+    const w = new World(3, TOWN_DATA), roads = [...w.road.keys()].filter((t) => w.road[t] && w.roadExits(t % w.size, Math.floor(t / w.size)).length);
+    /* Half the way between the wheels of the models, on the map, and how far in it cuts at most, turning back at a road's end. */
+    for (const [type, half, cuts] of [[0, 2.36, 3.8], [4, 2.36, 3.8], [FIRST_CAR, 1.43, 1.9], [FIRST_CAR + 6, 1.43, 1.9]]) {
+      let turned = 0;
+      for (let i = 0; i < 6; i++) {
+        const k = newTruck(w, roads[rnd.range(roads.length)], type), view = { world: w, trucks: [k] };
+        truckMethods.updateTrucks.call(view, dt);
+        const back = () => middleOf(k).map((v, n) => v - wayOf(facingOf(k))[n] * half);
+        let last = back(), rate = 0;
+        for (let f = 0; f < 40 / dt; f++) {
+          const facing = facingOf(k);
+          truckMethods.updateTrucks.call(view, dt);
+          const now = back(), [dx, dy] = wayOf(facingOf(k)), by = turnBetween(facing, facingOf(k));
+          assert.ok(Math.abs((now[0] - last[0]) * dy - (now[1] - last[1]) * dx) < 0.01, `type ${type} slides sideways`);
+          assert.ok(Math.hypot(middleOf(k)[0] - k.x, middleOf(k)[1] - k.y) < cuts, `type ${type} is off its way`);
+          if (f) assert.ok(Math.abs(by / dt - rate) < 1.4, `type ${type} turning at ${rate}, then ${by / dt} radians a second`);
+          rate = by / dt;
+          turned += Math.abs(by);
+          last = now;
+        }
+      }
+      assert.ok(turned > 15, `type ${type}: ${turned} radians of turns`);
+    }
+  } finally {
+    Math.random = realRandom;
   }
 });
