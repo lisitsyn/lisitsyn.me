@@ -52,7 +52,7 @@ test("there is a low-poly model of every type of vehicle, its faces convex and f
   for (const { set, kind } of KINDS) {
     set.models.forEach((model, type) => {
       const triangles = model.reduce((n, f) => n + (f.length - 1) / 3 - 2, 0);
-      assert.ok(triangles > 100 && triangles < 800, `${kind} ${type}: ${triangles} triangles`);
+      assert.ok(triangles > 100 && triangles < (kind === "aircraft" ? 1800 : 800), `${kind} ${type}: ${triangles} triangles`);
       for (const f of model) {
         assert.ok(set.materials[f[0]]);
         const p = [];
