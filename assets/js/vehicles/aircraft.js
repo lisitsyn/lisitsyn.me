@@ -1368,6 +1368,7 @@ aircraftMethods.updateAircraft = function (dt) {
         this.contrails.push(a.trail);
       }
       if (!on && a.outTrail && a.outTrail.end === null) a.outTrail.end = now;
+      if (!on) this.dissolve(a);
     }
     if (a.call) this.passCall(a, dt);
     return on;
@@ -1442,14 +1443,14 @@ aircraftMethods.aircraftSprite = function (a, x, y, z, fine, part) {
  * in SetAircraftPosition(). */
 aircraftMethods.aircraftShadowSprites = function () {
   if (!isOn(SHOW_AIRCRAFT)) return [];
-  const w = this.world, out = [];
-  this.aircraft.forEach((a) => {
-    if (a.z <= a.ground) return;
-    const gy = a.y - ((a.z - w.pixelZ(a.x, a.y)) / 8);
-    const e = this.aircraftSprite(a, a.x, gy, w.pixelZ(a.x, gy), false, SHADOW);
-    if (e) out.push({ e, shadow: true });
-  });
-  return out;
+  const flying = this.aircraft.filter((a) => a.z > a.ground).map((a) => this.shadowSprite(a)).filter(Boolean);
+  return flying.concat(this.dissolvePixels(true, true)).map((e) => ({ e, shadow: true }));
+};
+
+/* The shadow of aircraft a, in the air, as aircraftSprite() has it. */
+aircraftMethods.shadowSprite = function (a) {
+  const w = this.world, gy = a.y - ((a.z - w.pixelZ(a.x, a.y)) / 8);
+  return this.aircraftSprite(a, a.x, gy, w.pixelZ(a.x, gy), false, SHADOW);
 };
 
 /* The aircraft in view above the clouds, as drawImage()'s arguments,
@@ -1476,10 +1477,10 @@ export function sunlit(a) {
 
 function aboveClouds(a) { return a.z > CLOUD_MIDDLE; }
 
-/* The aircraft and, at night, their wingtip lights over the clouds, for
+/* The aircraft, those vanishing up there (dissolve()) and, at night, their wingtip lights over the clouds, for
  * their canvas (drawAircraft(), or watergpu.js): the lights marked glow. */
 aircraftMethods.skySprites = function () {
-  return this.aircraftSprites().concat(this.aircraftLights());
+  return this.aircraftSprites().concat(isOn(SHOW_AIRCRAFT) ? this.dissolvePixels(true) : [], this.aircraftLights());
 };
 
 /* Whether aircraft a has its cabin lights on at night: off, as airlines
@@ -1599,8 +1600,8 @@ aircraftMethods.landingSprites = function () {
   return out.concat(this.dissolveSprites());
 };
 
-/* An aircraft going into the hangar vanishes at its door,
- * breaking up into its pixels, which fly apart and go out one by one:
+/* An aircraft going into the hangar vanishes at its door, and one
+ * leaving, out in the sky, breaking up into its pixels, which fly apart and go out one by one:
  * each sets off from where it was at DISSOLVE_SPEED sprite pixels a
  * second, away from the sprite's middle and DISSOLVE_RISE upwards, slows
  * down at DISSOLVE_DRAG and goes after DISSOLVE_LIFE seconds. */
@@ -1640,35 +1641,48 @@ export function dissolveAt(p, t) {
   return [Math.round(p.x + p.vx * f), Math.round(p.y + p.vy * f)];
 }
 
-/* Aircraft a vanishing at the hangar's door: its points, set off now. */
+/* Aircraft a vanishing, at the hangar's door or far out in the sky
+ * (flyDeparture()): its points, set off now, and up there its shadow's. In
+ * the sky they go on the way it flew at first, slowing down. */
 aircraftMethods.dissolve = function (a) {
   a.gone = true;
   const e = this.aircraftSprite(a, a.x, a.y, a.z, false);
   if (!e) return;
+  const high = aboveClouds(a), shade = high && this.shadowSprite(a), points = (v) => dissolvePoints(picturedPose(v.pose), 0, 0, v[3], v[4], Math.random);
   this.dissolves = (this.dissolves || []).concat({
-    plane: { type: a.type, dir: a.dir, facing: a.facing ?? turnOfPlane(a), pitch: a.pitch, bank: a.bank, off: a.off, x: a.x, y: a.y, z: a.z }, t: 0,
-    points: dissolvePoints(picturedPose(e.pose), 0, 0, e[3], e[4], Math.random),
+    plane: { type: a.type, dir: a.dir, facing: a.facing ?? turnOfPlane(a), pitch: a.pitch, bank: a.bank, off: a.off, x: a.x, y: a.y, z: a.z },
+    high, vx: high ? Math.cos(a.heading) * a.v : 0, vy: high ? Math.sin(a.heading) * a.v : 0, t: 0,
+    points: points(e), shadow: shade ? points(shade) : [],
   });
 };
 
-/* The points of the aircraft vanishing at the hangar's door, as entries
- * like vehicleSprites()' in viewport.js, over everything on the ground:
- * each its `pixel` of the aircraft. */
-aircraftMethods.dissolveSprites = function () {
+/* The points of the aircraft that vanish in the sky, `high`, or at the
+ * hangar's door, as drawImage()'s arguments, each its `pixel` of the
+ * aircraft, or of its shadow, with `shadow`. */
+aircraftMethods.dissolvePixels = function (high, shadow) {
   const out = [], s = this.scale;
   (this.dissolves || []).forEach((d) => {
-    const a = d.plane, e = this.aircraftSprite(a, a.x, a.y, a.z, false);
+    if (d.high !== high) return;
+    const f = (1 - Math.exp(-DISSOLVE_DRAG * d.t)) / DISSOLVE_DRAG, a = { ...d.plane, x: d.plane.x + d.vx * f, y: d.plane.y + d.vy * f };
+    const e = shadow ? this.shadowSprite(a) : this.aircraftSprite(a, a.x, a.y, a.z, high);
     if (!e) return;
-    d.points.forEach((p) => {
+    (shadow ? d.shadow : d.points).forEach((p) => {
       const at = dissolveAt(p, d.t);
       if (!at) return;
       const point = [e[0], 0, 0, 1, 1, e[5] + at[0] * s, e[6] + at[1] * s, s, s];
       point.pose = e.pose;
       point.pixel = [p.x, p.y];
-      out.push({ e: point, over: true });
+      if (high) point.sunlit = sunlit(a);
+      out.push(point);
     });
   });
   return out;
+};
+
+/* Those at the hangar's door, as entries like vehicleSprites()' in
+ * viewport.js, over everything on the ground. */
+aircraftMethods.dissolveSprites = function () {
+  return this.dissolvePixels(false).map((e) => ({ e, over: true }));
 };
 
 /* Draw the aircraft on their canvas over the clouds'; where WebGPU draws
@@ -1688,7 +1702,7 @@ aircraftMethods.drawAircraft = function () {
   /* The GPU draws them where it draws the ground (makePlanes() in water.js, watergpu.js). */
   if (this.gpuWater?.active || this.water?.planesDrawn) return;
   ctx.imageSmoothingEnabled = false;
-  this.aircraftSprites().forEach((e) => {
+  this.aircraftSprites().concat(isOn(SHOW_AIRCRAFT) ? this.dissolvePixels(true) : []).forEach((e) => {
     ctx.drawImage(...canvasOf(e));
     drawn.push(e.slice(5));
   });

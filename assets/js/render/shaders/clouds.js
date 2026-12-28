@@ -71,13 +71,16 @@ const SHADOW_SPREAD = 14, SHADOW_DENSITY = 3.2;
  * appears TRAIL_FORM seconds behind the engines, firm and narrow, widens
  * slowly, stays firm for TRAIL_FIRM seconds, then dissolves, worn away
  * by noise that eats more of it the older it is, until it is gone at
- * TRAIL_LIFE. Contrails stay where they were laid: they do not drift
+ * TRAIL_LIFE. Where one was broken off, as its aircraft went down or away,
+ * it does not end in a cut: over its last TRAIL_TAPER seconds the noise
+ * eats it sooner, the more the nearer the end, within TRAIL_FRAY seconds
+ * of its end; and it begins as thinly. Contrails stay where they were laid: they do not drift
  * with the wind. Up to MAX_TRAILS are drawn, each as three vec4s:
  * (E, youngest age), (V, oldest age), (the way across the trail, half
  * the gap between the engines, a random number). */
 export const MAX_TRAILS = 6;
 export const TRAIL_LIFE = 25;
-const TRAIL_FORM = 0.35, TRAIL_FIRM = 4, TRAIL_MERGE = 8;
+const TRAIL_FORM = 0.35, TRAIL_FIRM = 4, TRAIL_MERGE = 8, TRAIL_TAPER = 3.5, TRAIL_FRAY = 2.5;
 /* How much wider, in world units, a trail spreads as it dissolves, most
  * of it within ten seconds of firming; and how far, in world units, it
  * wobbles sideways as it ages, in bends WOBBLE_LENGTH long. */
@@ -262,7 +265,7 @@ void main() {
  * invisible; CLOUD_GLOSS more is added, as the eye expects to see them,
  * as the ships' are (SHIP_REFLECTANCE in sea.js). */
 export const CLOUD_GLOSS = 0.1;
-export const CLOUD_GLSL = glsl`${glslConsts({ CLOUD_BASE, CLOUD_MIDDLE, CLOUD_SHADE, CLOUD_THICKNESS, FLOW_FADE, FLOW_WINDOW, NOISE_ACROSS, NOISE_ALONG, PUSH_LIFE, PUSH_RADIUS, PUSH_RECOVER, PUSH_SHIFT, PUSH_SPREAD, SHADOW_DENSITY, SHADOW_SPREAD, SUN, TRAIL_DEPTH, TRAIL_FIRM, TRAIL_FORM, TRAIL_LIFE, TRAIL_MERGE, TRAIL_SPREAD_OUT, WOBBLE_LENGTH, WOBBLE_SIZE }, { EFFECT_CLOUDS, EFFECT_SHADOWS, MAX_PUSHES, MAX_TRAILS, MODE_NIGHT })}
+export const CLOUD_GLSL = glsl`${glslConsts({ CLOUD_BASE, CLOUD_MIDDLE, CLOUD_SHADE, CLOUD_THICKNESS, FLOW_FADE, FLOW_WINDOW, NOISE_ACROSS, NOISE_ALONG, PUSH_LIFE, PUSH_RADIUS, PUSH_RECOVER, PUSH_SHIFT, PUSH_SPREAD, SHADOW_DENSITY, SHADOW_SPREAD, SUN, TRAIL_DEPTH, TRAIL_FIRM, TRAIL_FORM, TRAIL_FRAY, TRAIL_LIFE, TRAIL_MERGE, TRAIL_SPREAD_OUT, TRAIL_TAPER, WOBBLE_LENGTH, WOBBLE_SIZE }, { EFFECT_CLOUDS, EFFECT_SHADOWS, MAX_PUSHES, MAX_TRAILS, MODE_NIGHT })}
 uniform vec4 uTrails[${3 * MAX_TRAILS}];
 uniform int uTrailCount;
 uniform vec4 uPushes[${MAX_PUSHES}];
@@ -356,7 +359,7 @@ float trailDepth(vec3 o, vec3 d) {
     float r = 0.45 + 0.22 * sqrt(age) + TRAIL_SPREAD_OUT * (1.0 - exp(-max(age - TRAIL_FIRM, 0.0) / 6.0));
     float across = exp(-dot(off + apart, off + apart) / (r * r)) + exp(-dot(off - apart, off - apart) / (r * r));
     if (across < 0.002) continue;
-    float form = smoothstep(TRAIL_FORM * 0.4, TRAIL_FORM * 1.4, age);
+    float form = smoothstep(TRAIL_FORM * 0.4, TRAIL_FORM * 1.4, age - A.w) * smoothstep(0.0, TRAIL_TAPER * 0.4, B.w - age);
     /* Noise in the trail's own frame, so it stays put with the trail:
      * along it and across it, where the ray passes it. */
     vec2 n = vec2(dot(p.xy, fwd) / NOISE_ALONG, dot(-off, vec3(side, 0.0)) / NOISE_ACROSS + C.w * 17.0);
@@ -364,6 +367,7 @@ float trailDepth(vec3 o, vec3 d) {
     /* Firm at first; then the noise eats it, more as it ages, from the
      * edges in. */
     float eaten = smoothstep(TRAIL_FIRM, TRAIL_LIFE * 0.85, age) * 1.15 + 0.3 * (1.0 - across) * smoothstep(TRAIL_FIRM * 0.5, TRAIL_FIRM * 2.0, age);
+    eaten += 1.1 * (1.0 - smoothstep(0.0, TRAIL_TAPER, age - A.w)) * smoothstep(0.0, TRAIL_FRAY, A.w);
     /* Even firm, a trail is uneven: denser and thinner by the noise. */
     float dissolve = smoothstep(eaten - 0.08, eaten + 0.12, noise) * (0.45 + 1.1 * noise);
     float sine = sqrt(max(1.0 - vd * vd / vv, 0.0));

@@ -919,3 +919,26 @@ test("an aircraft's shine fades smoothly from cruising height down to the clouds
     last = s;
   }
 });
+
+test("a departure far out in the sky breaks up into points with its shadow, going on the way it flew, over the clouds", () => {
+  const view = {
+    ...aircraftMethods, skyTime: 0, contrails: [], scale: 1, canvas: { width: 9000, height: 9000 }, originAt: () => [4000, 4000], passCall() {},
+    world: { pixelZ: () => 0 }, nearCamera: (x, y) => [x, y],
+  };
+  const a = { type: 3, geo, ground: 24, x: geo.ax, y: geo.ay - 1599, z: 192, v: 70, heading: -Math.PI / 2, outbound: -Math.PI / 2, dir: 7, phase: "climb", climbed: 900, straight: 100, route: null, blink: 0 };
+  view.aircraft = [a];
+  assert.equal(view.dissolvePixels(true).length, 0);
+  for (let i = 0; i < 5 && view.aircraft.length; i++) view.updateAircraft(DT);
+  assert.equal(view.aircraft.length, 0, "gone");
+  assert.equal(view.dissolves.length, 1);
+  const middle = (list) => list.reduce((sum, e) => sum + e[5], 0) / list.length;
+  const first = view.dissolvePixels(true), shadows = view.aircraftShadowSprites();
+  assert.ok(first.length > 200 && first.every((e) => e.pose && e.pixel && e[3] === 1 && e.sunlit === 1), `${first.length} points`);
+  assert.ok(shadows.length > 100 && shadows.every((v) => v.shadow && v.e.pixel), "its shadow's too");
+  assert.equal(view.dissolveSprites().length, 0, "none among the vehicles, under the clouds");
+  for (let i = 0; i < 15; i++) view.updateAircraft(DT);
+  const later = view.dissolvePixels(true);
+  assert.ok(later.length > 100 && middle(later) < middle(first) - 15, "on up to the left, as it flew");
+  for (let i = 0; i < 70; i++) view.updateAircraft(DT);
+  assert.equal(view.dissolves.length + view.dissolvePixels(true).length + view.aircraftShadowSprites().length, 0, "all gone in the end");
+});
