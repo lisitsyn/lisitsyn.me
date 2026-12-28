@@ -3,7 +3,6 @@ import { test } from "node:test";
 import { keysVector, padVector } from "../assets/js/page/pilot.js";
 import { screenToWorld } from "../assets/js/vehicles/helicopter.js";
 import { rewardFor, wrappedGap } from "../assets/js/extras/courier.js";
-import { TOWN_NAMES, nameTowns } from "../assets/js/extras/townnames.js";
 import { ordersText } from "../assets/js/page/orders.js";
 
 function toScreen([x, y]) {
@@ -12,16 +11,13 @@ function toScreen([x, y]) {
 
 const SCREEN_DIRECTIONS = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]];
 
-for (const [sx, sy] of SCREEN_DIRECTIONS) {
-  test(`steering (${sx}, ${sy}) on screen moves the helicopter that way on screen`, () => {
+test("steering moves the helicopter the same way on screen, and no steering does not move it", () => {
+  for (const [sx, sy] of SCREEN_DIRECTIONS) {
     const w = screenToWorld(sx, sy), s = toScreen(w);
     assert.ok(Math.abs(Math.hypot(w[0], w[1]) - 1) < 1e-9, "a world direction of length 1");
     const cross = s[0] * sy - s[1] * sx, dot = s[0] * sx + s[1] * sy;
     assert.ok(Math.abs(cross) < 1e-9 && dot > 0, `screen movement ${s} points along (${sx}, ${sy})`);
-  });
-}
-
-test("no steering moves nothing", () => {
+  }
   assert.deepEqual(screenToWorld(0, 0), [0, 0]);
 });
 
@@ -48,17 +44,6 @@ test("gaps go the short way round the wrapping map", () => {
   assert.equal(wrappedGap(10, 20, 100), 10);
   assert.equal(wrappedGap(5, 95, 100), -10);
   assert.equal(wrappedGap(95, 5, 100), 10);
-});
-
-test("every town name is different", () => {
-  assert.equal(new Set(TOWN_NAMES).size, TOWN_NAMES.length);
-});
-
-test("a map's towns get different names, the same ones every time for its seed", () => {
-  const names = nameTowns(6, 1234);
-  assert.equal(new Set(names).size, 6);
-  assert.deepEqual(nameTowns(6, 1234), names);
-  assert.ok(names.every((n) => TOWN_NAMES.includes(n)));
 });
 
 test("the orders window names the town and the reward, then celebrates the delivery", () => {

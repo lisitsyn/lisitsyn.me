@@ -4,13 +4,12 @@ import { picturedPose } from "../assets/js/render/model.js";
 import { RIDERS, RIDER_GAP, layTracks, ridersOf } from "../assets/js/vehicles/cyclists.js";
 import { LEFT_LEG, MODELS, FIRST, RIGHT_LEG, poseOf, spun, turnBetween, turnOf } from "../assets/js/vehicles/poses.js";
 import { CYCLISTS, newTruck, truckMethods } from "../assets/js/vehicles/trucks.js";
-import { TOWN_DATA } from "../assets/js/world/towndata.js";
-import { World } from "../assets/js/world/world.js";
+import { worldOf } from "./helpers.mjs";
 
 const DT = 1 / 60;
 
 test("cyclists follow each other in line, each in the tracks of the first, round every corner", () => {
-  const w = new World(3, TOWN_DATA), tiles = [...w.road.keys()].filter((t) => w.road[t] && w.roadExits(t % w.size, Math.floor(t / w.size)).length);
+  const w = worldOf(3), tiles = [...w.road.keys()].filter((t) => w.road[t] && w.roadExits(t % w.size, Math.floor(t / w.size)).length);
   const groups = Array.from({ length: 8 }, (_, i) => newTruck(w, tiles[Math.floor(i * tiles.length / 8)], CYCLISTS));
   const view = Object.assign(Object.create(truckMethods), { world: w, trucks: groups }), last = new Map(), been = groups.map((k) => [[k.x, k.y]]);
   let bends = 0;

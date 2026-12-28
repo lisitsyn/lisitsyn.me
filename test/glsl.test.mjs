@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { CLOUD_SETUP } from "../assets/js/render/clouds.js";
 import { translate } from "../assets/js/render/glsl.js";
-import { WATER_GLSL } from "../assets/js/render/water.js";
+import { mipLevels } from "../assets/js/render/gpu.js";
+import { MESH_NAMES } from "../assets/js/render/meshes.js";
 import { CLOUDS_GLSL } from "../assets/js/render/shaders/clouds.js";
 import { SMOOTH_VEHICLE_SHADER } from "../assets/js/render/shaders/land.js";
-import { PLANE_VERTEX_SHADER, VEHICLE_VERTEX_SHADER } from "../assets/js/render/shaders/vehicles.js";
-import { MESH_NAMES } from "../assets/js/render/meshes.js";
 import { MESH_SHADER, MESH_VERTEX_SHADER } from "../assets/js/render/shaders/meshes.js";
+import { PLANE_VERTEX_SHADER, VEHICLE_VERTEX_SHADER } from "../assets/js/render/shaders/vehicles.js";
+import { WATER_GLSL } from "../assets/js/render/water.js";
 
 const vehicleAttributes = { attributes: ["aPos", "aFrom", "aTo", "aMeta"] };
 
@@ -67,12 +69,10 @@ out vec4 fragColor;
 void main() { fragColor = uLights[0]; }`, null, {}), /array size "UNKNOWN"/);
 });
 
-test("a mipmapped texture has a whole number of levels down to 1 by 1, a power of two across or not, as the clouds' 768 is", async () => {
-  const { mipLevels } = await import("../assets/js/render/gpu.js");
+test("a mipmapped texture has a whole number of levels down to 1 by 1, a power of two across or not, as the clouds' 768 is", () => {
   assert.equal(mipLevels(512), 10);
   assert.equal(mipLevels(768), 10);
   assert.equal(mipLevels(1), 1);
-  const { CLOUD_SETUP } = await import("../assets/js/render/clouds.js");
   assert.ok(Number.isInteger(mipLevels(CLOUD_SETUP.TEXELS)));
   assert.equal(CLOUD_SETUP.TEXELS >> (mipLevels(CLOUD_SETUP.TEXELS) - 1), 1, "the last level 1 texel across");
 });

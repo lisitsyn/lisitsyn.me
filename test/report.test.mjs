@@ -5,10 +5,9 @@ import { describeProblem, noteProblem, problems } from "../assets/js/page/proble
 import { describeTile, groundAt, linkTo, report, tileOf } from "../assets/js/page/report.js";
 import { settingsList } from "../assets/js/page/settings.js";
 import { Viewport } from "../assets/js/render/viewport.js";
-import { TOWN_DATA } from "../assets/js/world/towndata.js";
-import { World } from "../assets/js/world/world.js";
+import { worldOf } from "./helpers.mjs";
 
-const SEED = 3, world = new World(SEED, TOWN_DATA);
+const SEED = 3, world = worldOf(SEED);
 const NOTHING_KNOWN = { seed: SEED, view: null, software: null, gpu: null, fps: null, pressed: null };
 
 /* A view of `world` as the page has it, with nothing drawn. */

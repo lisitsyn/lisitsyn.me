@@ -2,9 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { picturedPose } from "../assets/js/render/model.js";
 import { wayOf } from "../assets/js/vehicles/poses.js";
-import { TOWN_DATA } from "../assets/js/world/towndata.js";
-import { World } from "../assets/js/world/world.js";
 import { trainMethods } from "../assets/js/vehicles/trains.js";
+import { worldOf } from "./helpers.mjs";
 
 const ENGINES = [0, 1];
 
@@ -19,10 +18,22 @@ function pointAt(route, d) {
 
 /* Trains on a generated map, run without drawing them. */
 function railway(seed) {
-  const view = Object.assign(Object.create(trainMethods), { world: new World(seed, TOWN_DATA), updateMode() {} });
+  const view = Object.assign(Object.create(trainMethods), { world: worldOf(seed), updateMode() {} });
   view.attachTrains();
   return view;
 }
+
+test("each train stands on its platform, its last car short of the buffers", () => {
+  for (const seed of [0, 1, 2]) {
+    const { world: w, trains } = railway(seed);
+    assert.ok(trains.length >= 2, `seed ${seed}: ${trains.length} trains`);
+    for (const train of trains) {
+      assert.equal(train.cars.length, 7, "seven vehicles");
+      const platform = new Set(w.railStations[train.station].tiles.map(([x, y]) => x + y * w.size));
+      for (const c of train.cars) assert.ok(platform.has(Math.floor(c.x / 16) + Math.floor(c.y / 16) * w.size), `seed ${seed}: car on the platform`);
+    }
+  }
+});
 
 test("trains always run with their engine leading, turning round at each terminus", () => {
   let checked = 0, trips = 0;

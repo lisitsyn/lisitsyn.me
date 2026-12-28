@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DARK_BELOW, DAY_LIGHT, MOST_ROOMS_LIT, NIGHT_LIGHT, SKY, roomsLit, skyLight, sunHeight } from "../assets/js/page/daylight.js";
+import { clockTime } from "../assets/js/page/clock.js";
+import { DARK_BELOW, DAY_LIGHT, MOST_ROOMS_LIT, NIGHT_LIGHT, SKY, beamStrength, chooseTime, chosenTime, followTheSun, lightNow, mapTime, onTimeChange, roomsLit, skyLight, sunHeight, vehicleLit } from "../assets/js/page/daylight.js";
+import { EFFECT_DAYLIGHT, MODE_NIGHT, isOn, setOn } from "../assets/js/page/settings.js";
 
 test("the sun is as high as over England: low at a winter noon, high at a summer one, down by four on a December afternoon", () => {
   const at = (month, day, h, m = 0) => sunHeight(new Date(2026, month, day, h, m));
@@ -29,10 +31,7 @@ test("the light dims and warms smoothly as the sun goes down, into the moonlight
   assert.ok(dusk[2] > dusk[0], "blue at dusk");
 });
 
-test("a chosen time stops the clock there, the light and the night following, until it is set going again", async () => {
-  const { chooseTime, chosenTime, lightNow, mapTime, onTimeChange } = await import("../assets/js/page/daylight.js");
-  const { clockTime } = await import("../assets/js/page/clock.js");
-  const { MODE_NIGHT, isOn } = await import("../assets/js/page/settings.js");
+test("a chosen time stops the clock there, the light and the night following, until it is set going again", () => {
   const told = [];
   onTimeChange((d) => told.push(clockTime(d)));
   chooseTime(12 * 60);
@@ -53,9 +52,7 @@ test("a chosen time stops the clock there, the light and the night following, un
   assert.ok(Math.abs(mapTime() - new Date()) < 5000, "back on the visitor's clock");
 });
 
-test("with the daylight cycle off it is always day, and turned back on the hour's light returns", async () => {
-  const { chooseTime, followTheSun, lightNow } = await import("../assets/js/page/daylight.js");
-  const { EFFECT_DAYLIGHT, MODE_NIGHT, isOn, setOn } = await import("../assets/js/page/settings.js");
+test("with the daylight cycle off it is always day, and turned back on the hour's light returns", () => {
   const timers = [];
   const setInterval = globalThis.setInterval;
   globalThis.setInterval = (f) => { timers.push(f); return 0; };
@@ -80,9 +77,7 @@ test("rooms go dark through the night: most lit in the evening, few in the small
   }
 });
 
-test("vehicles put their lights on one by one before it is dark, their beams growing, and none by day", async () => {
-  const { beamStrength, chooseTime, vehicleLit } = await import("../assets/js/page/daylight.js");
-  const { EFFECT_DAYLIGHT, MODE_NIGHT, isOn, setOn } = await import("../assets/js/page/settings.js");
+test("vehicles put their lights on one by one before it is dark, their beams growing, and none by day", () => {
   const lit = () => Array.from({ length: 100 }, (_, i) => vehicleLit(i)).filter(Boolean).length;
   chooseTime(12 * 60);
   assert.equal(lit(), 0, "none at noon");

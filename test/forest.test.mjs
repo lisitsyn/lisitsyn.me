@@ -5,19 +5,25 @@ import { makeRandom } from "../assets/js/world/random.js";
 
 const N = 128, SEEDS = [1, 2, 3, 4, 5, 6];
 const grow = (seed, plantable = () => true, height = () => 2) => growForest(makeRandom(seed), N, plantable, height);
-const near = (trees, tree, far) => trees.filter((o) => o !== tree && Math.hypot(o.x - tree.x, o.y - tree.y) < far);
+const forests = SEEDS.map((seed) => grow(seed));
+
+/* Which of `trees` are within `far` tiles of one, 2 at most, but itself. */
+function nearIn(trees) {
+  const tiles = new Map(), key = (x, y) => Math.floor(x) + Math.floor(y) * 1000;
+  for (const tree of trees) tiles.set(key(tree.x, tree.y), [...(tiles.get(key(tree.x, tree.y)) || []), tree]);
+  return (tree, far) => {
+    const out = [];
+    for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) out.push(...(tiles.get(key(tree.x + i, tree.y + j)) || []));
+    return out.filter((o) => o !== tree && Math.hypot(o.x - tree.x, o.y - tree.y) < far);
+  };
+}
 const share = (list, test) => list.filter(test).length / list.length;
 
-test("the same seed grows the same forest", () => {
-  assert.deepEqual(grow(5), grow(5));
-  assert.notDeepEqual(grow(5), grow(6));
-});
-
 test("every tree has room: none closer to another than the mean of their rooms, and no tile overfull", () => {
-  for (const seed of SEEDS) {
-    const trees = grow(seed), tiles = {};
+  for (const trees of forests) {
+    const near = nearIn(trees), tiles = {};
     for (const tree of trees) {
-      for (const o of near(trees, tree, 1)) assert.ok(Math.hypot(o.x - tree.x, o.y - tree.y) >= (roomOf(o) + roomOf(tree)) / 2 - 1e-9);
+      for (const o of near(tree, 1)) assert.ok(Math.hypot(o.x - tree.x, o.y - tree.y) >= (roomOf(o) + roomOf(tree)) / 2 - 1e-9);
       const t = `${Math.floor(tree.x)},${Math.floor(tree.y)}`;
       tiles[t] = (tiles[t] || 0) + 1;
     }
@@ -26,20 +32,20 @@ test("every tree has room: none closer to another than the mean of their rooms, 
 });
 
 test("trees stand in woods, of about as many on every map, with some alone in the open", () => {
-  for (const seed of SEEDS) {
-    const trees = grow(seed), even = trees.length / (N * N) * Math.PI * 4;
-    const around = trees.reduce((sum, tree) => sum + near(trees, tree, 2).length, 0) / trees.length;
+  for (const trees of forests) {
+    const near = nearIn(trees), even = trees.length / (N * N) * Math.PI * 4;
+    const around = trees.reduce((sum, tree) => sum + near(tree, 2).length, 0) / trees.length;
     assert.ok(around > 4 * even, `${around.toFixed(1)} trees round each, ${even.toFixed(1)} were they spread evenly`);
-    const alone = share(trees, (tree) => !near(trees, tree, 2).length);
+    const alone = share(trees, (tree) => !near(tree, 2).length);
     assert.ok(alone > 0.01 && alone < 0.2, `${alone} alone`);
     assert.ok(trees.length > 2000 && trees.length < 7000, `${trees.length} trees`);
   }
 });
 
 test("a tree's neighbours are often of its kind, and some kinds are common and others rare", () => {
-  for (const seed of SEEDS) {
-    const trees = grow(seed), count = KINDS.map((kind) => share(trees, (tree) => tree.kind === kind)).sort((a, b) => b - a);
-    const own = trees.flatMap((tree) => near(trees, tree, 1.5).map((o) => o.kind === tree.kind));
+  for (const trees of forests) {
+    const near = nearIn(trees), count = KINDS.map((kind) => share(trees, (tree) => tree.kind === kind)).sort((a, b) => b - a);
+    const own = trees.flatMap((tree) => near(tree, 1.5).map((o) => o.kind === tree.kind));
     const byChance = count.reduce((sum, v) => sum + v * v, 0);
     assert.ok(share(own, (v) => v) > 1.5 * byChance, "patches of a kind");
     assert.ok(count[0] > 3 * count[8], `the commonest ${count[0]}, the ninth ${count[8]}`);

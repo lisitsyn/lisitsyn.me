@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { plume, smokeMethods, smokingMouths } from "../assets/js/render/smoke.js";
-import { PUFF_FIELDS } from "../assets/js/render/shaders/smoke.js";
 import { EFFECT_SMOKE, setOn } from "../assets/js/page/settings.js";
-import { TOWN_DATA } from "../assets/js/world/towndata.js";
+import { flamePuff, flareMethods, flares } from "../assets/js/render/flares.js";
+import { FLAME_FOOT, PUFF_FIELDS } from "../assets/js/render/shaders/smoke.js";
+import { plume, smokeMethods, smokingMouths } from "../assets/js/render/smoke.js";
 import { REFINERY_TILE, refineryPart } from "../assets/js/world/refineries.js";
-import { World } from "../assets/js/world/world.js";
+import { worldOf } from "./helpers.mjs";
 
-const world = new World(3, TOWN_DATA), mouths = smokingMouths(world), STILL = [0, 0];
+const world = worldOf(3), mouths = smokingMouths(world), STILL = [0, 0];
 
 /* The puffs of `mouth` at `seconds`, from (0, 0) at 1x, oldest first. */
 function puffs(mouth, seconds, wind = STILL) {
@@ -73,13 +73,11 @@ test("only plumes in view are drawn, and none with smoke turned off or no GPU", 
   setOn(EFFECT_SMOKE, true);
 });
 
-test("every refinery's flame burns on its pipe, over the smoke, leaning with the wind, with the smoke turned off too", async () => {
-  const { flamePuff, flareMethods, flares } = await import("../assets/js/render/flares.js");
+test("every refinery's flame burns on its pipe, over the smoke, leaning with the wind, with the smoke turned off too", () => {
   const seen = flares(world), f = seen[0], view = {
     ...smokeMethods, ...flareMethods, world, scale: 2, canvas: { width: 800, height: 600 }, water: { ms: 60000 },
     period: () => (world.size - 1) * 16, originAtScreen: () => [400 - f.u * 2, 300 - f.v * 2],
   };
-  const { FLAME_FOOT } = await import("../assets/js/render/shaders/smoke.js");
   assert.ok(seen.length > 0);
   const flames = (puffed) => Array.from({ length: puffed.count }, (_, i) => Array.from(puffed.data.subarray(i * PUFF_FIELDS, (i + 1) * PUFF_FIELDS))).map((p, i) => [p, i]).filter(([p]) => p[4] < 0);
   const both = view.smokePuffs(), burning = flames(both);

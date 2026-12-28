@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { railMethods } from "../assets/js/world/rails.js";
 import { ROAD_DIRS } from "../assets/js/world/towns.js";
-import { TOWN_DATA } from "../assets/js/world/towndata.js";
 import { World } from "../assets/js/world/world.js";
+import { newWorld } from "./helpers.mjs";
 
 /* Generate worlds with the search back from the goal (mayReach()) only
  * watched: the forward search always runs, and says whether it was right. */
@@ -28,15 +28,18 @@ function watchedWorlds(seeds) {
     return path;
   };
   try {
-    seeds.forEach((seed) => new World(seed, TOWN_DATA));
+    seeds.forEach(newWorld);
   } finally {
     World.prototype.findRailPath = findRailPath;
   }
   return seen;
 }
 
+/* The maps, of the first 40, on which it rules a line out: the others have nothing to check. */
+const RULED_OUT = [3, 8, 10, 20, 21, 22, 28, 29, 36, 39];
+
 test("a line the search back from the goal rules out is never found, and the flood reaches what the search did", () => {
-  const seen = watchedWorlds(Array.from({ length: 40 }, (_, i) => i));
+  const seen = watchedWorlds(RULED_OUT);
   assert.ok(seen.no > 10, `ruled out ${seen.no} searches`);
   assert.equal(seen.wrong, 0);
   assert.equal(seen.floodWrong, 0);

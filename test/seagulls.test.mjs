@@ -3,10 +3,9 @@ import { afterEach, beforeEach, test } from "node:test";
 import { FLOCK_COAST, FLOCK_SHIP, GULL_CELL, GULL_FLAPPING, GULL_GLIDING, GULL_HANGING, gullMethods, gullPixels, shorePlaces } from "../assets/js/extras/seagulls.js";
 import { DIR_DELTA, GROUND_SHORE } from "../assets/js/world/map.js";
 import { makeRandom } from "../assets/js/world/random.js";
-import { TOWN_DATA } from "../assets/js/world/towndata.js";
-import { World } from "../assets/js/world/world.js";
+import { worldOf } from "./helpers.mjs";
 
-const world = new World(7, TOWN_DATA), P = (world.size - 1) * 16, realRandom = Math.random;
+const world = worldOf(7), P = (world.size - 1) * 16, realRandom = Math.random;
 beforeEach(() => {
   const rnd = makeRandom(4);
   Math.random = () => rnd.range(1 << 20) / (1 << 20);

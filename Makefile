@@ -18,7 +18,7 @@ check-tfvars:
 	fi
 
 test: ## Run the tests of the map generator and the identify function
-	node --test test/
+	node --test 'test/*.test.mjs'
 
 build: ## Build the committed site into build/, styles inlined into the pages, scripts bundled
 	rm -rf build && mkdir build

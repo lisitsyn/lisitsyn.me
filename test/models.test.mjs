@@ -15,6 +15,7 @@ import { shuttleMethods } from "../assets/js/vehicles/shuttle.js";
 import { TRAINS } from "../assets/js/vehicles/trainmodels.js";
 import { trainMethods } from "../assets/js/vehicles/trains.js";
 import { CYCLISTS, FIRST_CAR, roadModel, truckMethods } from "../assets/js/vehicles/trucks.js";
+import { checkModels, drawWhole } from "./helpers.mjs";
 
 const MAP_TILT = Math.PI / 6;
 const KINDS = [
@@ -51,26 +52,7 @@ test("there is a low-poly model of every type of vehicle, its faces convex and f
   assert.equal(SHIPS.models.length, 3);
   assert.equal(AIRCRAFT.models.length, AIRCRAFT_VIEW_BOXES.length + 1);
   assert.equal(HELICOPTER, AIRCRAFT_VIEW_BOXES.length);
-  for (const { set, kind } of KINDS) {
-    set.models.forEach((model, type) => {
-      const triangles = model.reduce((n, f) => n + (f.length - 1) / 3 - 2, 0);
-      assert.ok(triangles > 100 && triangles < (kind === "aircraft" ? 1800 : 800), `${kind} ${type}: ${triangles} triangles`);
-      for (const f of model) {
-        assert.ok(set.materials[f[0]]);
-        const p = [];
-        for (let i = 1; i < f.length; i += 3) p.push(f.slice(i, i + 3));
-        const sub = (a, b) => a.map((v, i) => v - b[i]), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-        const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-        const n = cross(sub(p[1], p[0]), sub(p[2], p[0])), size = Math.hypot(...n);
-        assert.ok(size > 0, `${kind} ${type}: ${f}`);
-        p.forEach((q, i) => {
-          const next = p[(i + 1) % p.length], after = p[(i + 2) % p.length];
-          assert.ok(Math.abs(dot(n, sub(q, p[0]))) / size < 0.2, `${kind} ${type}: flat ${f}`);
-          assert.ok(dot(n, cross(sub(next, q), sub(after, next))) / size > -0.02, `${kind} ${type}: convex ${f}`);
-        });
-      }
-    });
-  }
+  for (const { set, kind } of KINDS) checkModels(set, 100, kind === "aircraft" ? 1800 : 800, kind);
 });
 
 test("side on, a model is as long as its sprite", () => {
@@ -92,27 +74,24 @@ test("side on, a model is as long as its sprite", () => {
   });
 });
 
-for (const { kind, set, w, h, tilts } of KINDS) {
-  test(`turned any way, a model of a ${kind} is whole in the window, in the palette's colours`, () => {
-    const colours = new Set(set.materials.flatMap((m) => m[0]).map(String));
+test("turned any way, a model is whole in the window, in the palette's colours, and no train has a hole in it", () => {
+  for (const { kind, set, w, h, tilts } of KINDS) {
+    const colours = new Set(set.materials.flatMap((m) => m[0]).map(([r, g, b]) => r << 16 | g << 8 | b));
     set.models.forEach((_, type) => {
       for (let i = 0; i < 16; i++) {
         for (const tilt of tilts) {
-          const data = draw(set, type, i * Math.PI / 8, tilt, zoomOf(kind, type), w, h), b = bounds(data, w, h);
-          assert.ok(b[0] > 0 && b[1] > 0 && b[2] < w && b[3] < h, `type ${type}, turn ${i}, tilt ${tilt}: ${b}`);
-          for (let p = 0; p < w * h; p++) {
-            if (data[p * 4 + 3]) assert.ok(colours.has(String([...data.subarray(p * 4, p * 4 + 3)])));
-          }
+          const { data } = drawWhole(set, type, i * Math.PI / 8, tilt, zoomOf(kind, type), w, h), at = `${kind} ${type}, turn ${i}, tilt ${tilt}`;
+          for (let p = 0; p < data.length; p += 4) if (data[p + 3] && !colours.has(data[p] << 16 | data[p + 1] << 8 | data[p + 2])) assert.fail(`${at}: colour ${data.subarray(p, p + 3)}`);
           /* A train is solid, so nothing shows through it; past an engine under a wing, or a rotor's blades, something does. */
           if (kind !== "train") continue;
           for (let p = w; p < w * (h - 1); p++) {
-            assert.ok(data[p * 4 + 3] || ![p - 1, p + 1, p - w, p + w].every((q) => data[q * 4 + 3]), `a hole: type ${type}, turn ${i}, tilt ${tilt}`);
+            if (!data[p * 4 + 3] && [p - 1, p + 1, p - w, p + w].every((q) => data[q * 4 + 3])) assert.fail(`${at}: a hole`);
           }
         }
       }
     });
-  });
-}
+  }
+});
 
 test("a model faces the way its vehicle goes on the map", () => {
   const near = (a, b) => assert.ok(Math.abs(Math.cos(a) - Math.cos(b)) < 1e-9 && Math.abs(Math.sin(a) - Math.sin(b)) < 1e-9, `${a} is ${b}`);

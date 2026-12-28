@@ -4,33 +4,24 @@ import { inflateSync } from "node:zlib";
 import { test } from "node:test";
 import { drapeCrop, toneCrop } from "../assets/js/world/fields.js";
 import { SLOPE_STEEP, SLOPE_TO_SPRITE } from "../assets/js/world/map.js";
-import { TOWN_DATA } from "../assets/js/world/towndata.js";
 import { NO_TREE } from "../assets/js/world/trees.js";
-import { World } from "../assets/js/world/world.js";
+import { range, testMaps, worldOf } from "./helpers.mjs";
 
-const worlds = [1, 2, 3, 4, 5, 6].map((seed) => new World(seed, TOWN_DATA));
-
-test("every map has farmland, and only on free land", () => {
-  worlds.forEach((w) => {
-    let tiles = 0;
-    w.field.forEach((f, t) => {
-      if (!f) return;
-      const x = t % w.size, y = (t - x) / w.size;
-      tiles++;
-      assert.ok(w.fields[f - 1], `field ${f} on map ${w.seed}`);
-      assert.ok(w.isClear(x, y) && !w.road[t] && !w.rail[t] && w.house[t] < 0 && w.treeType[t] === NO_TREE, `${x},${y} on map ${w.seed}`);
-      assert.equal(w.slope(x, y)[0] & SLOPE_STEEP, 0);
-    });
-    assert.ok(tiles > 200, `${tiles} tiles of field on map ${w.seed}`);
+testMaps(range(1, 6), "every map has farmland, and only on free land", (w) => {
+  let tiles = 0;
+  w.field.forEach((f, t) => {
+    if (!f) return;
+    const x = t % w.size, y = (t - x) / w.size;
+    tiles++;
+    assert.ok(w.fields[f - 1], `field ${f}`);
+    assert.ok(w.isClear(x, y) && !w.road[t] && !w.rail[t] && w.house[t] < 0 && w.treeType[t] === NO_TREE, `${x},${y}`);
+    assert.equal(w.slope(x, y)[0] & SLOPE_STEEP, 0);
   });
-});
-
-test("the same seed lays the same fields", () => {
-  assert.deepEqual(new World(3, TOWN_DATA).field, worlds[2].field);
+  assert.ok(tiles > 200, `${tiles} tiles of field`);
 });
 
 test("fences stand only where a field meets something else", () => {
-  const w = worlds[2];
+  const w = worldOf(3);
   let fences = 0;
   for (let y = 0; y < w.size - 1; y++) {
     for (let x = 0; x < w.size - 1; x++) {

@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SPRITE_FIELDS, tileSprites } from "../assets/js/world/tiles.js";
-import { TOWN_DATA } from "../assets/js/world/towndata.js";
-import { World } from "../assets/js/world/world.js";
+import { worldOf } from "./helpers.mjs";
 
-const world = new World(3, TOWN_DATA), tiles = tileSprites(world);
+const world = worldOf(3), tiles = tileSprites(world);
 
 test("ground sprites come first, then each tile's own, all within the bounds", () => {
   const { sprites, groundEnd, bounds, parentStart, parentEnd } = tiles;

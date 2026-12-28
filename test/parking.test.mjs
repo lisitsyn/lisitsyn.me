@@ -1,61 +1,15 @@
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, test } from "node:test";
+import { test } from "node:test";
 import { isYard, spurStation } from "../assets/js/vehicles/parking.js";
 import { facingOf, wayOf } from "../assets/js/vehicles/poses.js";
 import { CYCLISTS, FIRST_CAR, bodyOf, newTruck, truckMethods } from "../assets/js/vehicles/trucks.js";
-import { makeRandom } from "../assets/js/world/random.js";
-import { TOWN_DATA } from "../assets/js/world/towndata.js";
-import { World } from "../assets/js/world/world.js";
+import { roadTiles, roadUsers, seedRandom, worldOf } from "./helpers.mjs";
 
-const FRAME = 1 / 60, w = new World(3, TOWN_DATA);
-const tiles = [...w.road.keys()].filter((t) => w.road[t] && !isYard(w, t) && w.roadExits(t % w.size, Math.floor(t / w.size)).length);
+const FRAME = 1 / 60, w = worldOf(3);
+seedRandom(41);
 
-let realRandom, rnd;
-beforeEach(() => {
-  rnd = makeRandom(41);
-  realRandom = Math.random;
-  Math.random = () => rnd.next() / 4294967296;
-});
-afterEach(() => {
-  Math.random = realRandom;
-});
-
-/* Real traffic for `seconds`; each(view) after every frame. */
-function traffic(seconds, each) {
-  const view = { ...truckMethods, world: w, trucks: [] };
-  for (let i = 0; i < 192; i++) view.trucks.push(newTruck(w, tiles[rnd.range(tiles.length)], i % (FIRST_CAR + 12)));
-  for (let f = 0; f < seconds / FRAME; f++) {
-    view.updateTrucks(FRAME);
-    each(view);
-  }
-}
-
-test("vehicles back into a station's bays, stand there square to the platform and drive out again", () => {
-  const seen = new Map(), parked = new Set(), left = new Set();
-  traffic(90, (view) => {
-    view.trucks.forEach((k, i) => {
-      const was = seen.get(i), stage = k.park && k.park.stage;
-      if (was !== stage) {
-        const next = { in: "back", back: "stay", stay: "out", out: undefined }[was];
-        if (was) assert.equal(stage, next, `${was}, then ${stage}`);
-        else assert.equal(stage, "in", `starts with ${stage}`);
-        if (was === "out") left.add(i);
-        seen.set(i, stage);
-      }
-      if (stage !== "stay") return;
-      parked.add(i);
-      const way = wayOf(facingOf(k)), t = Math.floor(k.x / 16) + Math.floor(k.y / 16) * w.size;
-      assert.equal(t, k.station, "in its station");
-      assert.ok(Math.max(Math.abs(way[0]), Math.abs(way[1])) > 0.999, "square to it");
-    });
-  });
-  assert.ok(parked.size > 40 && left.size > 30, `${parked.size} parked, ${left.size} left`);
-  for (const [name, is] of [["truck", (t) => t < 4], ["bus", (t) => t === 4 || t === 5], ["car", (t) => t >= FIRST_CAR]]) {
-    assert.ok([...parked].some((i) => is(i % (FIRST_CAR + 12))), `a ${name} parks`);
-  }
-});
-
-test("in a station no two vehicles share a bay, move at once or touch", () => {
+test("vehicles back into a station's bays, one each, one at a time and none touching, stand square to the platform and drive out again", () => {
+  const view = { ...truckMethods, world: w, trucks: roadUsers(w) }, stages = new Map(), parked = new Set(), left = new Set();
   /* Half the length and width of a truck or bus, and of a car, on the map. */
   const halves = (k) => (k.type < FIRST_CAR ? [3.7, 1.35] : [2.3, 0.9]);
   const outline = (k) => {
@@ -67,9 +21,24 @@ test("in a station no two vehicles share a bay, move at once or touch", () => {
     return Math.abs(x * dx + y * dy) < long && Math.abs(x * dy - y * dx) < wide;
   };
   let pairs = 0;
-  traffic(90, (view) => {
+  for (let f = 0; f < 90 / FRAME; f++) {
+    view.updateTrucks(FRAME);
     const yards = new Map();
-    view.trucks.filter((k) => k.park).forEach((k) => { yards.set(k.station, [...(yards.get(k.station) || []), k]); });
+    view.trucks.forEach((k) => {
+      const was = stages.get(k), stage = k.park && k.park.stage;
+      if (was !== stage) {
+        assert.equal(stage, was ? { in: "back", back: "stay", stay: "out", out: undefined }[was] : "in", `after ${was}`);
+        if (was === "out") left.add(k);
+        stages.set(k, stage);
+      }
+      if (!stage) return;
+      yards.set(k.station, [...(yards.get(k.station) || []), k]);
+      if (stage !== "stay") return;
+      parked.add(k);
+      const way = wayOf(facingOf(k));
+      assert.equal(Math.floor(k.x / 16) + Math.floor(k.y / 16) * w.size, k.station, "in its station");
+      assert.ok(Math.max(Math.abs(way[0]), Math.abs(way[1])) > 0.999, "square to it");
+    });
     yards.forEach((ks) => {
       assert.ok(ks.length <= 2 && new Set(ks.map((k) => k.bay)).size === ks.length, "a bay each");
       assert.ok(ks.filter((k) => k.park.stage !== "stay").length <= 1, "one moves at a time");
@@ -77,15 +46,17 @@ test("in a station no two vehicles share a bay, move at once or touch", () => {
       pairs++;
       for (const [a, b] of [ks, [ks[1], ks[0]]]) assert.ok(!outline(a).some((p) => within(b, p)), "neither touches the other");
     });
-  });
-  assert.ok(pairs > 100, "two at a time now and then");
+  }
+  assert.ok(parked.size > 40 && left.size > 30 && pairs > 100, `${parked.size} parked, ${left.size} left, two at a time in ${pairs} frames`);
+  for (const [name, is] of [["truck", (t) => t < 4], ["bus", (t) => t === 4 || t === 5], ["car", (t) => t >= FIRST_CAR]]) assert.ok([...parked].some((k) => is(k.type)), `a ${name} parks`);
 });
 
 test("cyclists keep out of the stations and off the roads that only lead to one", () => {
-  const groups = Array.from({ length: 12 }, () => newTruck(w, tiles.filter((t) => {
+  const rideable = roadTiles(w).filter((t) => {
     const x = t % w.size, y = Math.floor(t / w.size), exits = w.roadExits(x, y);
-    return exits.length > 2 || exits.every((d) => spurStation(w, x, y, d) < 0);
-  })[rnd.range(200)], CYCLISTS));
+    return !isYard(w, t) && (exits.length > 2 || exits.every((d) => spurStation(w, x, y, d) < 0));
+  });
+  const groups = Array.from({ length: 12 }, () => newTruck(w, rideable[Math.floor(Math.random() * rideable.length)], CYCLISTS));
   groups.forEach((k) => {                  // each on its own: they do not hold one another up
     const view = { ...truckMethods, world: w, trucks: [k] };
     let before = k.tx + k.ty * w.size, way = k.heading;

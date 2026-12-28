@@ -6,11 +6,8 @@ function draw(rnd, count, n) {
   return Array.from({ length: count }, () => rnd.range(n));
 }
 
-test("the same seed gives the same sequence", () => {
+test("a seed gives the same sequence every time, and another a different one", () => {
   assert.deepEqual(draw(makeRandom(42), 100, 1000), draw(makeRandom(42), 100, 1000));
-});
-
-test("different seeds give different sequences", () => {
   assert.notDeepEqual(draw(makeRandom(1), 100, 1000), draw(makeRandom(2), 100, 1000));
 });
 

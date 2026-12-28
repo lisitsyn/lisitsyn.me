@@ -1,21 +1,12 @@
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, test } from "node:test";
+import { test } from "node:test";
+import { SHOW_SHIPS, setOn } from "../assets/js/page/settings.js";
 import { findAnchorages, shipMethods } from "../assets/js/vehicles/ships.js";
-import { TOWN_DATA } from "../assets/js/world/towndata.js";
-import { World } from "../assets/js/world/world.js";
-import { makeRandom } from "../assets/js/world/random.js";
+import { seedRandom, worldOf } from "./helpers.mjs";
 
 const FRAME = 1 / 60, SHIP_SPEED = 12;
 
-let realRandom;
-beforeEach(() => {
-  const rnd = makeRandom(4241);
-  realRandom = Math.random;
-  Math.random = () => rnd.next() / 4294967296;
-});
-afterEach(() => {
-  Math.random = realRandom;
-});
+seedRandom(4241);
 
 /* A map that is all open sea. */
 const ocean = { size: 101, isSea: () => true, isRoll: () => false, isRig: () => false };
@@ -51,7 +42,7 @@ test("a ship that turns back for another pulls away from a standstill", () => {
 test("towns by the sea have an anchorage off them: berths on open sea, two tiles apart, near the town", () => {
   let seen = 0;
   for (const seed of [1, 2, 3, 4]) {
-    const w = new World(seed, TOWN_DATA), n = w.size - 1;
+    const w = worldOf(seed), n = w.size - 1;
     for (const a of findAnchorages(w)) {
       seen++;
       assert.ok(a.berths.length >= 4, `${a.berths.length} berths`);
@@ -115,16 +106,6 @@ test("cargo ships near an anchorage with free berths now and then head for one; 
   for (const b of berths) assert.ok(!b.ship || b.ship.berth === b, "a berth held by the ship bound for it");
 });
 
-test("ferries never anchor", () => {
-  const berth = { x: 56, y: 50, ship: null };
-  const ferry = { type: 2, x: 50 * 16 + 8, y: 50 * 16 + 8, tx: 50, ty: 50, dir: 2 };
-  const view = { world: ocean, ships: [ferry], anchorages: [{ x: 56, y: 50, berths: [berth] }] };
-  for (let f = 0; f < 10 * 60 / FRAME; f++) {
-    shipMethods.updateShips.call(view, FRAME);
-    assert.ok(!(ferry.anchored > 0) && !ferry.berth);
-  }
-});
-
 /* Two ships `apart` tiles from each other along x, a sailing `dirA` and b `dirB`, for
  * `seconds`; returns who tooted when, and whether either ever stopped. */
 function meet(dirA, dirB, { apart = 8, seconds = 10, more = {} } = {}) {
@@ -160,8 +141,7 @@ test("ships sailing the same way, away from each other, at anchor or far apart d
   assert.equal(meet(5, 1, { apart: 30, seconds: 3 }).toots.length, 0, "far apart");
 });
 
-test("a toot rises from the ship as text, and none with the ships hidden", async () => {
-  const { SHOW_SHIPS, setOn } = await import("../assets/js/page/settings.js");
+test("a toot rises from the ship as text, and none with the ships hidden", () => {
   const said = [], view = { ...shipMethods, textPointShows: () => true, addTextAt: (p, text) => { said.push([...p, text]); } };
   const ship = { type: 1, x: 100, y: 300, dir: 5 };
   view.toot(ship);

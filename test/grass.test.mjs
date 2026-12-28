@@ -2,13 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { markVerges } from "../assets/js/render/grass.js";
 import { MARK_B, MARK_R, PLAIN } from "../assets/js/render/shaders/grass.js";
-import { TOWN_DATA } from "../assets/js/world/towndata.js";
 import { CROSSING_GROUND } from "../assets/js/world/rails.js";
 import { trackCells } from "../assets/js/world/track.js";
-import { World } from "../assets/js/world/world.js";
+import { worldOf } from "./helpers.mjs";
 
 test("every track tile's sprite has its grass marked", () => {
-  const w = new World(3, TOWN_DATA), cells = new Set(CROSSING_GROUND.concat(trackCells(w)).map((c) => c.slice(0, 2).join()));
+  const w = worldOf(3), cells = new Set(CROSSING_GROUND.concat(trackCells(w)).map((c) => c.slice(0, 2).join()));
   let tiles = 0;
   for (let y = 0; y < w.size - 1; y++) {
     for (let x = 0; x < w.size - 1; x++) {

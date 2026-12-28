@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, test } from "node:test";
+import { test } from "node:test";
 import { setNight } from "../assets/js/page/settings.js";
+import { cityGlow, forestShade, groundTexels, runwayLights, townLamps, trackLamps } from "../assets/js/render/citylights.js";
 import { aircraftMethods } from "../assets/js/vehicles/aircraft.js";
 import { blinkOn, onPose } from "../assets/js/vehicles/lights.js";
 import { shipMethods } from "../assets/js/vehicles/ships.js";
 import { DIR_DELTA } from "../assets/js/world/map.js";
+import { POWER_TILE } from "../assets/js/world/power.js";
+import { NO_TREE } from "../assets/js/world/trees.js";
+import { fakeCanvases, worldOf } from "./helpers.mjs";
 
-/* A light's image is a canvas (lightSprite() in lights.js). */
-beforeEach(() => {
-  globalThis.document = { createElement: () => ({ getContext: () => ({ createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData() {} }) }) };
-});
-afterEach(() => { delete globalThis.document; });
+fakeCanvases();
 
 /* A viewport at scale 1 with the map's origin in the middle of its canvas. */
 const screen = { scale: 1, canvas: { width: 1000, height: 1000 }, originAt: () => [500, 500], origin: () => [500, 500], world: { pixelZ: () => 0 } };
@@ -54,11 +54,8 @@ test("lights blink, on for under half the time, each in its own phase", (t) => {
   }
 });
 
-test("towns have a lamp on every other paved road tile, above the road, and the docks four on each pier", async () => {
-  const { World } = await import("../assets/js/world/world.js");
-  const { TOWN_DATA } = await import("../assets/js/world/towndata.js");
-  const { townLamps } = await import("../assets/js/render/citylights.js");
-  const w = new World(3, TOWN_DATA), lamps = townLamps(w);
+test("towns have a lamp on every other paved road tile, above the road, and the docks four on each pier", () => {
+  const w = worldOf(3), lamps = townLamps(w);
   assert.ok(lamps.length > 20, `${lamps.length} lamps`);
   assert.ok(w.ports.length > 0, "a dock");
   const onPiers = lamps.filter((l) => w.isPier(l.tx + l.ty * w.size));
@@ -83,12 +80,9 @@ test("towns have a lamp on every other paved road tile, above the road, and the 
   }
 });
 
-test("the railway lines have a lamp about every three tiles, beside plain track, all on one side, clear of roads and stations", async () => {
-  const { World } = await import("../assets/js/world/world.js");
-  const { TOWN_DATA } = await import("../assets/js/world/towndata.js");
-  const { trackLamps } = await import("../assets/js/render/citylights.js");
+test("the railway lines have a lamp about every three tiles, beside plain track, all on one side, clear of roads and stations", () => {
   for (const seed of [1, 3, 7]) {
-    const w = new World(seed, TOWN_DATA), lamps = trackLamps(w), walk = w.railWalk(), tiles = [...new Set(walk.map((p) => p.t))];
+    const w = worldOf(seed), lamps = trackLamps(w), walk = w.railWalk(), tiles = [...new Set(walk.map((p) => p.t))];
     const apart = (l, x, y) => Math.abs(l.tx - x) + Math.abs(l.ty - y);
     const track = w.rail.reduce((sum, bits, t) => sum + (bits && w.station[t] < 0 ? 1 : 0), 0);
     assert.equal(tiles.length, track, "all the track is reached from the stations");
@@ -105,11 +99,8 @@ test("the railway lines have a lamp about every three tiles, beside plain track,
   }
 });
 
-test("the lamps light the ground round them and nothing far from them", async () => {
-  const { World } = await import("../assets/js/world/world.js");
-  const { TOWN_DATA } = await import("../assets/js/world/towndata.js");
-  const { groundTexels, townLamps, trackLamps } = await import("../assets/js/render/citylights.js");
-  const w = new World(3, TOWN_DATA), n = w.size - 1, texels = groundTexels(w), lamps = townLamps(w), track = trackLamps(w);
+test("the lamps light the ground round them and nothing far from them", () => {
+  const w = worldOf(3), n = w.size - 1, texels = groundTexels(w), lamps = townLamps(w), track = trackLamps(w);
   for (let y = 0; y < n; y += 7) for (let x = 0; x < n; x += 7) assert.equal(texels[(x + y * n) * 4], w.tileHeight(x, y), "heights kept");
   for (const l of lamps) assert.ok(texels[(Math.round(l.x / 16) + Math.round(l.y / 16) * n) * 4 + 1] > 150, "bright under a lamp");
   for (const l of track) assert.ok(texels[(Math.round(l.by[0] / 16) + Math.round(l.by[1] / 16) * n) * 4 + 3] > 80, "the track lit by its lamp");
@@ -127,12 +118,8 @@ test("the lamps light the ground round them and nothing far from them", async ()
   }
 });
 
-test("the towns glow up at the clouds, and the open country does not, but for the floodlit power stations", async () => {
-  const { World } = await import("../assets/js/world/world.js");
-  const { TOWN_DATA } = await import("../assets/js/world/towndata.js");
-  const { cityGlow } = await import("../assets/js/render/citylights.js");
-  const { POWER_TILE } = await import("../assets/js/world/power.js");
-  const w = new World(3, TOWN_DATA), glow = cityGlow(w), n = glow.n;
+test("the towns glow up at the clouds, and the open country does not, but for the floodlit power stations", () => {
+  const w = worldOf(3), glow = cityGlow(w), n = glow.n;
   const at = w.towns.map((t) => glow.data[t.x + t.y * n]);
   assert.ok(at.every((g) => g > 60), `every town glows: ${at}`);
   assert.ok(Math.max(...at) > 200, "the big ones most");
@@ -148,8 +135,7 @@ test("the towns glow up at the clouds, and the open country does not, but for th
   assert.ok(dark > 100, "some open country checked");
 });
 
-test("the runway is edged with lights, green where aircraft land and red at its far end, with strobes flashing in towards it", async () => {
-  const { runwayLights } = await import("../assets/js/render/citylights.js");
+test("the runway is edged with lights, green where aircraft land and red at its far end, with strobes flashing in towards it", () => {
   const lights = runwayLights(0), colour = (l) => l[2][1].join();
   const edges = lights.filter((l) => l[0] > 1 && l[0] < 95 && l[1] !== 87);
   assert.ok(edges.length >= 20 && edges.every((l) => l[1] === 81.5 || l[1] === 92.5), "along both edges");
@@ -167,12 +153,8 @@ test("the runway is edged with lights, green where aircraft land and red at its 
   assert.ok(lights.every((l) => l[2][0].join() === "255,255,255"), "every one white-hot in the middle, as bright as HDR goes");
 });
 
-test("the trees shade the ground smoothly, darker the denser the forest, and nothing far from them", async () => {
-  const { World } = await import("../assets/js/world/world.js");
-  const { TOWN_DATA } = await import("../assets/js/world/towndata.js");
-  const { forestShade } = await import("../assets/js/render/citylights.js");
-  const { NO_TREE } = await import("../assets/js/world/trees.js");
-  const w = new World(3, TOWN_DATA), n = w.size - 1, shade = forestShade(w);
+test("the trees shade the ground smoothly, darker the denser the forest, and nothing far from them", () => {
+  const w = worldOf(3), n = w.size - 1, shade = forestShade(w);
   const trees = (x, y, r) => {
     let c = 0;
     for (let j = -r; j < r; j++) for (let i = -r; i < r; i++) {

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { cloudDrift, cloudWindAt } from "../assets/js/render/clouds.js";
+import { FLOW_WINDOW } from "../assets/js/render/shaders/clouds.js";
+import { WORLD_SIZE } from "../assets/js/world/map.js";
 
 const P = 4592, LOOP = 720;
 
@@ -32,9 +34,7 @@ test("the wind turns slowly and comes round again each loop of the sky", () => {
   assert.deepEqual(cloudDrift(LOOP + 5), [5, 0], "the shaders' clock wraps with the loop");
 });
 
-test("the clouds slide with the wind only so long that they keep their shape, not drawn out into thin bands", async () => {
-  const { FLOW_WINDOW } = await import("../assets/js/render/shaders/clouds.js");
-  const { WORLD_SIZE } = await import("../assets/js/world/map.js");
+test("the clouds slide with the wind only so long that they keep their shape, not drawn out into thin bands", () => {
   const period = (WORLD_SIZE - 1) * 16;
   /* How much a round cloud is drawn out, as the ratio of its axes, at
    * three quarters of the way through a slide, where the layer still

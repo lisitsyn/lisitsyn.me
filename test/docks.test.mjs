@@ -3,34 +3,18 @@ import { test } from "node:test";
 import { zoomOf } from "../assets/js/page/vehiclewindow.js";
 import { DOCK_MODELS } from "../assets/js/render/dockmodels.js";
 import { DOCKS, dockPicture, dockViewMethods, mirroredDockPicture } from "../assets/js/render/docks.js";
-import { drawModel } from "../assets/js/render/model.js";
 import { stillPicture } from "../assets/js/render/still.js";
 import { ATLAS_STOPS, DIAG, atlasSprite } from "../assets/js/world/map.js";
 import { CRANE_TIPS, DOCK_CELLS, LAMP_INSET, PIER_DECK, dockWaterline, portMethods } from "../assets/js/world/ports.js";
 import { STOP_SPRITES } from "../assets/js/world/stops.js";
+import { checkModels, countDrawn, drawWhole } from "./helpers.mjs";
 
 const PIERS = [4, 5], PARTS = DOCK_CELLS.map((_, k) => k);
-const corners = (face) => Array.from({ length: (face.length - 1) / 3 }, (_, i) => face.slice(1 + i * 3, 4 + i * 3));
-const minus = (a, b) => a.map((v, i) => v - b[i]);
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const dot = (a, b) => a.reduce((sum, v, i) => sum + v * b[i], 0);
 const opaque = (pic, col, row) => row >= 0 && row < pic.height && col >= 0 && col < pic.width && pic.data[(row * pic.width + col) * 4 + 3] > 0;
-const count = (pic) => pic.data.filter((v, i) => i % 4 === 3 && v).length;
 const ramp = (name) => new Set(DOCK_MODELS.materials[DOCK_MODELS.names.indexOf(name)][0].map((c) => c.join()));
 const colour = (pic, col, row) => [...pic.data.subarray((row * pic.width + col) * 4, (row * pic.width + col) * 4 + 3)].join();
 
-test("the docks' models are low-poly, their faces convex and flat", () => {
-  DOCK_MODELS.models.forEach((model, k) => {
-    assert.ok(model.length < 500, `${DOCK_MODELS.types[k]}: ${model.length} faces`);
-    model.forEach((face) => {
-      const p = corners(face), n = p.map((_, i) => cross(minus(p[(i + 1) % p.length], p[i]), minus(p[(i + 2) % p.length], p[(i + 1) % p.length])));
-      const whole = n.reduce((a, b) => a.map((v, i) => v + b[i])), size = Math.hypot(...whole);
-      assert.ok(size > 0, DOCK_MODELS.types[k]);
-      n.forEach((v) => { assert.ok(dot(v, whole) / size >= -0.02 * size, `${DOCK_MODELS.types[k]}: ${face}`); });
-      p.forEach((q) => { assert.ok(Math.abs(dot(minus(q, p[0]), whole) / size) < 0.2, `${DOCK_MODELS.types[k]} is flat: ${face}`); });
-    });
-  });
-});
+test("the docks' models are low-poly, their faces convex and flat", () => { checkModels(DOCK_MODELS, 0, 1000, "dock"); });
 
 test("each part has a cell of its own in the stops' atlas, with all of its picture", () => {
   const stops = Object.values(STOP_SPRITES), names = ["shore0", "shore1", "shore2", "shore3", "pierX", "pierY"];
@@ -38,7 +22,7 @@ test("each part has a cell of its own in the stops' atlas, with all of its pictu
     assert.ok(x + w <= 528 && y + h <= 420);
     [...DOCK_CELLS.slice(0, k), ...stops].forEach((c) => { assert.ok(x >= c[0] + c[2] || c[0] >= x + w || y >= c[1] + c[3] || c[1] >= y + h); });
     const all = stillPicture(DOCK_MODELS, DOCK_MODELS.models[DOCK_MODELS.types.indexOf(names[k])], w + 80, h + 80, left - 40, top - 40);
-    assert.equal(count(dockPicture(k)), count(all), `none of ${names[k]} is cut off`);
+    assert.equal(countDrawn(dockPicture(k)), countDrawn(all), `none of ${names[k]} is cut off`);
   });
 });
 
@@ -79,11 +63,7 @@ test("a dock stays in its window whichever way it is turned", () => {
     assert.ok(zoom > 0.9, `zoom ${zoom}`);
     for (const tilt of [0, Math.PI / 6, Math.PI / 2]) {
       for (let i = 0; i < 4; i++) {
-        const out = { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) };
-        drawModel(out, DOCKS, type, i * Math.PI / 4, tilt, zoom);
-        assert.ok(count(out) > 500);
-        for (let x = 0; x < w; x++) assert.ok(!opaque(out, x, 0) && !opaque(out, x, h - 1));
-        for (let y = 0; y < h; y++) assert.ok(!opaque(out, 0, y) && !opaque(out, w - 1, y));
+        assert.ok(countDrawn(drawWhole(DOCKS, type, i * Math.PI / 4, tilt, zoom, w, h)) > 500);
       }
     }
   });

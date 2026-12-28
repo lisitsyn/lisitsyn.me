@@ -3,10 +3,9 @@ import { test } from "node:test";
 import { heliportLights } from "../assets/js/render/citylights.js";
 import { shuttleMethods, shuttlePads } from "../assets/js/vehicles/shuttle.js";
 import { tileColours } from "../assets/js/page/minimap.js";
-import { TOWN_DATA } from "../assets/js/world/towndata.js";
-import { World } from "../assets/js/world/world.js";
+import { worldOf } from "./helpers.mjs";
 
-const worlds = [1, 2, 3, 4, 5, 6, 7, 8].map((seed) => new World(seed, TOWN_DATA)), DT = 1 / 30;
+const worlds = [1, 2, 3, 4, 5, 6, 7, 8].map(worldOf), DT = 1 / 30;
 
 test("every map has a heliport on flat land in a town, in the place of a house", () => {
   for (const w of worlds) {

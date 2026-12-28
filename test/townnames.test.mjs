@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { townNameMethods } from "../assets/js/extras/townnames.js";
+import { TOWN_NAMES, nameTowns, townNameMethods } from "../assets/js/extras/townnames.js";
+
+test("a map's towns get different names, the same ones every time for its seed", () => {
+  assert.equal(new Set(TOWN_NAMES).size, TOWN_NAMES.length, "none twice in the list");
+  const names = nameTowns(6, 1234);
+  assert.equal(new Set(names).size, 6);
+  assert.deepEqual(nameTowns(6, 1234), names);
+  assert.ok(names.every((n) => TOWN_NAMES.includes(n)));
+});
 
 test("the town names in view go over everything and glow, so they are bright white by night too", () => {
   const view = {

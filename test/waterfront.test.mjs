@@ -2,12 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { facesWater, waterfrontMethods } from "../assets/js/render/waterfront.js";
 import { GROUND_SEA } from "../assets/js/world/map.js";
-import { TOWN_DATA } from "../assets/js/world/towndata.js";
-import { World } from "../assets/js/world/world.js";
+import { worldOf } from "./helpers.mjs";
 
 test("only houses with open sea right in front of them are mirrored in it", () => {
   for (const seed of [1, 2, 3, 4]) {
-    const w = new World(seed, TOWN_DATA), mirrored = waterfrontMethods.waterfrontHouses.call({ world: w });
+    const w = worldOf(seed), mirrored = waterfrontMethods.waterfrontHouses.call({ world: w });
     assert.ok(mirrored.length > 0, `seed ${seed}: some are`);
     const sea = (x, y) => w.ground[x + y * w.size] === GROUND_SEA;
     for (const p of mirrored) {

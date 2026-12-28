@@ -1,21 +1,14 @@
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, test } from "node:test";
+import { test } from "node:test";
+import { CLOUD_MIDDLE } from "../assets/js/render/shaders/clouds.js";
 import { directionOf } from "../assets/js/vehicles/helicopter.js";
 import { DIR_DELTA } from "../assets/js/world/map.js";
-import { makeRandom } from "../assets/js/world/random.js";
 import { poseOf } from "../assets/js/vehicles/poses.js";
-import { AIRCRAFT_VIEW_BOXES, aircraftMethods, approachGeometry, crossesHold, dissolveAt, dissolvePoints, flyArrival, glideHeight, flyLanding, holdExit, holdTrack, holdingFix, takeoffClear, inboundStart, landingRoute, likelyClear, newArrival, runwayLeft, sequencePath, toTouchdown, turnInLanes } from "../assets/js/vehicles/aircraft.js";
+import { AIRCRAFT_VIEW_BOXES, aircraftMethods, approachGeometry, crossesHold, cruiseSpeed, departureTrail, dissolveAt, dissolvePoints, flyArrival, flyLanding, glideHeight, holdExit, holdingFix, holdTrack, inboundStart, landingRoute, likelyClear, machCone, newArrival, runwayLeft, sequencePath, sunlit, takeoffClear, toTouchdown, turnInLanes } from "../assets/js/vehicles/aircraft.js";
+import { fakeCanvases, seedRandom, worldOf } from "./helpers.mjs";
 
-/* The same random numbers every run, so every test flies the same. */
-let realRandom;
-beforeEach(() => {
-  const rnd = makeRandom(4242);
-  realRandom = Math.random;
-  Math.random = () => rnd.next() / 4294967296;
-});
-afterEach(() => {
-  Math.random = realRandom;
-});
+seedRandom(4242);
+fakeCanvases();
 
 /* A screen at scale 2 with the map's origin at the canvas's corner. */
 const view = { scale: 2, canvas: { width: 4000, height: 4000 }, originAt: () => [0, 0] };
@@ -631,41 +624,33 @@ test("with the GPU drawing the aircraft over the clouds, the 2D sky canvas only 
 test("an aircraft among the buildings has its wingtip lights right after it, behind what covers it, on the ground and in the air", () => {
   /* Lights on now: the blink's phase put at the start of its on time. */
   const onNow = () => 1 - ((performance.now() / 1000 / 1.2) % 1);
-  /* A light's image is a canvas (lightSprite() in lights.js). */
-  const hadDocument = "document" in globalThis, realDocument = globalThis.document;
-  globalThis.document = { createElement: () => ({ getContext: () => ({ createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData() {} }) }) };
-  try {
-    const sprite = () => Object.assign([{}, 0, 0, 40, 40, 100, 100, 80, 80], { pose: poseOf("aircraft", 0, 0) });
-    const view = {
-      ...aircraftMethods, scale: 2,
-      aircraftSprite: sprite, nearCamera: (x, y) => [x, y], dissolveSprites: () => [],
-    };
-    const taxiing = { geo, type: 0, dir: 2, x: geo.ax + 40, y: geo.ay + 60, z: geo.ground, ground: geo.ground, blink: onNow() };
-    const flying = { geo, type: 0, dir: 2, x: geo.ax + 400, y: geo.ay + 60, z: geo.ground + 60, ground: geo.ground, blink: onNow() };
-    view.aircraft = [taxiing, flying];
-    const list = view.landingSprites();
-    assert.ok(list.every((v) => !v.over), "nothing over everything");
-    [taxiing, flying].forEach((a) => {
-      /* In the order by the ground under it, however high it is. */
-      const at = list.findIndex((v) => !v.lit && v.depth === a.x + a.y);
-      assert.ok(at >= 0, "among the vehicles");
-      assert.deepEqual([list[at].tx, list[at].ty], [Math.floor(a.x / 16), Math.floor(a.y / 16)]);
-      assert.equal(list[at].standing, a === flying, "no headlights reach one in the air");
-      const lights = list.slice(at + 1, at + 3);
-      assert.equal(lights.length, 2);
-      for (const l of lights) {
-        assert.ok(l.lit && !l.over && !l.glow, "lit, as a lamp, not over everything");
-        assert.deepEqual([l.tx, l.ty, l.depth], [list[at].tx, list[at].ty, list[at].depth], "where its aircraft is in the order");
-      }
-    });
-    assert.equal(view.aircraftLights().length, 0, "those over the clouds alone have theirs apart");
-  } finally {
-    if (hadDocument) globalThis.document = realDocument;
-    else delete globalThis.document;
-  }
+  const sprite = () => Object.assign([{}, 0, 0, 40, 40, 100, 100, 80, 80], { pose: poseOf("aircraft", 0, 0) });
+  const view = {
+    ...aircraftMethods, scale: 2,
+    aircraftSprite: sprite, nearCamera: (x, y) => [x, y], dissolveSprites: () => [],
+  };
+  const taxiing = { geo, type: 0, dir: 2, x: geo.ax + 40, y: geo.ay + 60, z: geo.ground, ground: geo.ground, blink: onNow() };
+  const flying = { geo, type: 0, dir: 2, x: geo.ax + 400, y: geo.ay + 60, z: geo.ground + 60, ground: geo.ground, blink: onNow() };
+  view.aircraft = [taxiing, flying];
+  const list = view.landingSprites();
+  assert.ok(list.every((v) => !v.over), "nothing over everything");
+  [taxiing, flying].forEach((a) => {
+    /* In the order by the ground under it, however high it is. */
+    const at = list.findIndex((v) => !v.lit && v.depth === a.x + a.y);
+    assert.ok(at >= 0, "among the vehicles");
+    assert.deepEqual([list[at].tx, list[at].ty], [Math.floor(a.x / 16), Math.floor(a.y / 16)]);
+    assert.equal(list[at].standing, a === flying, "no headlights reach one in the air");
+    const lights = list.slice(at + 1, at + 3);
+    assert.equal(lights.length, 2);
+    for (const l of lights) {
+      assert.ok(l.lit && !l.over && !l.glow, "lit, as a lamp, not over everything");
+      assert.deepEqual([l.tx, l.ty, l.depth], [list[at].tx, list[at].ty, list[at].depth], "where its aircraft is in the order");
+    }
+  });
+  assert.equal(view.aircraftLights().length, 0, "those over the clouds alone have theirs apart");
 });
 
-test("the hold is laid out off every town: turned another way, or round the other way, where the usual one is over one", () => {
+test("the hold is laid out off every town, factory and power station: turned another way, or round the other way, where the usual one is over one", () => {
   const usual = holdingFix(geo, 1);
   /* A world of open land, with a town under the far end of the usual hold. */
   const far = holdTrack(usual, 8)[16];
@@ -680,6 +665,12 @@ test("the hold is laid out off every town: turned another way, or round the othe
     assert.ok(Math.hypot(p[0] - (town.x * 16 + 8), p[1] - (town.y * 16 + 8)) / 16 >= 2 + 2, `off the town at ${p.map(Math.round)}`);
     assert.ok(!(p[0] > geo.ax - 40 && p[0] < geo.mx + 40 && Math.abs(p[1] - geo.ty) < 40), "off the final approach");
   }
+  /* The same with a factory's tiles there. */
+  const factoryTile = new Int16Array(513 * 513).fill(-1);
+  for (let y = town.y - 1; y <= town.y + 1; y++) for (let x = town.x - 1; x <= town.x + 1; x++) factoryTile[x + y * 513] = 0;
+  const off = holdingFix(approachGeometry([1000, 2000, 24], { size: 513, towns: [], factoryTile }), 1);
+  assert.notDeepEqual([off.inbound, off.turn], [usual.inbound, usual.turn], "nor over a factory");
+  for (const p of holdTrack(off, 16)) assert.ok(Math.max(Math.abs(Math.floor(p[0] / 16) - town.x), Math.abs(Math.floor(p[1] / 16) - town.y)) > 1 + 1, `off the factory at ${p.map(Math.round)}`);
   const clear = approachGeometry([1000, 2000, 24], { size: 513, towns: [] });
   assert.deepEqual(holdingFix(clear, 1), usual, "the usual one where nothing is under it");
 });
@@ -699,13 +690,11 @@ test("a lane through a hold crosses it, and one that joins it or runs beside it 
   }
 });
 
-test("on real maps the sequencing leg has ways in, and neither it nor they nor the way out of the hold cross the hold", async () => {
-  const { World } = await import("../assets/js/world/world.js");
-  const { TOWN_DATA } = await import("../assets/js/world/towndata.js");
+test("on real maps the hold keeps off the towns and the industries, and its leg has ways in, which do not cross it, nor does the way out", () => {
   let turned = 0;
   /* On 36, 76, 115 and 241 there was no leg left to turn in from; on 5, 97, 143 and 179 the hold was over a town. */
   for (const seed of [...Array.from({ length: 20 }, (_, i) => i + 1), 36, 76, 115, 241, 5, 97, 143, 179]) {
-    const w = new World(seed, TOWN_DATA), corner = [w.airport.x * 16, w.airport.y * 16, w.airport.level * 8];
+    const w = worldOf(seed), corner = [w.airport.x * 16, w.airport.y * 16, w.airport.level * 8];
     const g = approachGeometry(corner, w), hold = holdingFix(g, 1), usual = holdingFix(approachGeometry(corner), 1);
     if (hold.inbound !== usual.inbound || hold.turn !== usual.turn || hold.fix[0] !== usual.fix[0]) turned++;
     const lanes = turnInLanes(g, hold.leg), out = holdExit(g, hold);
@@ -715,18 +704,18 @@ test("on real maps the sequencing leg has ways in, and neither it nor they nor t
     const length = hold.leg.reduce((sum, p, i) => i ? sum + Math.hypot(p[0] - hold.leg[i - 1][0], p[1] - hold.leg[i - 1][1]) : 0, 0);
     assert.ok(length > 99, `a leg ${length} long on seed ${seed}`);
     const P = (w.size - 1) * 16, off = (d) => d - Math.round(d / P) * P;
+    const n = w.size - 1, wrap = (v) => ((Math.floor(v / 16) % n) + n) % n;
     for (const p of holdTrack(hold, 16)) {
+      assert.ok(w.factoryTile[wrap(p[0]) + wrap(p[1]) * w.size] < 0, `off the factories and power stations on seed ${seed}`);
       for (const town of w.towns) assert.ok(Math.hypot(off(p[0] - town.x * 16 - 8), off(p[1] - town.y * 16 - 8)) / 16 >= Math.sqrt(town.radii[0]), `off the towns on seed ${seed}`);
     }
   }
   assert.ok(turned > 2, `${turned} of them laid out another way than usual`);
 });
 
-test("where the leg is laid out further out, arrivals fly it, one goes around, and all land", async () => {
-  const { World } = await import("../assets/js/world/world.js");
-  const { TOWN_DATA } = await import("../assets/js/world/towndata.js");
+test("where the leg is laid out further out, arrivals fly it, one goes around, and all land", () => {
   for (const seed of [47, 76, 199]) {
-    const w = new World(seed, TOWN_DATA), g = approachGeometry([w.airport.x * 16, w.airport.y * 16, 24], w), leg = holdingFix(g, 1).leg;
+    const w = worldOf(seed), g = approachGeometry([w.airport.x * 16, w.airport.y * 16, 24], w), leg = holdingFix(g, 1).leg;
     assert.ok(leg[0][1] > sequencePath(g, 1)[0][1], "its fix further from the runway");
     const planes = [0, 1, 2, 3].map((k) => {
       const [x, y, h] = inboundStart(g, 1, leg[0][0] - 100 * k, leg[0][1] + 60 * k, 300 + 80 * k);
@@ -749,42 +738,6 @@ test("where the leg is laid out further out, arrivals fly it, one goes around, a
     }
     assert.ok(around, "went around");
   }
-});
-
-test("the hold is laid out off every factory and power station too", () => {
-  const usual = holdingFix(geo, 1);
-  /* A world of open land, with a factory's tiles under the far end of the usual hold. */
-  const far = holdTrack(usual, 8)[16], size = 513;
-  const factoryTile = new Int16Array(size * size).fill(-1);
-  const fx = Math.floor(far[0] / 16), fy = Math.floor(far[1] / 16);
-  for (let y = fy - 1; y <= fy + 1; y++) for (let x = fx - 1; x <= fx + 1; x++) factoryTile[x + y * size] = 0;
-  const hold = holdingFix(approachGeometry([1000, 2000, 24], { size, towns: [], factoryTile }), 1);
-  assert.notDeepEqual([hold.inbound, hold.turn], [usual.inbound, usual.turn], "not the usual one");
-  for (const p of holdTrack(hold, 16)) {
-    const tx = Math.floor(p[0] / 16), ty = Math.floor(p[1] / 16);
-    assert.ok(Math.max(Math.abs(tx - fx), Math.abs(ty - fy)) > 1 + 1, `off the factory at ${p.map(Math.round)}`);
-  }
-});
-
-test("on real maps the hold keeps off the factories and power stations", async () => {
-  const { World } = await import("../assets/js/world/world.js");
-  const { TOWN_DATA } = await import("../assets/js/world/towndata.js");
-  const { aircraftMethods } = await import("../assets/js/vehicles/aircraft.js");
-  let clear = 0, seen = 0;
-  for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
-    const w = new World(seed, TOWN_DATA);
-    if (!w.airport) continue;
-    seen++;
-    const view = { world: w };
-    const corner = [w.airport.x * 16, w.airport.y * 16, w.airport.level * 8];
-    const hold = holdingFix(aircraftMethods.approachFor.call(view, corner), 1), n = w.size - 1;
-    const over = holdTrack(hold, 16).some((p) => {
-      const tx = ((Math.floor(p[0] / 16) % n) + n) % n, ty = ((Math.floor(p[1] / 16) % n) + n) % n;
-      return w.factoryTile[tx + ty * w.size] >= 0;
-    });
-    if (!over) clear++;
-  }
-  assert.ok(seen >= 6 && clear === seen, `${clear} of ${seen} holds off every factory`);
 });
 
 test("an aircraft holding where the hold is laid out another way flies it and comes back to the fix", () => {
@@ -820,8 +773,7 @@ test("lone arrivals from the same place are turned in at different points along 
   assert.ok(spread > 5 * 16, `turn-ins spread over ${(spread / 16).toFixed(1)} tiles`);
 });
 
-test("a departure leaves a contrail once it is up at cruising height and on its way out, behind it all the way, until it is gone", async () => {
-  const { departureTrail } = await import("../assets/js/vehicles/aircraft.js");
+test("a departure leaves a contrail once it is up at cruising height and on its way out, behind it all the way, until it is gone", () => {
   const a = { type: 4, geo, ground: 24, x: geo.ax + 3, y: geo.ay + 85, z: 24, v: 40, heading: Math.PI, dir: 1, phase: "climb", climbed: 0, straight: 150, outbound: -Math.PI / 2 + 0.2, route: null };
   const view = { aircraft: [a], contrails: [], skyTime: 0, dissolve() {}, passCall() {} };
   let trail = null, startedAt = null, steps = 0;
@@ -846,8 +798,7 @@ test("a departure leaves a contrail once it is up at cruising height and on its 
   assert.equal(trail.end, view.skyTime, "the trail ends as it goes, and then fades");
 });
 
-test("the supersonic airliner cruises twice as fast, its contrail with it, and shows a Mach cone once, as it breaks through", async () => {
-  const { cruiseSpeed, departureTrail, machCone } = await import("../assets/js/vehicles/aircraft.js");
+test("the supersonic airliner cruises twice as fast, its contrail with it, and shows a Mach cone once, as it breaks through", () => {
   assert.equal(cruiseSpeed(5), 2 * cruiseSpeed(0), "twice as fast");
   /* Departing: climbs out, then speeds up to twice as fast before its contrail starts. */
   const a = { type: 5, geo, ground: 24, x: geo.ax + 3, y: geo.ay + 85, z: 24, v: 40, heading: Math.PI, dir: 1, phase: "climb", climbed: 0, straight: 150, outbound: -Math.PI / 2, route: null };
@@ -907,9 +858,7 @@ test("a departure flies out on one of the eight headings, so it is drawn facing 
   }
 });
 
-test("an aircraft's shine fades smoothly from cruising height down to the clouds, where it goes under them", async () => {
-  const { sunlit } = await import("../assets/js/vehicles/aircraft.js");
-  const { CLOUD_MIDDLE } = await import("../assets/js/render/shaders/clouds.js");
+test("an aircraft's shine fades smoothly from cruising height down to the clouds, where it goes under them", () => {
   assert.equal(sunlit({ z: CLOUD_MIDDLE }), 0, "none at the clouds");
   assert.equal(sunlit({ z: 300 }), 1, "all of it high up");
   let last = 0;

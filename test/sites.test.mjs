@@ -3,8 +3,8 @@ import { test } from "node:test";
 import { Heap } from "../assets/js/world/heap.js";
 import { GROUND_SEA, GROUND_SHORE } from "../assets/js/world/map.js";
 import { Survey } from "../assets/js/world/sites.js";
-import { TOWN_DATA } from "../assets/js/world/towndata.js";
 import { World } from "../assets/js/world/world.js";
+import { newWorld, worldOf } from "./helpers.mjs";
 import { makeRandom } from "../assets/js/world/random.js";
 
 test("a heap gives its values back lowest priority first, pushed and popped in any order", () => {
@@ -27,7 +27,7 @@ test("a heap gives its values back lowest priority first, pushed and popped in a
 });
 
 test("a survey tells whether any tile of a rectangle is taken, as looking at each would", () => {
-  const w = new World(3, TOWN_DATA), survey = new Survey(w), rnd = makeRandom(9);
+  const w = worldOf(3), survey = new Survey(w), rnd = makeRandom(9);
   const taken = (t) => w.ground[t] === GROUND_SEA || w.ground[t] === GROUND_SHORE || w.road[t] > 0 || w.house[t] >= 0 || w.airportTile[t] !== -1;
   let clear = 0;
   for (let i = 0; i < 4000; i++) {
@@ -60,7 +60,7 @@ test("a site is passed over only when a road from it could not reach the town", 
     return may;
   };
   try {
-    new World(27, TOWN_DATA);
+    newWorld(27);
   } finally {
     World.prototype.buildFactory = built;
     Survey.prototype.mayReach = ask;

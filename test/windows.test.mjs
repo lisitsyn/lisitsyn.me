@@ -5,8 +5,7 @@ import { WINDOW_ALPHA } from "../assets/js/render/shaders/citylights.js";
 import { AIRPORT_BUILDINGS } from "../assets/js/world/airport.js";
 import { FACTORY_BUILDINGS, factoryMethods } from "../assets/js/world/factories.js";
 import { STATION_BUILDINGS } from "../assets/js/world/rails.js";
-import { TOWN_DATA } from "../assets/js/world/towndata.js";
-import { World } from "../assets/js/world/world.js";
+import { worldOf } from "./helpers.mjs";
 
 const MARK = Math.round(WINDOW_ALPHA * 255), W = 6, H = 3, BRICK = [140, 80, 60];
 
@@ -38,7 +37,7 @@ test("the cells whose windows are marked are the factories' buildings, in every 
 });
 
 test("every factory has a beacon on each of its nine chimneys, one building's blinking together", () => {
-  const world = new World(3, TOWN_DATA), beacons = factoryBeacons(world);
+  const world = worldOf(3), beacons = factoryBeacons(world);
   assert.ok(world.factories.length > 0);
   assert.equal(beacons.length, world.factories.length * 9);
   for (let i = 0; i < beacons.length; i += 3) {
@@ -49,7 +48,7 @@ test("every factory has a beacon on each of its nine chimneys, one building's bl
 });
 
 test("the airport's cells whose windows are marked all stand on it, and none is part of its ground", () => {
-  const world = new World(3, TOWN_DATA), { x, y, level } = world.airport, stand = new Set(), flat = new Set();
+  const world = worldOf(3), { x, y, level } = world.airport, stand = new Set(), flat = new Set();
   for (let j = 0; j < 6; j++) {
     for (let i = 0; i < 6; i++) {
       world.airportSprites(x + i, y + j, level).forEach((e) => { stand.add(e.slice(1, 5).join()); });
@@ -63,7 +62,7 @@ test("the airport's cells whose windows are marked all stand on it, and none is 
 });
 
 test("the stations' windows are marked in their buildings' cells alone", () => {
-  const world = new World(3, TOWN_DATA), cells = new Set();
+  const world = worldOf(3), cells = new Set();
   for (let t = 0; t < world.size * world.size; t++) {
     if (world.station[t] < 2) continue;
     world.stationRearSprites(t % world.size, Math.floor(t / world.size), 0).forEach((e) => { cells.add(e.slice(1, 5).join()); });

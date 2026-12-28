@@ -3,10 +3,9 @@ import { test } from "node:test";
 import { areaAround, cameraAt, minimapArea, minimapSize, pixelAt, tileAtPixel, tileCentre, tileColours } from "../assets/js/page/minimap.js";
 import { MINIMAP_COLOURS as C } from "../assets/js/page/minimapdata.js";
 import { GROUND_SEA } from "../assets/js/world/map.js";
-import { TOWN_DATA } from "../assets/js/world/towndata.js";
-import { World } from "../assets/js/world/world.js";
+import { worldOf } from "./helpers.mjs";
 
-const world = new World(3, TOWN_DATA), n = world.size - 1;
+const world = worldOf(3), n = world.size - 1;
 
 test("the small map is the map on its corner, each tile four pixels wide in its row, all of them inside", () => {
   const [w, h] = minimapSize(n);
@@ -26,15 +25,6 @@ test("the small map is the map on its corner, each tile four pixels wide in its 
   assert.deepEqual(tileCentre(0, 0, n), [2 * n, 0], "the north corner on top, in the middle");
   assert.deepEqual(tileCentre(n - 1, 0, n), [2, n - 1], "x towards the left");
   assert.deepEqual(tileCentre(0, n - 1, n), [4 * n - 2, n - 1], "y towards the right");
-});
-
-test("the view centred on a tile's middle is at that tile on the small map, and a click there centres it again", () => {
-  for (const [x, y] of [[0, 0], [10, 50], [n - 1, n - 1], [60, 3]]) {
-    const u = (y - x) * 32, v = (x + y) * 16 + 16;
-    const whole = { ox: 0, oy: 0, n };
-    assert.deepEqual(pixelAt(u, v, whole), tileCentre(x, y, n), `tile ${x},${y}`);
-    assert.deepEqual(cameraAt(...tileCentre(x, y, n), whole), [u, v], `back to tile ${x},${y}`);
-  }
 });
 
 test("tiles are drawn in OpenTTD's contour colours: water, stations and industries all over, roads, rails and houses in the middle", () => {
@@ -77,7 +67,7 @@ test("the small map shows the whole world, the island in the middle of its sea, 
   assert.deepEqual([area.ox, area.oy, area.n], [0, 0, world.size - 1], "all of it");
   const mid = tileCentre(world.island.x + world.island.size / 2, world.island.y + world.island.size / 2, area.n);
   assert.ok(Math.abs(mid[0] - 2 * area.n) < 3 && Math.abs(mid[1] - area.n) < 3, "the island in the middle");
-  for (const [x, y] of [[0, 0], [world.island.x + 40, world.island.y + 7], [area.n - 1, area.n - 1]]) {
+  for (const [x, y] of [[0, 0], [10, 50], [60, 3], [world.island.x + 40, world.island.y + 7], [area.n - 1, area.n - 1]]) {
     const u = (y - x) * 32, v = (x + y) * 16 + 16, at = tileCentre(x, y, area.n);
     assert.deepEqual(pixelAt(u, v, area), at, `tile ${x},${y} where it is drawn`);
     assert.deepEqual(cameraAt(...at, area), [u, v], `back to tile ${x},${y}`);
@@ -85,7 +75,7 @@ test("the small map shows the whole world, the island in the middle of its sea, 
 });
 
 test("every pixel of the small map on the map shows the tile tileCentre() puts there, and none past its edges", () => {
-  const area = minimapArea(world), [w, h] = minimapSize(area.n), size = world.size - 1;
+  const area = minimapArea(world), [w, h] = minimapSize(area.n);
   for (let y = 0; y < area.n; y += 7) {
     for (let x = 0; x < area.n; x += 5) {
       const [cx, row] = tileCentre(x, y, area.n);
@@ -95,7 +85,6 @@ test("every pixel of the small map on the map shows the tile tileCentre() puts t
   for (const [px, py] of [[0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1]]) {
     assert.equal(tileAtPixel(px, py, area), null, `corner ${px},${py}, past the map's edge, shows none: the map does not repeat there`);
   }
-  void size;
 });
 
 test("panned far out to sea, or across the map's edge, the small map moves to have the view in its middle", () => {

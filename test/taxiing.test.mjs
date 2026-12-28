@@ -6,8 +6,8 @@ import { turnBetween, turnOf, turnOfDir } from "../assets/js/vehicles/poses.js";
 const geo = approachGeometry([1000, 2000, 24]), DT = 1 / 60;
 const WAYS = [["terminal 1", [1], false], ["terminal 2", [0], false], ["straight to the hangar", [0, 1], false], ["taking off again", [1], true]];
 
-for (const [name, held, departs] of WAYS) {
-  test(`an aircraft on the ground is drawn turning in curves, never sideways, near its way: ${name}`, () => {
+test("an aircraft on the ground is drawn turning in curves, never sideways, near its way, wherever it goes", () => {
+  for (const [name, held, departs] of WAYS) {
     const a = newArrival(geo, 0, 1600, 1600, 200, 1), all = [a, ...held.map((gate) => ({ gate, route: [] }))];
     a.departs = departs;
     let last = null, faced = false, ended = false;
@@ -17,7 +17,7 @@ for (const [name, held, departs] of WAYS) {
       if (!on || (last && !a.route)) { ended = true; break; }
       if (!a.route) continue;
       const now = { x: a.x + a.off[0], y: a.y + a.off[1], facing: a.facing, spin: 0 };
-      assert.ok(Math.hypot(...a.off) < 7, `${Math.hypot(...a.off).toFixed(1)} off its way at ${a.x - geo.ax}, ${a.y - geo.ay}`);
+      assert.ok(Math.hypot(...a.off) < 7, `${name}: ${Math.hypot(...a.off).toFixed(1)} off its way at ${a.x - geo.ax}, ${a.y - geo.ay}`);
       if (last) {
         const dx = now.x - last.x, dy = now.y - last.y, moved = Math.hypot(dx, dy);
         now.spin = turnBetween(last.facing, now.facing) / DT;
@@ -32,7 +32,7 @@ for (const [name, held, departs] of WAYS) {
         assert.ok(Math.abs(turnBetween(a.facing, turnOfDir(a.face))) < 0.06, "round before it goes on");
       }
     }
-    assert.ok(ended);
-    if (held.length < 2) assert.ok(faced);
-  });
-}
+    assert.ok(ended, name);
+    if (held.length < 2) assert.ok(faced, name);
+  }
+});

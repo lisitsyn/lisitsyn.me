@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SLOPE_TO_SPRITE, SPRITE_H } from "../assets/js/world/map.js";
-import { TOWN_DATA } from "../assets/js/world/towndata.js";
 import { drawTrack } from "../assets/js/world/track.js";
-import { World } from "../assets/js/world/world.js";
+import { worldOf } from "./helpers.mjs";
 
-const worlds = [1, 2, 3, 4, 5, 6].map((seed) => new World(seed, TOWN_DATA));
+const worlds = [1, 2, 3, 4, 5, 6].map(worldOf);
 /* Every trip's track, as [world, points, pieces]. */
 const trips = worlds.flatMap((w) => w.railStations.flatMap((_, i) => w.railTrips(i).map(({ pieces }) => [w, w.tripPoints(pieces), pieces])));
 

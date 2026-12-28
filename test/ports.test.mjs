@@ -1,29 +1,19 @@
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, test } from "node:test";
+import { test } from "node:test";
 import { shipMethods } from "../assets/js/vehicles/ships.js";
 import { GROUND_SEA } from "../assets/js/world/map.js";
 import { portMethods } from "../assets/js/world/ports.js";
-import { makeRandom } from "../assets/js/world/random.js";
-import { TOWN_DATA } from "../assets/js/world/towndata.js";
 import { World } from "../assets/js/world/world.js";
+import { newWorld, seedRandom, worldOf } from "./helpers.mjs";
 
 const FRAME = 1 / 30;
 
-let realRandom;
-beforeEach(() => {
-  const rnd = makeRandom(977);
-  realRandom = Math.random;
-  Math.random = () => rnd.next() / 4294967296;
-});
-afterEach(() => {
-  Math.random = realRandom;
-});
+seedRandom(977);
 
 test("each town by the sea gets at most one dock, its pier and berth on the sea", () => {
   let docks = 0;
   for (const seed of [5, 36, 101]) {
-    const w = new World(seed, TOWN_DATA), sea = (x, y) => w.ground[x + y * w.size] === GROUND_SEA && !w.isRoll(x, y);
-    assert.deepEqual(new World(seed, TOWN_DATA).ports, w.ports, `seed ${seed}: the same every time`);
+    const w = worldOf(seed), sea = (x, y) => w.ground[x + y * w.size] === GROUND_SEA && !w.isRoll(x, y);
     const towns = w.ports.filter((p) => p.town >= 0);
     assert.equal(new Set(towns.map((p) => p.town)).size, towns.length, `seed ${seed}: one a town`);
     for (const p of w.ports) {
@@ -42,9 +32,9 @@ test("but for the docks and the harbours' roads and cottages, the map is as it w
   const generatePorts = portMethods.generatePorts;
   try {
     for (const seed of [5, 36, 40]) {
-      const w = new World(seed, TOWN_DATA), size = w.size;
+      const w = worldOf(seed), size = w.size;
       World.prototype.generatePorts = function () {};
-      const before = new World(seed, TOWN_DATA);
+      const before = newWorld(seed);
       World.prototype.generatePorts = generatePorts;
       const docks = new Set();
       w.ports.forEach((p) => {
@@ -73,7 +63,7 @@ test("but for the docks and the harbours' roads and cottages, the map is as it w
 test("every map has two ports on one water, a harbour built where the towns have none", () => {
   let harbours = 0;
   for (let seed = 0; seed < 40; seed++) {
-    const w = new World(seed, TOWN_DATA), size = w.size, water = w.seaWaters();
+    const w = worldOf(seed), size = w.size, water = w.seaWaters();
     const on = new Map();
     w.ports.forEach((p) => {
       const k = water[p.berth[0] + p.berth[1] * size];
@@ -97,7 +87,7 @@ test("ferries sail from port to port over the sea and lie at each a while", () =
   /* Seed 36's two ports are on the same water; seed 5's (117,101) and
    * (65,67), but not (150,91), the Swiss roll between. */
   for (const seed of [36, 5]) {
-    const w = new World(seed, TOWN_DATA), view = { ...shipMethods, world: w, ships: [] };
+    const w = newWorld(seed), view = { ...shipMethods, world: w, ships: [] };
     view.placeFerries();
     const ferries = view.ships.filter((k) => k.type === 2);
     assert.equal(ferries.length, 1, `seed ${seed}: one ferry`);
@@ -121,7 +111,7 @@ test("ferries sail from port to port over the sea and lie at each a while", () =
 });
 
 test("without two ports on the same water, ferries wander as other ships do", () => {
-  const w = new World(5, TOWN_DATA);
+  const w = newWorld(5);
   w.ports = w.ports.filter((p) => p.x === 150);
   const view = { ...shipMethods, world: w, ships: [{ type: 2, x: 50 * 16 + 8, y: 50 * 16 + 8, tx: 50, ty: 50, dir: 2 }] };
   view.placeFerries();

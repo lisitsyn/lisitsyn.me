@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { WATER_SETUP } from "../assets/js/render/water.js";
 import { DEPTH_TILES } from "../assets/js/render/shaders/sea.js";
-import { TOWN_DATA } from "../assets/js/world/towndata.js";
-import { World } from "../assets/js/world/world.js";
+import { worldOf } from "./helpers.mjs";
 
 /* depthField() by searching outwards from each sea tile, nearest first. */
 function searchedDepth(world) {
@@ -31,12 +30,12 @@ function searchedDepth(world) {
 
 test("the depth field is the distance to the nearest land, the map wrapping round", () => {
   for (let seed = 0; seed < 12; seed++) {
-    const world = new World(seed, TOWN_DATA);
+    const world = worldOf(seed);
     assert.deepEqual(WATER_SETUP.depthField(world), searchedDepth(world), `seed ${seed}`);
   }
 });
 
 test("the depth field is made once a world, for both renderers", () => {
-  const world = new World(1, TOWN_DATA);
+  const world = worldOf(1);
   assert.equal(WATER_SETUP.depthField(world), WATER_SETUP.depthField(world));
 });
