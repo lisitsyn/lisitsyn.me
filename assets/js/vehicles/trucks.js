@@ -524,24 +524,31 @@ truckMethods.headlightUniforms = function () {
   return n ? { data, count: n } : null;
 };
 
-/* With those, the trucks' and buses' tail lamps, as entries like
- * trainLights()' in trains.js: two on the back of each, at TAIL_LAMPS of
- * its model, of TAIL_SIZE sprite pixels. Its body hides them unless its
- * back is turned to the viewer, by TAIL_SEEN, the sine of its turn. */
+/* With those, the tail lamps, as entries like trainLights()' in trains.js:
+ * two on the back of each truck and bus, at TAIL_LAMPS of its model, of
+ * TAIL_SIZE sprite pixels, and one under each cyclist's saddle, at
+ * CYCLE_LAMP, of CYCLE_LAMP_SIZE. They are hidden unless its back is
+ * turned to the viewer, by TAIL_SEEN, the sine of its turn. */
 const TAIL_LAMPS = [[-14, 3.1, 3], [-14, -3.1, 3]], TAIL_SIZE = 1.5, TAIL_SEEN = 0.1, TAIL_COLOUR = [255, 45, 35];
+const CYCLE_LAMP = [-3, 0, 4.4], CYCLE_LAMP_SIZE = 1;
 truckMethods.tailLights = function () {
   if (!this.trucks || !isOn(SHOW_ROAD_VEHICLES)) return [];
   const out = [], s = this.scale;
-  this.trucks.forEach((k, i) => {
-    if (k.type === CYCLISTS || !vehicleLit(i) || Math.sin(facingOf(k)) < TAIL_SEEN) return;
-    const e = this.truckSprite(k);
+  /* On vehicle or rider k, drawn as `e`, `size` of its model's full size. */
+  const add = (k, e, size, lamps, across) => {
     if (!e) return;
     const place = placer(e.pose), [left, top] = e.pose.box, p = this.nearCamera(k.x, k.y);
-    TAIL_LAMPS.forEach((lamp) => {
-      const at = place(lamp), x = e[5] + (at[0] - left) * s * ROAD_SIZE, y = e[6] + (-at[1] - top) * s * ROAD_SIZE;
-      const lit = lampSprite(Math.round(x - TAIL_SIZE * s / 2), Math.round(y - TAIL_SIZE * s / 2), s * TAIL_SIZE / LAMP_SIZE, TAIL_COLOUR);
+    lamps.forEach((lamp) => {
+      const at = place(lamp), x = e[5] + (at[0] - left) * s * size, y = e[6] + (-at[1] - top) * s * size;
+      const lit = lampSprite(Math.round(x - across * s / 2), Math.round(y - across * s / 2), s * across / LAMP_SIZE, TAIL_COLOUR);
       out.push({ e: lit, lit: true, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: p[0] + p[1] });
     });
+  };
+  const away = (k) => Math.sin(facingOf(k)) >= TAIL_SEEN;
+  this.trucks.forEach((k, i) => {
+    if (!vehicleLit(i)) return;
+    if (k.type === CYCLISTS) ridersOf(k, motionOf(k)).filter(away).forEach((r) => { add(r, this.riderSprite(r), 1, [CYCLE_LAMP], CYCLE_LAMP_SIZE); });
+    else if (away(k)) add(k, this.truckSprite(k), ROAD_SIZE, TAIL_LAMPS, TAIL_SIZE);
   });
   return out;
 };

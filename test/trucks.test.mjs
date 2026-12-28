@@ -66,15 +66,16 @@ test("road vehicles turn smoothly, only as they roll, and end up going the way t
   }
 });
 
-test("trucks and buses show two red tail lamps by night, only from behind, and cyclists none", async () => {
+test("trucks and buses show two red tail lamps by night and each cyclist one, only from behind", async () => {
   const { CYCLISTS, truckMethods } = await import("../assets/js/vehicles/trucks.js");
   const { MODE_NIGHT, isOn, setOn } = await import("../assets/js/page/settings.js");
   const { EFFECT_DAYLIGHT } = await import("../assets/js/page/settings.js");
   const realDocument = globalThis.document, night = isOn(MODE_NIGHT), daylight = isOn(EFFECT_DAYLIGHT);
   globalThis.document = { createElement: () => ({ getContext: () => ({ fillRect() {} }) }) };
-  const lamps = (type, facing) => truckMethods.tailLights.call({
+  const { RIDERS } = await import("../assets/js/vehicles/cyclists.js");
+  const lamps = (type, facing, more) => truckMethods.tailLights.call({
     ...truckMethods, scale: 2, canvas: { width: 800, height: 600 }, world: { pixelZ: () => 0 },
-    originAt: () => [400, 300], nearCamera: (x, y) => [x, y], trucks: [{ type, facing, x: 8, y: 8 }],
+    originAt: () => [400, 300], nearCamera: (x, y) => [x, y], trucks: [{ type, facing, x: 8, y: 8, ...more }],
   });
   try {
     setOn(EFFECT_DAYLIGHT, false);
@@ -85,9 +86,11 @@ test("trucks and buses show two red tail lamps by night, only from behind, and c
       assert.ok(a.lit && b.lit && a.e[5] !== b.e[5] && Math.abs(a.e[6] - b.e[6]) <= 1, "side by side, driving away");
       assert.equal(lamps(type, -Math.PI / 2).length, 0, "hidden, driving nearer");
     }
-    assert.equal(lamps(CYCLISTS, Math.PI / 2).length, 0);
+    /* A group rides the way of its route: -x and -y are away from the viewer. */
+    assert.equal(lamps(CYCLISTS, 0, { route: [[-100, -100]] }).length, RIDERS, "one a rider");
+    assert.equal(lamps(CYCLISTS, 0, { route: [[100, 100]] }).length, 0, "hidden, riding nearer");
     setOn(MODE_NIGHT, false);
-    assert.equal(lamps(0, Math.PI / 2).length, 0, "off by day");
+    assert.equal(lamps(0, Math.PI / 2).length + lamps(CYCLISTS, 0, { route: [[-100, -100]] }).length, 0, "off by day");
   } finally {
     setOn(MODE_NIGHT, night);
     setOn(EFFECT_DAYLIGHT, daylight);
