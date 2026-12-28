@@ -16,9 +16,9 @@ import { beamStrength, vehicleLit } from "../page/daylight.js";
 import { MAX_HEADLIGHTS } from "../render/shaders/citylights.js";
 import { ROAD_DIRS } from "../world/towns.js";
 import { GROUP_LENGTH, layTracks, rearOf, riderPose, ridersOf } from "./cyclists.js";
-import { onPose } from "./lights.js";
+import { LAMP_SIZE, lampSprite, onPose } from "./lights.js";
 import { Nearby } from "./nearby.js";
-import { facingOf, poseOf, poseSprite, seat, steepness, turnOf, wayOf } from "./poses.js";
+import { facingOf, placer, poseOf, poseSprite, seat, steepness, turnOf, wayOf } from "./poses.js";
 import { spriteIn, spriteRect } from "./sprites.js";
 
 export const truckMethods = {};
@@ -522,6 +522,28 @@ truckMethods.headlightUniforms = function () {
     n++;
   }
   return n ? { data, count: n } : null;
+};
+
+/* With those, the trucks' and buses' tail lamps, as entries like
+ * trainLights()' in trains.js: two on the back of each, at TAIL_LAMPS of
+ * its model, of TAIL_SIZE sprite pixels. Its body hides them unless its
+ * back is turned to the viewer, by TAIL_SEEN, the sine of its turn. */
+const TAIL_LAMPS = [[-14, 3.1, 3], [-14, -3.1, 3]], TAIL_SIZE = 1.5, TAIL_SEEN = 0.1, TAIL_COLOUR = [255, 45, 35];
+truckMethods.tailLights = function () {
+  if (!this.trucks || !isOn(SHOW_ROAD_VEHICLES)) return [];
+  const out = [], s = this.scale;
+  this.trucks.forEach((k, i) => {
+    if (k.type === CYCLISTS || !vehicleLit(i) || Math.sin(facingOf(k)) < TAIL_SEEN) return;
+    const e = this.truckSprite(k);
+    if (!e) return;
+    const place = placer(e.pose), [left, top] = e.pose.box, p = this.nearCamera(k.x, k.y);
+    TAIL_LAMPS.forEach((lamp) => {
+      const at = place(lamp), x = e[5] + (at[0] - left) * s * ROAD_SIZE, y = e[6] + (-at[1] - top) * s * ROAD_SIZE;
+      const lit = lampSprite(Math.round(x - TAIL_SIZE * s / 2), Math.round(y - TAIL_SIZE * s / 2), s * TAIL_SIZE / LAMP_SIZE, TAIL_COLOUR);
+      out.push({ e: lit, lit: true, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: p[0] + p[1] });
+    });
+  });
+  return out;
 };
 
 /* The mail truck's sign, centred above it. */

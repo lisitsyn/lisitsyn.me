@@ -65,3 +65,32 @@ test("road vehicles turn smoothly, only as they roll, and end up going the way t
     Math.random = realRandom;
   }
 });
+
+test("trucks and buses show two red tail lamps by night, only from behind, and cyclists none", async () => {
+  const { CYCLISTS, truckMethods } = await import("../assets/js/vehicles/trucks.js");
+  const { MODE_NIGHT, isOn, setOn } = await import("../assets/js/page/settings.js");
+  const { EFFECT_DAYLIGHT } = await import("../assets/js/page/settings.js");
+  const realDocument = globalThis.document, night = isOn(MODE_NIGHT), daylight = isOn(EFFECT_DAYLIGHT);
+  globalThis.document = { createElement: () => ({ getContext: () => ({ fillRect() {} }) }) };
+  const lamps = (type, facing) => truckMethods.tailLights.call({
+    ...truckMethods, scale: 2, canvas: { width: 800, height: 600 }, world: { pixelZ: () => 0 },
+    originAt: () => [400, 300], nearCamera: (x, y) => [x, y], trucks: [{ type, facing, x: 8, y: 8 }],
+  });
+  try {
+    setOn(EFFECT_DAYLIGHT, false);
+    setOn(MODE_NIGHT, true);
+    for (let type = 0; type < 6; type++) {
+      const [a, b, ...rest] = lamps(type, Math.PI / 2);
+      assert.equal(rest.length, 0);
+      assert.ok(a.lit && b.lit && a.e[5] !== b.e[5] && Math.abs(a.e[6] - b.e[6]) <= 1, "side by side, driving away");
+      assert.equal(lamps(type, -Math.PI / 2).length, 0, "hidden, driving nearer");
+    }
+    assert.equal(lamps(CYCLISTS, Math.PI / 2).length, 0);
+    setOn(MODE_NIGHT, false);
+    assert.equal(lamps(0, Math.PI / 2).length, 0, "off by day");
+  } finally {
+    setOn(MODE_NIGHT, night);
+    setOn(EFFECT_DAYLIGHT, daylight);
+    globalThis.document = realDocument;
+  }
+});

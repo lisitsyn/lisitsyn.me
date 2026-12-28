@@ -55,7 +55,8 @@ export function lightSprite(p, dx, dy, s, colours) {
 
 /* A signal's lamp, 2 by 2 sprite pixels of one colour, its top left at
  * canvas pixel (dx, dy), as lightSprite(). */
-const LAMP_SIZE = 2, lampCanvases = {};
+export const LAMP_SIZE = 2;
+const lampCanvases = {};
 export function lampSprite(dx, dy, s, colour) {
   const key = colour.join();
   let c = lampCanvases[key];

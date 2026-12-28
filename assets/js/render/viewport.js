@@ -594,7 +594,7 @@ export class Viewport {
     /* The runway's lights, and at night the towns' lamps among the
      * vehicles, and the ships' and helicopter's lights over everything,
      * as bright as HDR goes; the refineries' flames by day too. */
-    const lamps = this.lampSprites().concat(this.flareSprites(), this.trainWindows(), this.trainLights()), lights = this.shipWindows().concat(this.navLights(), this.helicopterLights());
+    const lamps = this.lampSprites().concat(this.flareSprites(), this.trainWindows(), this.trainLights(), this.tailLights()), lights = this.shipWindows().concat(this.navLights(), this.helicopterLights());
     /* The runway's lights, flush with the ground, under every vehicle; the
      * other lamps among them by depth, so what is nearer covers them. */
     const flush = lamps.filter((v) => v.flush);
