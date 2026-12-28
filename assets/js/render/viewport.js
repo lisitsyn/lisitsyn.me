@@ -625,8 +625,12 @@ export class Viewport {
       }
       /* What glows at night, over the night. */
       this.drawSprites(flush);
-      /* Aircraft on the runway over its lights, under the night as before. */
-      if (flush.length) this.drawVeiled(vehicles.filter((v) => v.aircraft));
+      /* Aircraft on the runway over its lights, by night under the night as before. */
+      if (flush.length) {
+        const planes = vehicles.filter((v) => v.aircraft);
+        if (isOn(MODE_NIGHT)) this.drawVeiled(planes);
+        else this.drawSprites(planes);
+      }
       this.drawWindows(vehicles.concat(lamps).filter((v) => v.windows));
       this.drawSprites(lamps.filter((v) => !v.flush && !v.windows).concat(lights.map((e) => ({ e }))));
       this.drawTexts();
