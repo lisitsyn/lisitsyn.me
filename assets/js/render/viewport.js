@@ -620,6 +620,8 @@ export class Viewport {
       if (isOn(MODE_NIGHT)) {
         this.ctx.fillStyle = NIGHT_VEIL;
         this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+        /* The town names, white by night too. */
+        this.drawSprites(flying.over.filter((v) => v.glow));
       }
       /* What glows at night, over the night. */
       this.drawSprites(flush);
