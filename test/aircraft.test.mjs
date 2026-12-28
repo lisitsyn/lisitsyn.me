@@ -371,7 +371,7 @@ test("an aircraft vanishes at the hangar's door into points, which go out soon a
     }
     assert.ok(t < 300);
   }
-  assert.ok(goneAt && goneAt[1] < 16 && goneAt[1] > 14, `at the door: ${goneAt}`);
+  assert.ok(goneAt && goneAt[1] < 24 && goneAt[1] > 14, `at the door: ${goneAt}`);
   for (let i = 0; i < 70; i++) view.updateAircraft(DT);
   assert.equal(view.dissolves.length, 0, "all gone in the end");
 });

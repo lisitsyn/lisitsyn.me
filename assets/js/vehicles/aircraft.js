@@ -15,6 +15,7 @@
 import { CLOUD_MIDDLE, MAX_CONES, MAX_TRAILS, TRAIL_LIFE } from "../render/shaders/clouds.js";
 import { MAX_HEIGHT_LEVEL } from "../world/map.js";
 import { directionOf } from "./helicopter.js";
+import { doorFrom, onHangar, touchesWalls } from "./hangar.js";
 import { NAV_GREEN, blinkOn, lightSprite, onPose } from "./lights.js";
 import { SHADOW, WINDOWS, easeTurn, endOf, partOf, pixelOf, poseOf, poseSprite, seat, steepness, turnBetween, turnOf, turnOfDir } from "./poses.js";
 import { steerAfter } from "./taxiing.js";
@@ -1357,7 +1358,7 @@ aircraftMethods.updateAircraft = function (dt) {
     lean(a, from, dt);
     buffet(a, dt);
     noteBoom(a, now);
-    if (a.route && !a.gone && inHangar(a)) this.dissolve(a);
+    if (a.route && !a.gone && atHangar(a) && (inHangar(a) || touchesWalls(placePlane(a, a.x, a.y, a.z).pose))) this.dissolve(a);
     /* The contrail stops where the descent starts, or the aircraft slows
      * down, so it never runs on ahead of it. */
     if (a.trail && a.trail.end === null && ((a.phase !== "inbound" && a.phase !== "climb") || a.v < Math.hypot(a.trail.vx, a.trail.vy) - 1e-6)) a.trail.end = now;
@@ -1424,6 +1425,14 @@ aircraftMethods.contrailUniforms = function () {
  * wind moves both (buffet()), and on the ground it goes round corners in
  * curves of its own (a.off, steerAfter() in taxiing.js). */
 aircraftMethods.aircraftSprite = function (a, x, y, z, fine, part) {
+  const p = placePlane(a, x, y, z, part);
+  return poseSprite(this, a, p.pose, p.off, p.x, p.y, p.z, 1, !fine);
+};
+
+/* The pose of aircraft a at world (x, y, z), or of its shadow (`part`),
+ * and where: { pose, off, x, y, z }, as poseSprite() takes them. By the
+ * hangar it knows where its door is, for what of it shows (hangar.js). */
+export function placePlane(a, x, y, z, part) {
   const w = a.sway, shadow = part === SHADOW, turn = (a.facing ?? turnOfPlane(a)) + (w ? w.turn : 0);
   const pose = poseOf("aircraft", a.type, turn, shadow ? { part } : { pitch: (a.pitch ?? 0) + (w ? w.pitch : 0), roll: (a.bank ?? 0) + (w ? w.roll : 0) });
   if (a.off) {
@@ -1435,8 +1444,13 @@ aircraftMethods.aircraftSprite = function (a, x, y, z, fine, part) {
     y -= Math.cos(a.heading) * w.across;
     if (!shadow) z += w.up;
   }
-  return poseSprite(this, a, pose, seatOf(a.type, turn), x, y, z, 1, !fine);
-};
+  const off = seatOf(a.type, turn);
+  if (!shadow && atHangar(a)) {
+    const u = x - a.hangar[0], v = y - a.hangar[1];
+    pose.door = doorFrom(pose, (v - u) * 2 + off[0], u + v + off[1]);
+  }
+  return { pose, off, x, y, z };
+}
 
 /* The aircraft's shadows on the ground, as entries like vehicleSprites()'
  * in viewport.js (shadow: true, see drawSprites()). Shadow placement as
@@ -1607,6 +1621,12 @@ aircraftMethods.landingSprites = function () {
  * down at DISSOLVE_DRAG and goes after DISSOLVE_LIFE seconds. */
 const DISSOLVE_SPEED = [8, 30], DISSOLVE_RISE = [4, 16], DISSOLVE_DRAG = 2.5, DISSOLVE_LIFE = [0.3, 1.1];
 
+/* Whether aircraft a is on the ground on its way into the hangar, near
+ * enough for its walls to hide some of it. */
+function atHangar(a) {
+  return Boolean(a.hangar) && a.next === HANGAR && a.z === a.ground && Math.abs(a.x - a.hangar[0]) < 32 && a.y - a.hangar[1] < 48;
+}
+
 /* Whether aircraft a is in the hangar's tile, through its door. */
 function inHangar(a) {
   return a.y < a.hangar[1] + 16 && a.x >= a.hangar[0];
@@ -1650,7 +1670,7 @@ aircraftMethods.dissolve = function (a) {
   if (!e) return;
   const high = aboveClouds(a), shade = high && this.shadowSprite(a), points = (v) => dissolvePoints(picturedPose(v.pose), 0, 0, v[3], v[4], Math.random);
   this.dissolves = (this.dissolves || []).concat({
-    plane: { type: a.type, dir: a.dir, facing: a.facing ?? turnOfPlane(a), pitch: a.pitch, bank: a.bank, off: a.off, x: a.x, y: a.y, z: a.z },
+    plane: { type: a.type, dir: a.dir, facing: a.facing ?? turnOfPlane(a), pitch: a.pitch, bank: a.bank, off: a.off, x: a.x, y: a.y, z: a.z, hangar: a.hangar, next: a.next, ground: a.ground },
     high, vx: high ? Math.cos(a.heading) * a.v : 0, vy: high ? Math.sin(a.heading) * a.v : 0, t: 0,
     points: points(e), shadow: shade ? points(shade) : [],
   });
@@ -1668,7 +1688,7 @@ aircraftMethods.dissolvePixels = function (high, shadow) {
     if (!e) return;
     (shadow ? d.shadow : d.points).forEach((p) => {
       const at = dissolveAt(p, d.t);
-      if (!at) return;
+      if (!at || (e.pose.door && behindWall(e.pose, p, at))) return;
       const point = [e[0], 0, 0, 1, 1, e[5] + at[0] * s, e[6] + at[1] * s, s, s];
       point.pose = e.pose;
       point.pixel = [p.x, p.y];
@@ -1678,6 +1698,14 @@ aircraftMethods.dissolvePixels = function (high, shadow) {
   });
   return out;
 };
+
+/* Whether point p of a vanishing aircraft has flown behind the hangar's
+ * walls, now `at` pixel of `pose`: on them, and not in front from the start. */
+function behindWall(pose, p, at) {
+  const [x, y, z] = pose.door;
+  const on = (px, py) => onHangar(pose.box[0] + px + 0.5 - (y - x) * 2, pose.box[1] + py + 0.5 - (x + y - z));
+  return on(at[0], at[1]) && !on(p.x, p.y);
+}
 
 /* Those at the hangar's door, as entries like vehicleSprites()' in
  * viewport.js, over everything on the ground. */

@@ -12,6 +12,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
+import { fromHangar, inSight } from "../vehicles/hangar.js";
 import { MODELS, SHADOW, WINDOWS, placer, spun } from "../vehicles/poses.js";
 
 /* A number from 0 to 1 for pixel (x, y), always the same one. */
@@ -58,13 +59,13 @@ export function drawModel(out, set, type, turn, tilt, zoom, cx = out.width / 2, 
  * than half a POSE_STEP from them. */
 const POSES_KEPT = 1500, POSE_STEP = Math.PI / 48, SHADOW_COLOUR = [0, 0, 0], kept = new Map();
 export function picturedPose(pose) {
-  const key = [pose.model, pose.part, ...[pose.turn, pose.pitch, pose.roll, pose.spin].map((a) => Math.round(a / POSE_STEP)), pose.box[2], pose.box[3], pose.box[0], pose.box[1]].join();
+  const key = [pose.model, pose.part, ...[pose.turn, pose.pitch, pose.roll, pose.spin].map((a) => Math.round(a / POSE_STEP)), pose.box[2], pose.box[3], pose.box[0], pose.box[1], ...(pose.door || []).map((v) => Math.round(v * 4))].join();
   let out = kept.get(key);
   if (out) return out;
   if (kept.size >= POSES_KEPT) kept.clear();
   const [left, top, width, height] = pose.box, model = MODELS[pose.model], place = placer(pose);
   out = { width, height, data: new Uint8ClampedArray(width * height * 4) };
-  const paint = painter(out, model.light, -left, -top, 1);
+  const paint = painter(out, model.light, -left, -top, 1, pose.door && ((right, up, near) => inSight(...fromHangar(pose, right, up, near))));
   for (const face of model.faces) {
     paint(face.points.map((p) => place(spun(face, p, pose.spin))), face.shade, pose.part === WINDOWS ? face.glow || NOTHING : pose.part === SHADOW ? SHADOW_COLOUR : null);
   }
@@ -96,8 +97,9 @@ const NOTHING = [];
 /* A function that draws convex faces into `out`, the nearest covering the
  * others: paint(p, material, flat), p being its corners on screen, right,
  * up and towards the viewer in sprite pixels from the point at pixel (cx,
- * cy), lit from `light`, or all in the colour `flat`. */
-function painter(out, light, cx, cy, zoom) {
+ * cy), lit from `light`, or all in the colour `flat`; only what `shows` is
+ * true for, as right, up and near, if given. */
+function painter(out, light, cx, cy, zoom, shows = null) {
   const { width, height, data } = out, near = new Float32Array(width * height).fill(-Infinity), bright = Math.hypot(...light);
   return (p, material, flat = null) => {
     const a = p[0], b = p[1], c = p[2];
@@ -115,7 +117,7 @@ function painter(out, light, cx, cy, zoom) {
         /* The pixel's middle on the face's plane. */
         const sx = (x + 0.5 - cx) / zoom, sy = (cy - y - 0.5) / zoom;
         const depth = a[2] - (nx * (sx - a[0]) + ny * (sy - a[1])) / nz, at = y * width + x;
-        if (depth <= near[at]) continue;
+        if (depth <= near[at] || (shows && !shows(sx, sy, depth))) continue;
         near[at] = depth;
         const grain = 0.3 * ((x + y) & 1) + 0.7 * noise(x, y) - 0.5;
         const level = Math.floor(step + across * sx / 27 + dither * grain);

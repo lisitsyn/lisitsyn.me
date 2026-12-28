@@ -47,6 +47,8 @@ export function meshVertices() {
   return { data: new Float32Array(data), ranges };
 }
 
+const NO_DOOR = [0, 0, 0];
+
 /* Give each pose of `sprites` (drawImage()'s arguments; those of
  * poseSprite() in vehicles/poses.js have one) a cell of the texture, the
  * sprite's place in it being that, or, with `pixel`, that pixel of it: into
@@ -88,7 +90,7 @@ export function layOutPoses(held, sprites) {
     if (last && last[0] === pose.model) last[2]++;
     else held.draws.push([pose.model, i, 1]);
     held.data.set([cell[0] - pose.box[0], cell[1] - pose.box[1], pose.turn, pose.pitch, pose.roll, pose.spin, ...pose.form, pose.part,
-      ...model.light.map((v) => v / bright), model.reach[1][2]], i * MESH_INSTANCE_FIELDS);
+      ...model.light.map((v) => v / bright), model.reach[1][2], ...(pose.door || NO_DOOR), pose.door ? 1 : 0], i * MESH_INSTANCE_FIELDS);
   });
   return held;
 }
