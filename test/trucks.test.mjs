@@ -27,3 +27,41 @@ test("the two lanes of a road lie either side of its middle, 2 world units out",
     assert.deepEqual([Math.abs(a - ROAD_MIDDLE), Math.abs(b - ROAD_MIDDLE), Math.sign(a - ROAD_MIDDLE) + Math.sign(b - ROAD_MIDDLE)], [2, 2, 0]);
   }
 });
+
+test("road vehicles turn smoothly, only as they roll, and end up going the way they drive", async () => {
+  const { World } = await import("../assets/js/world/world.js");
+  const { TOWN_DATA } = await import("../assets/js/world/towndata.js");
+  const { newTruck, truckMethods } = await import("../assets/js/vehicles/trucks.js");
+  const { facingOf, turnBetween, wayOf } = await import("../assets/js/vehicles/poses.js");
+  const { makeRandom } = await import("../assets/js/world/random.js");
+  const realRandom = Math.random, rnd = makeRandom(11), dt = 1 / 60;
+  Math.random = () => rnd.next() / 4294967296;
+  try {
+    const w = new World(3, TOWN_DATA), roads = [...w.road.keys()].filter((t) => w.road[t] && w.roadExits(t % w.size, Math.floor(t / w.size)).length);
+    let turned = 0;
+    for (let i = 0; i < 12; i++) {
+      const k = newTruck(w, roads[rnd.range(roads.length)], 0), view = { world: w, trucks: [k] };
+      truckMethods.updateTrucks.call(view, dt);
+      let rate = 0, straight = 0;
+      for (let f = 0; f < 40 / dt; f++) {
+        const x = k.x, y = k.y, facing = facingOf(k), heading = k.heading;
+        truckMethods.updateTrucks.call(view, dt);
+        const by = turnBetween(facing, facingOf(k)), rolled = Math.hypot(k.x - x, k.y - y);
+        assert.ok(Math.abs(by) < 0.2 * rolled + 1e-9, `${by} radians in ${rolled} units`);
+        if (f) assert.ok(Math.abs(by / dt - rate) < 0.6, `turning at ${rate}, then ${by / dt} radians a second`);
+        rate = by / dt;
+        turned += Math.abs(by);
+        straight = k.turning || heading !== k.heading ? 0 : straight + rolled;
+        /* Its front wheels, 3 units ahead, start on the next turn before it does. */
+        const end = k.route[k.route.length - 1], left = end ? Math.hypot(end[0] - k.x, end[1] - k.y) : 0;
+        if (straight > 20 && left > 4) {
+          const [dx, dy] = wayOf(facingOf(k));
+          assert.ok(((k.x - x) * dx + (k.y - y) * dy) / rolled > 0.995, "straight on after a turn");
+        }
+      }
+    }
+    assert.ok(turned > 40, `${turned} radians of turns`);
+  } finally {
+    Math.random = realRandom;
+  }
+});

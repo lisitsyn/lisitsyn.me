@@ -18,7 +18,7 @@ import { ROAD_DIRS } from "../world/towns.js";
 import { GROUP_LENGTH, layTracks, rearOf, riderPose, ridersOf } from "./cyclists.js";
 import { onPose } from "./lights.js";
 import { Nearby } from "./nearby.js";
-import { facingOf, poseOf, poseSprite, seat, steepness, turnOf, easeTurn, wayOf } from "./poses.js";
+import { facingOf, poseOf, poseSprite, seat, steepness, turnOf, wayOf } from "./poses.js";
 import { spriteIn, spriteRect } from "./sprites.js";
 
 export const truckMethods = {};
@@ -43,10 +43,10 @@ const SIGN_RISE = 10;                // px above the road, over the truck
  * yoffs]; printed by tools/build_opengfx_trucks.py. */
 const TRUCK_VIEWS = [[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]],[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]],[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]],[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]],[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]],[[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7],[8,18,-3,-10],[20,16,-14,-7],[28,12,-14,-6],[20,16,-6,-7]]];
 const seatOf = seat("road", 0, TRUCK_VIEWS);
-/* A vehicle turns to the way it moves by up to TURN_SPEED radians a second,
- * and stands on the road as far as AXLE world units ahead and behind it,
- * tilted STEEPEST radians at most. */
-const TURN_SPEED = 5, AXLE = 3, STEEPEST = 0.25;
+/* A vehicle's axles are AXLE world units ahead of its middle and behind it,
+ * where it stands on the road, tilted STEEPEST radians at most. It steers
+ * by them (steer()). */
+const AXLE = 3, STEEPEST = 0.25;
 const TRUCK_SPEED = 24;              // world units per second, about 1.5 tiles
 const ROAD_TILES_PER_TRUCK = 3, MAX_TRUCKS = 96;
 const TRUCK_TYPES = 4, ROAD_TILES_PER_BUS = 6, MAX_BUSES = 48;
@@ -130,12 +130,21 @@ export function lanePoint(x, y, d, along) {
 /* Waypoints through tile (x, y) for a truck heading `from`, leaving by
  * `to`. A turn is a curve from lane to lane, TURN_STEPS waypoints along
  * it, bent towards where the lanes cross: a right turn's crossing is out
- * by the tile's corner, which the road's curve leaves as grass. */
-const TURN_STEPS = 6;
+ * by the tile's corner, which the road's curve leaves as grass. Where the
+ * road ends it turns back round a half circle, or one stretched on to
+ * TURN_BACK beyond the tile's middle. */
+const TURN_STEPS = 16, TURN_BACK = 4;
 function truckRoute(x, y, from, to) {
   if (to === from) return [lanePoint(x, y, to, 8)];
   const a = ROAD_DIRS[from], b = ROAD_DIRS[to];
-  if (to === (from + 2) % 4) return [lanePoint(x, y, from, 0), lanePoint(x, y, to, 0), lanePoint(x, y, to, 8)];
+  if (to === (from + 2) % 4) {
+    const p = lanePoint(x, y, from, 0), q = lanePoint(x, y, to, 0), out = [];
+    for (let i = 0; i <= TURN_STEPS; i++) {
+      const turn = Math.PI * i / TURN_STEPS, across = (1 - Math.cos(turn)) / 2, on = TURN_BACK * Math.sin(turn);
+      out.push([p[0] + (q[0] - p[0]) * across + a[1] * on, p[1] + (q[1] - p[1]) * across + a[2] * on]);
+    }
+    return out.concat([lanePoint(x, y, to, 8)]);
+  }
   const p0 = lanePoint(x, y, from, -8), p2 = lanePoint(x, y, to, 8);
   /* Where the two lanes cross. */
   const c = a[1] ? [x * 16 + LANE[to], y * 16 + LANE[from]] : [x * 16 + LANE[from], y * 16 + LANE[to]];
@@ -254,6 +263,41 @@ function motionOf(k) {
     return [h[1], h[2]];
   }
   return [dx / d, dy / d];
+}
+
+/* The point `far` world units on along truck k's way. */
+function pointOn(w, k, far) {
+  let x = k.x, y = k.y, left = far;
+  const along = (route) => route.some((p) => {
+    const d = Math.hypot(p[0] - x, p[1] - y);
+    if (d >= left) {
+      x += (p[0] - x) / d * left;
+      y += (p[1] - y) / d * left;
+      return true;
+    }
+    left -= d;
+    [x, y] = p;
+    return false;
+  });
+  if (along(k.route)) return [x, y];
+  planAhead(w, k);
+  k.plan.some((next) => along(truckRoute(next.x, next.y, next.from, next.to)));
+  return [x, y];
+}
+
+/* Turn truck k as it rolls: its front wheels are on its way, AXLE ahead,
+ * and pull the back ones, k.rear, after them, twice AXLE behind, so it
+ * swings round as far as it drives and never on the spot. */
+function steer(w, k) {
+  const front = pointOn(w, k, AXLE);
+  if (!k.rear) {
+    const m = motionOf(k);
+    k.rear = [k.x - m[0] * AXLE, k.y - m[1] * AXLE];
+  }
+  const dx = front[0] - k.rear[0], dy = front[1] - k.rear[1], d = Math.hypot(dx, dy);
+  if (d < 1e-6) return;
+  k.rear = [front[0] - dx / d * 2 * AXLE, front[1] - dy / d * 2 * AXLE];
+  k.facing = turnOf([dx, dy]);
 }
 
 /* How far truck k can go before a crossing it must not drive onto, among
@@ -388,7 +432,7 @@ truckMethods.updateTrucks = function (dt) {
         left = 0;
       }
     }
-    k.facing = easeTurn(k.facing, turnOf(motionOf(k)), TURN_SPEED * dt);
+    steer(w, k);
     if (k.type === CYCLISTS) layTracks(k);
     /* Those after it see it where it is now. */
     const [x, y] = seenAt(k, motionOf(k));
