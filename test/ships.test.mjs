@@ -124,3 +124,56 @@ test("ferries never anchor", () => {
     assert.ok(!(ferry.anchored > 0) && !ferry.berth);
   }
 });
+
+/* Two ships `apart` tiles from each other along x, a sailing `dirA` and b `dirB`, for
+ * `seconds`; returns who tooted when, and whether either ever stopped. */
+function meet(dirA, dirB, { apart = 8, seconds = 10, more = {} } = {}) {
+  const a = { type: 0, x: 50 * 16 + 8, y: 50 * 16 + 8, tx: 50, ty: 50, dir: dirA };
+  const b = { type: 1, x: (50 + apart) * 16 + 8, y: 50 * 16 + 8, tx: 50 + apart, ty: 50, dir: dirB, ...more };
+  const toots = [], view = { ...shipMethods, world: ocean, ships: [a, b], texts: [], toot(k) { toots.push([k === a ? "a" : "b", this.shipTime]); } };
+  let stopped = false;
+  for (let f = 0; f < seconds / FRAME; f++) {
+    /* Straight on, but for what they do for each other. */
+    [a, b].forEach((k) => {
+      k.plan = k.plan || [];
+      while (k.plan.length < 5) k.plan.push(k.plan[k.plan.length - 1] ?? k.dir);
+    });
+    view.updateShips(FRAME);
+    stopped = stopped || a.stopped > 0 || b.stopped > 0;
+  }
+  return { a, b, toots, stopped };
+}
+
+test("two ships meeting head on toot once each, one answering the other, and pass on the right", () => {
+  const { a, b, toots, stopped } = meet(5, 1);
+  assert.deepEqual(toots.map((t) => t[0]), ["a", "b"]);
+  assert.ok(toots[1][1] - toots[0][1] > 1 && toots[1][1] - toots[0][1] < 2, "the answer comes a moment later");
+  assert.ok(!stopped, "neither stops or turns back");
+  /* +x is down to the left on the screen, so starboard is -y for a and +y for b. */
+  assert.ok(a.y < 50 * 16 + 8 && b.y > 50 * 16 + 8, `a at y ${a.y.toFixed(0)}, b at ${b.y.toFixed(0)}`);
+});
+
+test("ships sailing the same way, away from each other, at anchor or far apart do not toot", () => {
+  assert.equal(meet(5, 5).toots.length, 0, "the same way");
+  assert.equal(meet(1, 5, { apart: 3 }).toots.length, 0, "away from each other");
+  assert.equal(meet(5, 1, { more: { anchored: 1000, swing: 0, yaw: 0, yawFor: 1000 } }).toots.length, 0, "one at anchor");
+  assert.equal(meet(5, 1, { apart: 30, seconds: 3 }).toots.length, 0, "far apart");
+});
+
+test("a toot rises from the ship as text, and none with the ships hidden", async () => {
+  const { SHOW_SHIPS, setOn } = await import("../assets/js/page/settings.js");
+  const said = [], view = { ...shipMethods, textPointShows: () => true, addTextAt: (p, text) => { said.push([...p, text]); } };
+  const ship = { type: 1, x: 100, y: 300, dir: 5 };
+  view.toot(ship);
+  assert.equal(said.length, 1);
+  const [u, v, text] = said[0];
+  assert.equal(text, "TOOT");
+  assert.ok(Math.abs(u - 400) < 50 && v < 400 && v > 330, `at ${u}, ${v}`);
+  setOn(SHOW_SHIPS, false);
+  try {
+    view.toot(ship);
+  } finally {
+    setOn(SHOW_SHIPS, true);
+  }
+  assert.equal(said.length, 1);
+});

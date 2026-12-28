@@ -14,7 +14,8 @@ import { Heap } from "../world/heap.js";
 import { RIG_W } from "../world/oilrigs.js";
 import { nextSpeed, speedBeforeTurn } from "./trucks.js";
 import { blinkOn, lightSprite, onPose } from "./lights.js";
-import { LIVE, REFLECTION, WINDOWS, endOf, facingOf, partOf, pixelOf, poseOf, poseSprite, seat, turnBetween, turnOfDir, easeTurn } from "./poses.js";
+import { LIVE, REFLECTION, WINDOWS, endOf, facingOf, partOf, pixelOf, placer, poseOf, poseSprite, seat, turnBetween, turnOfDir, easeTurn } from "./poses.js";
+import { SIGN_TEXT, TEXT_HEIGHT } from "../extras/money.js";
 import { SHOW_SHIPS, isOn } from "../page/settings.js";
 import { vehicleLit } from "../page/daylight.js";
 import { VEHICLE_FIELDS } from "../render/shaders/vehicles.js";
@@ -788,7 +789,70 @@ shipMethods.updateShips = function (dt) {
       }
     }
   });
+  hail(this, dt, period);
   this.ships.forEach((k) => { followWake(k, dt, period); });
+};
+
+/* Two ships under way that come within HAIL_RANGE world units of each other,
+ * nearing and not both going much the same way (HAIL_SAME, the cosine between their
+ * courses), greet each other with a short blast of the horn: one, and
+ * ANSWER_SECONDS later the other. They do not again until they have been
+ * HAIL_OVER apart, and no ship sounds its horn twice in HORN_REST seconds.
+ * One short blast means "I am turning to starboard": meeting head on,
+ * each within HEAD_ON (a cosine) of straight ahead of the other, they do
+ * if they can, as the rule of the road has it, and pass port to port.
+ * One bound for a berth or a port keeps to its way there. */
+const HAIL_RANGE = 80, HAIL_OVER = 130, HAIL_SAME = 0.5, HEAD_ON = 0.9, ANSWER_SECONDS = 1.3, HORN_REST = 20;
+
+function underWay(k) {
+  return k.dir >= 0 && !(k.anchored > 0) && !(k.docked > 0) && !(k.stopped > 0) && !(k.port && k.port.ship === k);
+}
+
+/* Ship k is to leave the next tile's middle a step to starboard, if there is sea there. */
+function giveWay(w, k) {
+  if (k.berth || k.port) return;
+  const dd = DIR_DELTA[k.dir], right = (k.dir + 1) % 8;
+  if (canSail(w, k.tx + dd[0], k.ty + dd[1], right)) k.plan = [right];
+}
+
+function hail(view, dt, period) {
+  const ships = view.ships, now = view.shipTime;
+  ships.forEach((a, i) => {
+    for (let j = i + 1; j < ships.length; j++) {
+      const b = ships[j], known = a.met?.has(b);
+      let dx = b.x - a.x, dy = b.y - a.y;
+      dx -= Math.round(dx / period) * period;
+      dy -= Math.round(dy / period) * period;
+      const d = Math.hypot(dx, dy);
+      if (known && d > HAIL_OVER) a.met.delete(b);
+      if (known || d > HAIL_RANGE || d < 1e-6 || !underWay(a) || !underWay(b)) continue;
+      const p = DIR_DELTA[a.dir], q = DIR_DELTA[b.dir], pl = Math.hypot(p[0], p[1]), ql = Math.hypot(q[0], q[1]);
+      const aheadA = (dx * p[0] + dy * p[1]) / (d * pl), aheadB = -(dx * q[0] + dy * q[1]) / (d * ql);
+      if (aheadA + aheadB <= 0 || (p[0] * q[0] + p[1] * q[1]) / (pl * ql) > HAIL_SAME) continue;
+      (a.met || (a.met = new Set())).add(b);
+      if (aheadA > HEAD_ON && aheadB > HEAD_ON) [a, b].forEach((k) => { giveWay(view.world, k); });
+      [a, b].forEach((k, answer) => {
+        if (k.tootIn === undefined && now - (k.tooted ?? -Infinity) >= HORN_REST) k.tootIn = answer * ANSWER_SECONDS;
+      });
+    }
+  });
+  ships.forEach((k) => {
+    if (k.tootIn === undefined) return;
+    k.tootIn -= dt;
+    if (k.tootIn > 0) return;
+    k.tootIn = undefined;
+    k.tooted = now;
+    if (view.texts) view.toot(k);
+  });
+}
+
+/* Ship k sounds its horn: "TOOT" rises from it, where it can be read. */
+shipMethods.toot = function (k) {
+  if (!isOn(SHOW_SHIPS)) return;
+  const turn = facingOf(k), off = seatOf(k.type, turn), top = placer(poseOf("ship", k.type, turn))(HORNS[k.type]);
+  /* The horn, in screen pixels from the map origin at 1x. */
+  const u = (k.y - k.x) * 2 + off[0] + top[0], v = k.x + k.y + off[1] - top[1];
+  if (this.textPointShows([u, v])) this.addTextAt([u, v - TEXT_HEIGHT], "TOOT", SIGN_TEXT, -1);
 };
 
 /* OpenGFX puts a ship's position at its stern, the hull reaching out
@@ -838,6 +902,9 @@ shipMethods.shipWindows = function () {
   });
   return out;
 };
+
+/* Each type's horn, at the top of it. */
+const HORNS = SHIP_VIEWS.map((_, type) => endOf("ship", type, [0, 0, 1]));
 
 /* Where each type's lights go on its model: on the middle line, SHIP_INSET
  * of the way in from its bow and its stern, as high as the hull is there. */
