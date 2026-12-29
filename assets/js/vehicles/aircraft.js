@@ -19,7 +19,7 @@ import { doorFrom, onHangar, touchesWalls } from "./hangar.js";
 import { NAV_GREEN, blinkOn, lightSprite, onPose } from "./lights.js";
 import { SHADOW, WINDOWS, easeTurn, endOf, partOf, pixelOf, poseOf, poseSprite, seat, steepness, turnBetween, turnOf, turnOfDir } from "./poses.js";
 import { steerAfter } from "./taxiing.js";
-import { canvasOf, picturedPose } from "../render/model.js";
+import { canvasOf, picturedPose } from "../render/posepictures.js";
 import { MODE_NIGHT, NIGHT_VEIL, SHOW_AIRCRAFT, isOn } from "../page/settings.js";
 import { TEXT_HEIGHT, TEXT_RISE } from "../extras/money.js";
 

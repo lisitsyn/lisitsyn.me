@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { picturedPose } from "../assets/js/render/model.js";
+import { picturedPose } from "../assets/js/render/posepictures.js";
 import { wayOf } from "../assets/js/vehicles/poses.js";
 import { trainMethods } from "../assets/js/vehicles/trains.js";
 import { worldOf } from "./helpers.mjs";

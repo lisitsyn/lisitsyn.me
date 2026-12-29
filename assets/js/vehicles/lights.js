@@ -14,7 +14,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { clock } from "../page/browser.js";
-import { picturedPose } from "../render/model.js";
+import { picturedPose } from "../render/posepictures.js";
 
 /* A light: a cross three sprite pixels wide, by default NAV_RED: its
  * middle's colour, then its arms'. */

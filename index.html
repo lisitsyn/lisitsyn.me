@@ -5,19 +5,24 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     <script>
-      /* Start generating the map in a worker while the rest of the page
-         arrives; main.js picks it up (world/early.js). The seed is the
-         address's, as ?seed=N, or a random one. */
+      /* Start generating the map, and drawing its trees, in workers while
+         the rest of the page arrives; main.js picks them up
+         (world/early.js, render/trees.js). The seed is the address's, as
+         ?seed=N, or a random one. */
       try {
         (function () {
           var asked = /[?&]seed=(\d+)/.exec(location.search);
-          var early = window.earlyWorld = { seed: (asked ? parseInt(asked[1], 10) : Math.random() * 4294967296) >>> 0, made: null };
-          var worker = new Worker("/assets/js/world/worker.js", { type: "module" });
-          early.made = new Promise(function (resolve) {
-            worker.onmessage = function (e) { resolve(e.data); worker.terminate(); };
-            worker.onerror = worker.onmessageerror = function () { resolve(null); };
-          });
-          worker.postMessage(early.seed);
+          var early = window.earlyWorld = { seed: (asked ? parseInt(asked[1], 10) : Math.random() * 4294967296) >>> 0, made: null, trees: null };
+          function answerOf(worker) {
+            return new Promise(function (resolve) {
+              worker.onmessage = function (e) { resolve(e.data); worker.terminate(); };
+              worker.onerror = worker.onmessageerror = function () { resolve(null); };
+            });
+          }
+          var world = new Worker("/assets/js/world/worker.js", { type: "module" });
+          early.made = answerOf(world);
+          world.postMessage(early.seed);
+          early.trees = answerOf(new Worker("/assets/js/render/treeworker.js", { type: "module" }));
         })();
       } catch (e) {}
     </script>

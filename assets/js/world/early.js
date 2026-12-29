@@ -9,6 +9,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
+import { workerAnswer } from "../page/tasks.js";
 import { World } from "./world.js";
 
 /* Once everything else is ready, how long to go on waiting for the
@@ -30,13 +31,7 @@ export function worldFrom(data, town) {
  * draws in software here, null if unknown. `made` is a promise of the
  * worker's answer, or of null if it failed, or null without a worker; `ready` a
  * promise of the rest the page waits for, from when `patience` ms count. */
-export function earlyWorld(made, seed, town, ready, patience = WORKER_PATIENCE_MS) {
-  if (!made) return ready.then(() => ({ world: new World(seed, town), software: null }));
-  let timer = null;
-  const late = ready.then(() => new Promise((resolve) => { timer = setTimeout(() => { resolve(null); }, patience); }));
-  return Promise.race([made, late]).then((answer) => {
-    /* Not left running if the answer came while it was. */
-    late.then(() => { clearTimeout(timer); }, () => {});
-    return answer ? { world: worldFrom(answer.world, town), software: answer.software } : { world: new World(seed, town), software: null };
-  });
+export async function earlyWorld(made, seed, town, ready, patience = WORKER_PATIENCE_MS) {
+  const answer = await workerAnswer(made, ready, patience);
+  return answer ? { world: worldFrom(answer.world, town), software: answer.software } : { world: new World(seed, town), software: null };
 }

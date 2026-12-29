@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { aircraftMethods, cabinLit, flyArrival, landingRoute, newArrival, approachGeometry } from "../assets/js/vehicles/aircraft.js";
 import { WINDOWS, poseOf } from "../assets/js/vehicles/poses.js";
-import { picturedPose } from "../assets/js/render/model.js";
+import { picturedPose } from "../assets/js/render/posepictures.js";
 import { setNight } from "../assets/js/page/settings.js";
 import { trainMethods } from "../assets/js/vehicles/trains.js";
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { picturedPose } from "../assets/js/render/model.js";
+import { picturedPose } from "../assets/js/render/posepictures.js";
 import { RIDERS, RIDER_GAP, layTracks, ridersOf } from "../assets/js/vehicles/cyclists.js";
 import { LEFT_LEG, MODELS, FIRST, RIGHT_LEG, poseOf, spun, turnBetween, turnOf } from "../assets/js/vehicles/poses.js";
 import { CYCLISTS, newTruck, truckMethods } from "../assets/js/vehicles/trucks.js";

@@ -64,14 +64,14 @@ function packTree(tree) {
 /* No yellow trees: those whose leaves turn yellow or orange with age stay
  * at the last stage of growth before (LAST_GREEN) till they die. */
 const LAST_GREEN = { 0: 4, 1: 4, 8: 4, 14: 3, 15: 4, 16: 3, 18: 4 };
-function greenGrowth(row, growth) {
+export function greenGrowth(row, growth) {
   return growth === DEAD ? growth : Math.min(growth, LAST_GREEN[row] ?? growth);
 }
 
-/* Per tree atlas row, the OpenGFX sprite [w, h, xoffs, yoffs]; printed by
- * tools/build_opengfx_trees.py. */
-const TREE_VIEWS = [[45,80,-24,-73],[45,80,-24,-73],[45,80,-24,-73],[35,80,-19,-73],[45,80,-24,-73],[35,80,-19,-73],[45,80,-24,-73],[35,80,-19,-73],[35,80,-19,-73],[35,80,-19,-73],[45,80,-24,-73],[45,80,-24,-73],[45,80,-24,-73],[35,80,-19,-73],[45,80,-24,-73],[45,80,-24,-73],[45,80,-24,-73],[45,80,-24,-73],[45,80,-24,-73]];
-const TREE_CELL_W = 48, TREE_CELL_H = 80;
+/* The trees' atlas (render/trees.js): a row of cells for each kind, and in
+ * it, for each of TREE_TURNS ways a tree is turned, one for each stage of
+ * growth. A cell as [w, h, left, top], from the point the tree stands at. */
+export const TREE_CELL = [48, 80, -24, -73], TREE_STAGES = DEAD + 1, TREE_TURNS = 4;
 
 /* DrawTile_Trees(): the tree sprites on a tile, back to front, as
  * sprite entries (see treeMethods.groundSprite). */
@@ -82,7 +82,7 @@ treeMethods.treeSprites = function (x, y, slope, z) {
   const pz = z * 8 + (slope === SLOPE_FLAT ? 0 : slope & SLOPE_STEEP ? 16 : 8) / 2;
   const list = Array.from(this.trees.subarray(t * TILE_TREES, t * TILE_TREES + count), (p) => ({ x: p & 15, y: p >> 4 & 15, kind: p >> 8 & 31, growth: p >> 13 }));
   return list.sort((a, b) => a.x + a.y - b.x - b.y).map((e) => {
-    const v = TREE_VIEWS[e.kind], wx = x * 16 + e.x, wy = y * 16 + e.y;
-    return [ATLAS_TREES, greenGrowth(e.kind, e.growth) * TREE_CELL_W, e.kind * TREE_CELL_H, v[0], v[1], (wy - wx) * 2 + v[2], wx + wy - pz + v[3]];
+    const [w, h, left, top] = TREE_CELL, wx = x * 16 + e.x, wy = y * 16 + e.y, turn = (x * 5 + y * 3 + e.x + e.y * 2) % TREE_TURNS;
+    return [ATLAS_TREES, (turn * TREE_STAGES + greenGrowth(e.kind, e.growth)) * w, e.kind * h, w, h, (wy - wx) * 2 + left, wx + wy - pz + top];
   });
 };

@@ -50,6 +50,7 @@ import { withHeliportModel } from "./render/heliport.js";
 import { withHouseModels } from "./render/houses.js";
 import { withSignalModels } from "./render/signals.js";
 import { withStationModels, withStopModels } from "./render/stations.js";
+import { treeCanvas } from "./render/trees.js";
 import { withWorksModels } from "./render/works.js";
 import { Viewport } from "./render/viewport.js";
 import { earlyWorld } from "./world/early.js";
@@ -65,7 +66,6 @@ import { goTo, pageQuery, pixelRatio, prefersReducedMotion, windowHeight } from 
  * tools/build_opengfx_airport.py, tools/build_opengfx_factory.py and
  * tools/build_opengfx_stops.py. */
 const ATLAS_URL = "/assets/images/opengfx/terrain.png";
-const TREES_URL = "/assets/images/opengfx/trees.png";
 const TOWN_URL = "/assets/images/opengfx/town.png";
 const RAIL_URL = "/assets/images/opengfx/rail.png";
 const AIRPORT_URL = "/assets/images/opengfx/airport.png";
@@ -158,7 +158,9 @@ function attachPanning(canvas, view, pilot, orders, vehicleWindow) {
     const signal = view.signalAt(x, y);
     if (signal) return { ...signal, above: false };
     const works = view.worksAt(x, y) || view.dockAt(x, y) || view.stationAt(x, y) || view.heliportAt(x, y) || view.houseAt(x, y);
-    return works && { ...works, turn: 0, above: false };
+    if (works) return { ...works, turn: 0, above: false };
+    const tree = view.treeAt(x, y);
+    return tree && { ...tree, above: false };
   }
   canvas.addEventListener("pointerdown", (e) => {
     view.touched();
@@ -281,7 +283,7 @@ async function start() {
   if (!canvas || !canvas.getContext) return;
   const pause = new PauseControl(document.getElementById("pause-button"));
   const images = Promise.all([
-    loadImage(ATLAS_URL), loadImage(TREES_URL), loadImage(TOWN_URL), loadImage(RAIL_URL), loadImage(AIRPORT_URL), loadImage(FACTORY_URL), loadImage(STOPS_URL), loadImage(POWER_URL), loadImage(OIL_RIG_URL), loadImage(REFINERY_URL), loadImage(FIELDS_URL),
+    loadImage(ATLAS_URL), loadImage(TOWN_URL), loadImage(RAIL_URL), loadImage(AIRPORT_URL), loadImage(FACTORY_URL), loadImage(STOPS_URL), loadImage(POWER_URL), loadImage(OIL_RIG_URL), loadImage(REFINERY_URL), loadImage(FIELDS_URL),
   ]);
   /* Begun by the script at the top of index.html, which picked the seed. */
   const early = window.earlyWorld || { seed: seedFromUrl(), made: null };
@@ -291,6 +293,7 @@ async function start() {
     /* The power stations', the oil rigs' and the oil refineries' sprites go below the factories' (power.js). */
     const [power, rigs, refineries, fields] = loaded.splice(-4);
     loaded[0] = withFields(loaded[0], fields);
+    loaded.splice(1, 0, await treeCanvas(early.trees));
     loaded[2] = withHouseModels(loaded[2]);
     loaded[3] = withSignalModels(withStationModels(withTrack(loaded[3], loaded[0], world)));
     loaded[4] = withHeliportModel(withAirportModels(loaded[4]));

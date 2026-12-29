@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { picturedPose } from "../assets/js/render/model.js";
+import { picturedPose } from "../assets/js/render/posepictures.js";
 import { aircraftMethods, placePlane } from "../assets/js/vehicles/aircraft.js";
 import { BACK, DOOR, INNER, OPEN_SIDE, OPEN_TOP, OUTER, SHOULDERS, WALL_TOP, inSight, onHangar, touchesWalls } from "../assets/js/vehicles/hangar.js";
 import { turnOf } from "../assets/js/vehicles/poses.js";

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LIVE_SIZE, MESH_FIELDS, MESH_INSTANCE_FIELDS, layOutPoses, meshVertices } from "../assets/js/render/meshes.js";
-import { picturedPose } from "../assets/js/render/model.js";
+import { picturedPose } from "../assets/js/render/posepictures.js";
 import { RAMP_COLOURS } from "../assets/js/render/shaders/meshes.js";
 import { aircraftMethods, buffet, lean } from "../assets/js/vehicles/aircraft.js";
 import { helicopterMethods, leanHelicopter } from "../assets/js/vehicles/helicopter.js";
