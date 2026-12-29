@@ -68,6 +68,9 @@ MATERIALS = {
     "Water": ("Pool", 0.6, 2.4, 0.0, 3.2),
     "Spray": ("Pool", 3.4, 2.4, 0.0, 2.0),
     "Paving": ("Metal", 2.4, 2.0, 0.0, 1.8),
+    "Joint": tone("Quay", 0.5, 1.7, 0.8),
+    **{f"Quay {i}": tone("Quay", 2 + i * 0.6, 4.2 + i * 0.7, 1) for i in range(3)},
+    "Quay coping": tone("Quay", 4.1, 6.4, 0.8),
 }
 SIDES = ("+x", "+y", "-x", "-y")
 
@@ -706,6 +709,54 @@ def fountain():
     return m
 
 
+# A quay under a house by the water: walls of cut stone up to a level tile,
+# QUAY_TOP above its lowest corner (and a pixel, where the lawn on it starts),
+# from ground that is that high too at the corners its slope says: the west one 1, the south 2, the east 4, the north
+# 8, as OpenTTD has them. Its foot goes a little under the ground, so no gap
+# shows, and a kerb runs along the back.
+QUAY_TOP, COPING, COURSES, BLOCK = 8, 1.6, 2, 4
+
+
+def above(points, foot0, foot1):
+    """What of a face on a wall, points (s, z), is over the line of the
+    ground from foot0 at s 0 to foot1 at s 16."""
+    out, over = [], [z - foot0 - (foot1 - foot0) * s / 16 for s, z in points]
+    for i, (p, d) in enumerate(zip(points, over)):
+        q, e = points[i - 1], over[i - 1]
+        if (d > 0) != (e > 0):
+            t = e / (e - d)
+            out.append((q[0] + t * (p[0] - q[0]), q[1] + t * (p[1] - q[1])))
+        if d > 0:
+            out.append(p)
+    return out
+
+
+def quay(slope):
+    m = House()
+    west, south, east = (QUAY_TOP * bool(slope & bit) - 0.7 for bit in (1, 2, 4))
+    for side, foot0, foot1 in (("+x", west, south), ("+y", east, south)):
+        def plate(material, a, b, z0, z1, out):
+            points = above([(a, z0), (b, z0), (b, z1), (a, z1)], foot0, foot1)
+            if len(points) > 2:
+                points = [(16 + out, s, z) if side == "+x" else (s, 16 + out, z) for s, z in points]
+                m.face(material, *(points if side == "+x" else reversed(points)))
+        if min(foot0, foot1) > 0:
+            continue
+        high = QUAY_TOP + 1 - COPING
+        plate("Joint", 0, 16, -0.7, high, 0)
+        for k in range(COURSES):
+            z0, z1 = high * k / COURSES, high * (k + 1) / COURSES - 0.9
+            # Each course's joints fall between those of the one under it.
+            for i in range(-1, 16 // BLOCK):
+                a = (i + k / 2) * BLOCK
+                if a + BLOCK > 0 and a < 16:
+                    plate(f"Quay {(i * 5 + k * 2 + slope + (side == '+x')) % 3}", max(a, 0), min(a + BLOCK - 0.5, 16), z0 if k else -0.7, z1, 0.05)
+        plate("Quay coping", 0, 16, high, QUAY_TOP + 1, 0.1)
+    m.quad("Quay 0", (0, 0, QUAY_TOP), (0, 16, QUAY_TOP), (0, 16, QUAY_TOP + 2), (0, 0, QUAY_TOP + 2))
+    m.quad("Quay 0", (16, 0, QUAY_TOP), (0, 0, QUAY_TOP), (0, 0, QUAY_TOP + 2), (16, 0, QUAY_TOP + 2))
+    return m
+
+
 # By the names houses.js knows them by.
 PARTS = {
     "cottage": cottage, "slate cottage": lambda: cottage("Sandstone", "Render", "Slates", "Sandstone"), "town house": town_house,
@@ -722,6 +773,7 @@ PARTS = {
     "dormered blocks": blocks_dormered, "white blocks": blocks_white, "offices": offices, "warehouse": warehouse, "shops": shops,
     "theatre": theatre, "cinema": cinema, "church": church, "statue": statue, "fountain": fountain,
     "garden": lambda: garden(House()), "square": lambda: garden(House(), (0, 16, 0, 16)),
+    **{f"quay {slope}": lambda slope=slope: quay(slope) for slope in range(1, 15)},
 }
 
 

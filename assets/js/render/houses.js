@@ -12,7 +12,7 @@
  */
 import { TOWN_DATA } from "../world/towndata.js";
 import { HOUSE_MODELS } from "./housemodels.js";
-import { movedFaces, pixelOn, stillPicture, withPictures } from "./still.js";
+import { mirroredPicture, movedFaces, pixelOn, stillPicture, withPictures } from "./still.js";
 
 export const houseViewMethods = {};
 
@@ -45,9 +45,28 @@ export function housePicture(id) {
   return pictures.get(id);
 }
 
-/* The towns' atlas `image`, with every building there is a model of in its cell. */
+/* The quays' cells, { sprite id: its cell }, and the picture of one there,
+ * or as the sea mirrors it, `squash` of its height, in its cell made `tall`. */
+const SLOPE_OF_QUAY = Object.fromEntries(Object.entries(TOWN_DATA.foundations).map(([slope, id]) => [id, slope]));
+export const QUAY_CELLS = Object.fromEntries(Object.keys(SLOPE_OF_QUAY).map((id) => [id, TOWN_DATA.sprites[id]]));
+const quayFaces = (id) => houseFaces(`quay ${SLOPE_OF_QUAY[id]}`);
+export const quayPicture = (id) => stillPicture(HOUSE_MODELS, quayFaces(id), ...QUAY_CELLS[id].slice(2));
+export function mirroredQuayPicture(id, tall, squash) {
+  const [, , w, , left, top] = QUAY_CELLS[id];
+  return mirroredPicture(HOUSE_MODELS, quayFaces(id), w, tall, left, top, squash);
+}
+
+/* The row of a quay's cell where the sea is at its column `col`, at the
+ * foot of its walls: along the two edges of its tile nearest the viewer. */
+export function quayWaterline(id, col) {
+  const [, , , , left, top] = QUAY_CELLS[id];
+  return 32 - Math.ceil(Math.abs(left + col) / 2) - top;
+}
+
+/* The towns' atlas `image`, with every building there is a model of, and
+ * the quays, in their cells. */
 export function withHouseModels(image) {
-  return withPictures(image, HOUSE_IDS.map((id) => [TOWN_DATA.sprites[id], housePicture(id)]));
+  return withPictures(image, [...HOUSE_IDS.map((id) => [TOWN_DATA.sprites[id], housePicture(id)]), ...Object.keys(QUAY_CELLS).map((id) => [QUAY_CELLS[id], quayPicture(id)])]);
 }
 
 /* Every building whole, on its garden or its square, as drawModel() takes

@@ -16,6 +16,7 @@ import { RIG_SPRITES, RIG_THIRDS, rigTiles, rigWaterline } from "../world/oilrig
 import { MODE_NIGHT, isOn } from "../page/settings.js";
 import { markPanes } from "./citylights.js";
 import { mirroredDockPicture } from "./docks.js";
+import { QUAY_CELLS, mirroredQuayPicture, quayWaterline } from "./houses.js";
 import { WINDOW_FIRST } from "./shaders/citylights.js";
 import { REFLECT_GLASS, REFLECT_GLOW_ALPHA, REFLECT_IDS, REFLECT_TONES } from "./shaders/common.js";
 import { NIGHT_SHIFT_LIT } from "./shaders/sprites.js";
@@ -28,17 +29,15 @@ const REFLECT_STRETCH = 0.7, REFLECT_FADE = 0.7;
 const SHEET_W = 1024, GAP = 1;
 
 /* The building sprites of the town atlas `atlas` (town.sprites of the
- * houses' tiles) and the quays' foundations (town.foundations), mirrored:
+ * houses' tiles) mirrored:
  * { sheet, night, cells: { sprite: [sx, sy, w, h] } }, night the sheet
  * with its windows marked (keepWindow()), each cell as tall again as its sprite and, like it,
  * from the sprite's top, so a reflection goes where its sprite does,
  * moved down. */
 export function buildingReflections(atlas, town) {
-  const used = {}, houses = new Set();
-  town.houses.forEach((h) => { h.tiles.forEach((t) => { if (t[1] >= 0) houses.add(String(t[1])); }); });
-  houses.forEach((i) => { used[i] = town.sprites[i]; });
-  Object.keys(town.foundations || {}).forEach((slope) => { used[town.foundations[slope]] = town.sprites[town.foundations[slope]]; });
-  return mirrorSprites(atlas, used, (i, data, w, h, d, nd, tall) => { mirrorColumns(data, houses.has(i) ? marksOf(data, w) : data, w, h, d, nd, tall); });
+  const used = {};
+  town.houses.forEach((h) => { h.tiles.forEach((t) => { if (t[1] >= 0) used[t[1]] = town.sprites[t[1]]; }); });
+  return mirrorSprites(atlas, used, (i, data, w, h, d, nd, tall) => { mirrorColumns(data, marksOf(data, w), w, h, d, nd, tall); });
 }
 
 /* Sprites of atlas `atlas`, { id: [x, y, w, h, ...] }, mirrored, as
@@ -162,6 +161,11 @@ export function dockReflections(atlas) {
   return modelReflections(atlas, DOCK_CELLS, mirroredDockPicture, dockWaterline);
 }
 
+/* The quays, mirrored, as buildingReflections(): of their 3D models. */
+export function quayReflections(atlas) {
+  return modelReflections(atlas, QUAY_CELLS, mirroredQuayPicture, quayWaterline);
+}
+
 /* How tall a reflection cell is for a sprite h pixels tall. */
 function reflectedHeight(h) {
   return h + Math.ceil(h * REFLECT_STRETCH) + 1;
@@ -214,6 +218,7 @@ waterfrontMethods.waterfrontDocks = function () {
 waterfrontMethods.waterfrontReflectionSprites = function (w, h) {
   const world = this.world, s = this.scale;
   if (!this.buildingMirror) this.buildingMirror = buildingReflections(this.atlases[ATLAS_TOWN], world.town);
+  if (!this.quayMirror) this.quayMirror = quayReflections(this.atlases[ATLAS_TOWN]);
   if (!this.dockMirror) this.dockMirror = dockReflections(this.atlases[ATLAS_STOPS]);
   if (!this.rigMirror) this.rigMirror = rigReflections(this.atlases[ATLAS_FACTORY]);
   const night = isOn(MODE_NIGHT), out = [];
@@ -229,7 +234,7 @@ waterfrontMethods.waterfrontReflectionSprites = function (w, h) {
   this.waterfrontHouses().forEach((p) => {
     const sz = world.slope(p.x, p.y);
     /* A quay's stone walls, from the water up, then the house on it. */
-    if (world.isQuay(p.x, p.y)) mirrored.call(this, world.groundSprite(p.x, p.y, sz[0], sz[1]), world.town.foundations[sz[0]], sz[1] * 8);
+    if (world.isQuay(p.x, p.y)) mirrored.call(this, world.groundSprite(p.x, p.y, sz[0], sz[1]), world.town.foundations[sz[0]], sz[1] * 8, this.quayMirror);
     mirrored.call(this, world.houseSprites(p.x, p.y, sz[1])[0], world.houseTile(p.x, p.y)[1], p.base);
   });
   /* The docks' buildings and piers, from the water up. */

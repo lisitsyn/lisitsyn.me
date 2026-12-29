@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { zoomOf } from "../assets/js/page/vehiclewindow.js";
 import { markPanes } from "../assets/js/render/citylights.js";
 import { HOUSE_MODELS } from "../assets/js/render/housemodels.js";
-import { HOUSES, HOUSE_IDS, HOUSE_NAMES, HOUSE_OF_SPRITE, houseFaces, housePicture, houseViewMethods } from "../assets/js/render/houses.js";
+import { HOUSES, HOUSE_IDS, HOUSE_NAMES, HOUSE_OF_SPRITE, QUAY_CELLS, houseFaces, housePicture, houseViewMethods, quayPicture, quayWaterline } from "../assets/js/render/houses.js";
 import { WINDOW_FIRST } from "../assets/js/render/shaders/citylights.js";
 import { stillPicture } from "../assets/js/render/still.js";
 import { TOWN_DATA } from "../assets/js/world/towndata.js";
@@ -62,4 +62,18 @@ test("a press finds every kind of building, the nearest where they overlap", () 
     assert.equal(view.houseAt(-1e5, -1e5), null);
   }
   assert.ok(found.size > 40, `${found.size} of ${HOUSE_IDS.length}`);
+});
+
+test("each quay's walls run from its lawn down to the ground, and past it no further than a pixel or two", () => {
+  const drawn = (picture, col, row) => row >= 0 && row < picture.height && picture.data[(row * picture.width + col) * 4 + 3] > 0;
+  for (const [slope, id] of Object.entries(TOWN_DATA.foundations)) {
+    const [, , w, h, , top] = QUAY_CELLS[id], picture = quayPicture(id), raised = (bit) => (slope & bit ? 8 : 0);
+    for (let col = 0; col < w; col++) {
+      /* The ground's height under the edge nearest the viewer, from the west or the east corner to the south one. */
+      const along = Math.abs(col + 0.5 - 32) / 32, corner = raised(col < 32 ? 1 : 4), ground = raised(2) + (corner - raised(2)) * along;
+      const sea = quayWaterline(id, col), lawn = Math.round(32 - along * 16) - 8 - top;
+      for (let row = lawn + 1; row < Math.min(h, sea - ground - 1); row++) assert.ok(drawn(picture, col, row), `slope ${slope}: a hole at ${col},${row}`);
+      for (let row = Math.ceil(sea - ground) + 2; row < h; row++) assert.ok(!drawn(picture, col, row), `slope ${slope}: too low at ${col},${row}`);
+    }
+  }
 });
