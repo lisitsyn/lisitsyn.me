@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { WINDOW_COLOURS, factoryBeacons, markPanes } from "../assets/js/render/citylights.js";
-import { WINDOW_ALPHA } from "../assets/js/render/shaders/citylights.js";
+import { WINDOW_FIRST, WINDOW_IDS } from "../assets/js/render/shaders/citylights.js";
 import { AIRPORT_BUILDINGS } from "../assets/js/world/airport.js";
 import { FACTORY_BUILDINGS, factoryMethods } from "../assets/js/world/factories.js";
 import { STATION_BUILDINGS } from "../assets/js/world/rails.js";
 import { worldOf } from "./helpers.mjs";
 
-const MARK = Math.round(WINDOW_ALPHA * 255), W = 6, H = 3, BRICK = [140, 80, 60];
+const W = 6, H = 3, BRICK = [140, 80, 60];
 
 /* The marked pixels of a W by H wall with glass at `panes`, as [x, y]. */
 function marked(panes, joined) {
@@ -16,7 +16,7 @@ function marked(panes, joined) {
   panes.forEach(([x, y], k) => { d.set(WINDOW_COLOURS[k % WINDOW_COLOURS.length], (y * W + x) * 4); });
   markPanes(d, W, joined);
   const out = [];
-  for (let i = 0; i < W * H; i++) if (d[i * 4 + 3] === MARK) out.push([i % W, Math.floor(i / W)]);
+  for (let i = 0; i < W * H; i++) if (d[i * 4 + 3] < 255) out.push([i % W, Math.floor(i / W)]);
   return out;
 }
 
@@ -25,6 +25,21 @@ test("glass is marked as a window, lone dots of it only where they count", () =>
   assert.deepEqual(marked([...pane, dot]), [...pane, dot]);
   assert.deepEqual(marked([...pane, dot], true), pane);
   assert.deepEqual(marked([[5, 0], [0, 1]], true), [], "the ends of two rows are not beside each other");
+});
+
+test("each window has a number of its own, all over it, and a wall of glass one to each room", () => {
+  const w = 24, d = new Uint8ClampedArray(w * 12 * 4).fill(255), glass = (x, y) => d.set(WINDOW_COLOURS[(x + y) % 2], (y * w + x) * 4);
+  const cells = (x0, y0, wide, tall) => Array.from({ length: wide * tall }, (_, i) => [x0 + i % wide, y0 + Math.floor(i / wide)]);
+  const [a, b, wall] = [cells(0, 1, 2, 4), cells(4, 1, 2, 4), cells(8, 0, 16, 10)];
+  [...a, ...b, ...wall].forEach(([x, y]) => glass(x, y));
+  markPanes(d, w);
+  const ids = (list) => new Set(list.map(([x, y]) => d[(y * w + x) * 4 + 3]));
+  assert.equal(ids(a).size, 1);
+  assert.equal(ids(b).size, 1);
+  assert.equal(ids([...a, ...b]).size, 2);
+  assert.equal(ids(wall).size, 8);
+  assert.ok([...ids(wall)].every((v) => v >= WINDOW_FIRST && v < WINDOW_FIRST + WINDOW_IDS));
+  assert.ok(WINDOW_FIRST > 127 && WINDOW_FIRST + WINDOW_IDS < 250, "opaque to the sprite shader, and clear of 255");
 });
 
 test("the cells whose windows are marked are the factories' buildings, in every colour", () => {

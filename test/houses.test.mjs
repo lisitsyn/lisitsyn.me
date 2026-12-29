@@ -4,7 +4,7 @@ import { zoomOf } from "../assets/js/page/vehiclewindow.js";
 import { markPanes } from "../assets/js/render/citylights.js";
 import { HOUSE_MODELS } from "../assets/js/render/housemodels.js";
 import { HOUSES, HOUSE_IDS, HOUSE_NAMES, HOUSE_OF_SPRITE, houseFaces, housePicture, houseViewMethods } from "../assets/js/render/houses.js";
-import { WINDOW_ALPHA } from "../assets/js/render/shaders/citylights.js";
+import { WINDOW_FIRST } from "../assets/js/render/shaders/citylights.js";
 import { stillPicture } from "../assets/js/render/still.js";
 import { TOWN_DATA } from "../assets/js/world/towndata.js";
 import { checkModels, countDrawn, drawWhole, worldOf } from "./helpers.mjs";
@@ -27,7 +27,7 @@ test("each building is whole in its cell, with windows to light at night", () =>
     assert.equal(countDrawn(picture), countDrawn(all), `none of the ${name} (${id}) is cut off`);
     const lit = picture.data.slice();
     markPanes(lit, w);
-    const panes = lit.filter((v, i) => i % 4 === 3 && v === Math.round(WINDOW_ALPHA * 255)).length;
+    const panes = lit.filter((v, i) => i % 4 === 3 && v >= WINDOW_FIRST && v < 255).length;
     if (name === "statue" || name === "fountain") assert.equal(panes, 0, name);
     else assert.ok(panes >= 12, `${name}: ${panes}`);
   });

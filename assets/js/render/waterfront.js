@@ -26,7 +26,7 @@ import { reflectedWorksPicture } from "./works.js";
 const REFLECT_STRETCH = 0.7, REFLECT_FADE = 0.7;
 /* At night, WINDOW_REFLECT_LIT of the windows' reflections are lit, in
  * rooms WINDOW_REFLECT_ROOM pixels square, as the buildings' (the
- * composite shader's roomsLit()): glowing (REFLECT_GLOW_ALPHA). */
+ * sprite shader has them): glowing (REFLECT_GLOW_ALPHA). */
 const WINDOW_REFLECT_LIT = 0.55, WINDOW_REFLECT_ROOM = 2;
 const SHEET_W = 1024, GAP = 1;
 

@@ -33,11 +33,12 @@ import { LIVE_SIZE, glMeshes, layOutPoses } from "./meshes.js";
 import { LIVE } from "../vehicles/poses.js";
 import { mipLevels } from "./gpu.js";
 import { cpu, mark, now as profileNow } from "./profile.js";
-import { EFFECT_REFLECTIONS, SHOW_SHIPS, effectsOn, isOn } from "../page/settings.js";
+import { EFFECT_REFLECTIONS, MODE_NIGHT, SHOW_SHIPS, effectsOn, isOn } from "../page/settings.js";
 import { lightNow, roomsLitNow } from "../page/daylight.js";
 import { GLOW, MARK, MARK_TEST, OVER_ALL, SHADOW, STANDING } from "./shaders/common.js";
 import { CASCADES, FFT_SHADER, LOOP_SECONDS, SPECTRUM_SHADER, WAVE_STEPS, initialSpectra } from "./shaders/waves.js";
 import { DEPTH_TILES, REFLECT_BLUR, REFLECT_WOBBLE, SEA_SHADER } from "./shaders/sea.js";
+import { GLOW_COLUMNS_SHADER, GLOW_ROWS_SHADER } from "./shaders/citylights.js";
 import { COMPOSITE_SHADER, GRASS_SHADER, SMOOTH_VEHICLE_SHADER, UPSCALE_SHADER } from "./shaders/land.js";
 import { ORDER_BASE, SPRITE_FIELDS, SPRITE_SHADER, SPRITE_VERTEX_SHADER } from "./shaders/sprites.js";
 import { AIRCRAFT_SHADER, BALL_FIELDS, BALL_SHADER, BALL_VERTEX_SHADER, PLANE_VERTEX_SHADER, REFLECTION_SHADER, VEHICLE_FIELDS, VEHICLE_SHADER, VEHICLE_VERTEX_SHADER } from "./shaders/vehicles.js";
@@ -345,7 +346,7 @@ function target(gl, unit, n, format, filter) {
 const UNIT_GROUND = 0, UNIT_DEPTH = 1, UNIT_WAVES = 2, UNIT_WAVES_NEXT = UNIT_WAVES + CASCADES.length;
 const UNIT_FFT = UNIT_WAVES_NEXT + CASCADES.length, UNIT_SEA = UNIT_FFT + 1, UNIT_REFLECT = UNIT_SEA + 1, UNIT_SHADED = UNIT_REFLECT + 1, UNIT_ATLAS = UNIT_SHADED + 1;
 const UNIT_COAST_ROWS = UNIT_ATLAS + 8, UNIT_COAST = UNIT_COAST_ROWS + 1, UNIT_CLOUDS = UNIT_COAST + 1, UNIT_HEIGHT = UNIT_CLOUDS + 3, UNIT_TREES = UNIT_HEIGHT + 1, UNIT_LAND = UNIT_TREES + 1;
-const UNIT_ORDER = UNIT_LAND + 1, UNIT_VEHICLES = UNIT_ORDER + 1, UNIT_VEHICLE_LAYER = UNIT_VEHICLES + 1, UNIT_REFLECT_PACK = UNIT_VEHICLE_LAYER + 1, UNIT_WAKES = UNIT_REFLECT_PACK + 1;
+const UNIT_ORDER = UNIT_LAND + 1, UNIT_VEHICLES = UNIT_ORDER + 1, UNIT_VEHICLE_LAYER = UNIT_VEHICLES + 1, UNIT_REFLECT_PACK = UNIT_VEHICLE_LAYER + 1, UNIT_WAKES = UNIT_REFLECT_PACK + 1, UNIT_GLOW = UNIT_WAKES + 1;
 
 /* A WebGL 2 canvas that draws the ground with the sea on it, or null
  * without WebGL 2 on a GPU (drawsInSoftware()) or float render targets
@@ -366,10 +367,10 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     vehicle: [VEHICLE_SHADER, VEHICLE_VERTEX_SHADER, instanced], reflect: [REFLECTION_SHADER, VEHICLE_VERTEX_SHADER, instanced], wake: [WAKE_SHADER, WAKE_VERTEX_SHADER, instanced],
     ball: [BALL_SHADER, BALL_VERTEX_SHADER, ["aPos", "aBall", "aTint"]], smooth: [SMOOTH_VEHICLE_SHADER, PLANE_VERTEX_SHADER, instanced],
     puff: [PUFF_SHADER, PUFF_VERTEX_SHADER, ["aPos", "aPuff", "aLook"]],
-    coastRows: [coastSources.rows], coastColumns: [coastSources.columns],
+    coastRows: [coastSources.rows], coastColumns: [coastSources.columns], glowRows: [GLOW_ROWS_SHADER], glowColumns: [GLOW_COLUMNS_SHADER],
   });
   if (!made) return null;
-  const { sea, spectrum, fft, composite, upscale, grass, sprite, vehicle, reflect, wake, ball, smooth, puff, coastRows, coastColumns } = made;
+  const { sea, spectrum, fft, composite, upscale, grass, sprite, vehicle, reflect, wake, ball, smooth, puff, coastRows, coastColumns, glowRows, glowColumns } = made;
   /* One triangle covering the whole target. */
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -515,7 +516,13 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   gl.uniform1i(coastRows.u.uGround, UNIT_GROUND);
   gl.useProgram(coastColumns);
   gl.uniform1i(coastColumns.u.uRows, UNIT_COAST_ROWS);
+  gl.useProgram(glowRows);
+  gl.uniform1i(glowRows.u.uGround, UNIT_GROUND);
+  gl.uniform1i(glowRows.u.uOrder, UNIT_ORDER);
+  gl.useProgram(glowColumns);
+  gl.uniform1i(glowColumns.u.uGround, UNIT_COAST_ROWS);
   gl.useProgram(composite);
+  gl.uniform1i(composite.u.uGlow, UNIT_GLOW);
   gl.uniform1i(composite.u.uGround, UNIT_SHADED);
   gl.uniform1i(composite.u.uVehicleLayer, UNIT_VEHICLE_LAYER);
   gl.uniform1i(composite.u.uP3, p3 ? 1 : 0);
@@ -557,7 +564,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     drawnFor = null;
     return held.target;
   }
-  let groundHeld = {}, shadedHeld = {}, rowsHeld = {}, coastHeld = {}, landHeld = {}, vehicleLayerHeld = {}, reflectHeld = {}, wakeHeld = {}, pack = {}, reflectPack = {}, drawnFor = null;
+  let groundHeld = {}, shadedHeld = {}, rowsHeld = {}, coastHeld = {}, landHeld = {}, vehicleLayerHeld = {}, reflectHeld = {}, wakeHeld = {}, glowHeld = {}, pack = {}, reflectPack = {}, drawnFor = null, glowFor = null;
 
   /* The ground into its target: black, then each layer of sprites in
    * every copy of the map in view (`copies`, their origins); then how far
@@ -605,7 +612,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
       });
     });
     gl.bindVertexArray(null);
-    const rows = fullTarget(rowsHeld, UNIT_COAST_ROWS, w, h, gl.R8), coast = fullTarget(coastHeld, UNIT_COAST, w, h, gl.R8);
+    const rows = fullTarget(rowsHeld, UNIT_COAST_ROWS, w, h), coast = fullTarget(coastHeld, UNIT_COAST, w, h, gl.R8);
     mark(gl, "ground coast");
     gl.bindFramebuffer(gl.FRAMEBUFFER, rows.fb);
     gl.useProgram(coastRows);
@@ -623,6 +630,21 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     const mapAt = low.at(copies.origin);
     gl.uniform2f(grass.u.uOrigin, mapAt[0], mapAt[1]);
     gl.uniform1f(grass.u.uScale, 1);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    mark(gl, null);
+  }
+  /* The glow round the lit windows (GLOW_ROWS_SHADER), by way of the
+   * coast's rows, which are done with once the ground is drawn. */
+  function drawGlow(low, rooms) {
+    const rows = fullTarget(rowsHeld, UNIT_COAST_ROWS, low.w, low.h), glow = fullTarget(glowHeld, UNIT_GLOW, low.w, low.h);
+    mark(gl, "window glow");
+    gl.viewport(0, 0, low.w, low.h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, rows.fb);
+    gl.useProgram(glowRows);
+    gl.uniform1f(glowRows.u.uRoomsLit, rooms);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, glow.fb);
+    gl.useProgram(glowColumns);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     mark(gl, null);
   }
@@ -791,6 +813,13 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     if (drawnFor !== key) {
       drawGround(copies, scale, low);
       drawnFor = key;
+      glowFor = null;
+    }
+    const rooms = roomsLitNow();
+    if (isOn(MODE_NIGHT) && glowFor !== rooms) {
+      drawGlow(low, rooms);
+      drawnFor = key;
+      glowFor = rooms;
     }
     const loop = (seconds % LOOP_SECONDS) / LOOP_SECONDS;
     const target = lowTarget(Math.ceil(canvas.width / scale), Math.ceil(canvas.height / scale));
@@ -905,7 +934,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     gl.uniform4fv(composite.u.uGroundGrid, low.grid);
     gl.uniform1i(composite.u.uEffects, effects);
     gl.uniform4fv(composite.u.uLight, lightNow());
-    gl.uniform1f(composite.u.uRoomsLit, roomsLitNow());
+    gl.uniform1f(composite.u.uRoomsLit, rooms);
     gl.uniform2f(composite.u.uGroundSize, low.w, low.h);
     setSky(gl, composite, sky);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -978,7 +1007,7 @@ export const WATER_SETUP = {
 };
 export const WATER_GLSL = {
   spectrum: SPECTRUM_SHADER, fft: FFT_SHADER, sea: SEA_SHADER, composite: COMPOSITE_SHADER, upscale: UPSCALE_SHADER,
-  grass: GRASS_SHADER, sprite: SPRITE_SHADER, spriteVertex: SPRITE_VERTEX_SHADER, coast: coastShaders(MARK_TEST),
+  grass: GRASS_SHADER, glowRows: GLOW_ROWS_SHADER, glowColumns: GLOW_COLUMNS_SHADER, sprite: SPRITE_SHADER, spriteVertex: SPRITE_VERTEX_SHADER, coast: coastShaders(MARK_TEST),
   vehicle: VEHICLE_SHADER, vehicleVertex: VEHICLE_VERTEX_SHADER, reflection: REFLECTION_SHADER, wake: WAKE_SHADER, wakeVertex: WAKE_VERTEX_SHADER, ball: BALL_SHADER, ballVertex: BALL_VERTEX_SHADER,
   aircraft: AIRCRAFT_SHADER, smoothVehicle: SMOOTH_VEHICLE_SHADER, puff: PUFF_SHADER, puffVertex: PUFF_VERTEX_SHADER,
 };

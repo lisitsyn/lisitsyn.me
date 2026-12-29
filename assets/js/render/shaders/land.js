@@ -13,7 +13,7 @@
  */
 import { EFFECTS_GLSL, GRADE_GLSL, P3_GLSL } from "./screen.js";
 import { EFFECT_TREES, EFFECT_WAVES, MODE_NIGHT } from "../../page/settings.js";
-import { HEADLIGHT_GLSL, WINDOW_ALPHA } from "./citylights.js";
+import { HEADLIGHT_GLSL, WINDOW_ALPHA, WINDOW_LIGHT_GLSL } from "./citylights.js";
 import { BEACH_GLSL, BEACH_REACH, SWASH_GLSL } from "./beach.js";
 import { COVER_GLSL } from "./cover.js";
 import { CLOUD_GLSL, CONE_GLSL } from "./clouds.js";
@@ -55,27 +55,16 @@ const FOREST_SHADE = 0.45, FOREST_CANOPY = 0.5, FOREST_ROOTS = 1.6, FOREST_CROWN
  * by most of the ground. */
 const CONTACT_SHADE = 0.55, CONTACT_REACH = 9, CONTACT_POINTS = 12, CONTACT_FIRST = 5;
 
-/* Lit windows at night (citylights.js): of the rooms, each WINDOW_ROOM
- * sprite pixels square, the share the hour has (uRoomsLit, roomsLitNow()
- * in page/daylight.js), but not alike everywhere: from HOUSE_LEAST to
- * HOUSE_MOST times that by the building, so some are all but dark; and
- * where people work through the night, a share of their own all night
- * (WORKS_LIT in sprites.js). Each is lit in its own colour, from a bulb's
- * (WINDOW_WARM) to a brighter lamp's (WINDOW_PALE), or, WINDOW_COOL_SHARE
- * of them, a screen's or a tube's (WINDOW_COOL), and as brightly,
- * WINDOW_DIM at least; brightened WINDOW_GLOW of the way to as bright as
- * HDR goes. */
-const WINDOW_ROOM = 4, WINDOW_GLOW = 0.5, HOUSE_LEAST = 0.25, HOUSE_MOST = 1.45;
-const WINDOW_WARM = [1, 0.66, 0.32], WINDOW_PALE = [1, 0.87, 0.62], WINDOW_COOL = [0.7, 0.84, 1], WINDOW_COOL_SHARE = 0.08, WINDOW_DIM = 0.4;
+/* Lit windows at night (windowLight() in citylights.js) are brightened
+ * WINDOW_GLOW of the way to as bright as HDR goes. */
+const WINDOW_GLOW = 0.8;
 /* A lit window's reflection in the sea (waterfront.js) at its brightest,
  * linear. */
 const REFLECTED_WINDOW = [0.75, 0.48, 0.18];
-/* And a halo around them: what is within HALO_RINGS rings of
- * HALO_STEP sprite pixels of a lit window, sampled at HALO_POINTS
- * points on each, takes on HALO_LIGHT, the more
- * the nearer and the more of them, as light spilling out of it, fading
- * out softly; in HDR HALO_HDR of the way brighter again. */
-const HALO_RINGS = 3, HALO_STEP = 2.5, HALO_POINTS = 12, HALO_LIGHT = [0.42, 0.28, 0.13], HALO_HDR = 0.8;
+/* The glow round them (GLOW_ROWS_SHADER in citylights.js) on what is
+ * there: HALO_LIGHT of its light on its colour by day, and HALO_HAZE of
+ * it in the air before it; in HDR HALO_HDR of the way brighter again. */
+const HALO_LIGHT = 0.8, HALO_HAZE = 0.08, HALO_HDR = 0.4;
 /* The lamps' and headlights' light (citylights.js) on what is under
  * them: its colour times how much of it falls there, at most. */
 /* How bright the railway lines' lamps light the track, and how much of
@@ -187,7 +176,7 @@ void main() {
  * beaches here, in time with the surf (see the sea shader). */
 export const COMPOSITE_SHADER = glsl`#version 300 es
 precision highp float;
-${glslConsts({ CONTACT_REACH, CONTACT_SHADE, FOREST_SHADE, FOREST_CANOPY, FOREST_ROOTS, FOREST_CROWN, BEACH_REACH, MAX_LIGHT, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_DIM, SHADOW_MARK, TEXT_MARK, TREE_LEAN, TREE_PUSH, TREE_SHIMMER, TREE_SWAY, TREE_SWAYS, STANDING_MARK, HOUSE_LEAST, HOUSE_MOST, WINDOW_ALPHA, WINDOW_COOL, WINDOW_COOL_SHARE, WINDOW_DIM, WINDOW_GLOW, WINDOW_PALE, WINDOW_ROOM, WINDOW_WARM, LAMP_LIGHT, HEADLIGHT, HALO_HDR, HALO_LIGHT, HALO_STEP }, { CONTACT_FIRST, CONTACT_POINTS, EFFECT_TREES, EFFECT_WAVES, MODE_NIGHT, HALO_POINTS, HALO_RINGS, ORDER_BASE })}
+${glslConsts({ CONTACT_REACH, CONTACT_SHADE, FOREST_SHADE, FOREST_CANOPY, FOREST_ROOTS, FOREST_CROWN, BEACH_REACH, MAX_LIGHT, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_DIM, SHADOW_MARK, TEXT_MARK, TREE_LEAN, TREE_PUSH, TREE_SHIMMER, TREE_SWAY, TREE_SWAYS, STANDING_MARK, WINDOW_ALPHA, WINDOW_GLOW, LAMP_LIGHT, HEADLIGHT, HALO_HAZE, HALO_HDR, HALO_LIGHT }, { CONTACT_FIRST, CONTACT_POINTS, EFFECT_TREES, EFFECT_WAVES, MODE_NIGHT, ORDER_BASE })}
 uniform sampler2D uGround;
 uniform sampler2D uVehicleLayer;
 uniform vec2 uLowGrid;
@@ -270,42 +259,8 @@ float contactShade(vec2 xy, vec3 g) {
   return min(sum / total * 1.4, 1.0);
 }
 uniform float uRoomsLit;
-float roomRandom(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-/* The random number that decides whether the room at sprite pixel 'at'
- * is lit: whether it is below roomsLit(). */
-float roomPick(vec2 at) { return roomRandom(floor(at / WINDOW_ROOM)); }
-/* The share of the rooms lit in the building at canvas point xy, sprite
- * pixel 'at'. The building is known by its tile: the order it was drawn
- * in has x + y (the sprite shader), and y - x, odd where that is, is the
- * one whose tile's middle, 32 sprite pixels across from the next, is
- * nearest. */
-float roomsLit(vec2 xy, vec2 at) {
-  vec4 o = texture(uOrder, groundUV(xy));
-  if (o.b > 0.0) return o.b;
-  float sum = floor(o.r * 255.0 + 0.5) * 256.0 + floor(o.g * 255.0 + 0.5);
-  float across = sum + 2.0 * floor((at.x / 32.0 - sum) * 0.5 + 0.5);
-  return uRoomsLit * mix(HOUSE_LEAST, HOUSE_MOST, roomRandom(vec2(sum, across)));
-}
-/* How much lit windows near canvas point xy (ground point 'at') light
- * it, 0 to about 1: HALO_POINTS points on each ring around it, each ring
- * turned from the last, so they do not line up into streaks, a lit
- * window at one counting the more the nearer it is, falling off as the
- * square of how far out it is. */
-float windowHalo(vec2 xy, vec2 at) {
-  float sum = 0.0, total = 0.0;
-  for (int k = 1; k <= HALO_RINGS; k++) {
-    float r = float(k) * HALO_STEP, near = 1.0 - r / (float(HALO_RINGS) * HALO_STEP + HALO_STEP);
-    near *= near;
-    for (int d = 0; d < HALO_POINTS; d++) {
-      float a = (float(d) + float(k) / float(HALO_RINGS)) * 6.2831853 / float(HALO_POINTS);
-      vec2 o = floor(vec2(cos(a), sin(a)) * r + 0.5);
-      float mark = texture(uGround, groundUV(xy + o * uSeaScale)).a;
-      if (abs(mark - WINDOW_ALPHA) < 0.02 && roomPick(at + o) < roomsLit(xy + o * uSeaScale, at + o)) sum += near;
-      total += near;
-    }
-  }
-  return sum / total * 2.0;
-}
+uniform sampler2D uGlow;
+${WINDOW_LIGHT_GLSL}
 ${NIGHT_LIT_GLSL}
 void main() {
   /* The middle of the canvas pixels this pixel covers, rows down. */
@@ -378,18 +333,13 @@ void main() {
     }
   }
   vec4 ground = texture(uGround, groundUV(src));
-  /* A window (markWindows() in citylights.js): at night, in the rooms
-   * that are lit (roomsLit()), a light of its own colour, shaded as
-   * the glass was, a little brighter than white in HDR, and left as it
-   * is by the night (UPSCALE_SHADER). */
+  /* A window (markWindows() in citylights.js): at night, if it is lit,
+   * its light, brighter than white in HDR, and left as it is by the
+   * night (UPSCALE_SHADER). */
   if (abs(ground.a - WINDOW_ALPHA) < 0.02) {
-    float pick = roomPick(at);
-    if (effect(MODE_NIGHT) && pick < roomsLit(src, at)) {
-      float glass = dot(ground.rgb, vec3(0.3, 0.3, 0.4));
-      float kind = fract(pick * 263.0);
-      vec3 light = kind < WINDOW_COOL_SHARE ? WINDOW_COOL : mix(WINDOW_WARM, WINDOW_PALE, kind);
-      light *= (0.75 + 0.6 * glass) * mix(WINDOW_DIM, 1.0, fract(pick * 97.0));
-      fragColor = vec4(p3Encode(p3Linear(toDisplay(min(light, 1.0), uP3)) * (1.0 + uHdrBoost * WINDOW_GLOW)), TEXT_MARK);
+    vec3 light = effect(MODE_NIGHT) ? windowLight(ground.rgb, texture(uOrder, groundUV(src)), uRoomsLit) : vec3(0.0);
+    if (light.r > 0.0) {
+      fragColor = vec4(p3Encode(p3Linear(toDisplay(light, uP3)) * (1.0 + uHdrBoost * WINDOW_GLOW)), TEXT_MARK);
       return;
     }
     ground.a = 1.0;
@@ -423,11 +373,14 @@ void main() {
   shown = (ground.a < 0.995 ? hdrBoost(shown) : shown) * (1.0 - dim);
   if (lightsOn()) {
     if (!gKnown) g = groundPoint(at);
-    /* With the lit windows' halo spilling over it, brighter in HDR. The
+    /* With the lit windows' glow on it, brighter in HDR. The
      * grass of the houses' gardens is not marked as grass: it is what is
      * green. */
     vec3 lit = p3Linear(nightLit(shown, g, !standing(src), !standing(src) && ground.a > 0.999 && ground.g < max(ground.r, ground.b) + 0.02));
-    if (effect(MODE_NIGHT)) lit += HALO_LIGHT * windowHalo(xy, at) * (1.0 + uHdrBoost * HALO_HDR);
+    if (effect(MODE_NIGHT)) {
+      vec3 glow = texture(uGlow, groundUV(xy)).rgb;
+      lit += glow * glow * (HALO_LIGHT * p3Linear(shown) + HALO_HAZE) * (1.0 + uHdrBoost * HALO_HDR);
+    }
     fragColor = vec4(p3Encode(lit), TEXT_MARK);
     return;
   }

@@ -20,7 +20,7 @@ import { HDR_BOOST, HDR_FORMAT, hdrAvailable, hdrCanvas, hdrDevice, hdrWanted, o
 import { ATLAS_RAIL } from "../world/map.js";
 import { rigUniform } from "../world/oilrigs.js";
 import { WATER_GLSL, WATER_SETUP } from "./water.js";
-import { effectsOn } from "../page/settings.js";
+import { MODE_NIGHT, effectsOn, isOn } from "../page/settings.js";
 import { lightNow, roomsLitNow } from "../page/daylight.js";
 import { GLOW } from "./shaders/common.js";
 import { LIVE_SIZE, MESH_FIELDS, MESH_INSTANCE_FIELDS, MESH_NAMES, RAMPS, meshVertices } from "./meshes.js";
@@ -128,6 +128,8 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
     gpuProgram(gpu, G.puff, G.puffVertex, [CANVAS_FORMAT], { blend: PREMULTIPLIED, attributes: ["aPos", "aPuff", "aLook"], vertexBuffers: puffBuffers }),
     gpuProgram(gpu, MESH_SHADER, MESH_VERTEX_SHADER, ["rgba8unorm"], { attributes: MESH_NAMES, vertexBuffers: meshBuffers, depth: DEPTH_FORMAT }),
     gpuProgram(gpu, G.wake, G.wakeVertex, ["rgba16float"], { blend: ADDED, ...vehicleOptions }),
+    gpuProgram(gpu, G.glowRows, null, ["rgba8unorm"]),
+    gpuProgram(gpu, G.glowColumns, null, ["rgba8unorm"]),
   ]).then((p) => {
     if (p.some((x) => !x)) return null;
     return build(p);
@@ -136,7 +138,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
   function build(p) {
     const sprite = p[0], coastRows = p[1], coastColumns = p[2], grass = p[3], spectrum = p[4], fft = p[5], fftLast = p[6];
     const sea = p[7], composite = p[8], shape = p[9], light = p[10], cloudDraw = p[11], upscale = p[12], vehicle = p[13];
-    const reflect = p[14], ballUp = p[15], ballDown = p[16], aircraft = p[17], smooth = p[18], puff = p[19], mesh = p[20], wake = p[21];
+    const reflect = p[14], ballUp = p[15], ballDown = p[16], aircraft = p[17], smooth = p[18], puff = p[19], mesh = p[20], wake = p[21], glowRows = p[22], glowColumns = p[23];
     ballUp.set("uReflected", 0);
     ballDown.set("uReflected", 1);
     const skies = gpuCloudKeys(gpu, mipmaps, shape, light);
@@ -202,7 +204,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
       drawnFor = null;
       return held[name];
     }
-    let drawnFor = null, noReflection = gpuTexture(gpu, 1, 1, "rgba8unorm", "linear", "clamp");
+    let drawnFor = null, glowFor = null, noReflection = gpuTexture(gpu, 1, 1, "rgba8unorm", "linear", "clamp");
     /* Images and models stacked for the GPU (see packVehicles() in water.js) and
      * instances, the vehicles' and the reflections': made anew as they
      * grow. */
@@ -324,6 +326,13 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
         .draw(encoder, [shaded.target], [BLACK], { uGround: g, uCoast: coast, uHeight: heightTex, uOrder: order });
     }
 
+    /* The glow round the lit windows (GLOW_ROWS_SHADER in shaders/citylights.js). */
+    function drawGlow(encoder, low, rooms) {
+      const rows = sized("glowRows", low.w, low.h, "rgba8unorm", "nearest"), glow = sized("glow", low.w, low.h, "rgba8unorm", "nearest");
+      glowRows.set("uRoomsLit", rooms).draw(encoder, [rows.target], [CLEAR], { uGround: held.ground, uOrder: held.order });
+      glowColumns.draw(encoder, [glow.target], [CLEAR], { uGround: rows });
+    }
+
     function setSky(prog, sky) {
       const trails = sky && sky.trails, pushes = sky && sky.pushes;
       prog.set("uTrailCount", trails ? trails.count : 0);
@@ -397,11 +406,18 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
       smooth.set("uEffects", effects);
       const light = lightNow();
       for (const p of [composite, cloudDraw, upscale, aircraft, smooth, puff]) p.set("uLight", ...light);
-      composite.set("uRoomsLit", roomsLitNow());
+      const rooms = roomsLitNow();
+      composite.set("uRoomsLit", rooms);
       const key = [width, height, scale, low.anchor[0], low.anchor[1], effects].join();
       if (drawnFor !== key) {
         drawGround(encoder, low, copies, origin);
         drawnFor = key;
+        glowFor = null;
+      }
+      if (isOn(MODE_NIGHT) && glowFor !== rooms) {
+        drawGlow(encoder, low, rooms);
+        drawnFor = key;
+        glowFor = rooms;
       }
       const loop = (seconds % LOOP_SECONDS) / LOOP_SECONDS, t = loop * WAVE_STEPS, step = Math.floor(t);
       const slots = wavesAt(encoder, step, (step + 1) % WAVE_STEPS);
@@ -466,7 +482,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
         .set("uGroundGrid", low.grid).set("uGroundSize", low.w, low.h);
       setSky(composite, skyData);
       composite.draw(encoder, [land.target], [CLEAR],
-        { uClouds: keys.now, uCloudsNext: keys.next, uHeight: heightTex, uTrees: held.trees, uGround: held.shaded, uVehicleLayer: layer, uOrder: held.order });
+        { uClouds: keys.now, uCloudsNext: keys.next, uHeight: heightTex, uTrees: held.trees, uGround: held.shaded, uVehicleLayer: layer, uOrder: held.order, uGlow: held.glow || noReflection });
       upscale.set("uSize", width, height).set("uSeaSize", lw, lh).set("uSeaScale", scale).set("uLowGrid", phase[0], phase[1]).set("zTargetHeight", height);
       setSky(upscale, skyData);
       const screen = ground.ctx.getCurrentTexture().createView();

@@ -6,8 +6,8 @@
  *
  * Windows are the glass of the OpenGFX buildings, the blue-greys of
  * WINDOW_COLOURS. markWindows() gives those pixels of the buildings'
- * sprites alpha WINDOW_ALPHA in the copy of the town atlas the GPU draws
- * the ground from, and markFactoryWindows(), markAirportWindows()
+ * sprites their window's number as their alpha (markPanes()) in the copy
+ * of the town atlas the GPU draws the ground from, and markFactoryWindows(), markAirportWindows()
  * and markStationWindows() those in theirs; the sprite and grass shaders keep it, and the
  * composite shader (shaders/land.js) lights some of them at night. The
  * canvas drawn without a GPU has no lit windows.
@@ -37,21 +37,21 @@ import { STATION_BUILDINGS } from "../world/rails.js";
 import { RIG_BEACON, RIG_FLARE, RIG_HELIDECK, RIG_SPRITES, rigTiles } from "../world/oilrigs.js";
 import { POWER_BEACONS, POWER_TILE, powerBuildingSprite } from "../world/power.js";
 import { REFINERY_BEACONS, REFINERY_LAMPS, REFINERY_OFFICES, REFINERY_TILE, refineryPart } from "../world/refineries.js";
-import { WINDOW_ALPHA } from "./shaders/citylights.js";
+import { WINDOW_FIRST, WINDOW_IDS } from "./shaders/citylights.js";
 
 /* OpenGFX palette entries 128-133: window glass. */
 export const WINDOW_COLOURS = [[36, 40, 68], [48, 52, 84], [64, 64, 100], [80, 80, 116], [100, 100, 136], [132, 132, 164]];
 const LAMP_HEIGHT = 7, LAMP_SPOT = [2, 2];
 export const LAMP_COLOURS = [[255, 240, 190], [255, 176, 64]];
 
-/* As the composite shader's roomPick(): a number from 0 to 1 for room (x, y). */
+/* A number from 0 to 1 for room (x, y). */
 function roomPick(x, y) {
   const v = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
   return v - Math.floor(v);
 }
 
 /* A copy of the town atlas with the window pixels of the buildings'
- * sprites (town.sprites of town.houses) at alpha WINDOW_ALPHA. */
+ * sprites (town.sprites of town.houses) marked (markPanes()). */
 export function markWindows(atlas, town) {
   const buildings = {};
   town.houses.forEach((h) => { h.tiles.forEach((t) => { if (t[1] >= 0) buildings[t[1]] = true; }); });
@@ -94,19 +94,38 @@ function markCells(atlas, cells, mark) {
   return c;
 }
 
-/* Give the opaque pixels of WINDOW_COLOURS in d, RGBA, w wide, alpha
- * WINDOW_ALPHA; with `joined`, only those with another beside, above or
- * below them. */
+/* Give the opaque pixels of WINDOW_COLOURS in d, RGBA, w wide, their
+ * window's number, from WINDOW_FIRST, as alpha; with `joined`, only those
+ * with another beside, above or below them. Glass that touches is one
+ * window, or, where it is larger than PANE_MOST, one to each PANE_ROOM. */
+const PANE_MOST = [6, 8], PANE_ROOM = [4, 5];
 export function markPanes(d, w, joined = false) {
-  const key = {}, mark = Math.round(WINDOW_ALPHA * 255), panes = [];
+  const key = {}, seen = new Uint8Array(d.length / 4);
+  let count = 0;
   WINDOW_COLOURS.forEach((c) => { key[(c[0] << 16) | (c[1] << 8) | c[2]] = true; });
-  function pane(p) { return p >= 0 && p < d.length && d[p + 3] === 255 && !!key[(d[p] << 16) | (d[p + 1] << 8) | d[p + 2]]; }
-  for (let p = 0; p < d.length; p += 4) {
-    if (!pane(p)) continue;
-    const x = p / 4 % w;
-    if (!joined || (x > 0 && pane(p - 4)) || (x < w - 1 && pane(p + 4)) || pane(p - w * 4) || pane(p + w * 4)) panes.push(p);
+  function pane(p) { return d[p * 4 + 3] === 255 && !!key[(d[p * 4] << 16) | (d[p * 4 + 1] << 8) | d[p * 4 + 2]]; }
+  const glass = Array.from(seen, (_, p) => pane(p));
+  for (let start = 0; start < glass.length; start++) {
+    if (!glass[start] || seen[start]) continue;
+    const panes = [start];
+    seen[start] = 1;
+    for (let i = 0; i < panes.length; i++) {
+      const p = panes[i], x = p % w;
+      [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, p - w, p + w].forEach((q) => {
+        if (!glass[q] || seen[q]) return;
+        seen[q] = 1;
+        panes.push(q);
+      });
+    }
+    if (joined && panes.length === 1) continue;
+    const xs = panes.map((p) => p % w), left = Math.min(...xs), top = Math.floor(start / w), low = Math.floor(Math.max(...panes) / w);
+    const whole = Math.max(...xs) - left < PANE_MOST[0] && low - top < PANE_MOST[1], rooms = new Map();
+    panes.forEach((p, i) => {
+      const room = whole ? 0 : Math.floor((xs[i] - left) / PANE_ROOM[0]) * 1000 + Math.floor((Math.floor(p / w) - top) / PANE_ROOM[1]);
+      if (!rooms.has(room)) rooms.set(room, count++);
+      d[p * 4 + 3] = WINDOW_FIRST + rooms.get(room) % WINDOW_IDS;
+    });
   }
-  panes.forEach((p) => { d[p + 3] = mark; });
 }
 
 /* The railway stations' lamps, as townLamps(): one on each tile of the

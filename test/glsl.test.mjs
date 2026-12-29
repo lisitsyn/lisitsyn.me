@@ -17,7 +17,7 @@ test("the shaders the WebGPU renderer draws with translate to WGSL", () => {
   const pairs = [
     ["sea", G.sea], ["composite", G.composite], ["upscale", G.upscale, null, { flipY: true }], ["grass", G.grass],
     ["vehicle", G.vehicle, G.vehicleVertex, vehicleAttributes], ["reflection", G.reflection, G.vehicleVertex, vehicleAttributes],
-    ["wakes", G.wake, G.wakeVertex, vehicleAttributes],
+    ["window glow along rows", G.glowRows], ["and columns", G.glowColumns], ["wakes", G.wake, G.wakeVertex, vehicleAttributes],
     ["aircraft", G.aircraft, G.vehicleVertex, vehicleAttributes],
     ["smooth vehicles", G.smoothVehicle, G.vehicleVertex, { ...vehicleAttributes, flipY: true }],
     ["meshes", MESH_SHADER, MESH_VERTEX_SHADER, { attributes: MESH_NAMES }],

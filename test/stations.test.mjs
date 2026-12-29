@@ -5,7 +5,7 @@ import { STATION_MODELS } from "../assets/js/render/stationmodels.js";
 import { STATIONS, stationPart, stationPicture, stationViewMethods } from "../assets/js/render/stations.js";
 import { stillPicture } from "../assets/js/render/still.js";
 import { markPanes } from "../assets/js/render/citylights.js";
-import { WINDOW_ALPHA } from "../assets/js/render/shaders/citylights.js";
+import { WINDOW_FIRST } from "../assets/js/render/shaders/citylights.js";
 import { ATLAS_AIRPORT, ATLAS_FACTORY, ATLAS_STOPS } from "../assets/js/world/map.js";
 import { DOCK_CELLS } from "../assets/js/world/ports.js";
 import { PLATFORM_LENGTH, STATION_CELLS } from "../assets/js/world/rails.js";
@@ -43,7 +43,7 @@ test("the railway stations' buildings have windows to light at night, the platfo
   const lit = (id) => {
     const { data, width } = stationPicture(id), copy = data.slice();
     markPanes(copy, width);
-    return copy.filter((v, i) => i % 4 === 3 && v === Math.round(WINDOW_ALPHA * 255)).length;
+    return copy.filter((v, i) => i % 4 === 3 && v >= WINDOW_FIRST && v < 255).length;
   };
   [1073, 1074].forEach((id) => { assert.ok(lit(id) >= 12, `${id}: ${lit(id)}`); });
   [1069, 1070, 1071, 1072].forEach((id) => { assert.equal(lit(id), 0, `${id}`); });
