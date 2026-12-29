@@ -32,10 +32,11 @@ export function tileSprites(w) {
       start[x + y * w.size] = parents.length;
       parents.push(...w.stationFrontSprites(x, y));
       parents.push(...w.stationRearSprites(x, y, sz[1]));
+      /* Before the airport's and the factories', as those at the front edge of a stop are behind them. */
+      parents.push(...w.stopSprites(x, y, sz[1]));
       parents.push(...w.airportSprites(x, y, sz[1]));
       parents.push(...w.heliportSprites(x, y, sz[1]));
       parents.push(...w.factorySprites(x, y, sz[1]));
-      parents.push(...w.stopSprites(x, y, sz[1]));
       parents.push(...w.dockSprites(x, y, sz[1]));
       parents.push(...w.rigSprites(x, y));
       parents.push(...w.rollSprites(x, y));

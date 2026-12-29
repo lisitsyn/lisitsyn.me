@@ -15,10 +15,13 @@ import { ATLAS_STOPS, SLOPE_FLAT, atlasSprite, tileHash } from "./map.js";
 
 export const stopMethods = {};
 
-/* Atlas cells [x, y, w, h, xoffs, yoffs] by sprite number; the
- * drive-through stops' SPR_ROADSTOP_BASE + i as 3000 + i. Printed by
- * tools/build_opengfx_stops.py. */
-export const STOP_SPRITES = {"2692":[0,0,64,31,-31,0],"2693":[66,0,64,37,-31,-6],"2694":[132,0,64,35,-31,-4],"2695":[198,0,64,40,-31,-9],"2696":[264,0,64,31,-27,-2],"2697":[330,0,64,37,-37,-9],"2698":[396,0,64,35,-55,-22],"2699":[462,0,64,40,-5,-26],"2700":[0,70,64,31,-5,-13],"2701":[66,70,64,37,-31,-6],"2702":[132,70,64,35,-31,-4],"2703":[198,70,64,40,-57,-22],"2704":[264,70,64,31,-57,-13],"2705":[330,70,64,37,-11,-22],"2706":[396,70,64,35,-25,-7],"2707":[462,70,64,40,-31,-9],"2708":[0,140,64,36,-31,-5],"2709":[66,140,64,42,-31,-11],"2710":[132,140,64,40,-31,-9],"2711":[198,140,64,41,-31,-10],"2712":[264,140,64,36,-61,-20],"2713":[330,140,64,42,-7,-29],"2714":[396,140,64,40,-25,-12],"2715":[462,140,64,41,-31,-10],"2716":[0,210,64,36,-5,-18],"2717":[66,210,64,42,-31,-11],"2718":[132,210,64,40,-31,-9],"2719":[198,210,64,41,-57,-23],"2720":[264,210,64,36,-27,-7],"2721":[330,210,64,42,-37,-14],"2722":[396,210,64,40,-55,-27],"2723":[462,210,64,41,-5,-27],"3000":[0,280,64,40,-5,-22],"3001":[66,280,64,40,-31,-9],"3002":[132,280,64,35,-31,-4],"3003":[198,280,64,35,-57,-17],"3004":[264,280,64,40,-5,-22],"3005":[330,280,64,40,-31,-9],"3006":[396,280,64,40,-31,-9],"3007":[462,280,64,40,-57,-22]};
+/* The bay stops' grounds' atlas cells [x, y, w, h, xoffs, yoffs] by sprite
+ * number, as tools/build_opengfx_stops.py prints them. */
+const STOP_GROUNDS = {"2692":[0,0,64,31,-31,0],"2693":[66,0,64,37,-31,-6],"2694":[132,0,64,35,-31,-4],"2695":[198,0,64,40,-31,-9],"2708":[0,140,64,36,-31,-5],"2709":[66,140,64,42,-31,-11],"2710":[132,140,64,40,-31,-9],"2711":[198,140,64,41,-31,-10]};
+/* The parts' by the number of the OpenGFX sprite each model is drawn over
+ * (render/stations.js), all of its picture, offset from its tile's north
+ * corner; the drive-through stops' SPR_ROADSTOP_BASE + i as 3000 + i. */
+export const STOP_CELLS = {"2696":[264,0,24,14,-26,0],"2697":[330,0,24,14,4,0],"2698":[396,0,24,14,4,15],"2699":[462,0,24,14,-26,15],"2700":[0,70,29,22,-27,7],"2701":[66,70,28,20,-27,-4],"2702":[132,70,29,24,0,-8],"2703":[198,70,28,24,1,6],"2704":[264,70,28,24,1,6],"2705":[330,70,29,22,-27,7],"2706":[396,70,28,20,-27,-4],"2707":[462,70,29,24,0,-8],"2712":[264,140,28,27,4,1],"2713":[330,140,27,18,-24,13],"2714":[396,140,28,18,-30,-2],"2715":[462,140,27,27,-1,-13],"2716":[0,210,38,31,-33,0],"2717":[66,210,35,32,-29,-14],"2718":[132,210,38,27,-3,-10],"2719":[198,210,35,28,-4,3],"2720":[264,210,28,18,-26,-4],"2721":[330,210,27,19,5,-3],"2722":[396,210,28,19,0,12],"2723":[462,210,27,18,-30,11],"3000":[0,280,29,22,-27,7],"3001":[66,280,29,24,0,-8],"3002":[132,280,28,20,-27,-4],"3003":[198,280,28,24,1,6]};
 
 /* The kinds of stop, as stopTile holds them: a bay stop is its kind plus
  * the way into it, an index into ROAD_DIRS (towns.js: north-west,
@@ -128,13 +131,13 @@ stopMethods.generateBusStops = function () {
   });
 };
 
-function stopSprite(id, wx, wy, z) { return atlasSprite(ATLAS_STOPS, STOP_SPRITES[id], wx, wy, z * 8); }
+const stopSprite = (cell, x, y, z) => atlasSprite(ATLAS_STOPS, cell, x * 16, y * 16, z * 8);
 
 /* A bay stop's ground, or null: a drive-through stop is on the road. */
 stopMethods.stopGroundSprite = function (x, y, z) {
   const k = this.stopTile ? this.stopTile[x + y * this.size] : -1;
   if (k < 0 || k >= BUS_THROUGH) return null;
-  return stopSprite(BAYS[k - k % 4][diagDir(k % 4)].ground, x * 16, y * 16, z);
+  return stopSprite(STOP_GROUNDS[BAYS[k - k % 4][diagDir(k % 4)].ground], x, y, z);
 };
 
 /* The parts of the stop on tile k: [dx, dy, sx, sy, sprite] each. */
@@ -160,11 +163,17 @@ stopMethods.stopSprites = function (x, y, z) {
     const k = w.stopTile[sx + sy * w.size];
     if (k < 0) return;
     stopParts(k).forEach((p) => {
-      if (partSide(p) === side) out.push(stopSprite(p[4], sx * 16 + p[0], sy * 16 + p[1], sz));
+      if (partSide(p) === side) out.push(stopSprite(STOP_CELLS[p[4]], sx, sy, sz));
     });
   }
   if (this.isInner(x, y - 1)) add(x, y - 1, 2, this.slope(x, y - 1)[1]);
   if (this.isInner(x - 1, y)) add(x - 1, y, 1, this.slope(x - 1, y)[1]);
   add(x, y, 0, z);
   return out;
+};
+
+/* All the parts of the stop on tile (x, y), as { id, e }: its sprite's number and the sprite. */
+stopMethods.stopPartsAt = function (x, y) {
+  const z = this.slope(x, y)[1];
+  return stopParts(this.stopTile[x + y * this.size]).map(([, , , , id]) => ({ id, e: stopSprite(STOP_CELLS[id], x, y, z) }));
 };

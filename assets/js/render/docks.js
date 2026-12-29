@@ -10,10 +10,10 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_TOWN, DIAG } from "../world/map.js";
+import { DIAG } from "../world/map.js";
 import { DOCK_CELLS, docksOf } from "../world/ports.js";
 import { DOCK_MODELS } from "./dockmodels.js";
-import { mirroredPicture, movedFaces, stillPicture } from "./still.js";
+import { houseCovers, mirroredPicture, movedFaces, pixelOn, stillPicture, withPictures } from "./still.js";
 
 export const dockViewMethods = {};
 
@@ -35,19 +35,7 @@ export function mirroredDockPicture(k, tall, squash) {
 }
 
 /* The stops' atlas `image`, with every part of the docks in its cell. */
-export function withDockModels(image) {
-  const c = document.createElement("canvas");
-  c.width = image.width;
-  c.height = image.height;
-  const ctx = c.getContext("2d");
-  ctx.drawImage(image, 0, 0);
-  DOCK_CELLS.forEach(([x, y, w, h], k) => {
-    const img = ctx.createImageData(w, h);
-    img.data.set(dockPicture(k).data);
-    ctx.putImageData(img, x, y);
-  });
-  return c;
-}
+export const withDockModels = (image) => withPictures(image, DOCK_CELLS.map((cell, k) => [cell, dockPicture(k)]));
 
 /* The whole docks, by the way they face (DIAG), as drawModel() takes them,
  * the middle of their two tiles at the origin. */
@@ -59,42 +47,6 @@ export const DOCKS = {
     return [...at(`bed${d}`, 0, 0), ...at(PARTS[d], 0, 0), ...at(PARTS[4 + (d & 1)], dx * 16, dy * 16)];
   }),
 };
-
-/* Whether a house nearer the viewer than tile (x, y) covers canvas pixel
- * (px, py): one up to HOUSE_REACH tiles in front, as the tallest are. */
-const HOUSE_REACH = 9;
-function houseCovers(view, px, py, x, y) {
-  const w = view.world;
-  for (let j = -HOUSE_REACH; j <= HOUSE_REACH; j++) {
-    for (let i = Math.max(-HOUSE_REACH, 1 - j); i <= HOUSE_REACH; i++) {
-      if (!w.isInner(x + i, y + j)) continue;
-      for (const e of w.houseSprites(x + i, y + j, w.slope(x + i, y + j)[1])) {
-        const [col, row] = pixelOn(view, e, px, py);
-        if (col >= 0 && row >= 0 && col < e[3] && row < e[4] && drawnAt(view.atlases[ATLAS_TOWN], e[1] + col, e[2] + row)) return true;
-      }
-    }
-  }
-  return false;
-}
-
-/* The pixel of sprite `e` (atlasSprite() in world/map.js) at canvas pixel (px, py). */
-function pixelOn(view, e, px, py) {
-  const o = view.originAtScreen(e[5], e[6]);
-  return [Math.floor((px - o[0]) / view.scale - e[5]), Math.floor((py - o[1]) / view.scale - e[6])];
-}
-
-/* Whether pixel (x, y) of `image` is not transparent. */
-let one = null;
-function drawnAt(image, x, y) {
-  if (!one) {
-    const c = document.createElement("canvas");
-    c.width = c.height = 1;
-    one = c.getContext("2d", { willReadFrequently: true });
-  }
-  one.clearRect(0, 0, 1, 1);
-  one.drawImage(image, x, y, 1, 1, 0, 0, 1, 1);
-  return one.getImageData(0, 0, 1, 1).data[3] > 0;
-}
 
 /* The dock at canvas pixel (px, py), not behind a house, as { kind, type },
  * or null. */

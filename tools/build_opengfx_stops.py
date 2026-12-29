@@ -11,10 +11,11 @@ drawn with PALETTE_MODIFIER_COLOUR, so they are recoloured into the
 company colour. So are the docks' (_station_display_datas_dock): the part
 on the sloped shore, SPR_DOCK_SLOPE_NE .. SPR_DOCK_SLOPE_NW, and the pier
 over the water, SPR_DOCK_FLAT_X and SPR_DOCK_FLAT_Y (sprites 2727 to 2732),
-which go after the rest, so the stops keep their places; the page draws
-3D models (models/build_docks.py) over them.
+which go after the rest, so the stops keep their places. The page draws
+3D models over all but the grounds (models/build_stations.py and
+models/build_docks.py), whose cells are its own.
 
-Writes <out_dir>/stops.png and prints the sprite table for stops.js.
+Writes <out_dir>/stops.png and prints the grounds' table for stops.js.
 
 Usage: python3 -I tools/build_opengfx_stops.py <opengfx_dir> <out_dir>
 """
@@ -30,6 +31,7 @@ from build_opengfx_rail import Sprites, blit  # noqa: E402
 from build_opengfx_town import matching_brace, strip_comments  # noqa: E402
 
 BAY = list(range(2692, 2724))
+GROUNDS = [*range(2692, 2696), *range(2708, 2712)]
 DOCK = list(range(2727, 2733))
 # SPR_ROADSTOP_BASE + i, numbered DRIVE_THROUGH + i in the table.
 DRIVE_THROUGH = 3000
@@ -65,7 +67,7 @@ def main(src, out):
     assert_drawable(rows, sprites.palette)
     out.mkdir(parents=True, exist_ok=True)
     write_png(out / "stops.png", COLUMNS * CELL_W, height, rows, sprites.palette)
-    print("STOP_SPRITES =", json.dumps({k: v for k, v in table.items() if k not in DOCK}, separators=(",", ":")))
+    print("STOP_GROUNDS =", json.dumps({k: v for k, v in table.items() if k in GROUNDS}, separators=(",", ":")))
 
 
 if __name__ == "__main__":

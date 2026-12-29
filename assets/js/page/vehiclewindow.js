@@ -14,6 +14,7 @@ import { windowHeight, windowWidth } from "./browser.js";
 import { AIRPORT } from "../render/airport.js";
 import { DOCKS } from "../render/docks.js";
 import { drawModel, modelRadius } from "../render/model.js";
+import { STATIONS } from "../render/stations.js";
 import { WORKS } from "../render/works.js";
 import { AIRCRAFT } from "../vehicles/aircraftmodels.js";
 import { CARS, CAR_NAMES } from "../vehicles/cars.js";
@@ -22,7 +23,7 @@ import { ROAD_VEHICLES } from "../vehicles/roadmodels.js";
 import { SHIPS } from "../vehicles/shipmodels.js";
 import { TRAINS } from "../vehicles/trainmodels.js";
 
-/* By kind of vehicle, and for the airport, the works and docks: the models, and by
+/* By kind of vehicle, and for the airport, the works, docks and stations: the models, and by
  * type (the rows of their sprites) the names OpenTTD gives them, or one for
  * all; the canvas's width and height, 320 CSS pixels wide on screen
  * (main.css), or `wide` where there is room; and the lowest it is seen
@@ -45,10 +46,14 @@ const KINDS = {
   refinery: { set: WORKS.refinery, name: "Oil Refinery", size: [480, 360], wide: 480, lowest: 0 },
   rig: { set: WORKS.rig, name: "Oil Rig", size: [480, 360], wide: 480, lowest: 0 },
   dock: { set: DOCKS, name: "Dock", size: [240, 180], wide: 480, lowest: 0 },
+  busstation: { set: STATIONS.busstation, name: "Bus Station", size: [160, 120], wide: 480, lowest: 0 },
+  truckstation: { set: STATIONS.truckstation, name: "Truck Station", size: [160, 120], wide: 480, lowest: 0 },
+  busstop: { set: STATIONS.busstop, name: "Bus Stop", size: [160, 120], wide: 480, lowest: 0 },
+  railstation: { set: STATIONS.railstation, name: "Railway Station", size: [320, 240], wide: 480, lowest: 0 },
   airport: { set: AIRPORT, name: "City Airport", size: [480, 360], wide: 480, lowest: 0 },
 };
 const ROOM = 3;                      // canvas pixels left free around a model
-const MAX_ZOOM = { train: 2, road: 2, car: 3, cyclist: 4, ship: 2.5, aircraft: 2.5, airport: 1, dock: 2, factory: 2, power: 2, refinery: 2, rig: 2 };
+const MAX_ZOOM = { train: 2, road: 2, car: 3, cyclist: 4, ship: 2.5, aircraft: 2.5, airport: 1, dock: 2, busstation: 2.5, truckstation: 2.5, busstop: 2.5, railstation: 2, factory: 2, power: 2, refinery: 2, rig: 2 };
 const MAP_TILT = Math.PI / 6;        // how high the map is seen from
 const MAX_TILT = Math.PI / 2;        // straight down
 const DRAG_TURN = 0.012;             // radians to a CSS pixel dragged

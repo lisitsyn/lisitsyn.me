@@ -10,7 +10,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_RAIL, SLOPE_FLAT } from "./map.js";
+import { ATLAS_RAIL, SLOPE_FLAT, atlasSprite } from "./map.js";
 import { Heap } from "./heap.js";
 import { ROAD_DIRS } from "./towns.js";
 
@@ -86,19 +86,22 @@ const CROSSING_LAMPS = [
 
 /* station_land.h _station_display_datas_0..3: plain platforms along X and
  * Y, and the same with the station building at the back. Per layout, the
- * sprites behind the track and in front of it as [x, y, sprite]. */
+ * sprites behind the track and in front of it. */
 const STATION_LAYOUTS = [
-  { rear: [0, 0, 1070], front: [0, 11, 1072] },
-  { rear: [0, 0, 1071], front: [11, 0, 1069] },
-  { rear: [0, 0, 1073], front: [0, 11, 1072] },
-  { rear: [0, 0, 1074], front: [11, 0, 1069] },
+  { rear: 1070, front: 1072 },
+  { rear: 1071, front: 1069 },
+  { rear: 1073, front: 1072 },
+  { rear: 1074, front: 1069 },
 ];
 
 /* Atlas cells [x, y, w, h, xoffs, yoffs] by sprite number; printed by
  * tools/build_opengfx_rail.py. */
-const RAIL_SPRITES = {"1011":[0,0,64,31,-31,0],"1012":[64,0,64,31,-31,0],"1013":[128,0,64,31,-31,0],"1014":[192,0,64,31,-31,0],"1015":[256,0,64,31,-31,0],"1016":[320,0,64,31,-31,0],"1017":[384,0,64,31,-31,0],"1035":[448,0,64,31,-31,0],"1036":[0,48,64,31,-31,0],"1031":[64,48,64,39,-31,-8],"1032":[128,48,64,23,-31,0],"1033":[192,48,64,23,-31,0],"1034":[256,48,64,39,-31,-8],"1005":[320,48,40,21,-19,5],"1006":[384,48,40,21,-19,5],"1007":[448,48,40,7,-19,4],"1008":[0,96,40,7,-19,20],"1009":[64,96,12,19,11,6],"1010":[128,96,12,19,-21,6],"1018":[192,96,64,31,-31,0],"1019":[256,96,64,31,-31,0],"1020":[320,96,64,31,-31,0],"1021":[384,96,64,31,-31,0],"1022":[448,96,64,31,-31,0],"1370":[0,144,64,31,-31,0],"1371":[64,144,64,31,-31,0],"1374":[128,144,64,31,-31,0],"1375":[192,144,64,31,-31,0],"1069":[256,144,42,26,-9,-6],"1070":[320,144,42,26,-31,-6],"1071":[384,144,42,26,-9,-6],"1072":[448,144,42,26,-31,-6],"1073":[0,192,42,32,-31,-12],"1074":[64,192,42,32,-9,-12]};
+const RAIL_SPRITES = {"1011":[0,0,64,31,-31,0],"1012":[64,0,64,31,-31,0],"1013":[128,0,64,31,-31,0],"1014":[192,0,64,31,-31,0],"1015":[256,0,64,31,-31,0],"1016":[320,0,64,31,-31,0],"1017":[384,0,64,31,-31,0],"1035":[448,0,64,31,-31,0],"1036":[0,48,64,31,-31,0],"1031":[64,48,64,39,-31,-8],"1032":[128,48,64,23,-31,0],"1033":[192,48,64,23,-31,0],"1034":[256,48,64,39,-31,-8],"1005":[320,48,40,21,-19,5],"1006":[384,48,40,21,-19,5],"1007":[448,48,40,7,-19,4],"1008":[0,96,40,7,-19,20],"1009":[64,96,12,19,11,6],"1010":[128,96,12,19,-21,6],"1018":[192,96,64,31,-31,0],"1019":[256,96,64,31,-31,0],"1020":[320,96,64,31,-31,0],"1021":[384,96,64,31,-31,0],"1022":[448,96,64,31,-31,0],"1370":[0,144,64,31,-31,0],"1371":[64,144,64,31,-31,0],"1374":[128,144,64,31,-31,0],"1375":[192,144,64,31,-31,0]};
+/* The stations' parts', each drawn from its model over its sprite
+ * (render/stations.js), offset from its tile's north corner. */
+export const STATION_CELLS = {"1069":[256,144,42,24,-31,8],"1070":[320,144,42,26,-31,-5],"1071":[384,144,42,26,-9,-5],"1072":[448,144,42,24,-9,8],"1073":[0,192,42,39,-31,-18],"1074":[64,192,42,39,-9,-18]};
 /* The stations' buildings' cells in the atlas, as [x, y, w, h]. */
-export const STATION_BUILDINGS = [1073, 1074].map((id) => RAIL_SPRITES[id].slice(0, 4));
+export const STATION_BUILDINGS = [1073, 1074].map((id) => STATION_CELLS[id].slice(0, 4));
 /* The cells of the level crossings with grass beside them. */
 export const CROSSING_GROUND = [1370, 1371].map((id) => RAIL_SPRITES[id].slice(0, 4));
 /* Electric one-way path signals by offset from SPR_SIGNALS_BASE; also
@@ -718,10 +721,7 @@ railMethods.railGroundSprite = function (x, y, slope, u, v) {
   return this.trackGroundSprite(x, y, slope, u, v);
 };
 
-function stationSprite(x, y, z, part) {
-  const wx = x * 16 + part[0], wy = y * 16 + part[1];
-  return railSprite(part[2], (wy - wx) * 2, wx + wy - z * 8);
-}
+const stationSprite = (x, y, z, id) => atlasSprite(ATLAS_RAIL, STATION_CELLS[id], x * 16, y * 16, z * 8);
 
 /* The platform and building behind the track of a station tile. */
 railMethods.stationRearSprites = function (x, y, z) {
@@ -740,4 +740,10 @@ railMethods.stationFrontSprites = function (x, y) {
     if (gfx >= 0 && gfx % 2 === n[2]) out.push(stationSprite(n[0], n[1], this.tileHeight(n[0], n[1]), STATION_LAYOUTS[gfx].front));
   });
   return out;
+};
+
+/* Both platforms of the station on tile (x, y), as stopPartsAt() in stops.js. */
+railMethods.stationPartsAt = function (x, y) {
+  const { rear, front } = STATION_LAYOUTS[this.station[x + y * this.size]], z = this.tileHeight(x, y);
+  return [rear, front].map((id) => ({ id, e: stationSprite(x, y, z, id) }));
 };

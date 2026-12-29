@@ -6,7 +6,7 @@ import { DOCKS, dockPicture, dockViewMethods, mirroredDockPicture } from "../ass
 import { stillPicture } from "../assets/js/render/still.js";
 import { ATLAS_STOPS, DIAG, atlasSprite } from "../assets/js/world/map.js";
 import { CRANE_TIPS, DOCK_CELLS, LAMP_INSET, PIER_DECK, dockWaterline, portMethods } from "../assets/js/world/ports.js";
-import { STOP_SPRITES } from "../assets/js/world/stops.js";
+import { STOP_CELLS } from "../assets/js/world/stops.js";
 import { checkModels, countDrawn, drawWhole } from "./helpers.mjs";
 
 const PIERS = [4, 5], PARTS = DOCK_CELLS.map((_, k) => k);
@@ -17,7 +17,7 @@ const colour = (pic, col, row) => [...pic.data.subarray((row * pic.width + col) 
 test("the docks' models are low-poly, their faces convex and flat", () => { checkModels(DOCK_MODELS, 0, 1000, "dock"); });
 
 test("each part has a cell of its own in the stops' atlas, with all of its picture", () => {
-  const stops = Object.values(STOP_SPRITES), names = ["shore0", "shore1", "shore2", "shore3", "pierX", "pierY"];
+  const stops = Object.values(STOP_CELLS), names = ["shore0", "shore1", "shore2", "shore3", "pierX", "pierY"];
   DOCK_CELLS.forEach(([x, y, w, h, left, top], k) => {
     assert.ok(x + w <= 528 && y + h <= 420);
     [...DOCK_CELLS.slice(0, k), ...stops].forEach((c) => { assert.ok(x >= c[0] + c[2] || c[0] >= x + w || y >= c[1] + c[3] || c[1] >= y + h); });
