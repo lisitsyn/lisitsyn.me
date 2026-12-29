@@ -18,8 +18,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from openttd_buildings import HEADER, LIGHT, MATERIALS as BUILDINGS, Part  # noqa: E402
-from openttd_look import (clean, make_materials, make_scene, pixel_group, place, triangles, write_models)  # noqa: E402
+from openttd_buildings import HEADER, LIGHT, RISE, MATERIALS as BUILDINGS, Part  # noqa: E402
+from openttd_look import (Model, clean, make_materials, make_scene, pixel_group, place, triangles, write_models)  # noqa: E402
 
 PREFIX = "Stations"
 MATERIALS = {
@@ -41,6 +41,13 @@ MATERIALS = {
     "Tarmac": ("Grey", 1.7, 1.2, 0.0, 1.5),
     "Iron": ("Metal", 2.4, 3.0, 0.0, 0.0),
     "Rust": ("Rust", 0.4, 2.8, 0.0, 0.0),
+    "Post": ("Slate", 2.6, 2.4, 0.0, 0.0),
+    "Case": ("Grey", 0.2, 1.0, 0.0, 0.0),
+    "Case back": ("Slate", 0.0, 1.2, 0.0, 0.0),
+    "Plate red": ("Red", 3.6, 1.2, 0.0, 0.0),
+    # A signal's lamps: the page picks which are lit (signals.js).
+    "Red lamp": ("Red", 0.4, 0.4, 0.0, 0.0), "Red lamp lit": ("Red", 3.8, 0.6, 0.0, 0.0),
+    "Green lamp": ("Dark green", 0.8, 0.4, 0.0, 0.0), "Green lamp lit": ("Company Colour", 6.6, 0.6, 0.0, 0.0),
 }
 
 PLATFORM = 3  # how high the railway's are
@@ -242,8 +249,38 @@ def track():
 
 
 # By the names stations.js knows them by.
+class Signal(Model):
+    """A railway signal, in sprite pixels from its foot, facing +x: the page
+    turns it to its track."""
+
+    def __init__(self):
+        super().__init__()
+        self.box("Post", -0.8, 0.8, -0.8, 0.8, 0, 10)
+        self.box("Case", -0.9, 0.9, -2, 2, 10, 20.4)
+        self.plate("Case back", -0.95, 2, 10, 20.4, -1)
+        self.face("Post", (-1, -2, 16.2), (-1, -2, 18), (-1, 2, 15.8), (-1, 2, 14))
+        # A green lamp over two red ones, each under a hood, out far enough
+        # to show from behind, at an angle, which are lit.
+        for material, z in (("Green lamp", 16.8), ("Red lamp", 13.6), ("Red lamp", 10.5)):
+            self.box(material, 0.9, 2.7, -1.5, 1.5, z, z + 2.2)
+            self.box("Case", 0.9, 2.9, -1.5, 1.5, z + 2.2, z + 2.8)
+            self.face("Case", (0.9, -1.5, z + 2.2), (0.9, 1.5, z + 2.2), (2.9, 1.5, z + 2.2), (2.9, -1.5, z + 2.2))
+        # The plate that names it, on the post's back.
+        self.box("White", -1.7, -0.8, -3, 3, 4.6, 8.6)
+        for x, way in ((-0.75, 1), (-1.75, -1)):
+            self.plate("Plate red", x, 2, 5.6, 7.6, way)
+
+    def plate(self, material, x, half, z0, z1, way):
+        """Upright across x, looking forward for `way` 1 and back for -1."""
+        self.face(material, *[(x, -half, z0), (x, half, z0), (x, half, z1), (x, -half, z1)][::way])
+
+    def finish(self):
+        self.vertices = [(x, y, z * RISE) for x, y, z in self.vertices]
+        return self
+
+
 PARTS = {
-    "shelter": lambda: made(("shelter", 3.3), ("stop_sign", 14.2), ("bin", 1.8)),
+    "signal": Signal, "shelter": lambda: made(("shelter", 3.3), ("stop_sign", 14.2), ("bin", 1.8)),
     "palings": lambda: made(("palings", 2.5, 13.5)),
     "goods": lambda: made(("netting", 3.4, 15.4), ("crates", 4), ("yard_lamp", 13.8)),
     "depot": lambda: made(("depot",), ("yard_lamp", 0.6)),

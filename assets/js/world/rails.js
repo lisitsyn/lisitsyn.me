@@ -104,12 +104,13 @@ export const STATION_CELLS = {"1069":[256,144,42,24,-31,8],"1070":[320,144,42,26
 export const STATION_BUILDINGS = [1073, 1074].map((id) => STATION_CELLS[id].slice(0, 4));
 /* The cells of the level crossings with grass beside them. */
 export const CROSSING_GROUND = [1370, 1371].map((id) => RAIL_SPRITES[id].slice(0, 4));
-/* Electric one-way path signals by offset from SPR_SIGNALS_BASE; also
- * printed by tools/build_opengfx_rail.py. */
-const SIGNAL_SPRITES = {"128":[128,192,5,22,-2,-20],"129":[192,192,5,22,-2,-20],"130":[256,192,4,22,-1,-20],"131":[320,192,4,22,-1,-20],"132":[384,192,4,22,-1,-20],"133":[448,192,4,22,-1,-20],"134":[0,240,5,22,-1,-20],"135":[64,240,5,22,-1,-20],"136":[128,240,5,22,-1,-20],"137":[192,240,5,22,-1,-20],"138":[256,240,5,22,-2,-20],"139":[320,240,5,22,-2,-20],"140":[384,240,6,22,-3,-20],"141":[448,240,6,22,-3,-20],"142":[0,288,6,22,-3,-20],"143":[64,288,6,22,-3,-20]};
+/* The cells of the one-way path signals by offset from SPR_SIGNALS_BASE,
+ * each drawn from its model (render/signals.js) over its sprite, at the
+ * corner of its slot (tools/build_opengfx_rail.py). */
+export const SIGNAL_CELLS = {"128":[128,192,10,28,-5,-24],"129":[192,192,10,28,-5,-24],"130":[256,192,10,28,-5,-24],"131":[320,192,10,28,-5,-24],"132":[384,192,10,28,-5,-24],"133":[448,192,10,28,-5,-24],"134":[0,240,10,28,-5,-24],"135":[64,240,10,28,-5,-24],"136":[128,240,10,28,-5,-24],"137":[192,240,10,28,-5,-24],"138":[256,240,10,28,-5,-24],"139":[320,240,10,28,-5,-24],"140":[384,240,10,28,-5,-24],"141":[448,240,10,28,-5,-24],"142":[0,288,10,28,-5,-24],"143":[64,288,10,28,-5,-24]};
 /* DrawSingleSignal(): SPR_SIGNALS_BASE - 16 + SignalType::PathOneWay * 16
  * + 64, then the SignalOffsets image * 2, + 1 when green. */
-const SIGNAL_PATH_ONEWAY = 128;
+export const SIGNAL_PATH_ONEWAY = 128;
 /* DrawSignals() with _signal_along_trackdir: for a signal on a piece for
  * trains leaving by an edge, its SignalOffsets image and its index into
  * SignalPositions, by piece and then exit edge (NW, SW, SE, NE). */
@@ -709,7 +710,7 @@ railMethods.signalSprite = function (signal, green) {
   const look = SIGNAL_OF_PIECE[signal.piece][signal.edge], pos = SIGNAL_POSITIONS[look[1]];
   const tx = signal.tile % this.size, ty = (signal.tile - tx) / this.size;
   const wx = tx * 16 + pos[0], wy = ty * 16 + pos[1], z = this.pixelZ(wx, wy);
-  const s = SIGNAL_SPRITES[SIGNAL_PATH_ONEWAY + look[0] * 2 + (green ? 1 : 0)];
+  const s = SIGNAL_CELLS[SIGNAL_PATH_ONEWAY + look[0] * 2 + (green ? 1 : 0)];
   return [ATLAS_RAIL, s[0], s[1], s[2], s[3], (wy - wx) * 2 + s[4], wx + wy - z + s[5]];
 };
 

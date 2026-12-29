@@ -48,6 +48,7 @@ import { withAirportModels } from "./render/airport.js";
 import { withDockModels } from "./render/docks.js";
 import { withHeliportModel } from "./render/heliport.js";
 import { withHouseModels } from "./render/houses.js";
+import { withSignalModels } from "./render/signals.js";
 import { withStationModels, withStopModels } from "./render/stations.js";
 import { withWorksModels } from "./render/works.js";
 import { Viewport } from "./render/viewport.js";
@@ -154,6 +155,8 @@ function attachPanning(canvas, view, pilot, orders, vehicleWindow) {
     const k = truck || view.shipOn(x, y);
     if (k) return { ...(truck ? roadModel(k) : { kind: "ship", type: k.type }), turn: facingOf(k), above: false };
     if (view.hitsAirportBuilding(x, y)) return { kind: "airport", type: 0, turn: 0, above: false };
+    const signal = view.signalAt(x, y);
+    if (signal) return { ...signal, above: false };
     const works = view.worksAt(x, y) || view.dockAt(x, y) || view.stationAt(x, y) || view.heliportAt(x, y) || view.houseAt(x, y);
     return works && { ...works, turn: 0, above: false };
   }
@@ -289,7 +292,7 @@ async function start() {
     const [power, rigs, refineries, fields] = loaded.splice(-4);
     loaded[0] = withFields(loaded[0], fields);
     loaded[2] = withHouseModels(loaded[2]);
-    loaded[3] = withStationModels(withTrack(loaded[3], loaded[0], world));
+    loaded[3] = withSignalModels(withStationModels(withTrack(loaded[3], loaded[0], world)));
     loaded[4] = withHeliportModel(withAirportModels(loaded[4]));
     loaded[5] = withWorksModels(withIndustrySprites(loaded[5], power, rigs, refineries));
     loaded[6] = withStopModels(withDockModels(loaded[6]));

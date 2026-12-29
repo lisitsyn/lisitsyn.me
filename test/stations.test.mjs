@@ -3,12 +3,13 @@ import { test } from "node:test";
 import { zoomOf } from "../assets/js/page/vehiclewindow.js";
 import { STATION_MODELS } from "../assets/js/render/stationmodels.js";
 import { STATIONS, stationPart, stationPicture, stationViewMethods } from "../assets/js/render/stations.js";
+import { SIGNALS, signalPicture, signalViewMethods } from "../assets/js/render/signals.js";
 import { stillPicture } from "../assets/js/render/still.js";
 import { markPanes } from "../assets/js/render/citylights.js";
 import { WINDOW_FIRST } from "../assets/js/render/shaders/citylights.js";
 import { ATLAS_AIRPORT, ATLAS_FACTORY, ATLAS_STOPS } from "../assets/js/world/map.js";
 import { DOCK_CELLS } from "../assets/js/world/ports.js";
-import { PLATFORM_LENGTH, STATION_CELLS } from "../assets/js/world/rails.js";
+import { PLATFORM_LENGTH, SIGNAL_CELLS, STATION_CELLS } from "../assets/js/world/rails.js";
 import { STOP_CELLS } from "../assets/js/world/stops.js";
 import { SPRITE_FIELDS, tileSprites } from "../assets/js/world/tiles.js";
 import { checkModels, countDrawn, drawWhole, worldOf } from "./helpers.mjs";
@@ -95,4 +96,41 @@ test("a stop's front shelters are drawn before the airport and the factories in 
     });
   }
   assert.ok(both > 0);
+});
+
+/* How many of a picture's pixels are bright, and red or green. */
+function lamps({ data }) {
+  let red = 0, green = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] && data[i] > 200 && data[i + 1] < 40) red++;
+    if (data[i + 3] && data[i + 1] > 120 && data[i + 1] > data[i] * 1.3) green++;
+  }
+  return { red, green };
+}
+
+test("each signal is whole in its cell, in its own slot, and shows green only when it is", () => {
+  const taken = Object.values(STATION_CELLS);
+  Object.entries(SIGNAL_CELLS).forEach(([id, [x, y, w, h]]) => {
+    assert.ok(x % 64 === 0 && y % 48 === 0 && !taken.some((c) => c[0] === x && c[1] === y), `${id} in its slot`);
+    const picture = signalPicture(id), edge = (k) => k % w === 0 || k % w === w - 1 || k < w || k >= w * (h - 1);
+    for (let k = 0; k < w * h; k++) assert.ok(!edge(k) || !picture.data[k * 4 + 3], `${id} is not cut off`);
+    /* The last two look away from the viewer. */
+    assert.equal(lamps(picture).green > 0, id % 2 === 1 && id < 142, `${id}`);
+  });
+});
+
+test("a press finds each signal, red or green, and the window shows it", () => {
+  const world = worldOf(3), signals = world.railStations.map((st, i) => ({ tile: st.signal.tile, green: i % 2 === 1, sprites: [false, true].map((green) => world.signalSprite(st.signal, green)) }));
+  const view = Object.assign(Object.create(signalViewMethods), {
+    world: Object.assign(Object.create(world), { isInner: () => false }), scale: 1, signals, originAtScreen: () => [0, 0],
+    signalSprite: ({ green, sprites }) => { const [, ...e] = sprites[green ? 1 : 0]; return [null, ...e, e[2], e[3]]; },
+  });
+  assert.ok(signals.length > 1);
+  for (const signal of signals) {
+    const [, , , w, h, left, top] = signal.sprites[0], hit = view.signalAt(left + w / 2, top + h / 2);
+    assert.equal(hit.kind, "signal");
+    assert.equal(hit.type, signal.green ? 1 : 0);
+    assert.equal(view.signalAt(left + w / 2 + 12, top + h / 2), null);
+  }
+  [0, 1].forEach((type) => { assert.ok(countDrawn(drawWhole(SIGNALS, type, 0, Math.PI / 6, zoomOf("signal", type), 80, 60)) > 200); });
 });

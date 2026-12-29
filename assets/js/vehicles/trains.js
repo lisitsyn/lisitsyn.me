@@ -113,7 +113,7 @@ trainMethods.attachTrains = function () {
   this.trips = w.railStations.map((st, i) => w.railTrips(i).map((trip) => ({ to: trip.to, pieces: trip.pieces, route: routeOf(w.tripPoints(trip.pieces)) })));
   this.signals = w.railStations.map((st) => {
     const tx = st.signal.tile % w.size, ty = (st.signal.tile - tx) / w.size;
-    return { x: tx * 16 + 8, y: ty * 16 + 8, green: false, sprites: [w.signalSprite(st.signal, false), w.signalSprite(st.signal, true)] };
+    return { x: tx * 16 + 8, y: ty * 16 + 8, tile: st.signal.tile, green: false, sprites: [w.signalSprite(st.signal, false), w.signalSprite(st.signal, true)] };
   });
   this.trains = [];
   this.railClock = 0;
