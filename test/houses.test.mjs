@@ -1,0 +1,65 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { zoomOf } from "../assets/js/page/vehiclewindow.js";
+import { markPanes } from "../assets/js/render/citylights.js";
+import { HOUSE_MODELS } from "../assets/js/render/housemodels.js";
+import { HOUSES, HOUSE_IDS, HOUSE_NAMES, HOUSE_OF_SPRITE, houseFaces, housePicture, houseViewMethods } from "../assets/js/render/houses.js";
+import { WINDOW_ALPHA } from "../assets/js/render/shaders/citylights.js";
+import { stillPicture } from "../assets/js/render/still.js";
+import { TOWN_DATA } from "../assets/js/world/towndata.js";
+import { checkModels, countDrawn, drawWhole, worldOf } from "./helpers.mjs";
+
+test("the towns' buildings are low-poly, their faces convex and flat", () => { checkModels(HOUSE_MODELS, 0, 1500, "building"); });
+
+test("every building but the parks has a model, in colours there are", () => {
+  const built = TOWN_DATA.houses.filter((h) => h.name !== "PARK_1").flatMap((h) => h.tiles.map((tile) => tile[1]));
+  assert.deepEqual([...new Set(built)].sort((a, b) => a - b), HOUSE_IDS);
+  Object.values(HOUSE_OF_SPRITE).forEach(([name, colour]) => {
+    assert.ok(HOUSE_MODELS.types.includes(name), name);
+    if (colour) ["Wall", "Ledge"].forEach((m) => { assert.ok(HOUSE_MODELS.names.includes(`${m} ${colour}`), `${m} ${colour}`); });
+  });
+});
+
+test("each building is whole in its cell, with windows to light at night", () => {
+  HOUSE_IDS.forEach((id) => {
+    const [, , w, h, left, top] = TOWN_DATA.sprites[id], name = HOUSE_OF_SPRITE[id][0], picture = housePicture(id);
+    const all = stillPicture(HOUSE_MODELS, houseFaces(...HOUSE_OF_SPRITE[id]), w + 80, h + 80, left - 40, top - 40);
+    assert.equal(countDrawn(picture), countDrawn(all), `none of the ${name} (${id}) is cut off`);
+    const lit = picture.data.slice();
+    markPanes(lit, w);
+    const panes = lit.filter((v, i) => i % 4 === 3 && v === Math.round(WINDOW_ALPHA * 255)).length;
+    if (name === "statue" || name === "fountain") assert.equal(panes, 0, name);
+    else assert.ok(panes >= 12, `${name}: ${panes}`);
+  });
+});
+
+test("a building stays in its window whichever way it is turned", () => {
+  assert.equal(HOUSES.models.length, HOUSE_NAMES.length);
+  assert.equal(HOUSE_NAMES[HOUSE_IDS.indexOf(87)], "Shops and Offices");
+  HOUSES.models.forEach((_, type) => {
+    const zoom = zoomOf("house", type);
+    assert.ok(zoom > 1, `${HOUSE_NAMES[type]}: zoom ${zoom}`);
+    for (const tilt of [0, Math.PI / 6, Math.PI / 2]) {
+      for (let i = 0; i < 4; i++) assert.ok(countDrawn(drawWhole(HOUSES, type, i * Math.PI / 4, tilt, zoom, 160, 120)) > 500);
+    }
+  });
+});
+
+test("a press finds every kind of building, the nearest where they overlap", () => {
+  const found = new Set();
+  for (const seed of [1, 2, 3]) {
+    const world = worldOf(seed), view = Object.assign(Object.create(houseViewMethods), { world, scale: 1, originAtScreen: () => [0, 0] });
+    for (let t = 0; t < world.size * world.size; t++) {
+      if (world.house[t] < 0) continue;
+      const x = t % world.size, y = (t - x) / world.size, id = world.houseTile(x, y)[1];
+      if (!HOUSE_OF_SPRITE[id]) continue;
+      /* The lowest pixel of a building, which one in front can hide. */
+      const [e] = world.houseSprites(x, y, world.slope(x, y)[1]), { data, width } = housePicture(id);
+      const p = data.findLastIndex((v, i) => i % 4 === 3 && v) >> 2, hit = view.houseAt(e[5] + p % width, e[6] + Math.floor(p / width));
+      assert.equal(hit.kind, "house");
+      if (HOUSE_IDS[hit.type] === id) found.add(id);
+    }
+    assert.equal(view.houseAt(-1e5, -1e5), null);
+  }
+  assert.ok(found.size > 40, `${found.size} of ${HOUSE_IDS.length}`);
+});
