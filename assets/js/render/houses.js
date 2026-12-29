@@ -12,12 +12,13 @@
  */
 import { TOWN_DATA } from "../world/towndata.js";
 import { HOUSE_MODELS } from "./housemodels.js";
+import { PARK_IDS, parkPicture } from "./parks.js";
 import { mirroredPicture, movedFaces, pixelOn, stillPicture, withPictures } from "./still.js";
 
 export const houseViewMethods = {};
 
 /* The models by the number of the sprite (TOWN_DATA.sprites) each is drawn for,
-   some with the colour of their walls. The parks' trees stay sprites. */
+   some with the colour of their walls. parks.js has the parks. */
 export const HOUSE_OF_SPRITE = {
   39: ["joined blocks"], 40: ["gabled blocks", "red"], 41: ["gabled blocks", "white"], 42: ["gabled blocks", "blue"],
   44: ["dormered blocks", "red"], 45: ["dormered blocks", "white"], 46: ["dormered blocks", "blue"], 47: ["dormered blocks", "brown"],
@@ -38,10 +39,10 @@ export function houseFaces(name, colour) {
   return models[types.indexOf(name)].map((face) => [paint.get(face[0]) ?? face[0], ...face.slice(1)]);
 }
 
-/* The picture of the building for sprite `id`, in its cell, drawn once. */
+/* The picture of the building or the park for sprite `id`, in its cell, drawn once. */
 const pictures = new Map();
 export function housePicture(id) {
-  if (!pictures.has(id)) pictures.set(id, stillPicture(HOUSE_MODELS, houseFaces(...HOUSE_OF_SPRITE[id]), ...TOWN_DATA.sprites[id].slice(2)));
+  if (!pictures.has(id)) pictures.set(id, PARK_IDS.includes(id) ? parkPicture(id) : stillPicture(HOUSE_MODELS, houseFaces(...HOUSE_OF_SPRITE[id]), ...TOWN_DATA.sprites[id].slice(2)));
   return pictures.get(id);
 }
 
@@ -63,10 +64,10 @@ export function quayWaterline(id, col) {
   return 32 - Math.ceil(Math.abs(left + col) / 2) - top;
 }
 
-/* The towns' atlas `image`, with every building there is a model of, and
+/* The towns' atlas `image`, with the buildings, the parks and
  * the quays, in their cells. */
 export function withHouseModels(image) {
-  return withPictures(image, [...HOUSE_IDS.map((id) => [TOWN_DATA.sprites[id], housePicture(id)]), ...Object.keys(QUAY_CELLS).map((id) => [QUAY_CELLS[id], quayPicture(id)])]);
+  return withPictures(image, [...[...HOUSE_IDS, ...PARK_IDS].map((id) => [TOWN_DATA.sprites[id], housePicture(id)]), ...Object.keys(QUAY_CELLS).map((id) => [QUAY_CELLS[id], quayPicture(id)])]);
 }
 
 /* Every building whole, on its garden or its square, as drawModel() takes
@@ -86,24 +87,24 @@ export const HOUSES = { ...HOUSE_MODELS, middle: 0, models: wholes.map((whole) =
 export const HOUSE_NAMES = wholes.map((whole) => whole.title);
 
 /* The building at canvas pixel (px, py), the nearest to the viewer, as
- * { kind, type }, or null: not the parks. */
+ * { kind, type }, or null; or the park. */
 houseViewMethods.houseAt = function (px, py) {
   const w = this.world;
   if (!w.houseParts) w.houseParts = partsOf(w);
   for (const { id, e } of w.houseParts) {
     const [i, j] = pixelOn(this, e, px, py);
     if (i < 0 || j < 0 || i >= e[3] || j >= e[4]) continue;
-    if (housePicture(id).data[(j * e[3] + i) * 4 + 3]) return { kind: "house", type: HOUSE_IDS.indexOf(id) };
+    if (housePicture(id).data[(j * e[3] + i) * 4 + 3]) return PARK_IDS.includes(id) ? { kind: "park", type: PARK_IDS.indexOf(id) } : { kind: "house", type: HOUSE_IDS.indexOf(id) };
   }
   return null;
 };
 
-/* The buildings of world w, their sprites `id`, as `e`, the nearest to the viewer first. */
+/* The buildings and parks of world w, their sprites `id`, as `e`, the nearest to the viewer first. */
 function partsOf(w) {
   const out = [];
   for (let t = 0; t < w.size * w.size; t++) {
     const x = t % w.size, y = (t - x) / w.size, id = w.house[t] < 0 ? -1 : w.houseTile(x, y)[1];
-    if (HOUSE_OF_SPRITE[id]) w.houseSprites(x, y, w.slope(x, y)[1]).forEach((e) => { out.push({ id, e, depth: x + y }); });
+    if (HOUSE_OF_SPRITE[id] || PARK_IDS.includes(id)) w.houseSprites(x, y, w.slope(x, y)[1]).forEach((e) => { out.push({ id, e, depth: x + y }); });
   }
   return out.sort((a, b) => b.depth - a.depth);
 }

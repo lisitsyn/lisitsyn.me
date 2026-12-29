@@ -42,6 +42,7 @@ MATERIALS = {
     "Iron": ("Metal", 2.4, 3.0, 0.0, 0.0),
     "Rust": ("Rust", 0.4, 2.8, 0.0, 0.0),
     "Post": ("Slate", 2.6, 2.4, 0.0, 0.0),
+    "Lantern": ("Trim", 4.4, 1.6, 0.0, 0.0),
     "Case": ("Grey", 0.2, 1.0, 0.0, 0.0),
     "Case back": ("Slate", 0.0, 1.2, 0.0, 0.0),
     "Plate red": ("Red", 3.6, 1.2, 0.0, 0.0),
@@ -249,9 +250,16 @@ def track():
 
 
 # By the names stations.js knows them by.
-class Signal(Model):
-    """A railway signal, in sprite pixels from its foot, facing +x: the page
-    turns it to its track."""
+class Upright(Model):
+    """What stands on its own, in sprite pixels from its foot."""
+
+    def finish(self):
+        self.vertices = [(x, y, z * RISE) for x, y, z in self.vertices]
+        return self
+
+
+class Signal(Upright):
+    """A railway signal, facing +x: the page turns it to its track."""
 
     def __init__(self):
         super().__init__()
@@ -274,13 +282,43 @@ class Signal(Model):
         """Upright across x, looking forward for `way` 1 and back for -1."""
         self.face(material, *[(x, -half, z0), (x, half, z0), (x, half, z1), (x, -half, z1)][::way])
 
-    def finish(self):
-        self.vertices = [(x, y, z * RISE) for x, y, z in self.vertices]
-        return self
+
+def lamp_post():
+    """A street lamp, its light LAMP_HEIGHT up (render/citylights.js), over the
+    pixel right of its foot."""
+    m = Upright()
+    m.box("Case", -0.6, 1.6, -1, 1, 0, 1.4)
+    m.box("Post", 0, 1, -0.5, 0.5, 1.4, 10.2)
+    m.box("Case", -0.6, 1.6, -1, 1, 9.6, 10.2)
+    m.box("Lantern", -1, 2, -1.4, 1.4, 10.2, 13)
+    m.box("Case", -1, 2, -1.4, 1.4, 13, 13.7)
+    m.box("Case", 0, 1, -0.5, 0.5, 13.7, 14.6)
+    return m
+
+
+def crossing_post():
+    """What warns of a level crossing over a road along y, in world units from
+    its foot: a cross over a board with two lamps, one lit at a time, on both
+    sides (crossingLamps() in world/rails.js)."""
+    m = Edge()
+    m.box("Post", -0.25, 0.25, -0.25, 0.25, 0, 11.5)
+    m.box("Case", -1.75, 1.75, -0.3, 0.3, 6.3, 9.7)
+    for y, way in ((0.35, 1), (-0.35, -1)):
+        for x in (-1, 1):
+            m.face("Red lamp", *[(x + 0.5, y, 7), (x - 0.5, y, 7), (x - 0.5, y, 9), (x + 0.5, y, 9)][::way])
+        for lean in (-1, 1):
+            def strip(material, a, b, out):
+                points = [(lean * s * 1.7, y + way * out, 14 + s * 3.5 + up) for s, up in ((a, -0.7), (b, -0.7), (b, 0.7), (a, 0.7))]
+                m.face(material, *points[::-way * lean])
+            strip("White", -1, 1, 0.0 if lean < 0 else 0.04)
+            for a, b in ((-1, -0.7), (0.7, 1)):
+                strip("Plate red", a, b, 0.08)
+    return m
 
 
 PARTS = {
-    "signal": Signal, "shelter": lambda: made(("shelter", 3.3), ("stop_sign", 14.2), ("bin", 1.8)),
+    "signal": Signal, "lamp post": lamp_post, "crossing post": crossing_post,
+    "shelter": lambda: made(("shelter", 3.3), ("stop_sign", 14.2), ("bin", 1.8)),
     "palings": lambda: made(("palings", 2.5, 13.5)),
     "goods": lambda: made(("netting", 3.4, 15.4), ("crates", 4), ("yard_lamp", 13.8)),
     "depot": lambda: made(("depot",), ("yard_lamp", 0.6)),

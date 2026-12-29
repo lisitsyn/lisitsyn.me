@@ -13,7 +13,7 @@ in sprite pixels up. The viewer sees the walls that look to +x and to +y; the
 others are for the window that turns the building round.
 """
 import sys
-from math import cos, pi, sin
+from math import cos, pi, radians, sin
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -78,6 +78,11 @@ MATERIALS = {
     "Helipad rim": tone("Ash", 1, 1.4, 1.2),
     "Forecourt": tone("Ash", 3, 3.4, 1.4),
     "Lawn": ("Grass", 2.6, 1.8, 0.0, 1.6),
+    "Hill": ("Grass", 0.0, 6.2, 0.0, 2.0),
+    "Bank": ("Grass", 0.2, 1.6, 0.0, 1.4),
+    "Path": tone("Ash", 0.8, 1.2, 1.2),
+    "Pond": ("Pool", 0.6, 2.4, 0.0, 3.2),
+    "Bench": ("Clay", 0.8, 3.0, 0.0, 0.0),
 }
 SIDES = ("+x", "+y", "-x", "-y")
 
@@ -716,6 +721,49 @@ def fountain():
     return m
 
 
+# The parks, but their trees, which the page has (assets/js/render/parks.js).
+def round_patch(m, material, x, y, radii, z):
+    n = len(radii)
+    m.face(material, *((x + r * cos(2 * pi * i / n), y + r * sin(2 * pi * i / n), z) for i, r in enumerate(radii)))
+
+
+def bench(m, x, y):
+    m.box("Bench", x, x + 2.6, y, y + 0.7, 0.9, 1.3)
+    m.box("Bench", x, x + 2.6, y - 0.1, y + 0.1, 1.6, 2.6)
+    for s in (x + 0.2, x + 2.1):
+        m.box("Path", s, s + 0.3, y + 0.1, y + 0.5, 0, 0.9)
+
+
+def park_pond():
+    m = House()
+    m.slab("Path", 0.4, 15.6, 12.9, 14.3, 0.05)
+    radii = (5.6, 5.2, 5.5, 6.0, 5.7, 5.0, 5.2, 5.8, 6.1, 5.9)
+    round_patch(m, "Bank", 7.8, 6.6, [r + 0.55 for r in radii], 0.06)
+    round_patch(m, "Pond", 7.8, 6.6, radii, 0.1)
+    # Reeds along its far bank.
+    for i in range(16):
+        a = radians(150 + i * 9)
+        x, y, high = 7.8 + 6.1 * cos(a), 6.6 + 6.1 * sin(a), 1.6 + (i * 7 % 5) * 0.45
+        m.box("Bank", x - 0.16, x + 0.16, y - 0.16, y + 0.16, 0, high)
+    bench(m, 9.6, 14.6)
+    return m
+
+
+def park_hill():
+    m = House()
+    m.slab("Path", 1.6, 15.6, 13, 14.3, 0.05)
+    m.slab("Path", 1.6, 2.9, 14.3, 15.6, 0.05)
+    outline = ((6.4, 0), (6.0, 3.2), (4.9, 7), (3.2, 10), (1.4, 11.8), (0.3, 12.3))
+    n = 14
+    rings = [[(7.6 + r * cos(2 * pi * i / n), 6.4 + r * sin(2 * pi * i / n), z) for i in range(n)] for r, z in outline]
+    for a, b in zip(rings, rings[1:]):
+        for i in range(n):
+            m.quad("Hill", a[i], a[(i + 1) % n], b[(i + 1) % n], b[i])
+    m.face("Hill", *rings[-1])
+    bench(m, 8.4, 14.6)
+    return m
+
+
 # A quay under a house by the water: walls of cut stone up to a level tile,
 # QUAY_TOP above its lowest corner (and a pixel, where the lawn on it starts),
 # from ground that is that high too at the corners its slope says: the west one 1, the south 2, the east 4, the north
@@ -843,7 +891,7 @@ PARTS = {
     "flats": flats, "corner flats": flats_corner, "rendered flats": flats_rendered,
     "tower": tower, "glass tower": glass_tower, "joined blocks": blocks_joined, "gabled blocks": blocks_gabled,
     "dormered blocks": blocks_dormered, "white blocks": blocks_white, "offices": offices, "warehouse": warehouse, "shops": shops,
-    "theatre": theatre, "cinema": cinema, "church": church, "statue": statue, "fountain": fountain,
+    "theatre": theatre, "cinema": cinema, "church": church, "statue": statue, "fountain": fountain, "park pond": park_pond, "park hill": park_hill,
     "heliport": heliport, "garden": lambda: garden(House()), "square": lambda: garden(House(), (0, 16, 0, 16)),
     **{f"quay {slope}": lambda slope=slope: quay(slope) for slope in range(1, 15)},
 }

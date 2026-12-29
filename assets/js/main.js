@@ -48,6 +48,7 @@ import { withAirportModels } from "./render/airport.js";
 import { withDockModels } from "./render/docks.js";
 import { withHeliportModel } from "./render/heliport.js";
 import { withHouseModels } from "./render/houses.js";
+import { withPosts } from "./render/posts.js";
 import { withSignalModels } from "./render/signals.js";
 import { withStationModels, withStopModels } from "./render/stations.js";
 import { treeCanvas } from "./render/trees.js";
@@ -157,6 +158,8 @@ function attachPanning(canvas, view, pilot, orders, vehicleWindow) {
     if (view.hitsAirportBuilding(x, y)) return { kind: "airport", type: 0, turn: 0, above: false };
     const signal = view.signalAt(x, y);
     if (signal) return { ...signal, above: false };
+    const post = view.postAt(x, y);
+    if (post) return { ...post, turn: 0, above: false };
     const works = view.worksAt(x, y) || view.dockAt(x, y) || view.stationAt(x, y) || view.heliportAt(x, y) || view.houseAt(x, y);
     if (works) return { ...works, turn: 0, above: false };
     const tree = view.treeAt(x, y);
@@ -295,7 +298,7 @@ async function start() {
     loaded[0] = withFields(loaded[0], fields);
     loaded.splice(1, 0, await treeCanvas(early.trees));
     loaded[2] = withHouseModels(loaded[2]);
-    loaded[3] = withSignalModels(withStationModels(withTrack(loaded[3], loaded[0], world)));
+    loaded[3] = withPosts(withSignalModels(withStationModels(withTrack(loaded[3], loaded[0], world))), loaded[2]);
     loaded[4] = withHeliportModel(withAirportModels(loaded[4]));
     loaded[5] = withWorksModels(withIndustrySprites(loaded[5], power, rigs, refineries));
     loaded[6] = withStopModels(withDockModels(loaded[6]));

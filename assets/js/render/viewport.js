@@ -34,6 +34,7 @@ import { flareMethods } from "./flares.js";
 import { heliportViewMethods } from "./heliport.js";
 import { houseViewMethods } from "./houses.js";
 import { smokeMethods } from "./smoke.js";
+import { postViewMethods, postsOf } from "./posts.js";
 import { signalViewMethods } from "./signals.js";
 import { stationViewMethods } from "./stations.js";
 import { treeViewMethods } from "./trees.js";
@@ -390,16 +391,19 @@ export class Viewport {
         train.cars.forEach((k) => { list.push([k, this.carSprite]); });
       });
     }
+    if (!this.posts) this.posts = postsOf(this.world);
+    this.posts.forEach((k) => { list.push([k, this.postSprite]); });
     this.signals.forEach((k) => { list.push([k, this.signalSprite]); });
     if (this.cat && this.cat.z === null) list.push([this.cat, this.catSpriteAt]);
     const roll = this.rollEntry(), out = roll ? [roll] : [];
-    /* Signals and the sitting cat hold still; anything else on screen
+    /* Posts, signals and the sitting cat hold still; anything else on screen
      * keeps the frame rate up (frameMs()). */
+    const still = [this.postSprite, this.signalSprite, this.catSpriteAt];
     let moving = false;
     list.forEach((v) => {
       const e = v[1].call(this, v[0]);
       if (!e) return;
-      if (v[1] !== this.signalSprite && v[1] !== this.catSpriteAt) moving = true;
+      if (!still.includes(v[1])) moving = true;
       const p = this.nearCamera(v[0].x, v[0].y);
       out.push({ e, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: p[0] + p[1], standing: v[1] === this.catSpriteAt });
     });
@@ -656,4 +660,4 @@ export class Viewport {
   }
 }
 
-Object.assign(Viewport.prototype, airportViewMethods, dockViewMethods, heliportViewMethods, houseViewMethods, signalViewMethods, stationViewMethods, treeViewMethods, worksViewMethods, cityLightMethods, flareMethods, smokeMethods, waterfrontMethods, moneyMethods, aircraftMethods, truckMethods, shipMethods, rollViewMethods, trainMethods, catMethods, courierMethods, townNameMethods, gullMethods, helicopterMethods, shuttleMethods, waterMethods, gpuWaterMethods);
+Object.assign(Viewport.prototype, airportViewMethods, dockViewMethods, heliportViewMethods, houseViewMethods, postViewMethods, signalViewMethods, stationViewMethods, treeViewMethods, worksViewMethods, cityLightMethods, flareMethods, smokeMethods, waterfrontMethods, moneyMethods, aircraftMethods, truckMethods, shipMethods, rollViewMethods, trainMethods, catMethods, courierMethods, townNameMethods, gullMethods, helicopterMethods, shuttleMethods, waterMethods, gpuWaterMethods);

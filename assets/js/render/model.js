@@ -36,8 +36,8 @@ export function modelRadius(set, type) {
  * front points right on screen when `turn` is 0 and away from the viewer
  * at a quarter turn, in radians; `tilt` is how high the viewer looks from,
  * 0 being level with it, and less, from below. The point it turns about
- * is at pixel (cx, cy). Where the set has `leaves`, by type, the leaf shader
- * (leaves.js) draws the faces of its materials `leafy`. */
+ * is at pixel (cx, cy). Where the set has `leaves`, the leaf shader
+ * (leaves.js) draws the faces of the materials that has, by type. */
 export function drawModel(out, set, type, turn, tilt, zoom, cx = out.width / 2, cy = out.height / 2) {
   const ct = Math.cos(turn), st = Math.sin(turn), ce = Math.cos(tilt), se = Math.sin(tilt);
   const paint = painter(out, set.light, cx, cy, zoom), faces = set.models[type], rounded = set.smooth && cornerNormals(faces, set.smooth);
@@ -45,15 +45,15 @@ export function drawModel(out, set, type, turn, tilt, zoom, cx = out.width / 2, 
     const x = dx * ct - dy * st, y = dx * st + dy * ct;
     return [x, y * se + z * ce, z * se - y * ce];
   };
-  const leaves = set.leaves && leafShader(set.leaves[type]), leafAt = leaves && ((x, up, near, facing) => {
+  const leafAt = (leaves) => (x, up, near, facing) => {
     const y = up * se - near * ce;
     return leaves(x * ct + y * st, y * ct - x * st, up * ce + near * se + set.middle, facing);
-  });
+  }, crowns = new Map(Object.entries(set.leaves?.[type] || {}).map(([k, leaves]) => [Number(k), leafAt(leafShader(leaves))]));
   out.data.fill(0);
   faces.forEach((face, k) => {
     const p = [];
     for (let i = 1; i < face.length; i += 3) p.push(seen(face[i], face[i + 1], face[i + 2] - set.middle));
-    paint(p, set.materials[face[0]], null, rounded?.[k]?.map((n) => seen(...n)), leafAt && set.leafy.includes(face[0]) ? leafAt : null);
+    paint(p, set.materials[face[0]], null, rounded?.[k]?.map((n) => seen(...n)), crowns.get(face[0]) || null);
   });
 }
 

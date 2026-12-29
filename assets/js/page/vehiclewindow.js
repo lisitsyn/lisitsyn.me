@@ -16,6 +16,8 @@ import { DOCKS } from "../render/docks.js";
 import { HELIPORT } from "../render/heliport.js";
 import { HOUSES, HOUSE_NAMES } from "../render/houses.js";
 import { drawModel, modelRadius } from "../render/model.js";
+import { PARKS } from "../render/parks.js";
+import { POSTS, POST_NAMES } from "../render/posts.js";
 import { SIGNALS } from "../render/signals.js";
 import { STATIONS } from "../render/stations.js";
 import { TREES, TREE_NAMES } from "../render/treepictures.js";
@@ -27,7 +29,7 @@ import { ROAD_VEHICLES } from "../vehicles/roadmodels.js";
 import { SHIPS } from "../vehicles/shipmodels.js";
 import { TRAINS } from "../vehicles/trainmodels.js";
 
-/* By kind of vehicle, and for the airport, the heliport, the works, docks, stations, signals, trees and the towns' buildings: the
+/* By kind of vehicle, and for the airport, the heliport, the works, docks, stations, signals, posts, parks, trees and the towns' buildings: the
  * models, and by type (the rows of their sprites) the names OpenTTD gives them, or one for
  * all; the canvas's width and height, 320 CSS pixels wide on screen
  * (main.css), or `wide` where there is room; and the lowest it is seen
@@ -55,13 +57,15 @@ const KINDS = {
   busstop: { set: STATIONS.busstop, name: "Bus Stop", size: [160, 120], wide: 480, lowest: 0 },
   railstation: { set: STATIONS.railstation, name: "Railway Station", size: [320, 240], wide: 480, lowest: 0 },
   signal: { set: SIGNALS, name: "Railway Signal", size: [80, 60], lowest: 0 },
+  post: { set: POSTS, names: POST_NAMES, size: [80, 60], lowest: 0 },
+  park: { set: PARKS, name: "Park", size: [160, 120], wide: 480, lowest: 0 },
   tree: { set: TREES, names: TREE_NAMES, size: [160, 120], lowest: 0 },
   house: { set: HOUSES, names: HOUSE_NAMES, size: [160, 120], wide: 480, lowest: 0 },
   heliport: { set: HELIPORT, name: "Heliport", size: [160, 120], wide: 480, lowest: 0 },
   airport: { set: AIRPORT, name: "City Airport", size: [480, 360], wide: 480, lowest: 0 },
 };
 const ROOM = 3;                      // canvas pixels left free around a model
-const MAX_ZOOM = { train: 2, road: 2, car: 3, cyclist: 4, ship: 2.5, aircraft: 2.5, airport: 1, dock: 2, busstation: 2.5, truckstation: 2.5, busstop: 2.5, house: 2.5, signal: 2.5, tree: 2.5, heliport: 2.5, railstation: 2, factory: 2, power: 2, refinery: 2, rig: 2 };
+const MAX_ZOOM = { train: 2, road: 2, car: 3, cyclist: 4, ship: 2.5, aircraft: 2.5, airport: 1, dock: 2, busstation: 2.5, truckstation: 2.5, busstop: 2.5, house: 2.5, signal: 2.5, post: 2.5, park: 2.5, tree: 2.5, heliport: 2.5, railstation: 2, factory: 2, power: 2, refinery: 2, rig: 2 };
 const MAP_TILT = Math.PI / 6;        // how high the map is seen from
 const MAX_TILT = Math.PI / 2;        // straight down
 const DRAG_TURN = 0.012;             // radians to a CSS pixel dragged

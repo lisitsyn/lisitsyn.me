@@ -32,17 +32,19 @@ function roundFaces([material, x, y, ...profile]) {
 }
 
 /* The faces of a tree of kind `kind` at stage of growth `stage`, and its
- * leaves, as leafShader() takes them: the clumps as wide at every age. */
-function treeFaces(kind, stage) {
+ * leaves, by the crown's material, as leafShader() takes them: the clumps as
+ * wide at every age. */
+export function treeFaces(kind, stage) {
   const { faces, rounds, stages } = trees[kind], [across, high, share] = stages[stage];
   const crown = rounds.filter(([material]) => share > (isLeaf[material] ? 0 : SHADY)).flatMap(roundFaces);
   /* The leaves last, as most behind the rest need no shading then. */
   const shown = [...faces, ...crown.filter(([k]) => !isLeaf[k]), ...crown.filter(([k]) => isLeaf[k])];
   return shown.map((face) => face.map((v, i) => i === 0 ? v : v * (i % 3 === 0 ? high : across)));
 }
-function treeLeaves(kind, stage) {
+export function treeLeaves(kind, stage) {
   const [size, cover, mixed] = trees[kind].leaves, [, , share, brown] = trees[kind].stages[stage];
-  return { size, cover: cover * share, mixed: [[BROWN, brown], ...mixed.map(([k, part]) => [k, part * (1 - brown)])].map(([k, part]) => [TREE_MODELS.materials[k], part]) };
+  const crown = trees[kind].rounds.find(([material]) => isLeaf[material])[0];
+  return { [crown]: { size, cover: cover * share, mixed: [[BROWN, brown], ...mixed.map(([k, part]) => [k, part * (1 - brown)])].map(([k, part]) => [TREE_MODELS.materials[k], part]) } };
 }
 
 /* The trees, as drawModel() takes them: a type for each kind and stage. */
@@ -50,7 +52,7 @@ export const TREE_ROWS = Object.keys(trees).map(Number);
 export const typeOf = (kind, stage) => TREE_ROWS.indexOf(kind) * TREE_STAGES + stage;
 const ofEach = (make) => TREE_ROWS.flatMap((kind) => Array.from({ length: TREE_STAGES }, (_, stage) => make(kind, stage)));
 const leafy = names.map((_, k) => k).filter((k) => isLeaf[k]);
-export const TREES = { ...TREE_MODELS, middle: 26, leafy, smooth: leafy, models: ofEach(treeFaces), leaves: ofEach(treeLeaves) };
+export const TREES = { ...TREE_MODELS, middle: 26, smooth: leafy, models: ofEach(treeFaces), leaves: ofEach(treeLeaves) };
 export const TREE_NAMES = ofEach((kind, stage) => `${stage < GROWN ? "Young " : stage === DEAD ? "Dead " : ""}${trees[kind].name}`);
 
 /* The picture of a tree, turned `turn` of TREE_TURNS. Its foot is a little

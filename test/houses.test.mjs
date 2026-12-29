@@ -4,6 +4,7 @@ import { zoomOf } from "../assets/js/page/vehiclewindow.js";
 import { markPanes } from "../assets/js/render/citylights.js";
 import { HOUSE_MODELS } from "../assets/js/render/housemodels.js";
 import { HOUSES, HOUSE_IDS, HOUSE_NAMES, HOUSE_OF_SPRITE, QUAY_CELLS, houseFaces, housePicture, houseViewMethods, quayPicture, quayWaterline } from "../assets/js/render/houses.js";
+import { PARKS, PARK_IDS } from "../assets/js/render/parks.js";
 import { HELIPORT, heliportPicture, heliportViewMethods } from "../assets/js/render/heliport.js";
 import { WINDOW_FIRST } from "../assets/js/render/shaders/citylights.js";
 import { stillPicture } from "../assets/js/render/still.js";
@@ -13,9 +14,9 @@ import { checkModels, countDrawn, drawWhole, worldOf } from "./helpers.mjs";
 
 test("the towns' buildings are low-poly, their faces convex and flat", () => { checkModels(HOUSE_MODELS, 0, 1500, "building"); });
 
-test("every building but the parks has a model, in colours there are", () => {
-  const built = TOWN_DATA.houses.filter((h) => h.name !== "PARK_1").flatMap((h) => h.tiles.map((tile) => tile[1]));
-  assert.deepEqual([...new Set(built)].sort((a, b) => a - b), HOUSE_IDS);
+test("every building and park has a model, in colours there are", () => {
+  const built = TOWN_DATA.houses.flatMap((h) => h.tiles.map((tile) => tile[1]));
+  assert.deepEqual([...new Set(built)].sort((a, b) => a - b), [...HOUSE_IDS, ...PARK_IDS].sort((a, b) => a - b));
   Object.values(HOUSE_OF_SPRITE).forEach(([name, colour]) => {
     assert.ok(HOUSE_MODELS.types.includes(name), name);
     if (colour) ["Wall", "Ledge"].forEach((m) => { assert.ok(HOUSE_MODELS.names.includes(`${m} ${colour}`), `${m} ${colour}`); });
@@ -47,23 +48,22 @@ test("a building stays in its window whichever way it is turned", () => {
   });
 });
 
-test("a press finds every kind of building, the nearest where they overlap", () => {
+test("a press finds every kind of building and park, the nearest where they overlap", () => {
   const found = new Set();
   for (const seed of [1, 2, 3]) {
     const world = worldOf(seed), view = Object.assign(Object.create(houseViewMethods), { world, scale: 1, originAtScreen: () => [0, 0] });
     for (let t = 0; t < world.size * world.size; t++) {
       if (world.house[t] < 0) continue;
       const x = t % world.size, y = (t - x) / world.size, id = world.houseTile(x, y)[1];
-      if (!HOUSE_OF_SPRITE[id]) continue;
       /* The lowest pixel of a building, which one in front can hide. */
       const [e] = world.houseSprites(x, y, world.slope(x, y)[1]), { data, width } = housePicture(id);
       const p = data.findLastIndex((v, i) => i % 4 === 3 && v) >> 2, hit = view.houseAt(e[5] + p % width, e[6] + Math.floor(p / width));
-      assert.equal(hit.kind, "house");
-      if (HOUSE_IDS[hit.type] === id) found.add(id);
+      assert.ok(["house", "park"].includes(hit.kind), hit.kind);
+      if ((hit.kind === "park" ? PARK_IDS : HOUSE_IDS)[hit.type] === id) found.add(id);
     }
     assert.equal(view.houseAt(-1e5, -1e5), null);
   }
-  assert.ok(found.size > 40, `${found.size} of ${HOUSE_IDS.length}`);
+  assert.ok(found.size > 40 && PARK_IDS.every((id) => found.has(id)), `${found.size} of ${HOUSE_IDS.length + PARK_IDS.length}`);
 });
 
 test("each quay's walls run from its lawn down to the ground, and past it no further than a pixel or two", () => {
@@ -100,4 +100,17 @@ test("a press finds the heliport, but not beside it or in a map without one", ()
     assert.equal(view.heliportAt(e[5] + 1, e[6] + 1), null);
     assert.equal(Object.assign(Object.create(view), { world: { heliport: null } }).heliportAt(0, 0), null);
   }
+});
+
+test("each park has its lawn, its water or its hill, and trees with leaves, and none of it is lit at night", () => {
+  PARK_IDS.forEach((id, type) => {
+    const [, , w, h] = TOWN_DATA.sprites[id], { data } = housePicture(id), shades = new Set();
+    for (let k = 0; k < w * h; k++) assert.ok(!data[k * 4 + 3] || (k % w && k % w < w - 1 && k >= w && k < w * (h - 1)), `${id}: not cut off`);
+    for (let i = 0; i < data.length; i += 4) if (data[i + 3]) shades.add(data.slice(i, i + 3).join());
+    assert.ok(shades.size > 15, `${id}: ${shades.size} colours`);
+    const lit = data.slice();
+    markPanes(lit, w);
+    assert.ok(!lit.some((v, i) => i % 4 === 3 && v >= WINDOW_FIRST && v < 255), `${id}: no windows`);
+    for (let i = 0; i < 8; i++) drawWhole(PARKS, type, i * Math.PI / 4, i % 3 * Math.PI / 4, zoomOf("park", type), 160, 120);
+  });
 });

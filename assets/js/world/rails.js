@@ -75,14 +75,11 @@ for (const edgeBits in PIECE_BY_EDGES) EDGES_OF_PIECE[PIECE_BY_EDGES[edgeBits]] 
 const PLAIN_TRACK = new Set([...ALL_PIECES, TRACK_X | TRACK_Y, TRACK_UPPER | TRACK_LOWER, TRACK_LEFT | TRACK_RIGHT]);
 /* SPR_CROSSING_OFF_X_RAIL + rail axis, + 4 with a paved roadside. */
 const SPR_CROSSING_OFF_X_RAIL = 1370;
-/* The four posts on those sprites with the track along X and Y: the top
- * left pixels of each one's two lamps, 2 by 2, dark as drawn, and
- * CROSSING_POST above the ground. */
-const CROSSING_POST = 3;
-const CROSSING_LAMPS = [
-  [[[34, 1], [31, 3]], [[54, 11], [51, 13]], [[10, 13], [7, 15]], [[30, 23], [27, 25]]],
-  [[[28, 1], [31, 3]], [[8, 11], [11, 13]], [[52, 13], [55, 15]], [[32, 23], [35, 25]]],
-];
+/* The posts that warn of a train at a crossing with the track along X and Y,
+ * one on each corner of the road: where each stands on the tile, in world
+ * units, and the top left sprite pixels of its two lamps, 2 by 2, from there. */
+const CROSSING_POSTS = [[[2, 3], [2, 13], [14, 3], [14, 13]], [[3, 2], [13, 2], [3, 14], [13, 14]]];
+export const CROSSING_LAMPS = [[[3, -10], [-1, -8]], [[-3, -10], [1, -8]]];
 
 /* station_land.h _station_display_datas_0..3: plain platforms along X and
  * Y, and the same with the station building at the back. Per layout, the
@@ -104,6 +101,11 @@ export const STATION_CELLS = {"1069":[256,144,42,24,-31,8],"1070":[320,144,42,26
 export const STATION_BUILDINGS = [1073, 1074].map((id) => STATION_CELLS[id].slice(0, 4));
 /* The cells of the level crossings with grass beside them. */
 export const CROSSING_GROUND = [1370, 1371].map((id) => RAIL_SPRITES[id].slice(0, 4));
+/* The crossings' cells, by whether their roadside is paved and their axis
+ * (CROSSING_POSTS); the top left pixels in them of the small posts OpenGFX
+ * draws there, STUB across and down, which the page's own replace. */
+export const CROSSING_CELLS = [[1370, 1371], [1374, 1375]].map((ids) => ids.map((id) => RAIL_SPRITES[id].slice(0, 4)));
+export const CROSSING_STUBS = [[[31, 1], [51, 11], [7, 13], [27, 23]], [[28, 1], [8, 11], [52, 13], [32, 23]]], STUB = 5;
 /* The cells of the one-way path signals by offset from SPR_SIGNALS_BASE,
  * each drawn from its model (render/signals.js) over its sprite, at the
  * corner of its slot (tools/build_opengfx_rail.py). */
@@ -156,24 +158,23 @@ railMethods.railWalk = function () {
   return out;
 };
 
-/* The lamps of the level crossings, as { x, y, z, t, second }: the world
- * point of its top left pixel, the crossing's tile, and whether it is the
- * second of its post's two. */
-railMethods.crossingLamps = function () {
+/* The posts at the level crossings, as { x, y, z, t, axis }: the world point
+ * each stands at, its tile, and 0 where the track is along X, 1 along Y. */
+railMethods.crossingPosts = function () {
   const out = [], size = this.size;
   for (let t = 0; t < size * size; t++) {
     if (!this.rail[t] || !this.road[t]) continue;
-    const tx = t % size, ty = (t - tx) / size, z = this.tileHeight(tx, ty) * 8 + CROSSING_POST;
-    CROSSING_LAMPS[this.rail[t] === TRACK_Y ? 1 : 0].forEach((post) => {
-      post.forEach(([px, py], i) => {
-        /* RemapCoords() the other way: the sprite starts 31 pixels left of
-         * the tile's north corner. */
-        const across = (px - 31) / 2, down = py + CROSSING_POST;
-        out.push({ x: tx * 16 + (down - across) / 2, y: ty * 16 + (down + across) / 2, z, t, second: i === 1 });
-      });
-    });
+    const tx = t % size, ty = (t - tx) / size, axis = this.rail[t] === TRACK_Y ? 1 : 0;
+    CROSSING_POSTS[axis].forEach(([x, y]) => { out.push({ x: tx * 16 + x, y: ty * 16 + y, z: this.tileHeight(tx, ty) * 8, t, axis }); });
   }
   return out;
+};
+
+/* Their lamps, as { x, y, z, t, second }: the world point of its top left
+ * pixel, the crossing's tile, and whether it is the second of its post's two. */
+railMethods.crossingLamps = function () {
+  return this.crossingPosts().flatMap(({ x, y, z, t, axis }) => CROSSING_LAMPS[axis].map(([across, down], i) => (
+    { x: x - across / 4, y: y + across / 4, z: z - down, t, second: i === 1 })));
 };
 
 /* The turn from heading m to leaving by edge e: -1, 0 or 1 quarter. */

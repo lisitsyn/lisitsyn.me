@@ -13,7 +13,7 @@
  * canvas drawn without a GPU has no lit windows.
  *
  * Lamps stand on every other paved road tile, LAMP_HEIGHT above it at
- * LAMP_SPOT in it, drawn among the vehicles (viewport.js) so buildings
+ * LAMP_SPOT in it, on posts (posts.js), drawn among the vehicles (viewport.js) so buildings
  * nearer the viewer cover them, as bright as HDR goes. They light what is
  * round them: groundTexels() puts how much at each tile corner next to
  * its height, for the composite shader.
@@ -41,7 +41,7 @@ import { WINDOW_FIRST, WINDOW_IDS } from "./shaders/citylights.js";
 
 /* OpenGFX palette entries 128-133: window glass. */
 export const WINDOW_COLOURS = [[36, 40, 68], [48, 52, 84], [64, 64, 100], [80, 80, 116], [100, 100, 136], [132, 132, 164]];
-const LAMP_HEIGHT = 7, LAMP_SPOT = [2, 2];
+const LAMP_HEIGHT = 12, PIER_LAMP = 7, LAMP_SPOT = [2, 2];
 export const LAMP_COLOURS = [[255, 240, 190], [255, 176, 64]];
 
 /* A number from 0 to 1 for room (x, y). */
@@ -182,9 +182,9 @@ export function trackLamps(world) {
   return out;
 }
 
-/* The towns' lamps, the docks' at each corner of their piers (ports.js)
- * and the railway stations', as { x, y, z, tx, ty }: world point and tile. */
-export function townLamps(world) {
+/* The lamps along the towns' streets, as { x, y, z, tx, ty }: world point
+ * and tile. posts.js has the posts under them and trackLamps(). */
+export function streetLamps(world) {
   const out = [], size = world.size;
   for (let t = 0; t < size * size; t++) {
     const tx = t % size, ty = (t - tx) / size;
@@ -192,9 +192,16 @@ export function townLamps(world) {
     const x = tx * 16 + LAMP_SPOT[0], y = ty * 16 + LAMP_SPOT[1];
     out.push({ x, y, z: world.pixelZ(x, y) + LAMP_HEIGHT, tx, ty });
   }
+  return out;
+}
+
+/* Those, the docks' at each corner of their piers (ports.js) and the railway
+ * stations'. */
+export function townLamps(world) {
+  const out = streetLamps(world);
   docksOf(world).forEach(({ pier: [tx, ty] }) => {
     [[LAMP_INSET, LAMP_INSET], [16 - LAMP_INSET, LAMP_INSET], [LAMP_INSET, 16 - LAMP_INSET], [16 - LAMP_INSET, 16 - LAMP_INSET]].forEach(([i, j]) => {
-      out.push({ x: tx * 16 + i, y: ty * 16 + j, z: PIER_DECK + LAMP_HEIGHT, tx, ty });
+      out.push({ x: tx * 16 + i, y: ty * 16 + j, z: PIER_DECK + PIER_LAMP, tx, ty });
     });
   });
   return out.concat(stationLamps(world));
@@ -395,6 +402,7 @@ export function crossingColour(l, closed, seconds) {
  * lit (drawn as bright as HDR goes, among the vehicles by depth); the
  * runway's, set in the ground, flush: under every vehicle, so aircraft
  * on the runway cover them. */
+const ON_POST = 0.01;  // so much nearer than the post it is on, a light covers it
 cityLightMethods.lampSprites = function () {
   const night = isOn(MODE_NIGHT);
   if (night && !this.lamps) this.lamps = townLamps(this.world).concat(trackLamps(this.world));
@@ -407,7 +415,7 @@ cityLightMethods.lampSprites = function () {
   function light(x, y, z, colours, flush) {
     const at = place(x, y, z);
     if (!at) return;
-    out.push({ e: lightSprite([0, 0], at[0], at[1], s, colours), lit: true, flush: !!flush, tx: Math.floor(x / 16), ty: Math.floor(y / 16), depth: x + y });
+    out.push({ e: lightSprite([0, 0], at[0], at[1], s, colours), lit: true, flush: !!flush, tx: Math.floor(x / 16), ty: Math.floor(y / 16), depth: x + y + ON_POST });
   }
   const corner = this.airportCorner && this.airportCorner();
   if (corner) {
@@ -419,7 +427,7 @@ cityLightMethods.lampSprites = function () {
     const colour = crossingColour(l, closed, seconds);
     if (!colour) return;
     const p = this.nearCamera(l.x, l.y), at = place(p[0], p[1], l.z);
-    if (at) out.push({ e: lampSprite(at[0], at[1], s, colour), lit: true, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: p[0] + p[1] });
+    if (at) out.push({ e: lampSprite(at[0], at[1], s, colour), lit: true, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: p[0] + p[1] + ON_POST });
   });
   if (!night) return out;
   this.lamps.forEach((l) => {
