@@ -71,6 +71,13 @@ MATERIALS = {
     "Joint": tone("Quay", 0.5, 1.7, 0.8),
     **{f"Quay {i}": tone("Quay", 2 + i * 0.6, 4.2 + i * 0.7, 1) for i in range(3)},
     "Quay coping": tone("Quay", 4.1, 6.4, 0.8),
+    "Panel": tone("Ash", 5.9, 9, 0.1),
+    "Moulding": tone("Quay", 2.2, 4.5),
+    "Helipad": tone("Ash", 3.2, 3.6, 1.4),
+    "Helipad edge": tone("Ash", 5, 7),
+    "Helipad rim": tone("Ash", 1, 1.4, 1.2),
+    "Forecourt": tone("Ash", 3, 3.4, 1.4),
+    "Lawn": ("Grass", 2.6, 1.8, 0.0, 1.6),
 }
 SIDES = ("+x", "+y", "-x", "-y")
 
@@ -757,6 +764,71 @@ def quay(slope):
     return m
 
 
+def heliport():
+    """The heliport's tower, on its tile: glass over a plinth, a wing half as
+    high along its front, and on top, its corners cut off, the helipad."""
+    m = House()
+    m.slab("Forecourt", 0, 15.49, 0, 15.49, 0)
+    m.slab("Lawn", 13.4, 15.4, 3.4, 10.4, 0.05)
+    x0, x1, y0, y1, front = -1.2, 10.4, 0.7, 13.1, 12.8
+    foot = (x0, front + 0.3, y0 - 0.3, y1 + 0.3)
+    m.walls("Panel", *foot, 0, 5.5)
+    m.walls("Moulding", *foot, 5.5, 7)
+    m.on("+y", y1 + 0.3, "Dark", 3.2, 4.8, 0, 4.4)
+    m.on("+y", y1 + 0.3, "Dark", 5.1, 6.7, 0, 4.4)
+    tower, wing, low, high, cut = (x0, x1, y0, y1), (x0, front, y0, y1), 27, 58, 2.5
+
+    def storey(box, z, top, sides=SIDES):
+        for side in sides:
+            wall = {"+x": box[1], "-x": box[0], "+y": box[3], "-y": box[2]}[side]
+            a, b = (2, 11.4) if side[1] == "x" else (0.2, 8.8)
+            n = round((b - a) / 2)
+            for i in range(n):
+                s = a + i * (b - a) / n
+                m.on(side, wall, "Glass", s, s + 1.5, z, top)
+                m.on(side, wall, "Glass shade", s + 1.5, s + (b - a) / n, z, top)
+    m.walls("Panel", *wing, 7, low)
+    for z in (7, 14, 21):
+        if z > 7:
+            m.band("Moulding", wing, z - 1.4, z, 0.08)
+        storey(wing, z, min(z + 5.6, low - 0.6))
+    m.flat_roof(wing, low, "Helipad edge", "Felt", 1, 0.35)
+    m.walls("Panel", *tower, low, 49.4)
+    for z in (35, 42, 49.4):
+        m.band("Moulding", tower, z - 1.4, z, 0.08)
+    for side, wall, a, b in (("+y", y1, x0, x1), ("-y", y0, x0, x1), ("-x", x0, y0, y1)):
+        m.on(side, wall, "Moulding", a, b, 27, 28.4, 0.08)
+    storey(tower, 28.4, 33.6, ("+y", "-x", "-y"))
+    storey(tower, 35, 40.6)
+    storey(tower, 42, 48)
+
+    def octagon(c, o=0.0):
+        a, b, d, e = x0 - o, x1 + o, y0 - o, y1 + o
+        return [(a + c, d), (b - c, d), (b, d + c), (b, e - c), (b - c, e), (a + c, e), (a, e - c), (a, d + c)]
+    m.ring("Panel", octagon(0), 49.4, high - 2.2, octagon(cut))
+    for side, wall in (("+x", x1), ("-x", x0), ("+y", y1), ("-y", y0)):
+        a, b = (y0 + cut, y1 - cut) if side[1] == "x" else (x0 + cut, x1 - cut)
+        for i in range(4):
+            s = a + i * (b - a) / 4
+            m.on(side, wall, "Glass", s, s + (b - a) / 4 - 0.45, 49.8, high - 3)
+            m.on(side, wall, "Glass shade", s + (b - a) / 4 - 0.45, s + (b - a) / 4, 49.8, high - 3)
+    m.ring("Moulding", octagon(cut, 0.1), high - 2.8, high - 1.4)
+    m.ring("Helipad edge", octagon(cut, 0.2), high - 1.4, high)
+    m.face("Helipad rim", *((*p, high) for p in octagon(cut, 0.2)))
+    m.face("Helipad", *((*p, high + 0.03) for p in octagon(cut, -0.6)))
+    # Its circle, and the lamps round it and on its edge.
+    x, y = (x0 + x1) / 2, (y0 + y1) / 2
+    m.ring("White", [(x + 4.5 * cos(a), y + 4.5 * sin(a)) for a in (2 * pi * i / 16 for i in range(16))], high + 0.05, high + 0.05,
+           [(x + 3.9 * cos(a), y + 3.9 * sin(a)) for a in (2 * pi * i / 16 for i in range(16))])
+    for i in range(8):
+        a = 2 * pi * (i + 0.5) / 8
+        px, py = x + 2.1 * cos(a), y + 2.1 * sin(a)
+        m.slab("Lamp", px - 0.25, px + 0.25, py - 0.25, py + 0.25, high + 0.06)
+        px, py = octagon(cut, -0.5)[i]
+        m.slab("Lamp", px - 0.25, px + 0.25, py - 0.25, py + 0.25, high + 0.06)
+    return m
+
+
 # By the names houses.js knows them by.
 PARTS = {
     "cottage": cottage, "slate cottage": lambda: cottage("Sandstone", "Render", "Slates", "Sandstone"), "town house": town_house,
@@ -772,7 +844,7 @@ PARTS = {
     "tower": tower, "glass tower": glass_tower, "joined blocks": blocks_joined, "gabled blocks": blocks_gabled,
     "dormered blocks": blocks_dormered, "white blocks": blocks_white, "offices": offices, "warehouse": warehouse, "shops": shops,
     "theatre": theatre, "cinema": cinema, "church": church, "statue": statue, "fountain": fountain,
-    "garden": lambda: garden(House()), "square": lambda: garden(House(), (0, 16, 0, 16)),
+    "heliport": heliport, "garden": lambda: garden(House()), "square": lambda: garden(House(), (0, 16, 0, 16)),
     **{f"quay {slope}": lambda slope=slope: quay(slope) for slope in range(1, 15)},
 }
 

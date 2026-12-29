@@ -4,8 +4,10 @@ import { zoomOf } from "../assets/js/page/vehiclewindow.js";
 import { markPanes } from "../assets/js/render/citylights.js";
 import { HOUSE_MODELS } from "../assets/js/render/housemodels.js";
 import { HOUSES, HOUSE_IDS, HOUSE_NAMES, HOUSE_OF_SPRITE, QUAY_CELLS, houseFaces, housePicture, houseViewMethods, quayPicture, quayWaterline } from "../assets/js/render/houses.js";
+import { HELIPORT, heliportPicture, heliportViewMethods } from "../assets/js/render/heliport.js";
 import { WINDOW_FIRST } from "../assets/js/render/shaders/citylights.js";
 import { stillPicture } from "../assets/js/render/still.js";
+import { HELIPORT_LIGHTS, HELIPORT_PAD, HELIPORT_SPRITE } from "../assets/js/world/heliport.js";
 import { TOWN_DATA } from "../assets/js/world/towndata.js";
 import { checkModels, countDrawn, drawWhole, worldOf } from "./helpers.mjs";
 
@@ -75,5 +77,27 @@ test("each quay's walls run from its lawn down to the ground, and past it no fur
       for (let row = lawn + 1; row < Math.min(h, sea - ground - 1); row++) assert.ok(drawn(picture, col, row), `slope ${slope}: a hole at ${col},${row}`);
       for (let row = Math.ceil(sea - ground) + 2; row < h; row++) assert.ok(!drawn(picture, col, row), `slope ${slope}: too low at ${col},${row}`);
     }
+  }
+});
+
+test("the heliport is whole in its cell, its lights on the helipad, its windows lit at night", () => {
+  const [, , w, h, left, top] = HELIPORT_SPRITE, picture = heliportPicture();
+  assert.equal(countDrawn(picture), countDrawn(stillPicture(HOUSE_MODELS, houseFaces("heliport"), w + 40, h + 40, left - 20, top - 20)), "none of it is cut off");
+  const [x, y, z] = HELIPORT_PAD;
+  for (const [col, row] of [...HELIPORT_LIGHTS, [2 * (y - x) - left, x + y - z - top].map(Math.round)]) assert.ok(picture.data[(row * w + col) * 4 + 3], `the helipad is at ${col},${row}`);
+  const lit = picture.data.slice();
+  markPanes(lit, w);
+  assert.ok(lit.filter((v, i) => i % 4 === 3 && v >= WINDOW_FIRST && v < 255).length > 500);
+  for (let i = 0; i < 4; i++) assert.ok(countDrawn(drawWhole(HELIPORT, 0, i * Math.PI / 4, Math.PI / 6, zoomOf("heliport", 0), 160, 120)) > 500);
+});
+
+test("a press finds the heliport, but not beside it or in a map without one", () => {
+  for (const seed of [1, 2, 3]) {
+    const world = worldOf(seed), view = Object.assign(Object.create(heliportViewMethods), { world, scale: 1, originAtScreen: () => [0, 0] });
+    const { x, y } = world.heliport, [e] = world.heliportSprites(x, y, world.slope(x, y)[1]);
+    /* Nothing covers its helipad (heliportSite()). */
+    assert.deepEqual(view.heliportAt(e[5] + 36, e[6] + 9), { kind: "heliport", type: 0 });
+    assert.equal(view.heliportAt(e[5] + 1, e[6] + 1), null);
+    assert.equal(Object.assign(Object.create(view), { world: { heliport: null } }).heliportAt(0, 0), null);
   }
 });
