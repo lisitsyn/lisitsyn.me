@@ -14,7 +14,7 @@ import { ATLAS_AIRPORT, ATLAS_FACTORY, ATLAS_RAIL, ATLAS_ROLL, ATLAS_STOPS, ATLA
 import { RIG_ROW } from "../../world/oilrigs.js";
 import { REFINERY_ROW } from "../../world/refineries.js";
 import { glsl, glslConsts } from "./source.js";
-import { WINDOW_ALPHA, WINDOW_FIRST } from "./citylights.js";
+import { WINDOW_ALPHA, WINDOW_FIRST, WINDOW_ROOM_GLSL } from "./citylights.js";
 import { CROP_ALPHA } from "./grass.js";
 import { FENCE_TOP, FIELD_TOP } from "../../world/fields.js";
 
@@ -34,10 +34,10 @@ import { FENCE_TOP, FIELD_TOP } from "../../world/fields.js";
  * the airport, more glass than wall, NIGHT_SHIFT_LIT in the stations and
  * on the oil rigs (RIG_ROW down the factories' atlas), and all of the
  * refineries' few (REFINERY_ROW down it); 0 for a town's house, whose
- * rooms go by the hour, from HOUSE_LEAST to HOUSE_MOST times that share
- * by the house, so some are all but dark. And in the fourth, which of
- * the rooms this window is: it is lit while that is below the share. */
-const WORKS_LIT = 0.3, AIRPORT_LIT = 0.16, NIGHT_SHIFT_LIT = 0.55, HOUSE_LEAST = 0.25, HOUSE_MOST = 1.45;
+ * rooms go by the hour. And in the fourth, which of the rooms this
+ * window is (windowRoom() in citylights.js). */
+const WORKS_LIT = 0.3, AIRPORT_LIT = 0.16;
+export const NIGHT_SHIFT_LIT = 0.55;
 export const SPRITE_FIELDS = 8, ORDER_BASE = 2048;
 export const SPRITE_VERTEX_SHADER = glsl`#version 300 es
 ${glslConsts({}, { ORDER_BASE })}
@@ -66,7 +66,7 @@ void main() {
 export const SPRITE_SHADER = glsl`#version 300 es
 precision highp float;
 precision highp int;
-${glslConsts({ AIRPORT_LIT, CROP_ALPHA, HOUSE_LEAST, HOUSE_MOST, NIGHT_SHIFT_LIT, WINDOW_ALPHA, WINDOW_FIRST, WORKS_LIT }, { ATLAS_AIRPORT, ATLAS_FACTORY, ATLAS_RAIL, ATLAS_ROLL, ATLAS_STOPS, ATLAS_TERRAIN, ATLAS_TOWN, ATLAS_TREES, FENCE_TOP, FIELD_TOP, REFINERY_ROW, RIG_ROW, SHOW_TREES })}
+${glslConsts({ AIRPORT_LIT, CROP_ALPHA, NIGHT_SHIFT_LIT, WINDOW_ALPHA, WINDOW_FIRST, WORKS_LIT }, { ATLAS_AIRPORT, ATLAS_FACTORY, ATLAS_RAIL, ATLAS_ROLL, ATLAS_STOPS, ATLAS_TERRAIN, ATLAS_TOWN, ATLAS_TREES, FENCE_TOP, FIELD_TOP, REFINERY_ROW, RIG_ROW, SHOW_TREES })}
 uniform highp sampler2D uAtlas[8];
 ${EFFECTS_GLSL}
 flat in ivec3 vSource;
@@ -79,7 +79,7 @@ layout(location = 2) out vec4 order;
  * far up the sprite (0 at its foot, 1 at its top), a random phase
  * from where the sprite is, the same on every copy of the map. */
 layout(location = 1) out vec4 treeMask;
-float random(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+${WINDOW_ROOM_GLSL}
 void main() {
   ivec2 p = vSource.yz + ivec2(floor(vAt));
   vec4 c;
@@ -102,10 +102,8 @@ void main() {
   if (vSource.x == ATLAS_TOWN) lit = 0.0;
   else if (vSource.x == ATLAS_AIRPORT) lit = AIRPORT_LIT;
   else if (vSource.x == ATLAS_FACTORY) lit = vSource.z >= REFINERY_ROW ? 1.0 : vSource.z >= RIG_ROW ? NIGHT_SHIFT_LIT : WORKS_LIT;
-  /* The same on every copy of the map. */
-  float room = window ? random(vec3(floor(c.a * 255.0 + 0.5) - WINDOW_FIRST, vRect.zw)) : 0.0;
-  if (vSource.x == ATLAS_TOWN) room /= mix(HOUSE_LEAST, HOUSE_MOST, random(vec3(vRect.zw, 1.0)));
-  order = vec4(float(vOrder >> 8) / 255.0, float(vOrder & 255) / 255.0, lit, min(room, 0.99));
+  float room = window ? windowRoom(floor(c.a * 255.0 + 0.5) - WINDOW_FIRST, vRect.zw, vSource.x == ATLAS_TOWN) : 0.0;
+  order = vec4(float(vOrder >> 8) / 255.0, float(vOrder & 255) / 255.0, lit, room);
   treeMask = vec4(0.0, 0.0, 0.0, 1.0);
   if (vSource.x == ATLAS_TREES) treeMask = vec4(1.0, 1.0 - vAt.y / vRect.y, fract(sin(dot(vRect.zw, vec2(12.9898, 78.233))) * 43758.5453), 1.0);
 }`;

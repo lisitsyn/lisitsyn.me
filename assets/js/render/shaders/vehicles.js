@@ -11,7 +11,8 @@
 import { BALL_LIGHT, BALL_RADIUS } from "../../extras/swissroll.js";
 import { EFFECTS_GLSL, GRADE_GLSL, P3_GLSL } from "./screen.js";
 import { glsl, glslConsts, glslFloat } from "./source.js";
-import { GLOW, GROUND_GLSL, REFLECT_GLOW_ALPHA, ROLL_MARK, SHADOW, SHADOW_MARK, STANDING, STANDING_MARK, TEXT_MARK } from "./common.js";
+import { GLOW, GROUND_GLSL, REFLECT_GLASS, REFLECT_GLOW_ALPHA, REFLECT_IDS, REFLECT_TONES, ROLL_MARK, SHADOW, SHADOW_MARK, STANDING, STANDING_MARK, TEXT_MARK } from "./common.js";
+import { WINDOW_LIGHT_GLSL, WINDOW_ROOM_GLSL } from "./citylights.js";
 
 /* The vehicles, signals and cat (see vehicleSprites() in viewport.js),
  * every frame, into a layer laid out like the land (see COMPOSITE_SHADER),
@@ -96,8 +97,11 @@ void main() {
  * premultiplied, as their alpha fades. */
 export const REFLECTION_SHADER = glsl`#version 300 es
 precision highp float;
-${glslConsts({ REFLECT_GLOW_ALPHA })}
+${glslConsts({ REFLECT_GLASS, REFLECT_GLOW_ALPHA, REFLECT_IDS, REFLECT_TONES })}
 uniform sampler2D uVehicles;
+uniform float uRoomsLit;
+${WINDOW_ROOM_GLSL}
+${WINDOW_LIGHT_GLSL}
 flat in vec4 vFrom;
 flat in vec4 vTo;
 flat in vec2 vMeta;
@@ -106,10 +110,17 @@ out vec4 fragColor;
 void main() {
   vec4 c = texelFetch(uVehicles, ivec2(vFrom.xy + floor(vAt)), 0);
   if (c.a == 0.0) discard;
-  /* A lit window's reflection: its light alone (REFLECT_GLOW_ALPHA),
-   * aMeta.x of it. */
+  /* A window's reflection (REFLECT_GLOW_ALPHA): its light alone, as good
+   * as linear, if the window is lit, as the sprite shader has it for the
+   * building at aFrom.zw, aMeta.x of whose rooms are lit all night; or
+   * its dark glass. */
   if (abs(c.a * 255.0 - REFLECT_GLOW_ALPHA) < 0.5) {
-    fragColor = vec4(c.r * vMeta.x, 0.0, 0.0, 0.0);
+    vec3 held = floor(c.rgb * 51.0 + 0.5);
+    float more = floor(held.b / REFLECT_TONES), tone = (held.b - more * REFLECT_TONES + REFLECT_GLASS) * 5.0, fade = held.r / 51.0;
+    vec3 glass = vec3(tone, tone, tone + 32.0) / 255.0;
+    float room = windowRoom(held.g + more * REFLECT_IDS, vFrom.zw, vMeta.x == 0.0);
+    vec3 light = windowLight(glass, vec4(0.0, 0.0, vMeta.x, room), uRoomsLit);
+    fragColor = light.r > 0.0 ? vec4(light * light * fade, 0.0) : vec4(glass * fade, fade);
     return;
   }
   fragColor = vec4(c.rgb * c.a, c.a);

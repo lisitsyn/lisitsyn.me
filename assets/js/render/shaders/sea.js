@@ -113,7 +113,8 @@ uniform sampler2D uWakes;
 uniform bool uWakesOn;
 /* The oil rigs (rigUniform() in oilrigs.js). */
 uniform vec4 uRigs[${MOST_RIGS}];
-out vec4 fragColor;
+layout(location = 0) out vec4 fragColor;
+layout(location = 1) out vec4 windows;
 const float PI = 3.14159265;
 const vec3 MARK = vec3(${MARK.map(glslFloat).join(", ")});
 const float DEPTH_TILES = ${glslFloat(DEPTH_TILES)};
@@ -155,15 +156,15 @@ const float REFLECT_STILL = ${glslFloat(REFLECT_STILL)};
 const float REFLECT_FADED = ${glslFloat(REFLECT_FADED)};
 const float SHIP_ALBEDO_SCALE = 2.0;
 /* The reflection layer at sprite pixel p of it, less its lit windows'
- * light, which is red that no premultiplied colour has (REFLECT_GLOW_ALPHA
+ * light, which is more than any premultiplied colour has (REFLECT_GLOW_ALPHA
  * in common.js); and that light alone. */
 vec4 reflectedAt(vec2 p) {
   vec4 c = texture(uReflect, p / uReflectRect.zw);
-  return vec4(min(c.r, c.a), c.gba);
+  return vec4(min(c.rgb, vec3(c.a)), c.a);
 }
-float glowAt(vec2 p) {
+vec3 glowAt(vec2 p) {
   vec4 c = texture(uReflect, p / uReflectRect.zw);
-  return clamp(c.r - c.a, 0.0, 1.0);
+  return clamp(c.rgb - c.a, 0.0, 1.0);
 }
 
 /* How far down a reflection sprite pixel p of the layer is, 0 where it
@@ -347,7 +348,7 @@ ${cascadeSlopes()}
    * and blurred, the more the further from what they reflect: the mean
    * of eight points up to REFLECT_BLUR off, each smoothed by the
    * texture's filter; and on whole pixels right by it, so sharp. */
-  float glow = 0.0;
+  vec3 glow = vec3(0.0);
   if (uReflectOn && effect(EFFECT_REFLECTIONS)) {
     vec2 p = at / uSeaScale - uReflectRect.xy;
     float far = reflectedFar(p), blur = REFLECT_BLUR * far;
@@ -356,7 +357,7 @@ ${cascadeSlopes()}
     vec2 a = vec2(blur, blur), b = vec2(blur, -blur), u = vec2(0.7 * blur, 0.0), v = vec2(0.0, 0.7 * blur);
     vec4 ship = (reflectedAt(p + a) + reflectedAt(p - a) + reflectedAt(p + b) + reflectedAt(p - b)
       + reflectedAt(p + u) + reflectedAt(p - u) + reflectedAt(p + v) + reflectedAt(p - v)) / 8.0;
-    /* The windows' light, passed on to UPSCALE_SHADER in the alpha: from
+    /* The windows' light, passed on to UPSCALE_SHADER: from
      * points a quarter as far, or each window would show as four. */
     a *= 0.25;
     b *= 0.25;
@@ -398,7 +399,8 @@ ${cascadeSlopes()}
    * dark water stays as it is. */
   srgb = min(srgb + max(srgb - SEA_PIVOT, 0.0) * SEA_HIGHLIGHTS, 1.0);
   srgb += (hash(at) + hash(at + 17.31) - 1.0) / 255.0;
-  fragColor = vec4(srgb, 1.0 - glow);
+  fragColor = vec4(srgb, 1.0);
+  windows = vec4(glow, 1.0);
 }`;
 }
 

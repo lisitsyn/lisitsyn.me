@@ -37,6 +37,35 @@ export function mirroredPicture(set, faces, w, h, left, top, squash) {
   return stillPicture({ ...set, light: [x, away * s + up * c, up * s - away * c] }, mirrored, w, h, left, top);
 }
 
+/* For a pixel (col, row) of mirroredPicture() of the same `faces`, the
+ * pixel's row in stillPicture() of what it mirrors, by those of `faces`
+ * whose material `is` says so: the nearest there; or -1. */
+export function mirroredFrom(set, faces, is, left, top, squash) {
+  const c = Math.cos(MAP_TILT), s = Math.sin(MAP_TILT), shown = faces.filter((face) => is(set.names[face[0]]));
+  return (col, row) => {
+    const x = col + 0.5 - PART_SHIFT + left, down = row + 0.5 + top;
+    let nearest = Infinity, from = -1;
+    shown.forEach((face) => {
+      /* Where the face crosses this column: its ends, as [y, z]. */
+      const ends = [];
+      for (let i = 1; i < face.length; i += 3) {
+        const j = i + 3 < face.length ? i + 3 : 1, a = face[i], b = face[j];
+        if ((a <= x) === (b <= x)) continue;
+        const t = (x - a) / (b - a);
+        ends.push([face[i + 1] + t * (face[j + 1] - face[i + 1]), face[i + 2] + t * (face[j + 2] - face[i + 2])]);
+      }
+      if (ends.length < 2) return;
+      const [p, q] = ends, mirrored = (e) => squash * e[1] * c - e[0] * s, t = (down - mirrored(p)) / (mirrored(q) - mirrored(p));
+      if (!(t > -0.1 && t < 1.1)) return;
+      const y = p[0] + t * (q[0] - p[0]), z = p[1] + t * (q[1] - p[1]);
+      if (y >= nearest) return;
+      nearest = y;
+      from = Math.floor(-y * s - z * c - top);
+    });
+    return from;
+  };
+}
+
 /* `faces` moved (dx, dy) sprite pixels to the right and away from the viewer. */
 export function movedFaces(faces, dx, dy) {
   return faces.map((face) => face.map((v, i) => i === 0 ? v : i % 3 === 1 ? v + dx : i % 3 === 2 ? v + dy : v));

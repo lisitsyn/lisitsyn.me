@@ -290,16 +290,17 @@ function smoothInstances(pack, vehicles, rail, data) {
 
 /* The reflections of ships (shipReflectionSprites() in ships.js) and of
  * the waterfront's buildings (waterfront.js), each
- * [sheet, sx, sy, sw, sh, x, y, glow], a cell of the reflections' sheet,
- * where it goes in sprite pixels from the canvas's corner, and how bright
- * its lit windows are (1 where not given), as instances
+ * [sheet, sx, sy, sw, sh, x, y, lit, atX, atY], a cell of the reflections'
+ * sheet, where it goes in sprite pixels from the canvas's corner, and for
+ * its windows, the share of its rooms lit all night and where its sprite
+ * is, from the map's origin (none for a ship), as instances
  * for REFLECTION_SHADER into `data`, onto the reflection layer, which
  * starts `border` sprite pixels beyond the canvas; the sheet stacked in
  * `pack` (see packVehicles()). Returns how many. */
 function reflectionInstances(pack, sprites, border, data) {
   sprites.forEach((p, i) => {
     const top = rowOf(pack, p[0]);
-    data.set([p[1], top + p[2], p[3], p[4], p[5] + border, p[6] + border, p[3], p[4], p[7] ?? 1, 0], i * VEHICLE_FIELDS);
+    data.set([p[1], top + p[2], p[8] ?? 0, p[9] ?? 0, p[5] + border, p[6] + border, p[3], p[4], p[7] ?? 0, 0], i * VEHICLE_FIELDS);
   });
   return sprites.length;
 }
@@ -338,7 +339,7 @@ function target(gl, unit, n, format, filter) {
 }
 
 /* Texture units: the ground, the shore distances, each cascade's waves
- * at the last step and at the next, one the FFT reads from, the sea, the
+ * at the last step and at the next, one the FFT reads from, and then UPSCALE_SHADER the sea's windows, the sea, the
  * ships' reflections, the ground with its grass shaded, the atlases the
  * ground's sprites come from, the distances to the water, and the
  * clouds' two key frames (cloudKeys(), which uses the unit after them
@@ -536,6 +537,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   gl.useProgram(upscale);
   gl.uniform1i(upscale.u.uLand, UNIT_LAND);
   gl.uniform1i(upscale.u.uSea, UNIT_SEA);
+  gl.uniform1i(upscale.u.uSeaWindows, UNIT_FFT);
   gl.uniform1i(upscale.u.uP3, p3 ? 1 : 0);
   gl.useProgram(puff);
   gl.uniform1i(puff.u.uP3, p3 ? 1 : 0);
@@ -654,6 +656,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     if (low && low.w === w && low.h === h) return low;
     if (low) {
       gl.deleteTexture(low.texture);
+      gl.deleteTexture(low.windows);
       gl.deleteFramebuffer(low.fb);
     }
     makeTexture(gl, UNIT_SEA, gl.LINEAR, gl.CLAMP_TO_EDGE);
@@ -662,9 +665,15 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     const fb = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+    /* The lit windows it mirrors, for UPSCALE_SHADER. */
+    makeTexture(gl, UNIT_FFT, gl.LINEAR, gl.CLAMP_TO_EDGE);
+    const windows = gl.getParameter(gl.TEXTURE_BINDING_2D);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, windows, 0);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.activeTexture(gl.TEXTURE0 + UNIT_GROUND);
-    low = { w, h, texture, fb };
+    low = { w, h, texture, windows, fb };
     return low;
   }
 
@@ -773,6 +782,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
       gl.bufferData(gl.ARRAY_BUFFER, vehicleData.subarray(0, count * VEHICLE_FIELDS), gl.DYNAMIC_DRAW);
       gl.useProgram(reflect);
       gl.uniform2f(reflect.u.uSize, rect[2], rect[3]);
+      gl.uniform1f(reflect.u.uRoomsLit, roomsLitNow());
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
     }
     if (roll && reflection.roll) {
@@ -942,6 +952,9 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.useProgram(upscale);
+    gl.activeTexture(gl.TEXTURE0 + UNIT_FFT);
+    gl.bindTexture(gl.TEXTURE_2D, target.windows);
+    gl.activeTexture(gl.TEXTURE0 + UNIT_GROUND);
     gl.uniform2f(upscale.u.uSize, canvas.width, canvas.height);
     gl.uniform2f(upscale.u.uSeaSize, target.w, target.h);
     gl.uniform1f(upscale.u.uSeaScale, scale);

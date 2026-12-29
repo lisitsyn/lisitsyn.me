@@ -32,6 +32,21 @@ vec3 windowLight(vec3 glass, vec4 order, float rooms) {
   return min(light * (0.92 + 0.3 * dot(glass, vec3(0.3, 0.3, 0.4))) * mix(WINDOW_DIM, 1.0, fract(order.a * 97.0)), 1.0);
 }`;
 
+/* GLSL: which of the rooms window `id` is of a sprite drawn `at` sprite
+ * pixels from the map's origin, the same on every copy of the map, for
+ * windowLight(): lit while that is below the share. A `house` has from
+ * HOUSE_LEAST to HOUSE_MOST times the hour's share, so some are all but
+ * dark. In 255ths, as the ground keeps it, so a window's reflection
+ * (REFLECTION_SHADER) comes to the same. */
+const HOUSE_LEAST = 0.25, HOUSE_MOST = 1.45;
+export const WINDOW_ROOM_GLSL = glsl`${glslConsts({ HOUSE_LEAST, HOUSE_MOST })}
+float roomRandom(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+float windowRoom(float id, vec2 at, bool house) {
+  float room = roomRandom(vec3(id, at));
+  if (house) room /= mix(HOUSE_LEAST, HOUSE_MOST, roomRandom(vec3(at, 1.0)));
+  return floor(min(room, 0.99) * 255.0 + 0.5) / 255.0;
+}`;
+
 /* The glow round the lit windows, at one pixel per sprite pixel: their
  * light blurred, along the rows and then the columns, as a bell curve
  * GLOW_WIDTH sprite pixels wide does, cut off at GLOW_REACH. Its square

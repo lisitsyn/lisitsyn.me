@@ -113,7 +113,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
     gpuProgram(gpu, G.spectrum, null, ["rgba32float"], { unfilterable: { uH0: 1 } }),
     gpuProgram(gpu, G.fft, null, ["rgba32float"], { unfilterable: { uInput: 1 } }),
     gpuProgram(gpu, G.fft, null, ["rgba16float"], { unfilterable: { uInput: 1 } }),
-    gpuProgram(gpu, G.sea, null, ["rgba8unorm"]),
+    gpuProgram(gpu, G.sea, null, ["rgba8unorm", "rgba8unorm"]),
     gpuProgram(gpu, G.composite, null, ["rgba16float"]),
     gpuProgram(gpu, C.shape, null, ["rgba16float"]),
     gpuProgram(gpu, C.light, null, ["rgba16float"]),
@@ -269,7 +269,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
         const rh = instances(reflectHeld, sprites.length * VEHICLE_FIELDS);
         const count = WATER_SETUP.reflectionInstances(reflectPack, sprites, border, rh.data);
         device.queue.writeBuffer(rh.buffer, 0, rh.data, 0, count * VEHICLE_FIELDS);
-        reflect.set("uSize", rect[2], rect[3]);
+        reflect.set("uSize", rect[2], rect[3]).set("uRoomsLit", roomsLitNow());
         pass.setBindGroup(0, reflect.bind({ uVehicles: tex }));
         pass.setVertexBuffer(0, rh.buffer);
         pass.draw(6, count);
@@ -421,7 +421,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
       }
       const loop = (seconds % LOOP_SECONDS) / LOOP_SECONDS, t = loop * WAVE_STEPS, step = Math.floor(t);
       const slots = wavesAt(encoder, step, (step + 1) % WAVE_STEPS);
-      const lw = Math.ceil(width / scale), lh = Math.ceil(height / scale), seaTex = sized("sea", lw, lh, "rgba8unorm", "linear");
+      const lw = Math.ceil(width / scale), lh = Math.ceil(height / scale), seaTex = sized("sea", lw, lh, "rgba8unorm", "linear"), seaWindows = sized("seaWindows", lw, lh, "rgba8unorm", "linear");
       let reflectTex = noReflection, reflecting = reflection.sprites.length > 0 || (!!roll && reflection.roll);
       if (reflecting) {
         reflectTex = drawReflections(encoder, reflection, roll);
@@ -438,7 +438,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
         seaTextures[`uWaves_${i}`] = c.waves[slots[0]];
         seaTextures[`uWavesNext_${i}`] = c.waves[slots[1]];
       });
-      sea.draw(encoder, [seaTex.target], [CLEAR], seaTextures);
+      sea.draw(encoder, [seaTex.target, seaWindows.target], [CLEAR, CLEAR], seaTextures);
       /* The land at one pixel per sprite pixel (see COMPOSITE_SHADER in
        * water.js), as floats for HDR's brighter than white; then the
        * canvas from it and the sea. */
@@ -486,7 +486,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
       upscale.set("uSize", width, height).set("uSeaSize", lw, lh).set("uSeaScale", scale).set("uLowGrid", phase[0], phase[1]).set("zTargetHeight", height);
       setSky(upscale, skyData);
       const screen = ground.ctx.getCurrentTexture().createView();
-      upscale.draw(encoder, [screen], [BLACK], { uLand: land, uSea: seaTex });
+      upscale.draw(encoder, [screen], [BLACK], { uLand: land, uSea: seaTex, uSeaWindows: seaWindows });
       if (moving.length) {
         const sh = instances(smoothHeld, moving.length * VEHICLE_FIELDS);
         const count = WATER_SETUP.smoothInstances(pack, moving, rail, sh.data);

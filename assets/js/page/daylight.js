@@ -73,8 +73,6 @@ export function skyLight(height) {
  * hour, as a share: most in the evening, going out toward midnight, few
  * in the small hours, on again as people get up. */
 const ROOMS_LIT = [[0, 0.26], [1, 0.14], [2, 0.08], [4.5, 0.08], [6, 0.26], [7, 0.4], [16, 0.4], [18, 0.5], [21, 0.52], [22.5, 0.42], [24, 0.26]];
-/* The most that ever are. */
-export const MOST_ROOMS_LIT = Math.max(...ROOMS_LIT.map((r) => r[1]));
 
 /* That share at `date`. */
 export function roomsLit(date) {

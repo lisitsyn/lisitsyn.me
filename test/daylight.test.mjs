@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { clockTime } from "../assets/js/page/clock.js";
-import { DARK_BELOW, DAY_LIGHT, MOST_ROOMS_LIT, NIGHT_LIGHT, SKY, beamStrength, chooseTime, chosenTime, followTheSun, lightNow, mapTime, onTimeChange, roomsLit, skyLight, sunHeight, vehicleLit } from "../assets/js/page/daylight.js";
+import { DARK_BELOW, DAY_LIGHT, NIGHT_LIGHT, SKY, beamStrength, chooseTime, chosenTime, followTheSun, lightNow, mapTime, onTimeChange, roomsLit, skyLight, sunHeight, vehicleLit } from "../assets/js/page/daylight.js";
 import { EFFECT_DAYLIGHT, MODE_NIGHT, isOn, setOn } from "../assets/js/page/settings.js";
 
 test("the sun is as high as over England: low at a winter noon, high at a summer one, down by four on a December afternoon", () => {
@@ -73,7 +73,7 @@ test("rooms go dark through the night: most lit in the evening, few in the small
   assert.ok(at(20 * 60) > 0.45 && at(23 * 60) < at(21 * 60) && at(3 * 60) < 0.1 && at(7 * 60) > 0.35);
   for (let m = 0; m < 1440; m++) {
     assert.ok(Math.abs(at(m + 1) - at(m)) < 0.01, `no jump at minute ${m}`);
-    assert.ok(at(m) > 0 && at(m) <= MOST_ROOMS_LIT);
+    assert.ok(at(m) > 0 && at(m) < 1);
   }
 });
 

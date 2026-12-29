@@ -16,7 +16,7 @@ import { RIG_THIRDS } from "../world/oilrigs.js";
 import { POWER_LAYOUTS, POWER_TILE } from "../world/power.js";
 import { REFINERY_LAYOUTS, REFINERY_TILE, REFINERY_TILES } from "../world/refineries.js";
 import { INDUSTRY_MODELS } from "./industrymodels.js";
-import { mirroredPicture, movedFaces, stillPicture } from "./still.js";
+import { mirroredFrom, mirroredPicture, movedFaces, stillPicture } from "./still.js";
 
 export const worksViewMethods = {};
 
@@ -53,6 +53,11 @@ export function worksPicture(part, colour, w, h, left, top) {
  * its height. */
 export function reflectedWorksPicture(part, colour, w, h, left, top, squash) {
   return mirroredPicture(INDUSTRY_MODELS, paintedFaces(part, colour), w, h, left, top, squash);
+}
+
+/* The rows of worksPicture() that the glass in that one mirrors (mirroredFrom()). */
+export function worksGlassRows(part, colour, left, top, squash) {
+  return mirroredFrom(INDUSTRY_MODELS, paintedFaces(part, colour), (name) => name.startsWith("Glass"), left, top, squash);
 }
 
 /* Every cell of the factories' atlas with a building in it, as { cell:

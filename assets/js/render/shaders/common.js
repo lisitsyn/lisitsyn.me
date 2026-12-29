@@ -112,9 +112,13 @@ export const GLOW = 2, OVER_ALL = 65535, TEXT_MARK = 0.75, SHADOW = 3, SHADOW_MA
  * pass under it as under buildings. */
 export const STANDING = 4, STANDING_MARK = 0.93;
 
-/* A reflection sheet's pixel of alpha REFLECT_GLOW_ALPHA (of 255) is a lit
- * window's reflection (waterfront.js), its red how bright: REFLECTION_SHADER
- * adds it to the reflection layer as light alone, red over no alpha, which
- * no premultiplied colour is, so the sea shader tells it apart, and passes
- * it on in its own alpha for UPSCALE_SHADER to add after the night. */
-export const REFLECT_GLOW_ALPHA = 51;
+/* A reflection sheet's pixel of alpha REFLECT_GLOW_ALPHA (of 255) is a
+ * window's reflection (keepWindow() in waterfront.js), which has in fives,
+ * as a canvas keeps those exactly at that alpha, how faded it is, and its
+ * window's number and how light its glass is (REFLECT_GLASS at the
+ * darkest), REFLECT_IDS numbers and REFLECT_TONES tones at a time.
+ * REFLECTION_SHADER puts a lit one into the reflection layer as light
+ * alone, over no alpha, which no premultiplied colour is, so the sea
+ * shader tells it apart, and passes it on for UPSCALE_SHADER to add after
+ * the night. */
+export const REFLECT_GLOW_ALPHA = 51, REFLECT_IDS = 50, REFLECT_TONES = 20, REFLECT_GLASS = 7;

@@ -58,9 +58,9 @@ const CONTACT_SHADE = 0.55, CONTACT_REACH = 9, CONTACT_POINTS = 12, CONTACT_FIRS
 /* Lit windows at night (windowLight() in citylights.js) are brightened
  * WINDOW_GLOW of the way to as bright as HDR goes. */
 const WINDOW_GLOW = 0.8;
-/* A lit window's reflection in the sea (waterfront.js) at its brightest,
- * linear. */
-const REFLECTED_WINDOW = [0.75, 0.48, 0.18];
+/* How much of a lit window's light its reflection in the sea
+ * (waterfront.js) has, at its brightest. */
+const REFLECTED_WINDOW = 0.75;
 /* The glow round them (GLOW_ROWS_SHADER in citylights.js) on what is
  * there: HALO_LIGHT of its light on its colour by day, and HALO_HAZE of
  * it in the air before it; in HDR HALO_HDR of the way brighter again. */
@@ -398,6 +398,7 @@ export const UPSCALE_SHADER = glsl`#version 300 es
 precision highp float;
 uniform sampler2D uLand;
 uniform sampler2D uSea;
+uniform sampler2D uSeaWindows;
 uniform vec2 uSize;
 uniform vec2 uSeaSize;
 uniform float uSeaScale;
@@ -418,12 +419,13 @@ void main() {
     fragColor = vec4(abs(land.a - TEXT_MARK) < 0.1 ? land.rgb : graded(land.rgb), 1.0);
     return;
   }
-  vec4 sea = texture(uSea, (gl_FragCoord.xy + vec2(shift.x, -shift.y)) / (uSeaSize * uSeaScale));
+  vec2 seaAt = (gl_FragCoord.xy + vec2(shift.x, -shift.y)) / (uSeaSize * uSeaScale);
+  vec4 sea = texture(uSea, seaAt);
   vec3 shown = graded(hdrBoost(toDisplay(sea.rgb, uP3)) * (1.0 - land.r));
-  /* Lit windows reflected (the sea's alpha, REFLECT_GLOW_ALPHA in
-   * common.js): their light over the night, brighter in HDR. */
-  float glow = 1.0 - sea.a;
-  if (glow > 0.0) shown = p3Encode(p3Linear(shown) + REFLECTED_WINDOW * glow * (1.0 + uHdrBoost * WINDOW_GLOW));
+  /* Lit windows reflected (REFLECT_GLOW_ALPHA in common.js): their
+   * light, as good as linear, over the night, brighter in HDR. */
+  vec3 glow = texture(uSeaWindows, seaAt).rgb;
+  if (glow.r > 0.0) shown = p3Encode(p3Linear(shown) + p3Linear(toDisplay(sqrt(glow), uP3)) * REFLECTED_WINDOW * (1.0 + uHdrBoost * WINDOW_GLOW));
   fragColor = vec4(shown, 1.0);
 }`;
 

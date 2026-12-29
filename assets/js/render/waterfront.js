@@ -13,40 +13,38 @@
 import { ATLAS_FACTORY, ATLAS_STOPS, ATLAS_TOWN, GROUND_SEA } from "../world/map.js";
 import { DOCK_CELLS, dockWaterline, docksOf } from "../world/ports.js";
 import { RIG_SPRITES, RIG_THIRDS, rigTiles, rigWaterline } from "../world/oilrigs.js";
-import { MOST_ROOMS_LIT, roomsLitNow } from "../page/daylight.js";
 import { MODE_NIGHT, isOn } from "../page/settings.js";
-import { WINDOW_COLOURS } from "./citylights.js";
+import { markPanes } from "./citylights.js";
 import { mirroredDockPicture } from "./docks.js";
-import { REFLECT_GLOW_ALPHA } from "./shaders/common.js";
-import { reflectedWorksPicture } from "./works.js";
+import { WINDOW_FIRST } from "./shaders/citylights.js";
+import { REFLECT_GLASS, REFLECT_GLOW_ALPHA, REFLECT_IDS, REFLECT_TONES } from "./shaders/common.js";
+import { NIGHT_SHIFT_LIT } from "./shaders/sprites.js";
+import { reflectedWorksPicture, worksGlassRows } from "./works.js";
 
 /* A building's reflection: each column of its sprite mirrored about its
  * lowest pixel, where it stands, squashed to REFLECT_STRETCH of its
  * height and fading out to REFLECT_FADE of the way over that length. */
 const REFLECT_STRETCH = 0.7, REFLECT_FADE = 0.7;
-/* At night, WINDOW_REFLECT_LIT of the windows' reflections are lit, in
- * rooms WINDOW_REFLECT_ROOM pixels square, as the buildings' (the
- * sprite shader has them): glowing (REFLECT_GLOW_ALPHA). */
-const WINDOW_REFLECT_LIT = 0.55, WINDOW_REFLECT_ROOM = 2;
 const SHEET_W = 1024, GAP = 1;
 
 /* The building sprites of the town atlas `atlas` (town.sprites of the
  * houses' tiles) and the quays' foundations (town.foundations), mirrored:
  * { sheet, night, cells: { sprite: [sx, sy, w, h] } }, night the sheet
- * with lit windows, each cell as tall again as its sprite and, like it,
+ * with its windows marked (keepWindow()), each cell as tall again as its sprite and, like it,
  * from the sprite's top, so a reflection goes where its sprite does,
  * moved down. */
 export function buildingReflections(atlas, town) {
-  const used = {};
-  town.houses.forEach((h) => { h.tiles.forEach((t) => { if (t[1] >= 0) used[t[1]] = town.sprites[t[1]]; }); });
+  const used = {}, houses = new Set();
+  town.houses.forEach((h) => { h.tiles.forEach((t) => { if (t[1] >= 0) houses.add(String(t[1])); }); });
+  houses.forEach((i) => { used[i] = town.sprites[i]; });
   Object.keys(town.foundations || {}).forEach((slope) => { used[town.foundations[slope]] = town.sprites[town.foundations[slope]]; });
-  return mirrorSprites(atlas, used);
+  return mirrorSprites(atlas, used, (i, data, w, h, d, nd, tall) => { mirrorColumns(data, houses.has(i) ? marksOf(data, w) : data, w, h, d, nd, tall); });
 }
 
 /* Sprites of atlas `atlas`, { id: [x, y, w, h, ...] }, mirrored, as
- * buildingReflections() gives them: each column about its lowest pixel,
- * or as `paint` does it, given what mirrorColumns() is. */
-export function mirrorSprites(atlas, sprites, paint = mirrorColumns) {
+ * buildingReflections() gives them: each by paint(id, its pixels, w, h,
+ * d, nd, tall), into d, by day, and nd, at night, w by `tall`. */
+export function mirrorSprites(atlas, sprites, paint) {
   const ids = Object.keys(sprites);
   const src = document.createElement("canvas");
   src.width = atlas.width;
@@ -81,12 +79,9 @@ export function mirrorSprites(atlas, sprites, paint = mirrorColumns) {
   return { sheet, night, cells };
 }
 
-/* The windows' colours, as keys. */
-const GLASS = new Set(WINDOW_COLOURS.map((c) => (c[0] << 16) | (c[1] << 8) | c[2]));
-
-/* Mirror sprite i, w by h pixels of RGBA `data`, into d, by day, and nd,
- * at night, w by `tall`, as mirrorSprites() says. */
-function mirrorColumns(i, data, w, h, d, nd, tall) {
+/* Mirror w by h pixels of RGBA `data`, whose windows `marks` has marked,
+ * each column about its lowest pixel, as mirrorSprites() says. */
+function mirrorColumns(data, marks, w, h, d, nd, tall) {
   for (let col = 0; col < w; col++) {
     let top = -1, bottom = -1;
     for (let row = 0; row < h; row++) {
@@ -104,18 +99,28 @@ function mirrorColumns(i, data, w, h, d, nd, tall) {
       d[b + 1] = nd[b + 1] = data[a + 1];
       d[b + 2] = nd[b + 2] = data[a + 2];
       d[b + 3] = nd[b + 3] = data[a + 3] * fade;
-      lightWindow(nd, b, i, col, from, fade);
+      if (marks[a + 3] < 255 && marks[a + 3] >= WINDOW_FIRST) keepWindow(nd, b, marks[a + 3], fade);
     }
   }
 }
 
-/* Light pixel `at` of `nd` if it is glass, in one of the lit rooms: on
- * column `col` and row `row` of sprite i, faded to `fade`. */
-function lightWindow(nd, at, i, col, row, fade) {
-  if (!GLASS.has((nd[at] << 16) | (nd[at + 1] << 8) | nd[at + 2])) return;
-  if (roomPick(i, Math.floor(col / WINDOW_REFLECT_ROOM), Math.floor(row / WINDOW_REFLECT_ROOM)) >= WINDOW_REFLECT_LIT) return;
-  nd[at] = nd[at + 1] = nd[at + 2] = Math.round(255 * fade);
+/* Keep in pixel `at` of `nd`, glass of the colour there, which window it
+ * is, by its mark `alpha` (markPanes() in citylights.js), and how faded,
+ * for REFLECTION_SHADER to light it as the building's own is
+ * (REFLECT_GLOW_ALPHA). */
+export function keepWindow(nd, at, alpha, fade) {
+  const id = alpha - WINDOW_FIRST, tone = Math.min(REFLECT_TONES - 1, Math.max(0, Math.round(nd[at] / 5) - REFLECT_GLASS));
+  nd[at] = Math.round(51 * fade) * 5;
+  nd[at + 1] = id % REFLECT_IDS * 5;
+  nd[at + 2] = (Math.floor(id / REFLECT_IDS) * REFLECT_TONES + tone) * 5;
   nd[at + 3] = REFLECT_GLOW_ALPHA;
+}
+
+/* A sprite's pixels `data`, w wide, with its windows marked. */
+function marksOf(data, w) {
+  const marks = data.slice();
+  markPanes(marks, w);
+  return marks;
 }
 
 /* The oil rigs' thirds, mirrored, as buildingReflections(): of their 3D
@@ -124,16 +129,17 @@ function lightWindow(nd, at, i, col, row, fade) {
 export function rigReflections(atlas) {
   return modelReflections(atlas, RIG_SPRITES, (id, tall, squash) => {
     const [x, y, w] = RIG_SPRITES[id], [, , , , left, top] = RIG_THIRDS.find((c) => c[0] === x && c[1] === y);
-    return reflectedWorksPicture("rig", null, w, tall, left, top, squash);
+    return { ...reflectedWorksPicture("rig", null, w, tall, left, top, squash), from: worksGlassRows("rig", null, left, top, squash) };
   }, rigWaterline);
 }
 
 /* Cells `sprites` of atlas `atlas` mirrored as buildingReflections() gives
  * them, each from its model: picture(id, tall, squash), its cell made
- * `tall`. They fade away from row waterline(id, column). */
+ * `tall`, with `from`, if its windows light up, as mirroredFrom(). They fade away from row waterline(id, column). */
 function modelReflections(atlas, sprites, picture, waterline) {
   return mirrorSprites(atlas, sprites, (id, data, w, h, d, nd, tall) => {
-    d.set(picture(id, tall, REFLECT_STRETCH).data);
+    const drawn = picture(id, tall, REFLECT_STRETCH), marks = drawn.from && marksOf(data, w), glass = marks && marksOf(drawn.data, w);
+    d.set(drawn.data);
     for (let col = 0; col < w; col++) {
       const sea = waterline(id, col);
       for (let row = 0; row < tall; row++) {
@@ -142,7 +148,10 @@ function modelReflections(atlas, sprites, picture, waterline) {
         const fade = 1 - REFLECT_FADE * Math.min(1, Math.max(0, row - sea) / (h * REFLECT_STRETCH));
         d[at + 3] = 255 * fade;
         for (let k = 0; k < 4; k++) nd[at + k] = d[at + k];
-        lightWindow(nd, at, id, col, Math.floor(row / REFLECT_STRETCH), fade);
+        if (!glass || glass[at + 3] === 255) continue;
+        /* What it mirrors, or the pixel by it, as the two are rounded apart. */
+        const from = drawn.from(col, row), mark = [0, 1, -1].map((k) => from < 0 ? 0 : marks[((from + k) * w + col) * 4 + 3]).find((v) => v >= WINDOW_FIRST && v < 255);
+        if (mark) keepWindow(nd, at, mark, fade);
       }
     }
   });
@@ -151,12 +160,6 @@ function modelReflections(atlas, sprites, picture, waterline) {
 /* The docks' parts, mirrored, as buildingReflections(): of their 3D models. */
 export function dockReflections(atlas) {
   return modelReflections(atlas, DOCK_CELLS, mirroredDockPicture, dockWaterline);
-}
-
-/* A number from 0 to 1 for room (x, y) of sprite i. */
-function roomPick(i, x, y) {
-  const v = Math.sin(x * 12.9898 + y * 78.233 + Number(i) * 37.719) * 43758.5453;
-  return v - Math.floor(v);
 }
 
 /* How tall a reflection cell is for a sprite h pixels tall. */
@@ -204,8 +207,8 @@ waterfrontMethods.waterfrontDocks = function () {
 };
 
 /* The waterfront's reflections in view of a screen w by h sprite pixels,
- * as shipReflectionSprites() gives the ships': [sheet, sx, sy, sw, sh, x,
- * y, glow], each a building's or a quay's mirrored cell (buildingReflections())
+ * as shipReflectionSprites() gives the ships', with what lights their
+ * windows as the buildings' (reflectionInstances() in water.js): each a building's or a quay's mirrored cell (buildingReflections())
  * where its sprite is, moved down twice the height it stands above the
  * water, so it is mirrored about the water's surface. */
 waterfrontMethods.waterfrontReflectionSprites = function (w, h) {
@@ -213,9 +216,7 @@ waterfrontMethods.waterfrontReflectionSprites = function (w, h) {
   if (!this.buildingMirror) this.buildingMirror = buildingReflections(this.atlases[ATLAS_TOWN], world.town);
   if (!this.dockMirror) this.dockMirror = dockReflections(this.atlases[ATLAS_STOPS]);
   if (!this.rigMirror) this.rigMirror = rigReflections(this.atlases[ATLAS_FACTORY]);
-  /* At night, with the windows lit, the houses' dimmer as their rooms go
-   * dark; the docks' and the rigs' are not. */
-  const night = isOn(MODE_NIGHT), houses = roomsLitNow() / MOST_ROOMS_LIT, out = [];
+  const night = isOn(MODE_NIGHT), out = [];
   /* Sprite e (sprite `sprite` of `mirror`), standing `base` above the water, mirrored. */
   function mirrored(e, sprite, base, mirror = this.buildingMirror) {
     const c = mirror.cells[sprite], sheet = night ? mirror.night : mirror.sheet;
@@ -223,7 +224,7 @@ waterfrontMethods.waterfrontReflectionSprites = function (w, h) {
     const o = this.originAtScreen(e[5], e[6]);
     const x = Math.floor(o[0] / s + e[5]), y = Math.floor(o[1] / s + e[6] + 2 * base);
     if (x + c[2] < 0 || x > w || y + c[3] < 0 || y > h) return;
-    out.push([sheet, c[0], c[1], c[2], c[3], x, y, mirror === this.buildingMirror ? houses : 1]);
+    out.push([sheet, c[0], c[1], c[2], c[3], x, y, mirror === this.rigMirror ? NIGHT_SHIFT_LIT : 0, e[5], e[6]]);
   }
   this.waterfrontHouses().forEach((p) => {
     const sz = world.slope(p.x, p.y);
