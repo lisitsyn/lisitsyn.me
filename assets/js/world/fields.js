@@ -22,12 +22,13 @@ export const fieldMethods = {};
 /* The fields' sheet goes below the terrain's four rows of its atlas
  * (withFields()): a row a stage, FIELD_STAGES of them, then the fences. */
 export const FIELD_TOP = 4 * CELL_H, FIELD_STAGES = 9, FENCE_TOP = FIELD_TOP + FIELD_STAGES * CELL_H;
-/* Fences as [w, h, xoffs, yoffs], FENCE_W apart: FENCE_KINDS kinds of six,
- * along the tile's south-west and south-east edges when level, when they
- * fall and when they rise towards the viewer. Printed by
- * tools/build_opengfx_fields.py. */
-const FENCE_SPRITES = [[33,20,-30,12],[33,20,0,11],[33,28,-30,4],[33,28,0,3],[33,12,-30,20],[33,12,0,19],[33,20,-30,11],[33,20,0,11],[33,28,-30,4],[33,28,0,3],[33,12,-30,19],[33,12,0,19],[32,20,-31,11],[32,20,1,11],[33,28,-31,3],[33,28,1,3],[33,10,-31,20],[33,10,1,20],[33,20,-30,12],[33,20,0,11],[33,28,-30,3],[33,28,0,2],[33,12,-30,19],[33,12,0,19],[33,20,-30,12],[33,20,0,11],[33,28,-30,3],[33,28,0,3],[33,12,-30,19],[33,12,0,19],[33,20,-30,12],[33,20,0,11],[33,28,-30,4],[33,28,0,3],[33,12,-30,20],[33,12,0,19]];
-const FENCE_W = 33, FENCE_LEVEL = 0, FENCE_FALLS = 2, FENCE_RISES = 4;
+/* The fences' pictures (render/fences.js): a row for each of FENCE_KINDS
+ * kinds, in it FENCE_VARIANTS, each in FENCE_VIEWS cells: along the tile's
+ * south-west and south-east edges when level, when they fall and when they
+ * rise towards the viewer. A cell as [w, h, x, y], (x, y) being where the
+ * middle of the edge is in it, as high as the end nearer the viewer. */
+export const FENCE_KINDS = 6, FENCE_VARIANTS = 2, FENCE_VIEWS = 6, FENCE_CELL = [44, 44, 22, 30];
+export const FENCE_LEVEL = 0, FENCE_FALLS = 2, FENCE_RISES = 4;
 /* Kinds of fence, the more often the more there are: 0 and 3 to 4 hedges,
  * 1 rails in a hedge, 2 rails, 5 a stone wall. */
 const FENCES = [0, 0, 3, 3, 4, 4, 1, 2, 5];
@@ -164,14 +165,14 @@ fieldMethods.fenceSprites = function (x, y) {
     const a = this.field[t], b = this.field[next];
     if (a === b || (t * 7 + side * 5 + (t >> 5)) % GATE_EVERY === 0) return;
     const { fence } = this.fields[(a && b ? Math.min(a, b) : a || b) - 1], foot = this.height[t + size + 1];
-    const i = fence * 6 + side + (top > foot ? FENCE_FALLS : top < foot ? FENCE_RISES : FENCE_LEVEL), [w, h, xo, yo] = FENCE_SPRITES[i];
-    out.push(atlasSprite(ATLAS_TERRAIN, [i * FENCE_W, FENCE_TOP, w, h, xo, yo], x * 16, y * 16, foot * 8));
+    const view = side + (top > foot ? FENCE_FALLS : top < foot ? FENCE_RISES : FENCE_LEVEL), variant = (x * 5 + y * 3 + side) % FENCE_VARIANTS, [w, h, cx, cy] = FENCE_CELL;
+    out.push(atlasSprite(ATLAS_TERRAIN, [(variant * FENCE_VIEWS + view) * w, FENCE_TOP + fence * h, w, h, (side ? 16 : -16) - cx, 24 - cy], x * 16, y * 16, foot * 8));
   });
   return out;
 };
 
 /* The terrain's atlas with the crops below it, a row a stage, on every
- * slope but the steep, and then the fences. OpenGFX draws the furrows and
+ * slope but the steep, and then room for the fences (withFences()). OpenGFX draws the furrows and
  * the light on each slope its own way, which would cut the fields up into
  * tiles, so the crops are its level ones, each brought to its colour
  * (toneCrop()) and draped over the slopes (drapeCrop()), but for the
@@ -180,11 +181,10 @@ fieldMethods.fenceSprites = function (x, y) {
 const BARE = 0;
 export function withFields(terrain, sheet) {
   const c = document.createElement("canvas");
-  c.width = Math.max(terrain.width, sheet.width);
-  c.height = FENCE_TOP + sheet.height - SPRITE_H[0];
+  c.width = terrain.width;
+  c.height = FENCE_TOP + FENCE_KINDS * FENCE_CELL[1];
   const ctx = c.getContext("2d", { willReadFrequently: true });
   ctx.drawImage(terrain, 0, 0);
-  ctx.drawImage(sheet, 0, SPRITE_H[0], sheet.width, sheet.height - SPRITE_H[0], 0, FENCE_TOP, sheet.width, sheet.height - SPRITE_H[0]);
   CROPS.forEach(({ stage, colour }) => {
     const y = FIELD_TOP + stage * CELL_H, [level, bare] = [stage, BARE].map((i) => {
       ctx.clearRect(0, y, CELL_W, CELL_H);

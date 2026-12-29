@@ -49,6 +49,7 @@ import { withDockModels } from "./render/docks.js";
 import { withHeliportModel } from "./render/heliport.js";
 import { withHouseModels } from "./render/houses.js";
 import { withPosts } from "./render/posts.js";
+import { withFences } from "./render/fences.js";
 import { withRocks } from "./render/rocks.js";
 import { withSignalModels } from "./render/signals.js";
 import { withStationModels, withStopModels } from "./render/stations.js";
@@ -163,7 +164,7 @@ function attachPanning(canvas, view, pilot, orders, vehicleWindow) {
     if (post) return { ...post, turn: 0, above: false };
     const works = view.worksAt(x, y) || view.dockAt(x, y) || view.stationAt(x, y) || view.heliportAt(x, y) || view.houseAt(x, y);
     if (works) return { ...works, turn: 0, above: false };
-    const plant = view.treeAt(x, y) || view.rockAt(x, y);
+    const plant = view.treeAt(x, y) || view.rockAt(x, y) || view.fenceAt(x, y);
     return plant && { ...plant, above: false };
   }
   canvas.addEventListener("pointerdown", (e) => {
@@ -296,7 +297,7 @@ async function start() {
   Promise.all([images, earlyWorld(early.made, early.seed, TOWN_DATA, images)]).then(async ([loaded, { world, software }]) => {
     /* The power stations' and the oil refineries' sprites go below the factories' (power.js). */
     const [power, refineries, fields] = loaded.splice(-3);
-    loaded[0] = withRocks(withFields(loaded[0], fields));
+    loaded[0] = withFences(withRocks(withFields(loaded[0], fields)));
     loaded.splice(1, 0, await treeCanvas(early.trees));
     loaded[2] = withHouseModels(loaded[2]);
     loaded[3] = withPosts(withSignalModels(withStationModels(withTrack(loaded[3], loaded[0], world))), loaded[2]);
