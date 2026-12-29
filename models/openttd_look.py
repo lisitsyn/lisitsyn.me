@@ -29,6 +29,7 @@ SPRITES = ROOT / "assets/images/opengfx"
 PALETTE = read_png(SPRITES / "aircraft.png")[3]  # as every atlas, but whole
 PIXEL_SIZE = 8
 ELEVATION = radians(30)
+SMOOTH_ANGLE = radians(40)  # as SMOOTH_ANGLE in assets/js/render/model.js
 
 # Palette ramps, dark to light.
 RAMPS = {
@@ -128,7 +129,7 @@ def shade_group(prefix):
     # The light stays where it is on screen whichever way a vehicle turns, as
     # in the sprites. Camera space here has z pointing away.
     light = n.vector("NORMALIZE", n.vector("MULTIPLY", inputs["Light"], (1, 1, -1)))
-    lit = n.math("MAXIMUM", n.vector("DOT_PRODUCT", to_camera(geometry["True Normal"], "NORMAL"), light), 0)
+    lit = n.math("MAXIMUM", n.vector("DOT_PRODUCT", to_camera(geometry["Normal"], "NORMAL"), light), 0)
     centre = n.add("ShaderNodeObjectInfo").outputs["Location"]
     offset = to_camera(n.vector("SUBTRACT", geometry["Position"], centre), "VECTOR")
     across = n.math("DIVIDE", n.add("ShaderNodeSeparateXYZ", offset).outputs[0], 27)
@@ -283,7 +284,9 @@ class Model:
         if caps[1]:
             self.face(caps[1], *rings[-1])
 
-    def mesh(self, name, prefix, materials):
+    def mesh(self, name, prefix, materials, smooth=()):
+        """Its mesh, the faces of the materials `smooth` shaded as one round
+        surface where they meet at less than SMOOTH_ANGLE."""
         mesh = bpy.data.meshes.new(f"{prefix} {name}")
         used = sorted(set(self.names))
         mesh.from_pydata(self.vertices, [], [tuple(f) for f in self.faces])
@@ -291,12 +294,15 @@ class Model:
             mesh.materials.append(materials[material])
         for polygon, material in zip(mesh.polygons, self.names):
             polygon.material_index = used.index(material)
+            polygon.use_smooth = material in smooth
         bm = bmesh.new()
         bm.from_mesh(mesh)
         bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.001)
         bm.to_mesh(mesh)
         bm.free()
         mesh.validate()
+        if smooth:
+            mesh.set_sharp_from_angle(angle=SMOOTH_ANGLE)
         return mesh
 
 
@@ -397,9 +403,9 @@ HEADER = """/*
 """
 
 
-def write_models(file, constant, script, what, light, middle, materials, models, types=None, header=HEADER):
+def write_models(file, constant, script, what, light, middle, materials, models, types=None, header=HEADER, smooth=()):
     """Write the page's copy of `models`, a list, as assets/js/<file>, with the
-    names `types` of the models if given."""
+    names `types` of the models if given, and the materials `smooth` (Model.mesh())."""
     def line(value):
         return json.dumps(value, separators=(",", ":"))
 
@@ -408,6 +414,8 @@ def write_models(file, constant, script, what, light, middle, materials, models,
     for ramp, *numbers in materials.values():
         out.append(f"    {line([[list(PALETTE[i][:3]) for i in RAMPS[ramp]], *numbers])},\n")
     out.append(f"  ],\n  names: {line(names)},\n")
+    if smooth:
+        out.append(f"  smooth: {line([names.index(name) for name in smooth])},\n")
     if types:
         out.append(f"  types: {line(types)},\n")
     out.append("  models: [\n")

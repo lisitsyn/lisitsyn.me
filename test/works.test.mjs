@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { zoomOf } from "../assets/js/page/vehiclewindow.js";
 import { INDUSTRY_MODELS } from "../assets/js/render/industrymodels.js";
+import { drawModel } from "../assets/js/render/model.js";
 import { WORKS, WORKS_CELLS, reflectedWorksPicture, worksPicture, worksViewMethods } from "../assets/js/render/works.js";
 import { FACTORY_CHIMNEYS } from "../assets/js/world/factories.js";
 import { RIG_BEACON, RIG_FLARE, RIG_HELIDECK, RIG_THIRDS } from "../assets/js/world/oilrigs.js";
@@ -110,4 +111,22 @@ test("the water shows the rig's legs and the underside of its deck, not its roof
   assert.ok(stone.has(at(sea, 23.8, 23.8, -squash * 5)), "the front leg");
   const roofs = (pic) => { let n = 0; for (let k = 0; k < pic.data.length; k += 4) if (pic.data[k + 3] && [...pic.data.subarray(k, k + 3)].join() === [252, 252, 0].join()) n++; return n; };
   assert.ok(rig.data.some((v, k) => k % 4 === 3 && v) && roofs(sea) < roofs(rig), "no ring on the helideck");
+});
+
+test("a refinery's round tanks are shaded as round, in steps too small to see their sides, and the rest side by side", () => {
+  /* A drum of 16 sides, seen from the side, and the most the light jumps from pixel to pixel along it. */
+  const { smooth, light } = INDUSTRY_MODELS, drum = INDUSTRY_MODELS.names.indexOf("Drum"), sides = 16, r = 100;
+  assert.ok(smooth.includes(drum) && !smooth.includes(INDUSTRY_MODELS.names.indexOf("Brick")));
+  const at = (i, z) => [r * Math.cos(2 * Math.PI * i / sides), r * Math.sin(2 * Math.PI * i / sides), z];
+  const faces = Array.from({ length: sides }, (_, i) => [0, ...at(i, -20), ...at(i + 1, -20), ...at(i + 1, 20), ...at(i, 20)]);
+  /* A ramp of 200 steps, undithered but for the least a round one has. */
+  const ramp = Array.from({ length: 200 }, (_, i) => [i, i, i]);
+  const steps = (set) => {
+    const out = { width: 240, height: 60, data: new Uint8ClampedArray(240 * 60 * 4) };
+    drawModel(out, { light, middle: 0, materials: [[ramp, 20, 150, 0, 0]], models: [faces], ...set }, 0, 0.1, 0, 1);
+    const row = Array.from({ length: 180 }, (_, i) => out.data[(30 * 240 + 30 + i) * 4]);
+    return Math.max(...row.slice(1).map((v, i) => Math.abs(v - row[i])));
+  };
+  assert.ok(steps({}) > 15, `flat: ${steps({})}`);
+  assert.ok(steps({ smooth: [0] }) < 9, `round: ${steps({ smooth: [0] })}`);
 });

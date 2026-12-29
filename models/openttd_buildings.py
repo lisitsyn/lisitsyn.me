@@ -271,7 +271,8 @@ HEADER = """/*
  */
 
 /* light, middle, materials and names: as in vehicles/roadmodels.js.
- * types: the parts' names.
+ * types: the parts' names. smooth, if there: the materials shaded as round
+ *   (cornerNormals() in model.js).
  * models: per part, its faces: [material, x, y, z, x, y, z, ...], convex,
  *   anticlockwise from outside, in sprite pixels from its tile's north corner,
  *   x to the right on screen, y away from the viewer and z up. */

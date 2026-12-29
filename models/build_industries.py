@@ -51,6 +51,11 @@ MATERIALS = {
     "Under": ("Grey", 7.0, 0.0, 0.0, 0.9),
     "Concrete": ("Metal", 2.2, 0.6, 0.0, 2.2),
 }
+# The power stations' towers and chimneys, as "Stone", "Slates" and "Steel" but round.
+MATERIALS.update({"Shell": MATERIALS["Stone"], "Shell foot": MATERIALS["Slates"], "Flue": MATERIALS["Steel"]})
+
+# The refineries' tanks and those are shaded as round, not side by side.
+SMOOTH = ["Drum", "Plinth", "Colour", *(f"Colour {name}" for name in COLOURS), "Shell", "Shell foot", "Soot", "Flue"]
 
 
 # The factory: one L of brick over three tiles, whose wings run on from each.
@@ -136,7 +141,7 @@ def cooling_tower():
     m = Part()
     x, y, sides = 6.4, 6.2, 16
     sections = [(7.4, 0), (7.1, 3), (6.5, 9), (5.8, 16), (5.2, 24), (5.15, 30), (5.5, 34), (5.8, 37)]
-    m.rounds(x, y, [("Slates" if low == 0 else "Stone", r, low, s, high) for (r, low), (s, high) in zip(sections, sections[1:])], sides)
+    m.rounds(x, y, [("Shell foot" if low == 0 else "Shell", r, low, s, high) for (r, low), (s, high) in zip(sections, sections[1:])], sides)
 
     def ring(r, z):
         return [(x + r * cos(2 * pi * (i + 0.5) / sides), y + r * sin(2 * pi * (i + 0.5) / sides), z) for i in range(sides)]
@@ -162,7 +167,7 @@ def power_house():
     m.lights("+x", 15.6, (4, 6.5), 4, 8, 1.4)
     # The chimney, its mouth where the smoke comes out.
     x, y = 12.6, 10.85
-    m.rounds(x, y, [("Stone", 1.95, 0, 1.85, 41), ("Steel", 1.95, 41, 1.95, 52), ("Rim", 1.95, 52), ("Dark", 1.45, 52.05)], 12)
+    m.rounds(x, y, [("Shell", 1.95, 0, 1.85, 41), ("Flue", 1.95, 41, 1.95, 52), ("Rim", 1.95, 52), ("Dark", 1.45, 52.05)], 12)
     return m
 
 
@@ -470,7 +475,7 @@ def build():
     materials, pixels = make_materials(PREFIX, MATERIALS, LIGHT), pixel_group(PREFIX)
     scene, meshes = make_scene(PREFIX + " Yard", 440, 260, pixels, False), {}
     for i, (name, make) in enumerate(PARTS.items()):
-        meshes[name] = make().finish().mesh(name, PREFIX, materials)
+        meshes[name] = make().finish().mesh(name, PREFIX, materials, SMOOTH)
         spot = (170, -40, 0) if name == "rig" else (-180 + i % 5 * 70, 190 - i // 5 * 170, 0)
         place(scene, f"{PREFIX} {name}", meshes[name], spot)
     return scene, triangles(meshes)
@@ -478,7 +483,7 @@ def build():
 
 def export():
     return write_models("render/industrymodels.js", "INDUSTRY_MODELS", "build_industries.py", "factories', power stations', refineries' and oil rigs' parts",
-                        LIGHT, 0, MATERIALS, [make().finish() for make in PARTS.values()], list(PARTS), HEADER % ("%s", "%s", "works.js"))
+                        LIGHT, 0, MATERIALS, [make().finish() for make in PARTS.values()], list(PARTS), HEADER % ("%s", "%s", "works.js"), SMOOTH)
 
 
 if __name__ == "__main__":
