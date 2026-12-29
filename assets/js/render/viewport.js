@@ -35,6 +35,7 @@ import { heliportViewMethods } from "./heliport.js";
 import { houseViewMethods } from "./houses.js";
 import { smokeMethods } from "./smoke.js";
 import { postViewMethods, postsOf } from "./posts.js";
+import { rockViewMethods } from "./rocks.js";
 import { signalViewMethods } from "./signals.js";
 import { stationViewMethods } from "./stations.js";
 import { treeViewMethods } from "./trees.js";
@@ -660,4 +661,4 @@ export class Viewport {
   }
 }
 
-Object.assign(Viewport.prototype, airportViewMethods, dockViewMethods, heliportViewMethods, houseViewMethods, postViewMethods, signalViewMethods, stationViewMethods, treeViewMethods, worksViewMethods, cityLightMethods, flareMethods, smokeMethods, waterfrontMethods, moneyMethods, aircraftMethods, truckMethods, shipMethods, rollViewMethods, trainMethods, catMethods, courierMethods, townNameMethods, gullMethods, helicopterMethods, shuttleMethods, waterMethods, gpuWaterMethods);
+Object.assign(Viewport.prototype, airportViewMethods, dockViewMethods, heliportViewMethods, houseViewMethods, postViewMethods, rockViewMethods, signalViewMethods, stationViewMethods, treeViewMethods, worksViewMethods, cityLightMethods, flareMethods, smokeMethods, waterfrontMethods, moneyMethods, aircraftMethods, truckMethods, shipMethods, rollViewMethods, trainMethods, catMethods, courierMethods, townNameMethods, gullMethods, helicopterMethods, shuttleMethods, waterMethods, gpuWaterMethods);

@@ -103,6 +103,30 @@ export function houseCovers(view, px, py, x, y) {
   return false;
 }
 
+/* The sprite at canvas pixel (px, py) of what stands on the tiles, the
+ * nearest to the viewer, or null; also if it is behind a house. `reach` is
+ * how many tiles nearer the viewer than the point pressed it can stand;
+ * spritesOf(world, x, y, slope, z) has a tile's sprites, back to front, and
+ * pictureOf(sprite) the picture of one. */
+export function standingAt(view, px, py, reach, spritesOf, pictureOf) {
+  /* The tile there, were it at sea level: what is drawn there stands on it
+   * or, being tall or high up, nearer the viewer. */
+  const w = view.world, n = w.size - 1, u = (px - view.canvas.width / 2) / view.scale + view.cu, v = (py - view.canvas.height / 2) / view.scale + view.cv;
+  const x0 = Math.floor((v - u / 2) / 32), y0 = Math.floor((v + u / 2) / 32);
+  for (let depth = reach * 2; depth >= -1; depth--) {
+    for (let i = Math.ceil(depth / 2) - 2; i <= Math.floor(depth / 2) + 2; i++) {
+      const x = ((x0 + i) % n + n) % n, y = ((y0 + depth - i) % n + n) % n;
+      if (!w.isInner(x, y)) continue;
+      const e = spritesOf(w, x, y, ...w.slope(x, y)).reverse().find((s) => {
+        const [col, row] = pixelOn(view, s, px, py);
+        return col >= 0 && row >= 0 && col < s[3] && row < s[4] && pictureOf(s).data[(row * s[3] + col) * 4 + 3];
+      });
+      if (e) return houseCovers(view, px, py, x, y) ? null : e;
+    }
+  }
+  return null;
+}
+
 /* The pixel of sprite `e` (atlasSprite() in world/map.js) at canvas pixel (px, py). */
 export function pixelOn(view, e, px, py) {
   const o = view.originAtScreen(e[5], e[6]);

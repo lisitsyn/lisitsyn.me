@@ -1,7 +1,7 @@
 /*
  * Cut the sprites the page no longer draws out of its OpenGFX sheets.
  *
- * The page draws its buildings, stations, docks, signals and works from 3D
+ * The page draws its buildings, stations, docks, signals, rocks and works from 3D
  * models, over the cells their sprites had, so those cells may as well come
  * empty. Which they are is asked of the page's own code. The cells stay
  * where they are, and so do the grounds, track, roads and fences, still
@@ -18,6 +18,7 @@ import { PARK_IDS } from "../assets/js/render/parks.js";
 import { WORKS_CELLS } from "../assets/js/render/works.js";
 import { DOCK_CELLS } from "../assets/js/world/ports.js";
 import { POWER_ROW } from "../assets/js/world/power.js";
+import { CELL_H, ROW_ROCKS } from "../assets/js/world/map.js";
 import { SIGNAL_CELLS, STATION_CELLS } from "../assets/js/world/rails.js";
 import { REFINERY_ROW } from "../assets/js/world/refineries.js";
 import { STOP_CELLS } from "../assets/js/world/stops.js";
@@ -29,6 +30,7 @@ const works = (from, to) => WORKS_CELLS.map(({ cell }) => cell).filter(([, y]) =
  * under the sheet (PART_CELLS in world/airport.js). */
 const AIRPORT_BUILDINGS = [0, 180, 528, 180];
 export const SHEETS = {
+  terrain: [[0, ROW_ROCKS * CELL_H, 1472, CELL_H]],
   town: [...HOUSE_IDS, ...PARK_IDS].map((id) => TOWN_DATA.sprites[id]).concat(Object.values(QUAY_CELLS)),
   rail: [...Object.values(STATION_CELLS), ...Object.values(SIGNAL_CELLS)],
   airport: [AIRPORT_BUILDINGS],

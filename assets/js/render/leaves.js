@@ -33,8 +33,9 @@ function hash(x, y, z) {
  * lighter it is], or null in a gap. The clumps are `size` wide and grow on
  * the share `cover` of the crown; `mixed` has the materials some are of,
  * [material, share]. `facing` is 1 where the crown faces the viewer, 0 at its
- * outline. `depth` is how strongly light and shade tell the clumps apart. */
-export function leafShader({ size, cover, mixed, depth = 1 }) {
+ * outline. `depth` is how strongly light and shade tell the clumps apart;
+ * a `solid` thing has no gaps. */
+export function leafShader({ size, cover = 1, mixed, depth = 1, solid = false }) {
   const out = [null, 0];
   return (px, py, pz, facing) => {
     const x = px / size, y = py / size, z = pz / size, i0 = Math.floor(x - 0.5), j0 = Math.floor(y - 0.5), k0 = Math.floor(z - 0.5);
@@ -50,7 +51,7 @@ export function leafShader({ size, cover, mixed, depth = 1 }) {
       }
     }
     const more = hash(clump, 1, 2), far = Math.sqrt(least);
-    if (far > REACH || (more & 1023) >= 1024 * cover * (RIM_COVER + (1 - RIM_COVER) * Math.min(facing / RIM, 1))) return null;
+    if (!solid && (far > REACH || (more & 1023) >= 1024 * cover * (RIM_COVER + (1 - RIM_COVER) * Math.min(facing / RIM, 1)))) return null;
     out[0] = null;
     let pick = (more >>> 10 & 1023) / 1024;
     for (const [material, share] of mixed) {

@@ -9,7 +9,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_TERRAIN, ATLAS_TOWN, CELL_H, CELL_W, DIAG, FLOOD_FROM, GROUND_ROCKS, GROUND_ROUGH, GROUND_SEA, GROUND_SHORE, MAP_HEIGHT_LIMIT, MAP_SIZE, MAX_HEIGHT_LEVEL, ROUGH_FLAT, ROW_GRASS, ROW_ROCKS, ROW_ROUGH, ROW_WATER, SLOPE_E, SLOPE_FLAT, SLOPE_N, SLOPE_S, SLOPE_STEEP, SLOPE_TO_SPRITE, SLOPE_W, SMOOTHNESS, SPRITE_H, SPRITE_Y, WORLD_SIZE, ISLAND_ORIGIN, scaleBySize, tileHash } from "./map.js";
+import { ATLAS_TERRAIN, ATLAS_TOWN, CELL_H, CELL_W, DIAG, FLOOD_FROM, GROUND_ROCKS, GROUND_ROUGH, GROUND_SEA, GROUND_SHORE, MAP_HEIGHT_LIMIT, MAP_SIZE, MAX_HEIGHT_LEVEL, ROUGH_FLAT, ROW_GRASS, ROW_ROUGH, ROW_WATER, SLOPE_E, SLOPE_FLAT, SLOPE_N, SLOPE_S, SLOPE_STEEP, SLOPE_TO_SPRITE, SLOPE_W, SMOOTHNESS, SPRITE_H, SPRITE_Y, WORLD_SIZE, ISLAND_ORIGIN, scaleBySize, tileHash } from "./map.js";
 import { airportMethods } from "./airport.js";
 import { factoryMethods } from "./factories.js";
 import { powerMethods } from "./power.js";
@@ -19,6 +19,7 @@ import { portMethods } from "./ports.js";
 import { fieldMethods } from "./fields.js";
 import { heliportMethods } from "./heliport.js";
 import { oilRigMethods } from "./oilrigs.js";
+import { rockMethods } from "./rocks.js";
 import { railMethods } from "./rails.js";
 import { trackMethods } from "./track.js";
 import { rollWorldMethods } from "../extras/swissroll.js";
@@ -256,8 +257,8 @@ export class World {
     switch (g) {
       case GROUND_SEA: return [ROW_WATER, 0];
       case GROUND_SHORE: return [ROW_WATER, offset];
-      case GROUND_ROCKS: return [ROW_ROCKS, offset];
-      case GROUND_ROUGH:
+      /* Rocks stand on rough ground (rocks.js). */
+      case GROUND_ROCKS: case GROUND_ROUGH:
         if (slope !== SLOPE_FLAT) return [ROW_ROUGH, offset];
         return [ROW_ROUGH, ROUGH_FLAT[tileHash(x * 16, y * 16) & 7]];
       default: return [ROW_GRASS, offset];
@@ -311,4 +312,4 @@ export class World {
   }
 }
 
-Object.assign(World.prototype, fieldMethods, treeMethods, townMethods, airportMethods, factoryMethods, powerMethods, refineryMethods, stopMethods, railMethods, trackMethods, rollWorldMethods, portMethods, oilRigMethods, heliportMethods);
+Object.assign(World.prototype, fieldMethods, treeMethods, townMethods, airportMethods, factoryMethods, powerMethods, refineryMethods, stopMethods, railMethods, trackMethods, rollWorldMethods, portMethods, oilRigMethods, heliportMethods, rockMethods);

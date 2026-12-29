@@ -12,14 +12,14 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { CELL_H, CELL_W, ROW_GRASS, ROW_WATER } from "../world/map.js";
+import { CELL_H, CELL_W, ROW_GRASS, ROW_ROUGH, ROW_WATER } from "../world/map.js";
 import { GRASS_COLOURS, GUST_CELLS, GUST_SECONDS, MARK_B, MARK_R, PLAIN, WIND_TILES_PER_SECOND } from "./shaders/grass.js";
 
-/* Mark the grass in the grass, rough land, rocks and shore rows of
+/* Mark the grass in the grass, rough land and shore rows of
  * terrain atlas canvas c, in place. */
 export function markGrass(c) {
-  for (let y = ROW_GRASS * CELL_H; y <= ROW_WATER * CELL_H; y += CELL_H) {
-    for (let x = 0; x < c.width; x += CELL_W) markCell(c, [x, y, CELL_W, CELL_H], GRASS_COLOURS, y === ROW_GRASS * CELL_H);
+  for (const row of [ROW_GRASS, ROW_ROUGH, ROW_WATER]) {
+    for (let x = 0; x < c.width; x += CELL_W) markCell(c, [x, row * CELL_H, CELL_W, CELL_H], GRASS_COLOURS, row === ROW_GRASS);
   }
 }
 

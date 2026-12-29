@@ -12,7 +12,7 @@
 export const SPRITE_FIELDS = 8;
 
 /* Precompute every sprite to draw: each tile's ground sprite, then the
- * station platforms, airport buildings, trees and buildings standing on the tiles, all back
+ * station platforms, airport buildings, rocks, trees and buildings standing on the tiles, all back
  * to front. parentStart and parentEnd hold where each tile's trees and
  * buildings are in sprites, for drawing them again over vehicles behind
  * them; groundEnd is where the ground sprites end, and bounds is the
@@ -41,6 +41,7 @@ export function tileSprites(w) {
       parents.push(...w.rigSprites(x, y));
       parents.push(...w.rollSprites(x, y));
       parents.push(...w.fenceSprites(x, y));
+      parents.push(...w.rockSprites(x, y));
       parents.push(...w.treeSprites(x, y, sz[0], sz[1]));
       parents.push(...w.houseSprites(x, y, sz[1]));
       end[x + y * w.size] = parents.length;

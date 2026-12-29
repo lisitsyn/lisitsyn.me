@@ -12,7 +12,7 @@
 import { SHOW_TREES, isOn } from "../page/settings.js";
 import { nextTask, workerAnswer } from "../page/tasks.js";
 import { TREE_CELL, TREE_STAGES, TREE_TURNS } from "../world/trees.js";
-import { houseCovers, pixelOn } from "./still.js";
+import { standingAt } from "./still.js";
 import { treeAtlas, treePicture, typeOf } from "./treepictures.js";
 
 export const treeViewMethods = {};
@@ -36,26 +36,10 @@ export async function treeCanvas(made, patience = TREES_PATIENCE_MS) {
 const TREE_REACH = 9;
 treeViewMethods.treeAt = function (px, py) {
   if (!isOn(SHOW_TREES)) return null;
-  /* The tile there, were it at sea level: what is drawn there stands on it
-   * or, being tall or high up, nearer the viewer. */
-  const w = this.world, n = w.size - 1, u = (px - this.canvas.width / 2) / this.scale + this.cu, v = (py - this.canvas.height / 2) / this.scale + this.cv;
-  const x0 = Math.floor((v - u / 2) / 32), y0 = Math.floor((v + u / 2) / 32);
-  for (let depth = TREE_REACH * 2; depth >= -1; depth--) {
-    for (let i = Math.ceil(depth / 2) - 2; i <= Math.floor(depth / 2) + 2; i++) {
-      const x = ((x0 + i) % n + n) % n, y = ((y0 + depth - i) % n + n) % n;
-      if (!w.isInner(x, y)) continue;
-      const [slope, z] = w.slope(x, y);
-      const e = w.treeSprites(x, y, slope, z).reverse().find((s) => {
-        const [col, row] = pixelOn(this, s, px, py);
-        return col >= 0 && row >= 0 && col < s[3] && row < s[4] && treePicture(...cellOf(s)).data[(row * s[3] + col) * 4 + 3];
-      });
-      if (!e) continue;
-      if (houseCovers(this, px, py, x, y)) return null;
-      const [kind, stage, turn] = cellOf(e);
-      return { kind: "tree", type: typeOf(kind, stage), turn: turn * 2 * Math.PI / TREE_TURNS };
-    }
-  }
-  return null;
+  const e = standingAt(this, px, py, TREE_REACH, (w, x, y, slope, z) => w.treeSprites(x, y, slope, z), (s) => treePicture(...cellOf(s)));
+  if (!e) return null;
+  const [kind, stage, turn] = cellOf(e);
+  return { kind: "tree", type: typeOf(kind, stage), turn: turn * 2 * Math.PI / TREE_TURNS };
 };
 /* The kind, stage and turn that sprite `e` shows. */
 function cellOf(e) {
