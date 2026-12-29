@@ -14,7 +14,7 @@ sprites to match its 2x interface scale; sprites/base/base-0674-gui.pnml
 defines them as tmpl_gui2x_file_toolbar(x, y, gui2x.png).
 
 Writes <out_dir>/pause.png, <out_dir>/newmap.png, <out_dir>/company.png,
-<out_dir>/help.png, <out_dir>/hdr.png, <out_dir>/settings.png and <out_dir>/map.png.
+<out_dir>/help.png, <out_dir>/settings.png and <out_dir>/map.png.
 
 Usage: python3 -I tools/build_opengfx_toolbar.py <opengfx_dir> <out_dir>
 """
@@ -32,7 +32,6 @@ ICONS = {
     "newmap.png": (482, 72, 28, 32),
     "company.png": (2, 200, 40, 40),
     "help.png": (578, 72, 40, 40),
-    "hdr.png": (290, 392, 40, 40),
     "settings.png": (434, 200, 40, 40),
     "map.png": (146, 72, 40, 40),
 }

@@ -74,7 +74,6 @@ const FACTORY_URL = "/assets/images/opengfx/factory.png";
 const STOPS_URL = "/assets/images/opengfx/stops.png";
 const FIELDS_URL = "/assets/images/opengfx/fields.png";
 const POWER_URL = "/assets/images/opengfx/power.png";
-const OIL_RIG_URL = "/assets/images/opengfx/oilrig.png";
 const REFINERY_URL = "/assets/images/opengfx/refinery.png";
 /* Drawn from a photo by tools/build_cat_sprite.py. */
 const CAT_SPRITE_URL = "/assets/images/cat.png";
@@ -286,21 +285,21 @@ async function start() {
   if (!canvas || !canvas.getContext) return;
   const pause = new PauseControl(document.getElementById("pause-button"));
   const images = Promise.all([
-    loadImage(ATLAS_URL), loadImage(TOWN_URL), loadImage(RAIL_URL), loadImage(AIRPORT_URL), loadImage(FACTORY_URL), loadImage(STOPS_URL), loadImage(POWER_URL), loadImage(OIL_RIG_URL), loadImage(REFINERY_URL), loadImage(FIELDS_URL),
+    loadImage(ATLAS_URL), loadImage(TOWN_URL), loadImage(RAIL_URL), loadImage(AIRPORT_URL), loadImage(FACTORY_URL), loadImage(STOPS_URL), loadImage(POWER_URL), loadImage(REFINERY_URL), loadImage(FIELDS_URL),
   ]);
   /* Begun by the script at the top of index.html, which picked the seed. */
   const early = window.earlyWorld || { seed: seedFromUrl(), made: null };
   const diagnostics = attachDiagnostics(document.getElementById("diagnostics"), document.getElementById("diagnostics-button"), !!kept?.diagnostics);
   diagnostics.know({ seed: early.seed });
   Promise.all([images, earlyWorld(early.made, early.seed, TOWN_DATA, images)]).then(async ([loaded, { world, software }]) => {
-    /* The power stations', the oil rigs' and the oil refineries' sprites go below the factories' (power.js). */
-    const [power, rigs, refineries, fields] = loaded.splice(-4);
+    /* The power stations' and the oil refineries' sprites go below the factories' (power.js). */
+    const [power, refineries, fields] = loaded.splice(-3);
     loaded[0] = withFields(loaded[0], fields);
     loaded.splice(1, 0, await treeCanvas(early.trees));
     loaded[2] = withHouseModels(loaded[2]);
     loaded[3] = withPosts(withSignalModels(withStationModels(withTrack(loaded[3], loaded[0], world))), loaded[2]);
     loaded[4] = withHeliportModel(withAirportModels(loaded[4]));
-    loaded[5] = withWorksModels(withIndustrySprites(loaded[5], power, rigs, refineries));
+    loaded[5] = withWorksModels(withIndustrySprites(loaded[5], power, refineries));
     loaded[6] = withStopModels(withDockModels(loaded[6]));
     /* In ATLAS_* order: the roll's goes between the airport's and the factories'. */
     loaded.splice(5, 0, rollAtlas());

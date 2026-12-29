@@ -12,8 +12,7 @@ repository.
 | Files | Where they come from |
 |---|---|
 | `js/` | The map's code, partly ported from [OpenTTD](https://github.com/OpenTTD/OpenTTD). This includes the files with no notice at the top: `page/toolbar.js`, `page/news.js`, `page/date.js`, and the generated `page/minimapdata.js` and `world/towndata.js`. |
-| `images/opengfx/`, except `night.png` | Sprites from [OpenGFX](https://github.com/OpenTTD/OpenGFX), © the OpenGFX team, cut out, arranged and in places recoloured by the scripts in `tools/`. |
-| `images/opengfx/night.png` | Drawn for this site in the style of OpenGFX's icons, by `tools/build_night_icon.py`. |
+| `images/opengfx/` | Sprites from [OpenGFX](https://github.com/OpenTTD/OpenGFX), © the OpenGFX team, cut out, arranged and in places recoloured by the scripts in `tools/`. |
 
 ## Fonts
 
