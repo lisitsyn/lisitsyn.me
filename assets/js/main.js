@@ -76,7 +76,6 @@ const FIELDS_URL = "/assets/images/opengfx/fields.png";
 const POWER_URL = "/assets/images/opengfx/power.png";
 const REFINERY_URL = "/assets/images/opengfx/refinery.png";
 /* Drawn from a photo by tools/build_cat_sprite.py. */
-const CAT_SPRITE_URL = "/assets/images/cat.png";
 
 function randomSeed() {
   return (Math.random() * 4294967296) >>> 0;
@@ -145,6 +144,8 @@ function attachPanning(canvas, view, pilot, orders, vehicleWindow) {
   function vehicleAt(e) {
     if (!vehicleWindow) return null;
     const dpr = pixelRatio(), x = e.clientX * dpr, y = e.clientY * dpr;
+    const gull = view.gullAt(x, y);
+    if (gull) return { ...gull, above: true };
     const plane = view.aircraftAt(x, y);
     if (plane) return { kind: "aircraft", type: plane.type, turn: facingOf(plane), above: true };
     if (view.hitsShuttle(x, y)) return { kind: "aircraft", type: HELICOPTER, turn: facingOf(view.shuttle), above: true };
@@ -398,34 +399,30 @@ function startShips(view) {
  * does the helicopter never come for it. It sits below the manager
  * window, or anywhere above the status bar once that is closed. */
 function startCat(view, top, bottom) {
-  const sprite = new Image();
-  sprite.onload = function () {
-    view.attachCat(sprite, top, bottom);
-    document.addEventListener("managerchange", (e) => {
-      const holster = document.getElementById("holster");
-      view.setCatView(e.detail.open && holster ? holster.getBoundingClientRect().bottom : 0, bottom);
-    });
-    if (prefersReducedMotion()) return;
-    view.attachShuttle();
-    /* Later visits: if the helicopter is still busy with the last one,
-     * try again every FIRST_CAT_MOVE_DELAY. */
-    function next(delay) {
-      window.setTimeout(() => {
-        if (view.canSpawn() && view.launchHelicopter(false)) next(randomBetween(CAT_MOVE_INTERVAL));
-        else next(FIRST_CAT_MOVE_DELAY);
-      }, delay);
-    }
-    /* The first visit comes as soon as the page is in view and the cat
-     * has a spot (on a phone, maybe only once the manager window is closed). */
-    function first() {
-      window.setTimeout(() => {
-        if (!view.canSpawn() || !view.launchHelicopter(true)) return first();
-        next(randomBetween(CAT_MOVE_INTERVAL));
-      }, FIRST_CAT_MOVE_DELAY);
-    }
-    first();
-  };
-  sprite.src = CAT_SPRITE_URL;
+  view.attachCat(top, bottom);
+  document.addEventListener("managerchange", (e) => {
+    const holster = document.getElementById("holster");
+    view.setCatView(e.detail.open && holster ? holster.getBoundingClientRect().bottom : 0, bottom);
+  });
+  if (prefersReducedMotion()) return;
+  view.attachShuttle();
+  /* Later visits: if the helicopter is still busy with the last one,
+   * try again every FIRST_CAT_MOVE_DELAY. */
+  function next(delay) {
+    window.setTimeout(() => {
+      if (view.canSpawn() && view.launchHelicopter(false)) next(randomBetween(CAT_MOVE_INTERVAL));
+      else next(FIRST_CAT_MOVE_DELAY);
+    }, delay);
+  }
+  /* The first visit comes as soon as the page is in view and the cat
+   * has a spot (on a phone, maybe only once the manager window is closed). */
+  function first() {
+    window.setTimeout(() => {
+      if (!view.canSpawn() || !view.launchHelicopter(true)) return first();
+      next(randomBetween(CAT_MOVE_INTERVAL));
+    }, FIRST_CAT_MOVE_DELAY);
+  }
+  first();
 }
 
 /* Send an aircraft to land at the airport every now and then. */

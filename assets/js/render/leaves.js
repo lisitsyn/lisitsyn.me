@@ -33,8 +33,8 @@ function hash(x, y, z) {
  * lighter it is], or null in a gap. The clumps are `size` wide and grow on
  * the share `cover` of the crown; `mixed` has the materials some are of,
  * [material, share]. `facing` is 1 where the crown faces the viewer, 0 at its
- * outline. */
-export function leafShader({ size, cover, mixed }) {
+ * outline. `depth` is how strongly light and shade tell the clumps apart. */
+export function leafShader({ size, cover, mixed, depth = 1 }) {
   const out = [null, 0];
   return (px, py, pz, facing) => {
     const x = px / size, y = py / size, z = pz / size, i0 = Math.floor(x - 0.5), j0 = Math.floor(y - 0.5), k0 = Math.floor(z - 0.5);
@@ -57,7 +57,7 @@ export function leafShader({ size, cover, mixed }) {
       pick -= share;
       if (pick < 0) { out[0] = material; break; }
     }
-    out[1] = SPREAD * ((more >>> 20 & 1023) / 1023 - 0.5) - EDGE * far;
+    out[1] = depth * (SPREAD * ((more >>> 20 & 1023) / 1023 - 0.5) - EDGE * far);
     return out;
   };
 }

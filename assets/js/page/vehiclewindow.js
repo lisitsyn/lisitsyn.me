@@ -13,6 +13,7 @@
 import { windowHeight, windowWidth } from "./browser.js";
 import { AIRPORT } from "../render/airport.js";
 import { DOCKS } from "../render/docks.js";
+import { GULLS } from "../extras/seagulls.js";
 import { HELIPORT } from "../render/heliport.js";
 import { HOUSES, HOUSE_NAMES } from "../render/houses.js";
 import { drawModel, modelRadius } from "../render/model.js";
@@ -29,11 +30,11 @@ import { ROAD_VEHICLES } from "../vehicles/roadmodels.js";
 import { SHIPS } from "../vehicles/shipmodels.js";
 import { TRAINS } from "../vehicles/trainmodels.js";
 
-/* By kind of vehicle, and for the airport, the heliport, the works, docks, stations, signals, posts, parks, trees and the towns' buildings: the
+/* By kind of vehicle, and for the airport, the heliport, the works, docks, stations, signals, posts, parks, trees, seagulls and the towns' buildings: the
  * models, and by type (the rows of their sprites) the names OpenTTD gives them, or one for
  * all; the canvas's width and height, 320 CSS pixels wide on screen
  * (main.css), or `wide` where there is room; and the lowest it is seen
- * from, as only the aircraft have an underside. The helicopter is the last aircraft. */
+ * from, as only the aircraft and the seagulls have an underside. The helicopter is the last aircraft. */
 const KINDS = {
   train: { set: TRAINS, names: ["UU '37'", "Floss '47'", "Passenger Carriage", "Mail Van", "Goods Van"], size: [80, 60], lowest: 0 },
   road: {
@@ -59,13 +60,14 @@ const KINDS = {
   signal: { set: SIGNALS, name: "Railway Signal", size: [80, 60], lowest: 0 },
   post: { set: POSTS, names: POST_NAMES, size: [80, 60], lowest: 0 },
   park: { set: PARKS, name: "Park", size: [160, 120], wide: 480, lowest: 0 },
+  gull: { set: GULLS, name: "Herring Gull", size: [80, 60], lowest: -Math.PI / 2 },
   tree: { set: TREES, names: TREE_NAMES, size: [160, 120], lowest: 0 },
   house: { set: HOUSES, names: HOUSE_NAMES, size: [160, 120], wide: 480, lowest: 0 },
   heliport: { set: HELIPORT, name: "Heliport", size: [160, 120], wide: 480, lowest: 0 },
   airport: { set: AIRPORT, name: "City Airport", size: [480, 360], wide: 480, lowest: 0 },
 };
 const ROOM = 3;                      // canvas pixels left free around a model
-const MAX_ZOOM = { train: 2, road: 2, car: 3, cyclist: 4, ship: 2.5, aircraft: 2.5, airport: 1, dock: 2, busstation: 2.5, truckstation: 2.5, busstop: 2.5, house: 2.5, signal: 2.5, post: 2.5, park: 2.5, tree: 2.5, heliport: 2.5, railstation: 2, factory: 2, power: 2, refinery: 2, rig: 2 };
+const MAX_ZOOM = { train: 2, road: 2, car: 3, cyclist: 4, ship: 2.5, aircraft: 2.5, airport: 1, dock: 2, busstation: 2.5, truckstation: 2.5, busstop: 2.5, house: 2.5, signal: 2.5, post: 2.5, park: 2.5, tree: 2.5, gull: 5, heliport: 2.5, railstation: 2, factory: 2, power: 2, refinery: 2, rig: 2 };
 const MAP_TILT = Math.PI / 6;        // how high the map is seen from
 const MAX_TILT = Math.PI / 2;        // straight down
 const DRAG_TURN = 0.012;             // radians to a CSS pixel dragged

@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
-import { FLOCK_COAST, FLOCK_SHIP, GULL_CELL, GULL_FLAPPING, GULL_GLIDING, GULL_HANGING, gullMethods, gullPixels, shorePlaces } from "../assets/js/extras/seagulls.js";
+import { FLOCK_COAST, FLOCK_SHIP, GULL_CELL, GULL_FLAPPING, GULL_GLIDING, GULL_HANGING, GULLS, WINGS, gullCell, gullMethods, gullPicture, gullTurn, shorePlaces } from "../assets/js/extras/seagulls.js";
 import { DIR_DELTA, GROUND_SHORE } from "../assets/js/world/map.js";
 import { makeRandom } from "../assets/js/world/random.js";
-import { worldOf } from "./helpers.mjs";
+import { GULL_MODEL } from "../assets/js/extras/gullmodel.js";
+import { zoomOf } from "../assets/js/page/vehiclewindow.js";
+import { checkModels, drawWhole, worldOf } from "./helpers.mjs";
 
 const world = worldOf(7), P = (world.size - 1) * 16, realRandom = Math.random;
 beforeEach(() => {
@@ -106,19 +108,60 @@ test("a flock trails a ship that passes, and goes back to the coast once it anch
   assert.equal(world.ground[(flock.x >> 4) + (flock.y >> 4) * world.size], GROUND_SHORE);
 });
 
+test("a gull's model is low-poly, its faces convex and flat, and whole in the window however it is turned", () => {
+  checkModels(GULL_MODEL, 100, 300, "gull");
+  for (let i = 0; i < 8; i++) drawWhole(GULLS, 0, i * Math.PI / 4, (i % 5 - 2) * Math.PI / 4, zoomOf("gull", 0), 80, 60);
+});
+
 test("every view of a gull fits its cell, in one piece", () => {
-  for (let h = 0; h < 16; h++) {
-    for (let row = 0; row < 3; row++) {
-      const px = gullPixels(h / 8 * Math.PI, row);
-      assert.ok(px.every(([x, y]) => x >= 0 && y >= 0 && x < GULL_CELL && y < GULL_CELL), `heading ${h}, wings ${row}`);
-      const left = new Set(px.map(([x, y]) => x + y * GULL_CELL)), next = [px[0][0] + px[0][1] * GULL_CELL];
+  for (let h = 0; h < 32; h++) {
+    WINGS.forEach((_, row) => {
+      const data = gullPicture(h / 16 * Math.PI, row), left = new Set();
+      for (let p = 0; p < GULL_CELL * GULL_CELL; p++) if (data[p * 4 + 3]) left.add(p);
+      assert.ok(left.size >= 8, `heading ${h}, wings ${row}: ${left.size} pixels`);
+      left.forEach((p) => { assert.ok(p % GULL_CELL % (GULL_CELL - 1) && p >= GULL_CELL && p < GULL_CELL * (GULL_CELL - 1), `heading ${h}, wings ${row}`); });
+      const next = [[...left][0]];
       while (next.length) {
         const p = next.pop();
         if (left.delete(p)) for (const d of [-GULL_CELL - 1, -GULL_CELL, -GULL_CELL + 1, -1, 1, GULL_CELL - 1, GULL_CELL, GULL_CELL + 1]) next.push(p + d);
       }
       assert.equal(left.size, 0, `in one piece, heading ${h}, wings ${row}`);
-    }
+    });
   }
+});
+
+test("a gull's beak points the way it flies", () => {
+  for (let h = 0; h < 8; h++) {
+    const heading = h * Math.PI / 4, turn = gullTurn(heading), dx = Math.cos(heading), dy = Math.sin(heading);
+    /* On screen: right is y - x, and away from the viewer is -(x + y). */
+    assert.ok(Math.abs(Math.cos(turn) - (dy - dx) / Math.SQRT2) < 1e-9 && Math.abs(Math.sin(turn) + (dx + dy) / Math.SQRT2) < 1e-9, `${h}`);
+  }
+});
+
+test("a gull leans into its turns, its lower wing on the inside, and beats its wings right through", () => {
+  const lean = (turning) => WINGS[gullCell({ heading: 1, state: GULL_GLIDING, time: 0, turning })[1]][2];
+  /* Its heading grows to its left. */
+  assert.ok(lean(1) > 0 && lean(-1) < 0 && lean(0) === 0);
+  const view = flying(), seen = new Set(), leaning = new Set();
+  for (let i = 0; i < 60 * 60; i++) {
+    view.updateSeagulls(1 / 60);
+    view.gulls.forEach((k) => {
+      const [col, row] = gullCell(k);
+      assert.ok(col >= 0 && col < 32 && row >= 0 && row < WINGS.length);
+      seen.add(row);
+      if (WINGS[row][2]) leaning.add(Math.sign(WINGS[row][2]) === Math.sign(k.turning));
+    });
+  }
+  assert.equal(seen.size, WINGS.length);
+  assert.deepEqual([...leaning], [true]);
+});
+
+test("a press finds a gull where it is drawn", () => {
+  const view = flying(), k = view.gulls[0];
+  Object.assign(view, { scale: 2, canvas: { width: 400, height: 400 }, originAt: () => [200 - (k.y - k.x) * 4, 200 - (k.x + k.y - k.z) * 2] });
+  view.gulls = [k];
+  assert.deepEqual(view.gullAt(201, 199), { kind: "gull", type: 0, turn: gullTurn(k.heading) });
+  assert.equal(view.gullAt(230, 200), null);
 });
 
 test("now and then a gull in view calls, over it, in a gull's voice, once the font is in", () => {

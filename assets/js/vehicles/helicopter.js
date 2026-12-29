@@ -252,7 +252,7 @@ helicopterMethods.helicopterSpriteList = function () {
   if (h.carrying) {
     const r = this.catRect(), s = this.scale, o = this.originAt(h.x, h.y);
     const top = o[1] + Math.round((h.x + h.y - h.z) * s), cat = this.catSpriteAt();
-    out.push({ e: [ropePixel(), 0, 0, 1, 1, Math.round(r[0] + r[2] / 2 - s / 2), top, s, r[1] - top], over: true });
+    out.push({ e: [ropePixel(), 0, 0, 1, 1, Math.round(r[0] + r[2] / 2 - s / 2), top, s, r[1] + this.catHook * s - top], over: true });
     if (cat) out.push({ e: cat, over: true });
   }
   out.push({ e: this.helicopterSprite(h, h.x, h.y, h.z), over: true });

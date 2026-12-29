@@ -2,7 +2,8 @@
  * Seagulls: flocks that wheel over the coast, moving along it now and
  * then or trailing a ship that passes, each gull flapping and gliding in
  * turn, and sometimes hanging on the wind. They fly under the clouds and over everything on the ground.
- * OpenGFX has none, so they are drawn here, pixel by pixel.
+ * They are one 3D model (gullmodel.js), its wings beating about two joints,
+ * drawn once every way it is seen. A press on one opens it in the window.
  *
  * Part of the OpenTTD-style map on the home page; see main.js.
  *
@@ -14,6 +15,9 @@ import { DIR_DELTA, GROUND_SHORE } from "../world/map.js";
 import { SHOW_GULLS, isOn } from "../page/settings.js";
 import { SIGN_TEXT, TEXT_HEIGHT } from "./money.js";
 import { spriteIn, spriteRect } from "../vehicles/sprites.js";
+import { turnOf } from "../vehicles/poses.js";
+import { drawModel } from "../render/model.js";
+import { GULL_MODEL } from "./gullmodel.js";
 
 export const gullMethods = {};
 
@@ -36,7 +40,7 @@ const GULL_SPEED = [20, 27], GULL_TURN = 1.5, WHEEL = [20, 60], GULL_HEIGHT = [2
  * wings held out, each for so many seconds (from, to); one that has to
  * climb flaps. */
 export const GULL_FLAPPING = "flapping", GULL_GLIDING = "gliding", GULL_HANGING = "hanging";
-const FLAP_FRAME_TIME = 0.09, FLAP_FOR = [0.7, 2], GLIDE_FOR = [1.5, 5], HANG_FOR = [6, 14];
+const FLAP_TIME = 0.36, FLAP_FOR = [0.7, 2], GLIDE_FOR = [1.5, 5], HANG_FOR = [6, 14];
 /* A gull hangs facing the wind, the one the ships at anchor face
  * (shipWind in ships.js), flying through the air as fast as it blows,
  * WIND_SPEED, so it stays where it is. Turning up to HANG_LEAN radians off
@@ -56,16 +60,29 @@ const HANG_CHANCE = 0.5, HANG_WITHIN = 1;
 const CALL_EVERY = [6, 20], CALLS = ["KEE-OW", "KYOW KYOW KYOW", "KYOW KYOW", "MEW", "MEW", "HA-HA-HA"];
 
 /* The sheet: GULL_HEADINGS columns, from flying along the world's x axis
- * round towards its y axis, and a row for each of WINGS: how far the wings
- * rise, in world units per unit out, near the body and at the tips. */
-const GULL_HEADINGS = 16;
-export const GULL_CELL = 11;
-const WINGS = [[0.9, 1.1], [0.35, -0.1], [-0.6, -1]], FLAP_CYCLE = [0, 1, 2, 1], GLIDE_ROW = 1;
+ * round towards its y axis, and a row for each of WINGS: how far, in radians,
+ * the wings are raised at the shoulder, and beyond that at the elbow, and
+ * how far the gull leans to its left. FLAPS of a beat, in which the tips
+ * follow the shoulders BEAT_LAG behind; then gliding level, and leaning to
+ * the left and the right in a turn. */
+const GULL_HEADINGS = 32;
+export const GULL_CELL = 15;
+const FLAPS = 6, BEAT = [0.15, 0.62], TIP_BEAT = [-0.12, 0.5], BEAT_LAG = 1.1, GLIDING = [0.2, -0.3], LEAN = 0.42;
+export const WINGS = [
+  ...Array.from({ length: FLAPS }, (_, i) => {
+    const a = 2 * Math.PI * i / FLAPS;
+    return [BEAT[0] + BEAT[1] * Math.cos(a), TIP_BEAT[0] + TIP_BEAT[1] * Math.cos(a - BEAT_LAG), 0];
+  }),
+  [...GLIDING, 0], [...GLIDING, LEAN], [...GLIDING, -LEAN],
+];
+const GLIDE_ROW = FLAPS, LEFT_ROW = FLAPS + 1, RIGHT_ROW = FLAPS + 2;
 const GULL_VIEW = [GULL_CELL, GULL_CELL, -(GULL_CELL >> 1), -(GULL_CELL >> 1)];
-/* Its shape in world units: half its span, how far the tips trail, how
- * deep the wings are at the body, half its length and half its width. */
-const SPAN = 1.65, SWEEP = 0.45, CHORD = 0.5, LENGTH = 0.8, GIRTH = 0.12;
-const WHITE = [255, 255, 252], GREY = [212, 219, 228], TIP = [44, 46, 54], BEAK = [240, 172, 40];
+/* It leans while it turns by more than LEANS_AT radians a second, the turn
+ * taken over LEAN_EASE seconds. */
+const LEANS_AT = 0.35, LEAN_EASE = 0.4;
+/* The wings' joints in the model, across and up: SHOULDER and ELBOW in
+ * models/build_animals.py. */
+const SHOULDER = [0.45, 0.25], ELBOW = 2.7;
 
 function between(range) { return range[0] + Math.random() * (range[1] - range[0]); }
 
@@ -74,45 +91,80 @@ function pick(list) { return list[Math.floor(Math.random() * list.length)]; }
 /* `d` along one axis of a map that repeats every `period`, the short way round. */
 function shortWay(d, period) { return d - Math.round(d / period) * period; }
 
-/* The pixels of the gull flying at `heading` radians with WINGS[row], as
- * [x, y, colour] in its cell, later ones over earlier ones. */
-export function gullPixels(heading, row) {
-  const f = [Math.cos(heading), Math.sin(heading)], g = [-f[1], f[0]], mid = GULL_CELL >> 1, out = [];
-  /* The point `ahead` of its middle, `aside` to a side and `up`, as RemapCoords() shows it. */
-  const plot = (ahead, aside, up, colour) => {
-    const x = f[0] * ahead + g[0] * aside, y = f[1] * ahead + g[1] * aside;
-    out.push([mid + Math.round((y - x) * 2), mid + Math.round(x + y - up), colour]);
-  };
-  const [inner, outer] = WINGS[row], bend = SPAN * 0.45;
-  for (let u = 0; u <= SPAN; u += 0.05) {
-    const up = u < bend ? u * inner : bend * inner + (u - bend) * outer, back = u < bend ? 0 : (u - bend) / (SPAN - bend) * SWEEP;
-    /* White along the front, grey behind it, and narrower towards the black tips. */
-    for (let c = CHORD * (1 - 0.6 * u / SPAN); c >= 0; c -= 0.05) {
-      for (const side of [-1, 1]) plot(0.25 - back - c, side * u, up, u > SPAN * 0.84 ? TIP : c > CHORD * 0.35 ? GREY : WHITE);
+/* The model's faces with its wings as `wings`, one of WINGS. */
+const partOf = GULL_MODEL.names.map((name) => (name.startsWith("Inner") ? 1 : name.startsWith("Outer") ? 2 : 0));
+export function gullFaces([raised, bent, lean]) {
+  const cl = Math.cos(lean), sl = Math.sin(lean), turn = (y, z, a) => [y * Math.cos(a) - z * Math.sin(a), y * Math.sin(a) + z * Math.cos(a)];
+  return GULL_MODEL.models[0].map((face) => {
+    const part = partOf[face[0]], out = [face[0]], side = face[2] < 0 ? -1 : 1;
+    for (let i = 1; i < face.length; i += 3) {
+      let y = side * face[i + 1], z = face[i + 2];
+      if (part === 2) {
+        [y, z] = turn(y - ELBOW, z - SHOULDER[1], bent);
+        y += ELBOW;
+        z += SHOULDER[1];
+      }
+      if (part) {
+        [y, z] = turn(y - SHOULDER[0], z - SHOULDER[1], raised);
+        y += SHOULDER[0];
+        z += SHOULDER[1];
+      }
+      y *= side;
+      out.push(face[i], y * cl + z * sl, z * cl - y * sl);
     }
-  }
-  for (let a = -LENGTH; a <= LENGTH; a += 0.05) {
-    for (const side of [-GIRTH, 0, GIRTH]) plot(a, side * (1 - Math.abs(a) / LENGTH), 0, WHITE);
-  }
-  plot(LENGTH + 0.2, 0, 0, BEAK);
-  return out;
+    return out;
+  });
 }
 
-/* The sheet of every heading and wing, in its colours or, for the shadows, black. */
-function gullSheet(black) {
-  const c = document.createElement("canvas");
-  c.width = GULL_HEADINGS * GULL_CELL;
-  c.height = WINGS.length * GULL_CELL;
-  const ctx = c.getContext("2d"), img = ctx.createImageData(c.width, c.height);
-  for (let row = 0; row < WINGS.length; row++) {
-    for (let col = 0; col < GULL_HEADINGS; col++) {
-      for (const [x, y, rgb] of gullPixels(col / GULL_HEADINGS * 2 * Math.PI, row)) {
-        img.data.set(black ? [0, 0, 0, 255] : [...rgb, 255], ((row * GULL_CELL + y) * c.width + col * GULL_CELL + x) * 4);
+/* For the vehicle window: gliding. */
+export const GULLS = { ...GULL_MODEL, models: [gullFaces(WINGS[GLIDE_ROW])] };
+
+/* The gull flying at `heading` radians with WINGS[row], GULL_CELL square,
+ * RGBA. As its wings are thinner than a pixel, it is drawn FINE times as big,
+ * and a pixel is in it where COVERED of its FINE x FINE are, their colours
+ * mixed. */
+const FINE = 3, COVERED = 3, MAP_TILT = Math.PI / 6, BIG = GULL_CELL * FINE;
+const posed = WINGS.map(gullFaces), big = { width: BIG, height: BIG, data: new Uint8ClampedArray(BIG * BIG * 4) };
+/* How far the model is turned to fly along `heading`. */
+export const gullTurn = (heading) => turnOf([Math.cos(heading), Math.sin(heading)]);
+export function gullPicture(heading, row) {
+  drawModel(big, { ...GULL_MODEL, models: posed }, row, gullTurn(heading), MAP_TILT, FINE);
+  const data = new Uint8ClampedArray(GULL_CELL * GULL_CELL * 4);
+  for (let y = 0; y < GULL_CELL; y++) {
+    for (let x = 0; x < GULL_CELL; x++) {
+      const sum = [0, 0, 0];
+      let n = 0;
+      for (let k = 0; k < FINE * FINE; k++) {
+        const p = ((y * FINE + Math.floor(k / FINE)) * BIG + x * FINE + k % FINE) * 4;
+        if (!big.data[p + 3]) continue;
+        n++;
+        for (let c = 0; c < 3; c++) sum[c] += big.data[p + c];
       }
+      if (n >= COVERED) data.set([...sum.map((v) => v / n), 255], (y * GULL_CELL + x) * 4);
     }
   }
-  ctx.putImageData(img, 0, 0);
-  return c;
+  return data;
+}
+
+/* The sheet of every heading and wing, and the same in black for the shadows. */
+function gullSheets() {
+  const width = GULL_HEADINGS * GULL_CELL, height = WINGS.length * GULL_CELL;
+  const sheets = [0, 1].map(() => {
+    const c = document.createElement("canvas");
+    c.width = width;
+    c.height = height;
+    return { c, ctx: c.getContext("2d") };
+  });
+  const img = sheets[0].ctx.createImageData(GULL_CELL, GULL_CELL);
+  for (let row = 0; row < WINGS.length; row++) {
+    for (let col = 0; col < GULL_HEADINGS; col++) {
+      img.data.set(gullPicture(col / GULL_HEADINGS * 2 * Math.PI, row));
+      sheets[0].ctx.putImageData(img, col * GULL_CELL, row * GULL_CELL);
+      for (let p = 0; p < img.data.length; p += 4) img.data.fill(0, p, p + 3);
+      sheets[1].ctx.putImageData(img, col * GULL_CELL, row * GULL_CELL);
+    }
+  }
+  return sheets.map(({ c }) => c);
 }
 
 /* The middles of the shore tiles of world w, as world points [x, y]. */
@@ -127,8 +179,7 @@ export function shorePlaces(w) {
 /* Put the flocks out, the first on the shore nearest where the map starts. */
 gullMethods.attachSeagulls = function () {
   const w = this.world, P = this.period(), start = this.start || w.startTile();
-  this.gullSheet = gullSheet(false);
-  this.gullShadows = gullSheet(true);
+  [this.gullSheet, this.gullShadows] = gullSheets();
   this.shore = shorePlaces(w);
   this.flocks = [];
   this.gulls = [];
@@ -148,7 +199,7 @@ gullMethods.attachSeagulls = function () {
       const gx = x + Math.cos(at) * wheel, gy = y + Math.sin(at) * wheel;
       this.gulls.push({
         flock, turn, wheel, height, speed: between(GULL_SPEED), heading: at + turn * Math.PI / 2,
-        x: gx, y: gy, z: w.pixelZ(gx, gy) + height, state: GULL_GLIDING, left: between(GLIDE_FOR), time: 0, way: 1, hung: 0, lean: 0,
+        x: gx, y: gy, z: w.pixelZ(gx, gy) + height, state: GULL_GLIDING, left: between(GLIDE_FOR), time: 0, way: 1, hung: 0, lean: 0, turning: 0,
       });
     }
   });
@@ -193,7 +244,9 @@ function fly(w, k, dt, period, wind) {
     want = Math.atan2(dy, dx) - k.turn * Math.min(0.75 * Math.PI, Math.PI / 2 * k.wheel / d);
   }
   const off = shortWay(want - k.heading, 2 * Math.PI), most = GULL_TURN * dt;
-  k.heading = shortWay(k.heading + Math.max(-most, Math.min(most, off)), 2 * Math.PI);
+  const turned = Math.max(-most, Math.min(most, off));
+  k.heading = shortWay(k.heading + turned, 2 * Math.PI);
+  if (dt > 0) k.turning += (turned / dt - k.turning) * Math.min(1, dt / LEAN_EASE);
   k.way = hanging ? Math.max(0, k.way - dt / HANG_EASE) : Math.min(1, k.way + dt / HANG_EASE);
   /* Against the wind it makes way only by the difference: across it. */
   const c = Math.cos(k.heading), s = Math.sin(k.heading), own = k.way * k.speed, blown = (1 - k.way) * WIND_SPEED;
@@ -246,18 +299,40 @@ gullMethods.gullCallPoint = function (k) {
   return [(k.y - k.x) * 2, k.x + k.y - k.z - (GULL_CELL >> 1) - TEXT_HEIGHT];
 };
 
+/* Gull k's cell of the sheet, [column, row]. Its heading turns from the
+ * map's x to its y axis, which is to its left. */
+export function gullCell(k) {
+  const col = ((Math.round(k.heading / (2 * Math.PI) * GULL_HEADINGS) % GULL_HEADINGS) + GULL_HEADINGS) % GULL_HEADINGS;
+  if (k.state === GULL_FLAPPING) return [col, Math.floor(k.time / FLAP_TIME * FLAPS) % FLAPS];
+  return [col, k.state === GULL_HANGING || Math.abs(k.turning) < LEANS_AT ? GLIDE_ROW : k.turning > 0 ? LEFT_ROW : RIGHT_ROW];
+}
+
 /* The gulls in view, as entries like vehicleSprites()' in viewport.js:
  * { shadows, over }. Shadows are placed as in SetAircraftPosition(). */
 gullMethods.seagullSprites = function () {
   const w = this.world, shadows = [], over = [];
   if (!isOn(SHOW_GULLS)) return { shadows, over };
   this.gulls.forEach((k) => {
-    const col = (Math.round(k.heading / (2 * Math.PI) * GULL_HEADINGS) + GULL_HEADINGS) % GULL_HEADINGS;
-    const row = k.state === GULL_FLAPPING ? FLAP_CYCLE[Math.floor(k.time / FLAP_FRAME_TIME) % FLAP_CYCLE.length] : GLIDE_ROW;
-    const sprite = (sheet, y, z) => spriteIn(this, sheet, col * GULL_CELL, row * GULL_CELL, GULL_CELL, GULL_CELL, spriteRect(this, k, GULL_VIEW, k.x, y, z));
-    const e = sprite(this.gullSheet, k.y, k.z), gy = k.y - (k.z - w.pixelZ(k.x, k.y)) / 8, shadow = sprite(this.gullShadows, gy, w.pixelZ(k.x, gy));
+    const gy = k.y - (k.z - w.pixelZ(k.x, k.y)) / 8, e = this.gullSprite(k, this.gullSheet, k.y, k.z), shadow = this.gullSprite(k, this.gullShadows, gy, w.pixelZ(k.x, gy));
     if (e) over.push({ e, over: true });
     if (shadow) shadows.push({ e: shadow, shadow: true });
   });
   return { shadows, over };
+};
+gullMethods.gullSprite = function (k, sheet, y, z) {
+  const [col, row] = gullCell(k);
+  return spriteIn(this, sheet, col * GULL_CELL, row * GULL_CELL, GULL_CELL, GULL_CELL, spriteRect(this, k, GULL_VIEW, k.x, y, z));
+};
+
+/* The gull at canvas pixel (px, py), as { kind, type, turn } for the window,
+ * or null: within GULL_REACH sprite pixels of its middle, as it is small and
+ * on the move. */
+const GULL_REACH = 6;
+gullMethods.gullAt = function (px, py) {
+  if (!isOn(SHOW_GULLS)) return null;
+  const k = this.gulls.find((gull) => {
+    const e = this.gullSprite(gull, this.gullSheet, gull.y, gull.z);
+    return e && Math.hypot(px - e[5] - e[7] / 2, py - e[6] - e[8] / 2) <= GULL_REACH * this.scale;
+  });
+  return k ? { kind: "gull", type: 0, turn: gullTurn(k.heading) } : null;
 };

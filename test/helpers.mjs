@@ -53,7 +53,7 @@ export function fakeCanvases() {
   let real;
   beforeEach(() => {
     real = Object.getOwnPropertyDescriptor(globalThis, "document");
-    globalThis.document = { createElement: () => ({ getContext: () => ({ createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData() {}, fillRect() {} }) }) };
+    globalThis.document = { createElement: () => ({ getContext: () => ({ createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData() {}, fillRect() {}, drawImage() {} }) }) };
   });
   afterEach(() => {
     delete globalThis.document;
