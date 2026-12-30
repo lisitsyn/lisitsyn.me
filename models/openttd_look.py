@@ -22,11 +22,9 @@ import bpy
 from mathutils import Euler, Matrix, Vector
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "tools"))
-from build_opengfx_atlas import read_png  # noqa: E402
+sys.path.insert(0, str(ROOT / "models"))
+from palette import PALETTE  # noqa: E402
 
-SPRITES = ROOT / "assets/images/opengfx"
-PALETTE = read_png(SPRITES / "aircraft.png")[3]  # as every atlas, but whole
 PIXEL_SIZE = 8
 ELEVATION = radians(30)
 SMOOTH_ANGLE = radians(40)  # as SMOOTH_ANGLE in assets/js/render/model.js
@@ -83,7 +81,7 @@ RAMPS = {
     # The rocks', as measured in OpenGFX's rocky land.
     "Rock": [0xD8, 0x88, 0x58, 0x6A, 0x20, 0x21, 0x28, 0xF5, 0x0A, 0x0B],
     "Lichen": [0x59, 0x5A, 0x5B, 0x5C],
-    # The cat's, as measured in its sprite (assets/images/cat.png).
+    # The cat's, as measured in the sprite it had.
     "Fur": [0x24, 0x25, 0x3B, 0x26, 0x27, 0xA9],
     "Points": [0x70, 0x71, 0x22, 0x23, 0x6E, 0x6F],
     "Nose": [0x4E, 0x76, 0x77],
@@ -376,20 +374,16 @@ def snap(item, turn):
     item.location = turn @ (spot + Vector((round(spot.x) - spot.x, round(low) - low, 0)))
 
 
-def make_sheet(name, atlas, cell, meshes, views, pixels):
-    """The models laid out as in the page's `atlas`: a row of cells, `cell` in
+def make_sheet(name, cell, meshes, views, pixels):
+    """The models laid out as a sheet of sprites: a row of cells, `cell` in
     size, for each of `meshes`, a column for each of `views`, (turn, scale),
-    with its lowest point and its middle where the atlas has them."""
-    width, height, rows, _ = read_png(SPRITES / atlas)
-    height = cell[1] * len(meshes)
+    each in the middle of its cell, standing on the bottom of it."""
+    width, height = cell[0] * len(views), cell[1] * len(meshes)
     scene = make_scene(name, width, height, pixels, True)
     turn = Euler((pi / 2 - ELEVATION, 0, 0)).to_matrix()
     for row, (vehicle, mesh) in enumerate(meshes.items()):
         for column, (angle, scale) in enumerate(views):
-            left, top = column * cell[0], row * cell[1]
-            drawn = [(x, y) for y in range(cell[1]) for x in range(cell[0]) if rows[top + y][left + x]]
-            middle = left + (min(x for x, _ in drawn) + max(x for x, _ in drawn) + 1) / 2
-            bottom = top + max(y for _, y in drawn) + 1
+            middle, bottom = (column + 0.5) * cell[0], (row + 1) * cell[1]
             shape = Matrix.Rotation(radians(angle), 3, "Z") @ Matrix.Diagonal(scale)
             seen = [turn.transposed() @ shape @ v.co for v in mesh.vertices]
             across = (min(p.x for p in seen) + max(p.x for p in seen)) / 2

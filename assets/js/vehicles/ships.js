@@ -31,8 +31,7 @@ export const shipMethods = {};
  * road vehicles (speedBeforeTurn() in trucks.js), it speeds up on a long
  * straight course and slows for a turn, planning SHIP_PLAN tiles ahead. Per ship,
  * a 3D model (shipmodels.js), the OpenGFX views it is modelled on for
- * Direction N..NW as [w, h, xoffs, yoffs]; printed by
- * tools/build_opengfx_ships.py. */
+ * Direction N..NW as [w, h, xoffs, yoffs]. */
 const SHIP_VIEWS = [[[19,39,-8,-15],[56,32,-44,-1],[73,18,-35,-6],[56,33,-5,-2],[19,42,-8,-18],[56,33,-44,-4],[73,18,-37,-7],[56,31,-8,0]],[[19,51,-8,-19],[67,41,-62,-3],[86,22,-42,-9],[67,42,-5,-4],[19,53,-8,-25],[66,42,-60,-4],[86,22,-44,-10],[66,42,-3,-3]],[[16,32,-7,-15],[42,28,-44,2],[52,19,-24,-6],[42,25,2,3],[16,26,-7,-12],[42,25,-45,4],[52,19,-26,-8],[42,28,2,1]]];
 /* The passenger ships, by type, whose windows are lit at
  * night (shipWindows()). */

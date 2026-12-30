@@ -19,7 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_opengfx_atlas import assert_drawable, write_png  # noqa: E402
-from build_opengfx_rail import Sprites, blit  # noqa: E402
+from build_opengfx_sprites import Sprites, blit  # noqa: E402
 
 IDS = [0xF54, 0x7FF, 0x802, 0x805, 0x806]
 GAP = 2

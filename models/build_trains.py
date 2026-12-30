@@ -1,8 +1,8 @@
-"""Build low-poly models of the map's trains in Blender, after their sprites
-in assets/images/opengfx/trains.png, with the look of openttd_look.py.
+"""Build low-poly models of the map's trains in Blender, after OpenGFX's
+sprites of them, with the look of openttd_look.py.
 
 build() makes two scenes: "OTTD Trains", both trains on track, and "OTTD
-Sheet", every vehicle in the four views laid out as trains.png is. export()
+Sheet", every vehicle in the four views. export()
 writes the models for the page's vehicle window. Run inside Blender 5.x.
 """
 import sys
@@ -261,7 +261,7 @@ def build():
     clean(PREFIX)
     materials, pixels = make_materials(PREFIX, MATERIALS, LIGHT), pixel_group(PREFIX)
     meshes = {name: model().mesh(name, PREFIX, materials) for name, model in VEHICLES}
-    sheet = make_sheet(PREFIX + " Sheet", "trains.png", (32, 32), meshes, VIEWS, pixels)
+    sheet = make_sheet(PREFIX + " Sheet", (32, 32), meshes, VIEWS, pixels)
     return make_trains(meshes, materials, pixels), sheet, triangles(meshes)
 
 

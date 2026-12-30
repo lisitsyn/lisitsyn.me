@@ -27,7 +27,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_opengfx_atlas import assert_drawable, read_png, write_png  # noqa: E402
 from build_opengfx_face import COMPANY_COLOURS  # noqa: E402
-from build_opengfx_rail import Sprites, blit  # noqa: E402
+from build_opengfx_sprites import Sprites, blit  # noqa: E402
 from build_opengfx_town import matching_brace, strip_comments  # noqa: E402
 
 BAY = list(range(2692, 2724))

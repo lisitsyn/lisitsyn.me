@@ -74,7 +74,6 @@ for (const edgeBits in PIECE_BY_EDGES) EDGES_OF_PIECE[PIECE_BY_EDGES[edgeBits]] 
  * meet or that cross at right angles. */
 const PLAIN_TRACK = new Set([...ALL_PIECES, TRACK_X | TRACK_Y, TRACK_UPPER | TRACK_LOWER, TRACK_LEFT | TRACK_RIGHT]);
 /* SPR_CROSSING_OFF_X_RAIL + rail axis, + 4 with a paved roadside. */
-const SPR_CROSSING_OFF_X_RAIL = 1370;
 /* The posts that warn of a train at a crossing with the track along X and Y,
  * one on each corner of the road: where each stands on the tile, in world
  * units, and the top left sprite pixels of its two lamps, 2 by 2, from there. */
@@ -91,24 +90,19 @@ const STATION_LAYOUTS = [
   { rear: 1074, front: 1069 },
 ];
 
-/* Atlas cells [x, y, w, h, xoffs, yoffs] by sprite number; printed by
- * tools/build_opengfx_rail.py. */
-const RAIL_SPRITES = {"1011":[0,0,64,31,-31,0],"1012":[64,0,64,31,-31,0],"1013":[128,0,64,31,-31,0],"1014":[192,0,64,31,-31,0],"1015":[256,0,64,31,-31,0],"1016":[320,0,64,31,-31,0],"1017":[384,0,64,31,-31,0],"1035":[448,0,64,31,-31,0],"1036":[0,48,64,31,-31,0],"1031":[64,48,64,39,-31,-8],"1032":[128,48,64,23,-31,0],"1033":[192,48,64,23,-31,0],"1034":[256,48,64,39,-31,-8],"1005":[320,48,40,21,-19,5],"1006":[384,48,40,21,-19,5],"1007":[448,48,40,7,-19,4],"1008":[0,96,40,7,-19,20],"1009":[64,96,12,19,11,6],"1010":[128,96,12,19,-21,6],"1018":[192,96,64,31,-31,0],"1019":[256,96,64,31,-31,0],"1020":[320,96,64,31,-31,0],"1021":[384,96,64,31,-31,0],"1022":[448,96,64,31,-31,0],"1370":[0,144,64,31,-31,0],"1371":[64,144,64,31,-31,0],"1374":[128,144,64,31,-31,0],"1375":[192,144,64,31,-31,0]};
 /* The stations' parts', each drawn from its model over its sprite
  * (render/stations.js), offset from its tile's north corner. */
 export const STATION_CELLS = {"1069":[256,144,42,24,-31,8],"1070":[320,144,42,26,-31,-5],"1071":[384,144,42,26,-9,-5],"1072":[448,144,42,24,-9,8],"1073":[0,192,42,39,-31,-18],"1074":[64,192,42,39,-9,-18]};
 /* The stations' buildings' cells in the atlas, as [x, y, w, h]. */
 export const STATION_BUILDINGS = [1073, 1074].map((id) => STATION_CELLS[id].slice(0, 4));
-/* The cells of the level crossings with grass beside them. */
-export const CROSSING_GROUND = [1370, 1371].map((id) => RAIL_SPRITES[id].slice(0, 4));
-/* The crossings' cells, by whether their roadside is paved and their axis
- * (CROSSING_POSTS); the top left pixels in them of the small posts OpenGFX
- * draws there, STUB across and down, which the page's own replace. */
-export const CROSSING_CELLS = [[1370, 1371], [1374, 1375]].map((ids) => ids.map((id) => RAIL_SPRITES[id].slice(0, 4)));
-export const CROSSING_STUBS = [[[31, 1], [51, 11], [7, 13], [27, 23]], [[28, 1], [8, 11], [52, 13], [32, 23]]], STUB = 5;
+/* The level crossings' cells, [x, y, w, h], by whether their roadside is
+ * paved and their axis (CROSSING_POSTS), drawn by render/ways.js; and those
+ * with grass beside them. */
+export const CROSSING_CELLS = [[[0, 144, 64, 31], [64, 144, 64, 31]], [[128, 144, 64, 31], [192, 144, 64, 31]]];
+export const CROSSING_GROUND = CROSSING_CELLS[0];
 /* The cells of the one-way path signals by offset from SPR_SIGNALS_BASE,
  * each drawn from its model (render/signals.js) over its sprite, at the
- * corner of its slot (tools/build_opengfx_rail.py). */
+ * corner of its slot. */
 export const SIGNAL_CELLS = {"128":[128,192,10,28,-5,-24],"129":[192,192,10,28,-5,-24],"130":[256,192,10,28,-5,-24],"131":[320,192,10,28,-5,-24],"132":[384,192,10,28,-5,-24],"133":[448,192,10,28,-5,-24],"134":[0,240,10,28,-5,-24],"135":[64,240,10,28,-5,-24],"136":[128,240,10,28,-5,-24],"137":[192,240,10,28,-5,-24],"138":[256,240,10,28,-5,-24],"139":[320,240,10,28,-5,-24],"140":[384,240,10,28,-5,-24],"141":[448,240,10,28,-5,-24],"142":[0,288,10,28,-5,-24],"143":[64,288,10,28,-5,-24]};
 /* DrawSingleSignal(): SPR_SIGNALS_BASE - 16 + SignalType::PathOneWay * 16
  * + 64, then the SignalOffsets image * 2, + 1 when green. */
@@ -126,11 +120,6 @@ SIGNAL_OF_PIECE[TRACK_RIGHT] = { 2: [7, 2], 3: [6, 3] };
 /* SignalPositions for signals on the right, as trains drive on the right
  * (train_signal_side follows road_side, whose default is right). */
 const SIGNAL_POSITIONS = [[14, 1], [12, 10], [4, 6], [1, 14], [10, 4], [0, 1], [14, 14], [5, 12], [11, 13], [4, 3], [13, 4], [3, 11]];
-
-function railSprite(id, u, v) {
-  const s = RAIL_SPRITES[id];
-  return [ATLAS_RAIL, s[0], s[1], s[2], s[3], u + s[4], v + s[5]];
-}
 
 function edgeBit(d) { return 1 << d; }
 
@@ -719,7 +708,7 @@ railMethods.signalSprite = function (signal, green) {
 railMethods.railGroundSprite = function (x, y, slope, u, v) {
   const t = x + y * this.size, bits = this.rail[t];
   if (!bits) return null;
-  if (this.road[t]) return railSprite(SPR_CROSSING_OFF_X_RAIL + (bits === TRACK_Y ? 1 : 0) + (this.paved[t] ? 4 : 0), u, v);
+  if (this.road[t]) return [ATLAS_RAIL, ...CROSSING_CELLS[this.paved[t] ? 1 : 0][bits === TRACK_Y ? 1 : 0], u - 31, v];
   return this.trackGroundSprite(x, y, slope, u, v);
 };
 

@@ -35,15 +35,21 @@ export const RAMPS = new Float32Array(RAMP_COLOURS.flatMap((c) => [c[0] / 255, c
  * and of two faces the one that looks up more has the line. */
 const CREASE = Math.cos(28 * Math.PI / 180), LEVEL = 0.1;
 export function edgesOf(faces) {
-  const sides = new Map(), normals = new Map(), name = (p) => p.map((v) => Math.round(v * 100)).join();
-  const sideOf = (face, i) => [name(face.points[i]), name(face.points[(i + 1) % face.points.length])].sort().join(";");
+  const sides = new Map(), normals = new Map(), names = new Map(), name = (p) => p.map((v) => Math.round(v * 100)).join();
+  faces.forEach((face) => {
+    const corners = face.points.map(name);
+    names.set(face, corners.map((a, i) => { const b = corners[(i + 1) % corners.length]; return a < b ? `${a};${b}` : `${b};${a}`; }));
+  });
   faces.forEach((face) => {
     const n = facing(face.points[0], face.points[1], face.points[2]), size = Math.hypot(...n);
     normals.set(face, n.map((v) => v / size));
-    face.points.forEach((_, i) => { sides.set(sideOf(face, i), [...(sides.get(sideOf(face, i)) || []), face]); });
+    names.get(face).forEach((side) => {
+      if (sides.has(side)) sides.get(side).push(face);
+      else sides.set(side, [face]);
+    });
   });
   return (face, i) => {
-    const n = normals.get(face), others = sides.get(sideOf(face, i)).filter((f) => f !== face).map((f) => normals.get(f));
+    const n = normals.get(face), others = sides.get(names.get(face)[i]).filter((f) => f !== face).map((f) => normals.get(f));
     return others.every((m) => m[0] * n[0] + m[1] * n[1] + m[2] * n[2] < CREASE && n[2] > m[2] - LEVEL);
   };
 }
@@ -57,18 +63,24 @@ export function edgeCorners(face, i, drawn) {
 }
 
 /* Every model's triangles, MESH_FIELDS floats a corner (MESH_ATTRIBUTES),
- * and per model its [first corner, how many]. */
+ * and per model its [first corner, how many]. Made once: both of the GPU's
+ * renderers ask for them. */
+let vertices = null;
 export function meshVertices() {
+  if (!vertices) vertices = makeVertices();
+  return vertices;
+}
+function makeVertices() {
   const data = [], ranges = [];
   MODELS.forEach((model) => {
     const first = data.length / MESH_FIELDS, drawn = edgesOf(model.faces);
     model.faces.forEach((face) => {
-      const a = face.points[0], n = facing(a, face.points[1], face.points[2]), size = Math.hypot(...n);
-      const [ramp, ...numbers] = face.shade, glow = (face.glow || [0, 0, 0]).map((w) => w / 255);
+      const a = face.points[0], n = facing(a, face.points[1], face.points[2]), size = Math.hypot(...n), up = n.map((w) => w / size);
+      const [ramp, ...numbers] = face.shade, glow = (face.glow || [0, 0, 0]).map((w) => w / 255), start = rampStart(ramp);
       for (let i = 2; i < face.points.length; i++) {
         const edge = edgeCorners(face, i, drawn);
         for (const [k, p] of [a, face.points[i - 1], face.points[i]].entries()) {
-          data.push(...p, ...n.map((w) => w / size), ...face.hub, ...numbers, rampStart(ramp), ramp.length, face.spin, ...glow, ...edge[k]);
+          data.push(...p, ...up, ...face.hub, ...numbers, start, ramp.length, face.spin, ...glow, ...edge[k]);
         }
       }
     });

@@ -10,6 +10,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
+import { cellOf, putCell } from "./cells.js";
 import { ATLAS_FACTORY, ATLAS_STOPS, ATLAS_TOWN, GROUND_SEA } from "../world/map.js";
 import { DOCK_CELLS, dockWaterline, docksOf } from "../world/ports.js";
 import { RIG_SPRITES, RIG_THIRDS, rigTiles, rigWaterline } from "../world/oilrigs.js";
@@ -62,19 +63,20 @@ export function mirrorSprites(atlas, sprites, paint) {
   const sheet = document.createElement("canvas");
   sheet.width = SHEET_W;
   sheet.height = Math.max(1, y + shelf);
-  const ctx = sheet.getContext("2d");
+  const ctx = sheet.getContext("2d"), image = ctx.createImageData(sheet.width, sheet.height), nimage = ctx.createImageData(sheet.width, sheet.height);
   const night = document.createElement("canvas");
   night.width = sheet.width;
   night.height = sheet.height;
-  const nctx = night.getContext("2d");
+  const whole = sctx.getImageData(0, 0, atlas.width, atlas.height);
   ids.forEach((i) => {
     const s = sprites[i], c = cells[i], w = s[2], h = s[3];
-    const data = sctx.getImageData(s[0], s[1], w, h).data, img = ctx.createImageData(w, c[3]), d = img.data;
-    const nimg = nctx.createImageData(w, c[3]), nd = nimg.data;
-    paint(i, data, w, h, d, nd, c[3]);
-    ctx.putImageData(img, c[0], c[1]);
-    nctx.putImageData(nimg, c[0], c[1]);
+    const d = new Uint8ClampedArray(w * c[3] * 4), nd = new Uint8ClampedArray(w * c[3] * 4);
+    paint(i, cellOf(whole, s), w, h, d, nd, c[3]);
+    putCell(image, d, c);
+    putCell(nimage, nd, c);
   });
+  ctx.putImageData(image, 0, 0);
+  night.getContext("2d").putImageData(nimage, 0, 0);
   return { sheet, night, cells };
 }
 

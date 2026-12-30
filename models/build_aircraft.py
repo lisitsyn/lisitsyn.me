@@ -1,9 +1,9 @@
-"""Build low-poly models of the map's aircraft in Blender, after their sprites
-in assets/images/opengfx/aircraft.png and helicopter.png, with the look of
+"""Build low-poly models of the map's aircraft in Blender, after OpenGFX's
+sprites of them, with the look of
 openttd_look.py.
 
 build() makes three scenes: "Air Display", all of them on an apron, and "Air
-Sheet" and "Air Helicopter Sheet", laid out as the two atlases are. export()
+Sheet" and "Air Helicopter Sheet", each in all its views. export()
 writes the models for the page's vehicle window. Run inside Blender 5.x.
 """
 import sys
@@ -375,7 +375,7 @@ def tricario():
     return m
 
 
-# In the order of aircraft.png, then the helicopter.
+# In the order of AIRCRAFT in assets/js/vehicles/aircraft.js, then the helicopter.
 AIRCRAFT = [("YAe46", yae46), ("Dinger 100", dinger_100), ("Luckett LB-11", luckett_lb11),
             ("Darwin 400", darwin_400), ("Darwin 300", darwin_300), ("Yate Haugan", yate_haugan)]
 HELICOPTER = ("Tricario", tricario)
@@ -400,8 +400,8 @@ def build():
     materials, pixels = make_materials(PREFIX, MATERIALS, LIGHT), pixel_group(PREFIX)
     meshes = {name: model().mesh(name, PREFIX, materials) for name, model in [*AIRCRAFT, HELICOPTER]}
     planes = {name: meshes[name] for name, _ in AIRCRAFT}
-    sheet = make_sheet(PREFIX + " Sheet", "aircraft.png", (80, 48), planes, VIEWS, pixels)
-    helicopter = make_sheet(PREFIX + " Helicopter Sheet", "helicopter.png", (40, 32), {HELICOPTER[0]: meshes[HELICOPTER[0]]}, VIEWS, pixels)
+    sheet = make_sheet(PREFIX + " Sheet", (80, 48), planes, VIEWS, pixels)
+    helicopter = make_sheet(PREFIX + " Helicopter Sheet", (40, 32), {HELICOPTER[0]: meshes[HELICOPTER[0]]}, VIEWS, pixels)
     return make_display(meshes, materials, pixels), sheet, helicopter, triangles(meshes)
 
 

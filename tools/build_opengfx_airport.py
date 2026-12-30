@@ -21,7 +21,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_opengfx_atlas import assert_drawable, write_png  # noqa: E402
 from build_opengfx_face import COMPANY_COLOURS  # noqa: E402
-from build_opengfx_rail import Sprites, blit  # noqa: E402
+from build_opengfx_sprites import Sprites, blit  # noqa: E402
 
 # SPR_AIRPORT_APRON .. SPR_AIRPORT_RUNWAY_END: grounds, no recolouring.
 GROUND = list(range(2634, 2650))

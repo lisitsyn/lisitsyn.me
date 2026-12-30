@@ -27,6 +27,7 @@
 import { clock } from "../page/browser.js";
 import { FLAG_LAMPS, MODE_NIGHT, isOn } from "../page/settings.js";
 import { NAV_GREEN, blinkOn, lampSprite, lightSprite } from "../vehicles/lights.js";
+import { changeCells } from "./cells.js";
 import { ATLAS_FACTORY } from "../world/map.js";
 import { AIRPORT_BUILDINGS } from "../world/airport.js";
 import { HELIPORT_LIGHTS, HELIPORT_SPRITE } from "../world/heliport.js";
@@ -86,11 +87,7 @@ function markCells(atlas, cells, mark) {
   c.height = atlas.height;
   const ctx = c.getContext("2d", { willReadFrequently: true });
   ctx.drawImage(atlas, 0, 0);
-  cells.forEach((s) => {
-    const img = ctx.getImageData(s[0], s[1], s[2], s[3]);
-    mark(img.data, s[2]);
-    ctx.putImageData(img, s[0], s[1]);
-  });
+  changeCells(c, cells, (d, w) => { mark(d, w); });
   return c;
 }
 
@@ -98,13 +95,12 @@ function markCells(atlas, cells, mark) {
  * window's number, from WINDOW_FIRST, as alpha; with `joined`, only those
  * with another beside, above or below them. Glass that touches is one
  * window, or, where it is larger than PANE_MOST, one to each PANE_ROOM. */
+const WINDOW_KEYS = new Set(WINDOW_COLOURS.map((c) => (c[0] << 16) | (c[1] << 8) | c[2]));
 const PANE_MOST = [6, 8], PANE_ROOM = [4, 5];
 export function markPanes(d, w, joined = false) {
-  const key = {}, seen = new Uint8Array(d.length / 4);
+  const seen = new Uint8Array(d.length / 4), glass = new Uint8Array(d.length / 4);
   let count = 0;
-  WINDOW_COLOURS.forEach((c) => { key[(c[0] << 16) | (c[1] << 8) | c[2]] = true; });
-  function pane(p) { return d[p * 4 + 3] === 255 && !!key[(d[p * 4] << 16) | (d[p * 4 + 1] << 8) | d[p * 4 + 2]]; }
-  const glass = Array.from(seen, (_, p) => pane(p));
+  for (let p = 0, q = 0; p < glass.length; p++, q += 4) glass[p] = d[q + 3] === 255 && WINDOW_KEYS.has((d[q] << 16) | (d[q + 1] << 8) | d[q + 2]) ? 1 : 0;
   for (let start = 0; start < glass.length; start++) {
     if (!glass[start] || seen[start]) continue;
     const panes = [start];

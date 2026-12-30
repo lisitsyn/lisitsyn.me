@@ -16,12 +16,13 @@ import { EFFECT_TREES, EFFECT_WAVES, FLAG_LAMPS, MODE_NIGHT } from "../../page/s
 import { HEADLIGHT_GLSL, WINDOW_ALPHA, WINDOW_LIGHT_GLSL } from "./citylights.js";
 import { BEACH_GLSL, BEACH_REACH, SWASH_GLSL } from "./beach.js";
 import { COVER_GLSL } from "./cover.js";
+import { WAYS_GLSL } from "./ways.js";
 import { WIRE_GLSL } from "./wire.js";
 import { CLOUD_GLSL, CONE_GLSL } from "./clouds.js";
 import { ORDER_BASE } from "./sprites.js";
 import { LAND_STEPS } from "../../world/land.js";
-import { glsl, glslConsts } from "./source.js";
-import { CROP_ALPHA, GRASS_GLSL, GRASS_MOTION_GLSL, HILL_GLSL, LAND_GLSL } from "./grass.js";
+import { glsl, glslConsts, glslFloat } from "./source.js";
+import { CROP_ALPHA, GRASS_GLSL, GRASS_MOTION_GLSL, HILL_GLSL, LAND_GLSL, MARK_B, MARK_R, PLAIN } from "./grass.js";
 import { GLOW, GROUND_GLSL, MARK_TEST, NOISE_GLSL, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_DIM, SHADOW_MARK, STANDING, STANDING_MARK, TEXT_MARK } from "./common.js";
 
 /* The ground's alpha where it is grass, for the composite shader to
@@ -77,6 +78,9 @@ const LAMP_LIGHT = [1.1, 0.74, 0.36], HEADLIGHT = [2.4, 2.3, 2.0];
 /* The ground's sprites laid on the smooth land (world/land.js): each pixel
  * is the one of uFlat, where the tiles' own faces show them, that is over
  * the same point of the map; they are apart only up and down the screen.
+ * The roads and the railway are not taken from uFlat but from the
+ * map: whatever is under the pixel there (ways.js), and marked
+ * grass beside them.
  * Its other two outputs are the sprite shader's. Nothing moves near water,
  * so its pixels are kept without looking. */
 export const DRAPE_SHADER = glsl`#version 300 es
@@ -90,6 +94,8 @@ layout(location = 1) out vec4 treeMask;
 layout(location = 2) out vec4 order;
 ${MARK_TEST}
 ${LAND_GLSL}
+${WAYS_GLSL}
+const vec3 VERGE = vec3(${[MARK_R, PLAIN + 1, MARK_B].map((v) => glslFloat(v / 255)).join(", ")});
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
   fragColor = texelFetch(uFlat, p, 0);
@@ -97,6 +103,11 @@ void main() {
     vec3 w = landPoint(floor(gl_FragCoord.xy - uOrigin) + 0.5);
     p.y = clamp(p.y + int(floor(landLift(w.xy) + 0.5)), 0, textureSize(uFlat, 0).y - 1);
     fragColor = texelFetch(uFlat, p, 0);
+    if (wayNumber(w.xy) > 0.5) {
+      vec4 way = wayOver(w.xy, vec2(-0.25, 0.25), vec2(0.5));
+      if (way.a > 0.0) fragColor = way;
+      else if (fragColor.r != VERGE.r || fragColor.b != VERGE.b) fragColor = vec4(VERGE, 1.0);
+    }
   }
   treeMask = vec4(0.0, 0.0, 0.0, 1.0);
   order = texelFetch(uFlatOrder, p, 0);

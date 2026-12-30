@@ -12,8 +12,6 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { ATLAS_RAIL } from "../world/map.js";
-import { CROSSING_CELLS, CROSSING_STUBS, STUB } from "../world/rails.js";
-import { TOWN_DATA } from "../world/towndata.js";
 import { spriteIn } from "../vehicles/sprites.js";
 import { streetLamps, trackLamps } from "./citylights.js";
 import { STATION_MODELS } from "./stationmodels.js";
@@ -37,16 +35,8 @@ export function postFaces(kind) {
 }
 export const postPicture = (kind) => stillPicture(STATION_MODELS, postFaces(kind), ...POST_CELLS[kind].slice(2));
 
-/* The railway's atlas `rail`, with the posts in it, and the small ones off
- * the crossings' ground, which is a road's there, from the towns' atlas `town`. */
-export function withPosts(rail, town) {
-  const c = withPictures(rail, POST_CELLS.map((cell, kind) => [cell, postPicture(kind)])), ctx = c.getContext("2d");
-  CROSSING_CELLS.forEach((cells, paved) => cells.forEach(([x, y], axis) => {
-    const [sx, sy] = TOWN_DATA.sprites[TOWN_DATA.roads[paved ? "paved" : "grass"][axis]];
-    CROSSING_STUBS[axis].forEach(([px, py]) => { ctx.drawImage(town, sx + px, sy + py, STUB, STUB, x + px, y + py, STUB, STUB); });
-  }));
-  return c;
-}
+/* The railway's atlas `rail`, with the posts in it. */
+export function withPosts(rail) { return withPictures(rail, POST_CELLS.map((cell, kind) => [cell, postPicture(kind)])); }
 
 /* Every post of world w, as { x, y, z, kind }. */
 export function postsOf(w) {

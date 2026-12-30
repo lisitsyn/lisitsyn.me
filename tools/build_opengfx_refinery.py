@@ -23,7 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_opengfx_atlas import assert_drawable, write_png  # noqa: E402
 from build_opengfx_face import COMPANY_COLOURS  # noqa: E402
-from build_opengfx_rail import Sprites, blit  # noqa: E402
+from build_opengfx_sprites import Sprites, blit  # noqa: E402
 
 IDS = [0x58C, 0x820, 0x823, 0x826, 0x829, 0x82C, 0x82F]
 COLOURS = ["dark_blue", "red", "dark_green"]

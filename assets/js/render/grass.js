@@ -13,13 +13,15 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { CELL_H, CELL_W, ROW_GRASS, ROW_ROUGH, ROW_WATER } from "../world/map.js";
+import { changeCells } from "./cells.js";
 import { GRASS_COLOURS, GUST_CELLS, GUST_SECONDS, MARK_B, MARK_R, PLAIN, WIND_TILES_PER_SECOND } from "./shaders/grass.js";
 
 /* Mark the grass in the grass, rough land and shore rows of
  * terrain atlas canvas c, in place. */
 export function markGrass(c) {
   for (const row of [ROW_GRASS, ROW_ROUGH, ROW_WATER]) {
-    for (let x = 0; x < c.width; x += CELL_W) markCell(c, [x, row * CELL_H, CELL_W, CELL_H], GRASS_COLOURS, row === ROW_GRASS);
+    const cells = Array.from({ length: Math.ceil(c.width / CELL_W) }, (_, i) => [i * CELL_W, row * CELL_H, CELL_W, CELL_H]);
+    changeCells(c, cells, (d, w, h) => { markCell(d, w, h, ALL, row === ROW_GRASS); });
   }
 }
 
@@ -27,27 +29,24 @@ export function markGrass(c) {
  * of atlas canvas c, in place, or they show as flat diamonds in the grass
  * around them. Only what is green: the ballast has the browner of the
  * grass's colours too. */
-export function markVerges(c, cells) {
-  const green = GRASS_COLOURS.map((g) => (g[1] > g[0] && g[1] > g[2] ? g : null));
-  cells.forEach((cell) => { markCell(c, cell, green, true); });
-}
+export function markVerges(c, cells) { changeCells(c, cells, (d, w, h) => { markCell(d, w, h, GREEN, true); }); }
 
-/* Mark the pixels of `colours`, GRASS_COLOURS or null for those to leave,
- * in cell [x, y, w, h] of canvas c, as plain grass or not. */
-function markCell(c, [x, y, w, h], colours, plain) {
-  const key = {};
-  colours.forEach((g, i) => { if (g) key[(g[0] << 16) | (g[1] << 8) | g[2]] = i + 1; });
-  const ctx = c.getContext("2d");
-  const img = ctx.getImageData(x, y, w, h), d = img.data;
+/* The number of each of the grass's colours, from 1, by the colour as one
+ * number; and of its green ones only. */
+const numbered = (keep) => new Map(GRASS_COLOURS.map((g, i) => [(g[0] << 16) | (g[1] << 8) | g[2], keep(g) ? i + 1 : 0]));
+const ALL = numbered(() => true), GREEN = numbered((g) => g[1] > g[0] && g[1] > g[2]);
+
+/* Mark the pixels of `colours`, ALL or GREEN, in d, a cell w by h, as
+ * plain grass or not. */
+function markCell(d, w, h, colours, plain) {
   for (let p = 0; p < d.length; p += 4) {
-    const i = key[(d[p] << 16) | (d[p + 1] << 8) | d[p + 2]];
-    if (!i || d[p + 3] === 0) continue;
+    const i = d[p + 3] && colours.get((d[p] << 16) | (d[p + 1] << 8) | d[p + 2]);
+    if (!i) continue;
     d[p] = MARK_R;
     d[p + 1] = plain ? PLAIN + i : i;
     d[p + 2] = MARK_B;
   }
   hideEdges(d, w, h);
-  ctx.putImageData(img, x, y);
 }
 
 /* OpenGFX's tiles are darker along their edges, by half in places, which

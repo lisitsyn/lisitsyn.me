@@ -22,8 +22,7 @@ export const helicopterMethods = {};
  * MEOW in rising green text like the GMV (money.js), and flies off. A 3D
  * model (the last of aircraftmodels.js), its rotors turning ROTOR_SPEED
  * radians a second. The OpenGFX views it is modelled on, without the
- * rotor, for Direction N..NW as [w, h, xoffs, yoffs]; printed by
- * tools/build_opengfx_helicopter.py. */
+ * rotor, for Direction N..NW as [w, h, xoffs, yoffs]. */
 const HELICOPTER_VIEWS = [[12,16,-7,-8],[24,14,-14,-5],[33,10,-21,-4],[28,18,-17,-9],[12,22,-6,-13],[25,19,-9,-11],[33,13,-16,-6],[28,14,-14,-7]];
 const seatOf = seat("aircraft", HELICOPTER, [HELICOPTER_VIEWS], true);
 const ROTOR_SPEED = 16;

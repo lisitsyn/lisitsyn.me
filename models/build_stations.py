@@ -1,5 +1,5 @@
 """Build low-poly models of the map's stations in Blender, after OpenGFX's
-sprites of them in assets/images/opengfx/stops.png and rail.png, with the look
+sprites of them in OpenGFX, with the look
 of openttd_look.py: the bus and truck stations, the towns' bus stops and the
 railway stations' platforms and buildings.
 

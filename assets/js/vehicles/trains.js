@@ -51,8 +51,7 @@ export const trainMethods = {};
  * Diesel engines of 1985 with passenger carriages, or mail and goods vans,
  * as 3D models (trainmodels.js). Per vehicle, the OpenGFX views they are
  * modelled on for Direction N..E as [w, h, xoffs, yoffs]; S..W used the
- * same sprites (_engine_sprite_and is 3). Printed by
- * tools/build_opengfx_rail.py. */
+ * same sprites (_engine_sprite_and is 3). */
 /* The engines' without the six blank rows on top of them, so they sit on
  * the track as the cars do. */
 const TRAIN_VIEWS = [[[8,22,-3,-12],[20,16,-14,-9],[29,12,-16,-8],[20,16,-6,-9]],[[8,22,-3,-12],[20,16,-14,-9],[29,12,-16,-8],[20,16,-6,-9]],[[8,22,-3,-12],[20,16,-14,-9],[29,12,-16,-8],[20,16,-6,-9]],[[8,22,-3,-12],[20,16,-14,-9],[29,12,-16,-8],[20,16,-6,-9]],[[8,22,-3,-12],[20,16,-14,-9],[29,12,-16,-8],[20,16,-6,-9]]];

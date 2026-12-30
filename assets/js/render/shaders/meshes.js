@@ -17,12 +17,13 @@ import { glsl, glslConsts, glslFloat } from "./source.js";
  * another, each ramp once: [r, g, b] of 0 to 255; and where each starts. */
 const rampStarts = new Map();
 export const RAMP_COLOURS = [];
-export function rampStart(ramp) {
-  return rampStarts.get(String(ramp));
-}
+const startsOf = new Map();
+export function rampStart(ramp) { return startsOf.get(ramp); }
 MODELS.forEach((model) => model.faces.forEach((face) => {
-  const key = String(face.shade[0]);
-  if (rampStarts.has(key)) return;
+  if (startsOf.has(face.shade[0])) return;
+  const key = String(face.shade[0]), known = rampStarts.get(key);
+  startsOf.set(face.shade[0], known ?? RAMP_COLOURS.length);
+  if (known !== undefined) return;
   rampStarts.set(key, RAMP_COLOURS.length);
   RAMP_COLOURS.push(...face.shade[0]);
 }));

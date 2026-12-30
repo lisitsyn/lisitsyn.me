@@ -1,8 +1,8 @@
-"""Build low-poly models of the map's ships in Blender, after their sprites in
-assets/images/opengfx/ships.png, with the look of openttd_look.py.
+"""Build low-poly models of the map's ships in Blender, after OpenGFX's sprites
+of them, with the look of openttd_look.py.
 
 build() makes two scenes: "Ship Sea", all of them at sea, and "Ship Sheet",
-laid out as ships.png is. export() writes the models for the page's vehicle
+each in all its views. export() writes the models for the page's vehicle
 window. Run inside Blender 5.x.
 """
 import sys
@@ -200,7 +200,7 @@ def build():
     clean(PREFIX + " ")
     materials, pixels = make_materials(PREFIX, MATERIALS, LIGHT), pixel_group(PREFIX)
     meshes = {name: model().mesh(name, PREFIX, materials) for name, model in SHIPS}
-    sheet = make_sheet(PREFIX + " Sheet", "ships.png", (96, 56), meshes, VIEWS, pixels)
+    sheet = make_sheet(PREFIX + " Sheet", (96, 56), meshes, VIEWS, pixels)
     return make_sea(meshes, materials, pixels), sheet, triangles(meshes)
 
 

@@ -1,5 +1,4 @@
-"""Build low-poly models of the map's road cyclists in Blender, after the
-group in assets/images/cyclists.png, with the look of openttd_look.py.
+"""Build low-poly models of the map's road cyclists in Blender, with the look of openttd_look.py.
 
 build() makes the scene "Cyclists Road", the four of them in line on a road.
 export() writes the models for the page. Run inside Blender 5.x, or on their own:

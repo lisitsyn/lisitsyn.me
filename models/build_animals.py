@@ -1,6 +1,6 @@
 """Build low-poly models of the map's animals in Blender, with the look of
-openttd_look.py: the cat, a ragdoll, after its sprite in
-assets/images/cat.png, and a herring gull.
+openttd_look.py: the cat, a ragdoll, after the sprite it
+had, and a herring gull.
 
 build() makes the scene "Animals Meadow", the cat with gulls over it. export()
 writes the models for the page. Run on its own:

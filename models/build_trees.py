@@ -1,5 +1,5 @@
 """Build low-poly models of the forests' trees in Blender, after OpenGFX's
-sprites of them in assets/images/opengfx/trees.png, with the look of
+sprites of them in OpenGFX, with the look of
 openttd_look.py.
 
 A tree is its wood, the trunk and branches; its crown, a few rough blobs; and
@@ -263,7 +263,7 @@ def willow():
     return t
 
 
-# By row of trees.png: the maker, and per stage of growth its width and height
+# By kind of tree: the maker, and per stage of growth its width and height
 # as shares of the grown one's, measured in the sprites, then the shares of its
 # leaves it has, and of those that are brown.
 YOUNG = (0.5, 0.68, 0.84, 1)

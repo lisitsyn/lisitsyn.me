@@ -29,7 +29,7 @@ export const aircraftMethods = {};
  * Dinger 100, Luckett LB-11 and Darwin 400/500 / Airtaxi A31/A32 sprites,
  * and two heavier: the Darwin 300 jumbo and the Yate Haugan supersonic.
  * Per aircraft, a 3D model (aircraftmodels.js), the OpenGFX views it is
- * modelled on for Direction N..NW as [w, h, xoffs, yoffs]; printed by tools/build_opengfx_aircraft.py. */
+ * modelled on for Direction N..NW as [w, h, xoffs, yoffs]. */
 let AIRCRAFT_VIEWS = [
   [[40, 18, -20, -8], [36, 15, -18, -6], [42, 22, -21, -10], [36, 29, -18, -13], [40, 32, -20, -15], [36, 29, -18, -13], [42, 22, -21, -10], [36, 15, -18, -6]],
   [[38, 25, -19, -11], [43, 23, -21, -10], [55, 21, -27, -9], [43, 30, -21, -14], [38, 35, -19, -16], [43, 30, -21, -14], [55, 21, -27, -9], [43, 23, -21, -10]],

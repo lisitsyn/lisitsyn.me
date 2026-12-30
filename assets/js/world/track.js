@@ -5,10 +5,9 @@
  * a little to one side of its middle and at a slant, both chosen so that
  * a bend is spread over the tiles round it (bendTrack()), as a curve from
  * edge to edge in each tile (trackCurve()). The trains run along those
- * (trains.js), and withTrack() draws them: a ground sprite of its own for
- * each tile of track, in OpenGFX's colours, below the railway's atlas.
- * Stations and level crossings, which are drawn as OpenGFX has them, keep
- * the track straight in the middle.
+ * (trains.js), and render/ways.js draws them, for each tile of track by
+ * itself. Stations and level crossings keep the track straight in the
+ * middle.
  *
  * Part of the OpenTTD-style map on the home page; see main.js.
  *
@@ -16,8 +15,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_RAIL, CELL_H, CELL_W, ROW_GRASS, SLOPE_TO_SPRITE, SPRITE_H, SPRITE_Y } from "./map.js";
-import { tilePoint } from "./drape.js";
+import { ATLAS_RAIL, CELL_H, CELL_W, SLOPE_TO_SPRITE, SPRITE_H, SPRITE_Y } from "./map.js";
 import { ALL_PIECES, EDGES_OF_PIECE } from "./rails.js";
 
 export const trackMethods = {};
@@ -163,126 +161,22 @@ trackMethods.trackGroundSprite = function (x, y, slope, u, v) {
   return [ATLAS_RAIL, cx, cy, CELL_W, SPRITE_H[col], u - 31, v + SPRITE_Y[col]];
 };
 
-/* The cells of all of them, as [x, y, w, h]. */
+/* The cells of all of them, as [tile, [x, y, w, h]]. */
 export function trackCells(world) {
-  return [...world.trackCell].filter(Boolean).map((i) => [...cellAt(i), CELL_W, CELL_H]);
+  return [...world.trackCell].map((i, t) => [t, i]).filter(([, i]) => i).map(([t, i]) => [t, [...cellAt(i), CELL_W, CELL_H]]);
 }
 
-/* Across the track, in world units from its middle, as OpenGFX's: the
- * rails, RAIL_WIDE wide, RAIL_AT either side; sleepers out to SLEEPER_END,
- * SLEEPER_WIDE of every SLEEPER_EVERY or so along it; ballast, ragged, to
- * BED_END; and grass in its shade to SHADE_END. */
-const RAIL_AT = 1.35, RAIL_WIDE = 0.62, SLEEPER_END = 2.3, SLEEPER_EVERY = 2.2, SLEEPER_WIDE = 0.45, BED_END = 3, BED_RAGGED = 0.6, SHADE_END = 4.2;
-const RAIL = [124, 124, 124], SLEEPER = [88, 56, 32], GAP = [26, 16, 8];
-const BALLAST = [[76, 40, 16], [56, 28, 0], [32, 24, 0], [64, 20, 8], [48, 32, 20]], SHADED = [[32, 80, 4], [44, 68, 32], [16, 64, 0]];
-const GRASS = [48, 96, 4];
-/* Points looked at a pixel, each way, so the rails run evenly. */
-const SAMPLES = 3;
-
-/* The railway's atlas with the track of `world` below it, on the grass of
- * the terrain's. */
-export function withTrack(rail, terrain, world) {
-  const c = document.createElement("canvas"), count = world.trackCell.reduce((m, i) => Math.max(m, i), 0);
-  c.width = Math.max(rail.width, SPRITES_ACROSS * CELL_W);
-  c.height = TRACK_TOP + Math.ceil(count / SPRITES_ACROSS) * CELL_H;
-  const ctx = c.getContext("2d", { willReadFrequently: true }), size = world.size, grass = {};
-  ctx.drawImage(rail, 0, 0);
-  const g = document.createElement("canvas");
-  g.width = terrain.width;
-  g.height = CELL_H;
-  const gtx = g.getContext("2d", { willReadFrequently: true });
-  gtx.drawImage(terrain, 0, -ROW_GRASS * CELL_H);
-  world.trackCell.forEach((i, t) => {
-    if (!i) return;
-    const slope = world.slope(t % size, Math.floor(t / size))[0], col = SLOPE_TO_SPRITE[slope];
-    if (!grass[slope]) grass[slope] = gtx.getImageData(col * CELL_W, 0, CELL_W, CELL_H);
-    const img = ctx.createImageData(CELL_W, CELL_H);
-    img.data.set(grass[slope].data);
-    drawTrack(img.data, world, t, slope);
-    ctx.putImageData(img, ...cellAt(i));
-  });
-  return c;
-}
-
-/* Draw the track of tile t, on `slope`, over the grass in d, a cell's
- * RGBA. The curves of the tiles round it count too, where they come to its
- * edges at a slant. */
-export function drawTrack(d, world, t, slope) {
-  const size = world.size, x0 = t % size * 16, y0 = Math.floor(t / size) * 16, curves = [];
+/* The curves of the track on tile t, and of those on the tiles round it
+ * that join on to them, which come to its edges at a slant; for
+ * render/ways.js, which draws them. */
+trackMethods.trackCurvesBy = function (t) {
+  const size = this.size, curves = [];
   [t, t - 1, t + 1, t - size, t + size].forEach((u) => {
-    ALL_PIECES.filter((p) => world.rail[u] & p).forEach((p) => {
+    ALL_PIECES.filter((p) => this.rail[u] & p).forEach((p) => {
       const ends = edgesOf(p);
-      /* Only what joins on to this tile's. */
-      if (u !== t && !ends.some((e) => [0, 1, 2, 3].some((f) => nodeOf(u, e, size) === nodeOf(t, f, size) && ALL_PIECES.some((q) => world.rail[t] & q && edgesOf(q).includes(f))))) return;
-      curves.push(measured(world.trackCurve(u, ...ends).map(([x, y]) => [x - x0, y - y0])));
+      if (u !== t && !ends.some((e) => [0, 1, 2, 3].some((f) => nodeOf(u, e, size) === nodeOf(t, f, size) && ALL_PIECES.some((q) => this.rail[t] & q && edgesOf(q).includes(f))))) return;
+      curves.push(this.trackCurve(u, ...ends));
     });
   });
-  for (let py = 0; py < CELL_H; py++) {
-    for (let px = 0; px < CELL_W; px++) {
-      const q = (py * CELL_W + px) * 4;
-      if (!d[q + 3]) continue;
-      const noise = speck(x0 * 2 + px, y0 * 3 + py), [fx, fy] = tilePoint(slope, px, py + 0.5);
-      const off = curves.map((k) => nearest(k, fx * 16, fy * 16)[0]), near = Math.min(...off);
-      const ragged = BED_END + BED_RAGGED * (noise - 0.5);
-      if (near > ragged) {
-        if (near < SHADE_END && noise < 0.7) d.set(SHADED[Math.floor(noise / 0.7 * SHADED.length)], q);
-        else if (d[q + 1] <= d[q] || d[q + 1] <= d[q + 2]) d.set(GRASS, q);
-        continue;
-      }
-      /* A pixel is under two world units across. */
-      const here = curves.filter((_, i) => off[i] < SLEEPER_END + 2);
-      let railed = 0, slept = 0;
-      for (let j = 0; j < SAMPLES; j++) {
-        for (let i = 0; i < SAMPLES; i++) {
-          const [sx, sy] = tilePoint(slope, px + (i + 0.5) / SAMPLES - 0.5, py + (j + 0.5) / SAMPLES);
-          let rail = false, sleeper = false;
-          here.forEach((k) => {
-            const [aside, along] = nearest(k, sx * 16, sy * 16);
-            if (Math.abs(aside - RAIL_AT) < RAIL_WIDE / 2) rail = true;
-            if (aside < SLEEPER_END && along % 1 < SLEEPER_WIDE) sleeper = true;
-          });
-          if (rail) railed++;
-          if (sleeper) slept++;
-        }
-      }
-      const most = SAMPLES * SAMPLES, r = Math.min(railed / most * 1.5, 1), s = slept / most;
-      const bed = near > SLEEPER_END ? BALLAST[Math.floor(noise * BALLAST.length)] : GAP.map((v, k) => v + (SLEEPER[k] - v) * s);
-      d.set(bed.map((v, k) => Math.round(v + (RAIL[k] - v) * r)), q);
-    }
-  }
-}
-
-/* A curve's points with how many sleepers in each is: whole ones from
- * edge to edge, so they run on into the next tile's. */
-function measured(points) {
-  const along = [0];
-  for (let i = 1; i < points.length; i++) along.push(along[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]));
-  const long = along[along.length - 1], sleepers = Math.round(long / SLEEPER_EVERY);
-  return { points, along: along.map((a) => a / long * sleepers) };
-}
-
-/* How far (x, y) is from curve k, and how many sleepers along it that is;
- * endlessly far beyond its ends, bar END_SLACK world units, where the next
- * tile's curve is the one to look at. */
-const END_SLACK = 0.15;
-function nearest({ points, along }, x, y) {
-  let best = Infinity, at = 0;
-  for (let i = 1; i < points.length; i++) {
-    const [ax, ay] = points[i - 1], dx = points[i][0] - ax, dy = points[i][1] - ay;
-    const long = dx * dx + dy * dy, g = ((x - ax) * dx + (y - ay) * dy) / long, slack = END_SLACK / Math.sqrt(long);
-    if ((i === 1 && g < -slack) || (i === points.length - 1 && g > 1 + slack)) continue;
-    const f = Math.min(Math.max(g, 0), 1), ox = x - ax - dx * f, oy = y - ay - dy * f, off = ox * ox + oy * oy;
-    if (off < best) {
-      best = off;
-      at = along[i - 1] + (along[i] - along[i - 1]) * f;
-    }
-  }
-  return [Math.sqrt(best), at];
-}
-
-/* A random number, 0 to 1, for a pixel. */
-function speck(x, y) {
-  let h = Math.imul(x, 374761393) + Math.imul(y, 668265263);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
+  return curves;
+};

@@ -50,6 +50,7 @@ import { withAirportModels } from "./render/airport.js";
 import { withDockModels } from "./render/docks.js";
 import { withHeliportModel } from "./render/heliport.js";
 import { withHouseModels } from "./render/houses.js";
+import { railAtlas, withRoads } from "./render/ways.js";
 import { withPosts } from "./render/posts.js";
 import { withFences } from "./render/fences.js";
 import { setWireframe } from "./render/model.js";
@@ -61,26 +62,20 @@ import { withWorksModels } from "./render/works.js";
 import { Viewport } from "./render/viewport.js";
 import { earlyWorld } from "./world/early.js";
 import { withFields } from "./world/fields.js";
-import { withTrack } from "./world/track.js";
 import { withIndustrySprites } from "./world/power.js";
 import { goTo, pageQuery, pixelRatio, prefersReducedMotion, windowHeight } from "./page/browser.js";
 
 /* Atlases built from OpenGFX by tools/build_opengfx_atlas.py,
- * tools/build_opengfx_trees.py, tools/build_opengfx_town.py,
- * tools/build_opengfx_aircraft.py, tools/build_opengfx_trucks.py,
- * tools/build_opengfx_ships.py, tools/build_opengfx_rail.py,
- * tools/build_opengfx_airport.py, tools/build_opengfx_factory.py and
- * tools/build_opengfx_stops.py. */
+ * tools/build_opengfx_town.py, tools/build_opengfx_airport.py,
+ * tools/build_opengfx_factory.py and tools/build_opengfx_stops.py. */
 const ATLAS_URL = "/assets/images/opengfx/terrain.png";
 const TOWN_URL = "/assets/images/opengfx/town.png";
-const RAIL_URL = "/assets/images/opengfx/rail.png";
 const AIRPORT_URL = "/assets/images/opengfx/airport.png";
 const FACTORY_URL = "/assets/images/opengfx/factory.png";
 const STOPS_URL = "/assets/images/opengfx/stops.png";
 const FIELDS_URL = "/assets/images/opengfx/fields.png";
 const POWER_URL = "/assets/images/opengfx/power.png";
 const REFINERY_URL = "/assets/images/opengfx/refinery.png";
-/* Drawn from a photo by tools/build_cat_sprite.py. */
 
 setWireframe(isOn(MODE_WIREFRAME));
 
@@ -305,7 +300,7 @@ async function start() {
   if (!canvas || !canvas.getContext) return;
   const pause = new PauseControl(document.getElementById("pause-button"));
   const images = Promise.all([
-    loadImage(ATLAS_URL), loadImage(TOWN_URL), loadImage(RAIL_URL), loadImage(AIRPORT_URL), loadImage(FACTORY_URL), loadImage(STOPS_URL), loadImage(POWER_URL), loadImage(REFINERY_URL), loadImage(FIELDS_URL),
+    loadImage(ATLAS_URL), loadImage(TOWN_URL), loadImage(AIRPORT_URL), loadImage(FACTORY_URL), loadImage(STOPS_URL), loadImage(POWER_URL), loadImage(REFINERY_URL), loadImage(FIELDS_URL),
   ]);
   const diagnostics = attachDiagnostics(document.getElementById("diagnostics"), document.getElementById("diagnostics-button"), !!kept?.diagnostics);
   diagnostics.know({ seed: early.seed });
@@ -314,8 +309,8 @@ async function start() {
     const [power, refineries, fields] = loaded.splice(-3);
     loaded[0] = withFences(withRocks(withFields(loaded[0], fields)));
     loaded.splice(1, 0, await treeCanvas(isOn(MODE_WIREFRAME) ? null : early.trees));
-    loaded[2] = withHouseModels(loaded[2]);
-    loaded[3] = withPosts(withSignalModels(withStationModels(withTrack(loaded[3], loaded[0], world))), loaded[2]);
+    loaded[2] = withHouseModels(withRoads(loaded[2], loaded[0], world.town));
+    loaded.splice(3, 0, withPosts(withSignalModels(withStationModels(railAtlas(loaded[0], world)))));
     loaded[4] = withHeliportModel(withAirportModels(loaded[4]));
     loaded[5] = withWorksModels(withIndustrySprites(loaded[5], power, refineries));
     loaded[6] = withStopModels(withDockModels(loaded[6]));

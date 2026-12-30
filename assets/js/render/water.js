@@ -27,6 +27,7 @@ import { markBeach } from "./beach.js";
 import { CROSSING_GROUND } from "../world/rails.js";
 import { LAND_STEPS } from "../world/land.js";
 import { trackCells } from "../world/track.js";
+import { waysTexture } from "./ways.js";
 import { rigUniform } from "../world/oilrigs.js";
 import { RIPPLE_REACH } from "./shaders/grass.js";
 import { grassWind, markGrass, markVerges } from "./grass.js";
@@ -350,6 +351,10 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   makeTexture(gl, UNIT_FFT, gl.LINEAR, gl.REPEAT);
   const land = gl.getParameter(gl.TEXTURE_BINDING_2D);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, n * LAND_STEPS, n * LAND_STEPS, 0, gl.RGBA, gl.UNSIGNED_BYTE, world.land);
+  /* And the roads and the railway on it, bound only then too. */
+  makeTexture(gl, UNIT_FFT, gl.NEAREST, gl.CLAMP_TO_EDGE);
+  const ways = gl.getParameter(gl.TEXTURE_BINDING_2D), wayPictures = waysTexture(world);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, wayPictures.width, wayPictures.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, wayPictures.data);
   gl.activeTexture(gl.TEXTURE0 + UNIT_GROUND);
 
   /* Per cascade: its starting spectrum, two float targets the FFT goes
@@ -477,6 +482,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   gl.uniform1i(drape.u.uFlatOrder, UNIT_COAST);
   gl.uniform1i(drape.u.uHeight, UNIT_HEIGHT);
   gl.uniform1i(drape.u.uLand, UNIT_FFT);
+  gl.uniform1i(drape.u.uWays, UNIT_SHADED);
   gl.uniform1f(drape.u.uPeriod, period);
   gl.useProgram(coastRows);
   gl.uniform1i(coastRows.u.uGround, UNIT_GROUND);
@@ -547,7 +553,8 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     const w = low.w, h = low.h;
     const ground = fullTarget(groundHeld, UNIT_GROUND, w, h), shaded = fullTarget(shadedHeld, UNIT_SHADED, w, h);
     mark(gl, "ground sprites");
-    /* All the units are taken: these borrow the coast's, which comes after. */
+    /* All the units are taken: these borrow the coast's, which comes after,
+     * and the roads the shaded ground's. */
     const flat = fullTarget(flatHeld, UNIT_COAST_ROWS, w, h), flatOrder = fullTarget(flatOrderHeld, UNIT_COAST, w, h);
     const rows = fullTarget(rowsHeld, UNIT_COAST_ROWS, w, h), coast = fullTarget(coastHeld, UNIT_COAST, w, h, gl.R8);
     gl.bindFramebuffer(gl.FRAMEBUFFER, ground.fb);
@@ -588,10 +595,12 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
         bindTo(UNIT_COAST_ROWS, flat.texture);
         bindTo(UNIT_COAST, flatOrder.texture);
         bindTo(UNIT_FFT, land);
+        bindTo(UNIT_SHADED, ways);
         gl.bindFramebuffer(gl.FRAMEBUFFER, ground.fb);
         gl.useProgram(drape);
         gl.uniform2f(drape.u.uOrigin, mapAt[0], mapAt[1]);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
+        bindTo(UNIT_SHADED, shaded.texture);
         mark(gl, "ground sprites");
         gl.useProgram(sprite);
         gl.bindVertexArray(spriteArray);
@@ -1010,7 +1019,7 @@ const SURF_WAVES = 22;
  * (glsl.js), and what they are drawn with. */
 export const WATER_SETUP = {
   LOOP_SECONDS, WAVE_STEPS, CASCADES, SURF_WAVES, SPRITE_FIELDS,
-  VEHICLE_FIELDS, splitVehicles, smoothInstances, initialSpectra, depthField, lowGround,
+  VEHICLE_FIELDS, splitVehicles, smoothInstances, initialSpectra, depthField, waysTexture, lowGround,
   packVehicles, rowOf, vehicleInstances, reflectionInstances, BALL_FIELDS, ORDER_BASE, PUFF_FIELDS,
 };
 export const WATER_GLSL = {
@@ -1036,7 +1045,7 @@ waterMethods.attachWater = function (atlas) {
   atlases[ATLAS_TOWN] = markWindows(this.atlases[ATLAS_TOWN], this.world.town);
   markVerges(atlases[ATLAS_TOWN], this.world.town.roads.grass.map((i) => this.world.town.sprites[i].slice(0, 4)));
   atlases[ATLAS_RAIL] = markStationWindows(this.atlases[ATLAS_RAIL]);
-  markVerges(atlases[ATLAS_RAIL], CROSSING_GROUND.concat(trackCells(this.world)));
+  markVerges(atlases[ATLAS_RAIL], CROSSING_GROUND.concat(trackCells(this.world).map(([, cell]) => cell)));
   atlases[ATLAS_AIRPORT] = markAirportWindows(this.atlases[ATLAS_AIRPORT]);
   atlases[ATLAS_FACTORY] = markFactoryWindows(this.atlases[ATLAS_FACTORY]);
   const shader = makeWaterShader(this.world, this.period(), this.sprites, this.groundEnd, atlases);

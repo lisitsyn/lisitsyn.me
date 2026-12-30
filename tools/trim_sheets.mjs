@@ -1,11 +1,10 @@
 /*
  * Cut the sprites the page no longer draws out of its OpenGFX sheets.
  *
- * The page draws its buildings, stations, docks, signals, rocks and works from 3D
- * models, over the cells their sprites had, so those cells may as well come
- * empty. Which they are is asked of the page's own code. The cells stay
- * where they are, and so do the grounds, track, roads and fences, still
- * sprites. A sheet already cut stays as it is.
+ * The page draws its buildings, docks, rocks and works from 3D models, and
+ * the roads itself, over the cells their sprites had, so those cells may as
+ * well come empty. Which they are is asked of the page's own code. The cells
+ * stay where they are, and so do the grounds, still sprites. A sheet already cut stays as it is.
  *
  * Run it after any tools/build_opengfx_*.py that writes one of SHEETS.
  *
@@ -19,7 +18,6 @@ import { WORKS_CELLS } from "../assets/js/render/works.js";
 import { DOCK_CELLS } from "../assets/js/world/ports.js";
 import { POWER_ROW } from "../assets/js/world/power.js";
 import { CELL_H, ROW_ROCKS } from "../assets/js/world/map.js";
-import { SIGNAL_CELLS, STATION_CELLS } from "../assets/js/world/rails.js";
 import { REFINERY_ROW } from "../assets/js/world/refineries.js";
 import { STOP_CELLS } from "../assets/js/world/stops.js";
 import { TOWN_DATA } from "../assets/js/world/towndata.js";
@@ -31,8 +29,7 @@ const works = (from, to) => WORKS_CELLS.map(({ cell }) => cell).filter(([, y]) =
 const AIRPORT_BUILDINGS = [0, 180, 528, 180];
 export const SHEETS = {
   terrain: [[0, ROW_ROCKS * CELL_H, 1472, CELL_H]],
-  town: [...HOUSE_IDS, ...PARK_IDS].map((id) => TOWN_DATA.sprites[id]).concat(Object.values(QUAY_CELLS)),
-  rail: [...Object.values(STATION_CELLS), ...Object.values(SIGNAL_CELLS)],
+  town: [...HOUSE_IDS, ...PARK_IDS, ...Object.values(TOWN_DATA.roads).flat()].map((id) => TOWN_DATA.sprites[id]).concat(Object.values(QUAY_CELLS)),
   airport: [AIRPORT_BUILDINGS],
   factory: works(0, POWER_ROW),
   power: works(POWER_ROW, POWER_ROW + 58),

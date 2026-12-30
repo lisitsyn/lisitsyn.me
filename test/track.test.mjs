@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { SLOPE_TO_SPRITE, SPRITE_H } from "../assets/js/world/map.js";
-import { drawTrack } from "../assets/js/world/track.js";
+import { SLOPE_TO_SPRITE, SPRITE_H, SPRITE_Y } from "../assets/js/world/map.js";
+import { drawWay, wayOf, wayPicture } from "../assets/js/render/ways.js";
 import { worldOf } from "./helpers.mjs";
 
 const worlds = [1, 2, 3, 4, 5, 6].map(worldOf);
@@ -56,7 +56,7 @@ test("every tile of track is drawn with rails and ballast on its grass", () => {
     const slope = w.slope(t % w.size, Math.floor(t / w.size))[0], d = new Uint8ClampedArray(64 * 48 * 4);
     const h = SPRITE_H[SLOPE_TO_SPRITE[slope]];
     for (let q = 0; q < 64 * h * 4; q += 4) d.set([48, 96, 4, 255], q);
-    drawTrack(d, w, t, slope);
+    drawWay(d, 64, h, wayPicture(wayOf(w, t)), slope, SPRITE_Y[SLOPE_TO_SPRITE[slope]]);
     let rail = 0, ballast = 0;
     for (let q = 0; q < 64 * h * 4; q += 4) {
       if (d[q] > 90 && Math.abs(d[q] - d[q + 2]) < 25) rail++;

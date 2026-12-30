@@ -155,6 +155,8 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
     device.queue.writeTexture({ texture: heightTex.texture }, groundTexels(world), { bytesPerRow: n * GROUND_TEXEL }, [n, n]);
     const landTex = gpuTexture(gpu, n * LAND_STEPS, n * LAND_STEPS, "rgba8unorm", "linear", "repeat");
     device.queue.writeTexture({ texture: landTex.texture }, world.land, { bytesPerRow: n * LAND_STEPS * LAND_FIELDS }, [n * LAND_STEPS, n * LAND_STEPS]);
+    const ways = WATER_SETUP.waysTexture(world), waysTex = gpuTexture(gpu, ways.width, ways.height, "rgba8unorm", "nearest", "clamp");
+    device.queue.writeTexture({ texture: waysTex.texture }, ways.data, { bytesPerRow: ways.width * 4 }, [ways.width, ways.height]);
     const atlasTextures = atlases.map((image) => {
       const t = gpuTexture(gpu, image.width, image.height, "rgba8unorm", "nearest", "clamp");
       device.queue.copyExternalImageToTexture({ source: image }, { texture: t.texture }, [image.width, image.height]);
@@ -315,7 +317,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
       layers.forEach((layer, i) => {
         if (i === 1) {
           drape.set("uOrigin", mapAt[0], mapAt[1]).set("uPeriod", period)
-            .draw(encoder, [g.target, trees.target, order.target], [BLACK, CLEAR, CLEAR], { uFlat: flat, uFlatOrder: flatOrder, uHeight: heightTex, uLand: landTex });
+            .draw(encoder, [g.target, trees.target, order.target], [BLACK, CLEAR, CLEAR], { uFlat: flat, uFlatOrder: flatOrder, uHeight: heightTex, uLand: landTex, uWays: waysTex });
         }
         if (layer[1] <= layer[0]) return;
         const pass = i ? sprite.begin(encoder, [g.target, trees.target, order.target], null) : sprite.begin(encoder, [flat.target, trees.target, flatOrder.target], [BLACK, CLEAR, CLEAR]);
