@@ -434,8 +434,9 @@ export class Viewport {
     vehicles.forEach((v) => {
       /* The Swiss roll's place (rollEntry()): the ground has it here. */
       if (!v.e) return;
-      ctx.drawImage(...canvasOf(v.e));
-      this.drawOccluders(v.tx, v.ty, v.e.slice(5));
+      const e = canvasOf(v.e);
+      ctx.drawImage(...e);
+      this.drawOccluders(ctx, v.tx, v.ty, e.slice(5));
     });
   }
 
@@ -501,9 +502,7 @@ export class Viewport {
       g.translate(-e[5], -e[6]);
       g.drawImage(...e);
       g.globalCompositeOperation = "destination-out";
-      this.ctx = g;
-      this.drawOccluders(v.tx, v.ty, e.slice(5));
-      this.ctx = ctx;
+      this.drawOccluders(g, v.tx, v.ty, e.slice(5));
       ctx.drawImage(c, 0, 0, w, h, e[5], e[6], w, h);
     });
   }
@@ -522,33 +521,32 @@ export class Viewport {
     this.drawCourierTarget(now);
   }
 
-  /* Draw again, back to front and only inside the screen rectangle rect,
-   * the trees and buildings nearer the viewer than tile (tx, ty), that is
-   * on tiles with a bigger x + y. Clipping keeps a redrawn tree from
-   * covering a nearer one beside the vehicle. The tile may be on a copy of
-   * the map, and so may the tiles in front of it. Only without the GPU:
-   * with it, the GPU puts vehicles behind them itself. */
-  drawOccluders(tx, ty, rect) {
-    const w = this.world, t = this.sprites, ctx = this.ctx, s = this.scale, n = w.size - 1;
+  /* Draw again on `ctx`, back to front and only inside the canvas rectangle
+   * rect, the trees and buildings nearer the viewer than tile (tx, ty), that
+   * is on tiles with a bigger x + y: only their part in it, or a redrawn tree
+   * would cover a nearer one beside the vehicle. The tile may be on a copy of
+   * the map, and so may the tiles in front of it. Only without the GPU: with
+   * it, the GPU puts vehicles behind them itself. */
+  drawOccluders(ctx, tx, ty, rect) {
+    const w = this.world, t = this.sprites, s = this.scale, n = w.size - 1;
     const r = OCCLUDER_REACH, trees = isOn(SHOW_TREES);
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(rect[0], rect[1], rect[2], rect[3]);
-    ctx.clip();
+    const left = Math.floor(rect[0]), top = Math.floor(rect[1]), right = Math.ceil(rect[0] + rect[2]), bottom = Math.ceil(rect[1] + rect[3]);
     for (let d = 1; d <= 2 * r; d++) {
       for (let dx = Math.max(-r, d - r); dx <= r; dx++) {
         const cx = tx + dx, cy = ty + d - dx;
         const x = cx - Math.floor(cx / n) * n, y = cy - Math.floor(cy / n) * n;
+        const from = this.parentStart[x + y * w.size], to = this.parentEnd[x + y * w.size];
+        if (from >= to) continue;
         const o = this.copyOrigin((cx - x) / n, (cy - y) / n);
-        for (let i = this.parentStart[x + y * w.size]; i < this.parentEnd[x + y * w.size]; i += SPRITE_FIELDS) {
+        for (let i = from; i < to; i += SPRITE_FIELDS) {
           if (!trees && t[i] === ATLAS_TREES) continue;
-          const sw = t[i + 3] * s, sh = t[i + 4] * s, px = o[0] + t[i + 5] * s, py = o[1] + t[i + 6] * s;
-          if (px >= rect[0] + rect[2] || px + sw <= rect[0] || py >= rect[1] + rect[3] || py + sh <= rect[1]) continue;
-          ctx.drawImage(this.atlases[t[i]], t[i + 1], t[i + 2], t[i + 3], t[i + 4], px, py, sw, sh);
+          const px = o[0] + t[i + 5] * s, py = o[1] + t[i + 6] * s;
+          const x1 = Math.max(px, left), y1 = Math.max(py, top), wide = Math.min(px + t[i + 3] * s, right) - x1, high = Math.min(py + t[i + 4] * s, bottom) - y1;
+          if (wide <= 0 || high <= 0) continue;
+          ctx.drawImage(this.atlases[t[i]], t[i + 1] + (x1 - px) / s, t[i + 2] + (y1 - py) / s, wide / s, high / s, x1, y1, wide, high);
         }
       }
     }
-    ctx.restore();
   }
 
   /* A pointer is on the map: draw at the full rate for a while (see IDLE_AFTER_MS). */
