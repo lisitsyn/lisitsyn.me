@@ -17,6 +17,7 @@ import { refineryMethods } from "./refineries.js";
 import { stopMethods } from "./stops.js";
 import { portMethods } from "./ports.js";
 import { fieldMethods } from "./fields.js";
+import { gardenMethods } from "./gardens.js";
 import { heliportMethods } from "./heliport.js";
 import { landMethods } from "./land.js";
 import { faceHeight } from "./drape.js";
@@ -317,4 +318,4 @@ export class World {
   }
 }
 
-Object.assign(World.prototype, fieldMethods, treeMethods, townMethods, airportMethods, factoryMethods, powerMethods, refineryMethods, stopMethods, railMethods, trackMethods, rollWorldMethods, portMethods, oilRigMethods, heliportMethods, rockMethods, landMethods);
+Object.assign(World.prototype, fieldMethods, gardenMethods, treeMethods, townMethods, airportMethods, factoryMethods, powerMethods, refineryMethods, stopMethods, railMethods, trackMethods, rollWorldMethods, portMethods, oilRigMethods, heliportMethods, rockMethods, landMethods);

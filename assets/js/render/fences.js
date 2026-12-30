@@ -19,7 +19,7 @@ export const fenceViewMethods = {};
 /* Leaves and stones, as leafShader() has them (leaves.js): a hedge's leaves
  * with gaps that show its dark inside, some of them dry or, on a hawthorn,
  * in blossom; a wall's stones and a bale's straw without. */
-const LEAF = 1.5, LEAF_COVER = 1.5, LEAF_DEPTH = 0.8, DRY = 0.07, BLOSSOM = 0.06, STONE = 2.1, STONE_DEPTH = 0.9, STRAW = 1.1, STRAW_DEPTH = 0.45, MAP_TILT = Math.PI / 6;
+const LEAF = 1.5, LEAF_COVER = 1.5, LEAF_DEPTH = 0.8, DRY = 0.07, BLOSSOM = 0.06, STONE = 2.1, STONE_DEPTH = 0.9, STRAW = 1.1, STRAW_DEPTH = 0.45, BRICKS = 0.9, BRICKS_DEPTH = 0.4, MAP_TILT = Math.PI / 6;
 const material = (name) => FENCE_MODELS.names.indexOf(name), inkOf = (name) => FENCE_MODELS.materials[material(name)];
 export const FENCE_NAMES = FENCE_MODELS.models.map((_, type) => FENCE_MODELS.types[Math.floor(type / FENCE_VARIANTS)]);
 export const FENCES_3D = {
@@ -28,6 +28,7 @@ export const FENCES_3D = {
     [material("Leaves")]: { size: LEAF, cover: LEAF_COVER, depth: LEAF_DEPTH, mixed: [[inkOf("Dry"), DRY], [inkOf("Blossom"), name === "Hawthorn Hedge" ? BLOSSOM : 0]] },
     ...Object.fromEntries(["Straw", "Bale End", "Bale Core"].map((k) => [material(k), { size: STRAW, depth: STRAW_DEPTH, solid: true, mixed: [] }])),
     [material("Wall")]: { size: STONE, depth: STONE_DEPTH, solid: true, mixed: [] },
+    [material("Bricks")]: { size: BRICKS, depth: BRICKS_DEPTH, solid: true, mixed: [] },
   })),
 };
 
@@ -88,7 +89,7 @@ function cellOf(e) {
   return [(e[2] - FENCE_TOP) / FENCE_CELL[1] * FENCE_VARIANTS + Math.floor(column / FENCE_VIEWS), column % FENCE_VIEWS];
 }
 fenceViewMethods.fenceAt = function (px, py) {
-  const e = standingAt(this, px, py, FENCE_REACH, (w, x, y) => [...w.baleSprites(x, y), ...w.fenceSprites(x, y)], (s) => fencePicture(...cellOf(s)));
+  const e = standingAt(this, px, py, FENCE_REACH, (w, x, y) => [...w.baleSprites(x, y), ...w.gardenSprites(x, y, w.slope(x, y)[1]), ...w.fenceSprites(x, y)], (s) => fencePicture(...cellOf(s)));
   if (!e) return null;
   const [type, view] = cellOf(e);
   return { kind: "fence", type, turn: type === BALE ? baleTurn(view) : turnOf(view) };

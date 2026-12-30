@@ -10,12 +10,14 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { WAYS_ACROSS, WAYS_TOP, WAY_LIGHT, WAY_SAMPLES, WAY_TEXELS } from "../ways.js";
+import { WAY_TEXELS } from "../texels.js";
+import { WAYS_ACROSS, WAYS_TOP, WAY_LIGHT, WAY_SAMPLES } from "../ways.js";
 import { glsl, glslConsts } from "./source.js";
 
 /* After LAND_GLSL. wayNumber(w): the number of the picture at world point
  * w, or 0; wayAt(w): its colour there, clear where it leaves the grass;
- * and wayOver(w, across, up): what a pixel whose middle is at w shows,
+ * fieldAt(w): whether it is a field's, to be lit as the hills are, not as a
+ * road is; and wayOver(w, across, up): what a pixel whose middle is at w shows,
  * which is `across` and `up` of the map from edge to edge. */
 export const WAYS_GLSL = glsl`${glslConsts({ WAYS_ACROSS, WAYS_TOP, WAY_LIGHT, WAY_SAMPLES, WAY_TEXELS })}
 uniform sampler2D uWays;
@@ -23,6 +25,7 @@ float wayNumber(vec2 w) {
   vec4 k = floor(texelFetch(uWays, ivec2(mod(floor(w / 16.0), uPeriod / 16.0)), 0) * 255.0 + 0.5);
   return k.r + k.g * 256.0;
 }
+bool fieldAt(vec2 w) { return texelFetch(uWays, ivec2(mod(floor(w / 16.0), uPeriod / 16.0)), 0).b > 0.5; }
 vec4 wayAt(vec2 w) {
   float k = wayNumber(w) - 1.0;
   if (k < 0.0) return vec4(0.0);
@@ -40,6 +43,7 @@ vec4 wayOver(vec2 w, vec2 across, vec2 up) {
     count += 1.0;
   }
   if (sum.a * 2.0 <= count) return vec4(0.0);
+  if (fieldAt(w)) return vec4(sum.rgb / sum.a, 1.0);
   return vec4(min(sum.rgb / sum.a * (1.0 + dot(WAY_LIGHT, hillFace(w).yz)), 1.0), 1.0);
 }
 `;

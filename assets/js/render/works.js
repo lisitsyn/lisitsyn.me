@@ -25,7 +25,6 @@ export const worksViewMethods = {};
 const FACTORY_PARTS = ["mill", "millTower", "millHall", "yard"], FACTORY_COLOURS = ["red", "blue", "yellow", "cream"];
 const POWER_PARTS = ["coolingTower", "powerHouse", "transformer", "switchyard"];
 const REFINERY_PARTS = ["tank", "tallTank", "column", "plant", "pipes", "office"], REFINERY_COLOURS = ["dark blue", "red", "dark green"];
-const YARD_TILE = 3;
 
 /* What stands on a tile marked `k` in factoryTile: [part, colour]. */
 export function worksPart(k) {
@@ -61,8 +60,7 @@ export function worksGlassRows(part, colour, left, top, squash) {
 }
 
 /* Every cell of the factories' atlas with a building in it, as { cell:
- * [x, y, w, h, left, top], part, colour, k }; and with a factory's yard,
- * likewise (yardCells). `k` is its mark in factoryTile. Drawn once. */
+ * [x, y, w, h, left, top], part, colour, k }; a factory's store too. `k` is its mark in factoryTile. Drawn once. */
 const TILES = REFINERY_TILE + REFINERY_TILES * REFINERY_COLOURS.length;
 const spriteOf = (method, k) => factoryMethods[method].call({ factoryTile: [k], size: 1 }, 0, 0, 0);
 export const WORKS_CELLS = Array.from({ length: TILES }, (_, k) => k).flatMap((k) => {
@@ -74,18 +72,8 @@ function pictureOf(works) {
   return works.picture;
 }
 
-/* A yard's concrete, on each pixel of its tile's own sprite `data`. */
-const CONCRETE = [[100, 100, 100], [116, 116, 116], [132, 132, 132], [148, 148, 148]];
-export function pave(data) {
-  for (let p = 0; p < data.length; p += 4) {
-    if (!data[p + 3]) continue;
-    const v = Math.sin((p / 4 + 1) * 12.9898) * 43758.5453, grain = v - Math.floor(v);
-    data.set(CONCRETE[grain < 0.18 ? 0 : grain < 0.55 ? 1 : grain < 0.92 ? 2 : 3], p);
-  }
-}
-
-/* The factories' atlas `atlas` (withIndustrySprites() in world/power.js), a
- * canvas, with every building and yard drawn from its model. */
+/* The industries' atlas `atlas`, a canvas, with every building and yard
+ * drawn from its model. */
 export function withWorksModels(atlas) {
   const ctx = atlas.getContext("2d");
   WORKS_CELLS.forEach((works) => {
@@ -93,16 +81,6 @@ export function withWorksModels(atlas) {
     img.data.set(pictureOf(works).data);
     ctx.putImageData(img, x, y);
   });
-  for (let k = 0; k < POWER_TILE; k++) {
-    const [, x, y, w, h, left, top] = factoryMethods.factoryGroundSprite.call({ factoryTile: [k], size: 1 }, 0, 0, 0);
-    const img = ctx.getImageData(x, y, w, h);
-    pave(img.data);
-    if (k % 4 === YARD_TILE) {
-      const { data } = worksPicture(...worksPart(k), w, h, left, top);
-      for (let p = 0; p < data.length; p += 4) if (data[p + 3]) img.data.set(data.subarray(p, p + 4), p);
-    }
-    ctx.putImageData(img, x, y);
-  }
   return atlas;
 }
 

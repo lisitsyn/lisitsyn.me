@@ -25,9 +25,10 @@ export const factoryMethods = {};
 const FACTORY_SPRITES = {"2146":[0,64,31,-31,0],"2147":[66,64,31,-31,0],"2148":[132,64,31,-31,0],"2149":[198,64,31,-31,0],"2150":[264,57,62,-28,-37],"2151":[330,38,62,-17,-39],"2152":[396,47,54,-24,-29]};
 const CELL_H = 90, COLOURS = 4;
 /* The buildings on the yards are 3D models drawn into those cells
- * (render/works.js), and so are the yards. */
-/* Industry tiles 39 to 42 finished: their yard and the building on it. */
-const YARD = 2146, BUILDING = 2150;
+ * (render/works.js). */
+/* Industry tiles 39 to 42 finished: their yard and the building on it; on
+ * the last, what is stored there. */
+const YARD = 2146, STORE = 2149, BUILDING = 2150;
 /* At night a red light blinks on top of each chimney: where, in the
  * sprite's pixels, on the building of tile 39. */
 export const FACTORY_CHIMNEYS = [[39, 1], [25, 5], [31, 15]];
@@ -148,20 +149,20 @@ function factorySprite(id, colour, wx, wy, z) {
   return atlasSprite(ATLAS_FACTORY, [sx, colour * CELL_H, ...rest], wx, wy, z * 8);
 }
 
-/* A factory tile's yard, or a power station's bare ground (power.js), or
+/* A factory tile's concrete, or a power station's bare ground (power.js), or
  * a refinery's concrete (refineries.js), or null off them. */
 factoryMethods.factoryGroundSprite = function (x, y, z) {
   const k = this.factoryTile ? this.factoryTile[x + y * this.size] : -1;
   if (k >= REFINERY_TILE) return refineryGroundSprite(ATLAS_FACTORY, x, y, z);
   if (k >= POWER_TILE) return powerGroundSprite(ATLAS_FACTORY, x, y, z);
-  return k < 0 ? null : factorySprite(YARD + k % 4, k >> 2, x * 16, y * 16, z);
+  return k < 0 ? null : factorySprite(YARD, 0, x * 16, y * 16, z);
 };
 
-/* The building standing on a factory tile: tiles 39 to 41 have one; or
+/* The building standing on a factory tile, or the store on tile 42; or
  * on a power station's or a refinery's, each has one. */
 factoryMethods.factorySprites = function (x, y, z) {
   const k = this.factoryTile ? this.factoryTile[x + y * this.size] : -1;
   if (k >= REFINERY_TILE) return [refineryBuildingSprite(ATLAS_FACTORY, k, x, y, z)];
   if (k >= POWER_TILE) return [powerBuildingSprite(ATLAS_FACTORY, k - POWER_TILE, x, y, z)];
-  return k < 0 || k % 4 === 3 ? [] : [factorySprite(BUILDING + k % 4, k >> 2, x * 16, y * 16, z)];
+  return k < 0 ? [] : [factorySprite(k % 4 === 3 ? STORE : BUILDING + k % 4, k >> 2, x * 16, y * 16, z)];
 };

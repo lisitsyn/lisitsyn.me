@@ -186,12 +186,13 @@ townMethods.isQuay = function (x, y) {
   return !!this.quay && this.quay[x + y * this.size] === 1;
 };
 
-/* A quay's flat top, a level above its lowest corner, as ground sprites:
- * its house's ground there (houseTile()). [] for any other tile. */
+/* A quay's flat top, a level above its lowest corner, on its foundation:
+ * its house's ground there (houseTile()). [] for any other tile. Last, the
+ * order it is drawn in, the ground's (cropSprites() in fields.js). */
 townMethods.quaySprites = function (x, y, z) {
   if (!this.isQuay(x, y)) return [];
   const s = this.town.sprites[this.houseTile(x, y)[0]], u = (y - x) * 32, v = (x + y) * 16 - (z + 1) * 8;
-  return [[ATLAS_TOWN, s[0], s[1], s[2], s[3], u + s[4], v + s[5]]];
+  return [[ATLAS_TOWN, s[0], s[1], s[2], s[3], u + s[4], v + s[5], -1]];
 };
 
 /* Fewer dead ends: each road that ends, nearest first, is carried on to

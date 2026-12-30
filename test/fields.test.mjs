@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
 import { test } from "node:test";
-import { BALE_TOP, drapeCrop, markHeights, raiseCrop, toneCrop } from "../assets/js/world/fields.js";
-import { SLOPE_STEEP, SLOPE_TO_SPRITE } from "../assets/js/world/map.js";
+import { BALE_TOP, markHeights, raiseCrop } from "../assets/js/world/fields.js";
+import { SLOPE_STEEP } from "../assets/js/world/map.js";
 import { NO_TREE } from "../assets/js/world/trees.js";
 import { range, testMaps, worldOf } from "./helpers.mjs";
 
@@ -34,14 +34,6 @@ test("a fence or a gate stands wherever a field meets something else, and nowher
   assert.ok(fences > 100, `${fences} fences`);
 });
 
-test("a crop is brought to its colour on average", () => {
-  const d = new Uint8ClampedArray(64 * 48 * 4);
-  for (let p = 0; p < 64 * 31 * 4; p += 4) d.set((p / 4) % 2 ? [40, 60, 20, 255] : [80, 20, 40, 255], p);
-  toneCrop(d, [100, 80, 50]);
-  const mean = [0, 1, 2].map((k) => { let s = 0; for (let p = 0; p < 64 * 31 * 4; p += 4) s += d[p + k]; return s / (64 * 31); });
-  [100, 80, 50].forEach((v, k) => { assert.ok(Math.abs(mean[k] - v) < 2, `${mean}`); });
-});
-
 /* Which pixels of terrain.png, one byte each, are opaque: its rows. */
 function terrainRows() {
   const png = readFileSync(new URL("../assets/images/opengfx/terrain.png", import.meta.url)), idat = [];
@@ -58,32 +50,10 @@ function terrainRows() {
   });
 }
 
-test("a crop draped over a slope covers just what the grass's sprite does there", () => {
-  const rows = terrainRows();
-  const cell = (col) => {
-    const d = new Uint8ClampedArray(64 * 48 * 4);
-    for (let y = 0; y < 48; y++) for (let x = 0; x < 64; x++) if (rows[y][col * 64 + x]) d.fill(255, (y * 64 + x) * 4, (y * 64 + x) * 4 + 4);
-    return d;
-  };
-  for (let slope = 0; slope < 15; slope++) {
-    const out = new Uint8ClampedArray(64 * 48 * 4), grass = cell(SLOPE_TO_SPRITE[slope]);
-    drapeCrop(cell(0), out, slope, grass);
-    assert.deepEqual(out, grass, `slope ${slope}`);
-  }
-});
-
-test("a level crop is draped as it is", () => {
-  const d = new Uint8ClampedArray(64 * 48 * 4), rows = terrainRows();
-  for (let y = 0; y < 48; y++) for (let x = 0; x < 64; x++) if (rows[y][x]) d.set([x, y, 7, 255], (y * 64 + x) * 4);
-  const out = new Uint8ClampedArray(d.length);
-  drapeCrop(d, out, 0, d);
-  assert.deepEqual(out, d);
-});
-
 test("a tall crop stands up from its tile, without holes, its rows running on from tile to tile", () => {
   const rows = terrainRows(), tall = 4, d = new Uint8ClampedArray(64 * 48 * 4), at = (x, y) => (y * 64 + x) * 4;
   for (let y = 0; y < 48; y++) for (let x = 0; x < 64; x++) if (rows[y][x]) d.set([100, 100, 100, 255], at(x, y));
-  markHeights(d, tall);
+  markHeights(d, tall, 0);
   const out = raiseCrop(d, tall);
   let raised = 0;
   for (let y = 0; y < 48; y++) {

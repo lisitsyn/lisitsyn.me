@@ -17,7 +17,7 @@ import { facingOf, turnOf, wayOf } from "./poses.js";
  * the edge the road comes in by. Per way in, an index into ROAD_DIRS: the
  * lanes in and out, how far across the platform reaches, and how deep the
  * middles of the outer and the inner bay are, as its picture has them. */
-const YARDS = [
+export const YARDS = [
   { lane: 7, out: 11, platform: 2.9, bays: [8, 11.3] },
   { lane: 7, out: 11, platform: 2.9, bays: [6, 10.2] },
   { lane: 5, out: 9, platform: 2.2, bays: [5.2, 9.4] },

@@ -12,7 +12,7 @@
 export const SPRITE_FIELDS = 8;
 
 /* Precompute every sprite to draw: each tile's ground sprite, then the
- * station platforms, airport buildings, crops, fences, rocks, trees and buildings standing on the tiles, all back
+ * quays' tops, station platforms, airport buildings, crops, fences, rocks, trees and buildings standing on the tiles, all back
  * to front. parentStart and parentEnd hold where each tile's trees and
  * buildings are in sprites, for drawing them again over vehicles behind
  * them; groundEnd is where the ground sprites end, and bounds is the
@@ -27,9 +27,9 @@ export function tileSprites(w) {
       const y = sum - x;
       const sz = w.slope(x, y);
       ground.push(w.groundSprite(x, y, sz[0], sz[1]));
-      ground.push(...w.quaySprites(x, y, sz[1]));
-      ground.push(...w.airportFlatSprites(x, y, sz[1]));
       start[x + y * w.size] = parents.length;
+      parents.push(...w.quaySprites(x, y, sz[1]));
+      parents.push(...w.airportFlatSprites(x, y, sz[1]));
       parents.push(...w.stationFrontSprites(x, y));
       parents.push(...w.stationRearSprites(x, y, sz[1]));
       /* Before the airport's and the factories', as those at the front edge of a stop are behind them. */
@@ -45,6 +45,7 @@ export function tileSprites(w) {
       parents.push(...w.fenceSprites(x, y));
       parents.push(...w.rockSprites(x, y));
       parents.push(...w.treeSprites(x, y));
+      parents.push(...w.gardenSprites(x, y, sz[1]));
       parents.push(...w.houseSprites(x, y, sz[1]));
       end[x + y * w.size] = parents.length;
     }

@@ -78,9 +78,9 @@ const LAMP_LIGHT = [1.1, 0.74, 0.36], HEADLIGHT = [2.4, 2.3, 2.0];
 /* The ground's sprites laid on the smooth land (world/land.js): each pixel
  * is the one of uFlat, where the tiles' own faces show them, that is over
  * the same point of the map; they are apart only up and down the screen.
- * The roads and the railway are not taken from uFlat but from the
- * map: whatever is under the pixel there (ways.js), and marked
- * grass beside them.
+ * The roads, the railway, the towns' plots, the yards and the fields are
+ * not taken from uFlat but from the map: whatever is under the pixel there
+ * (ways.js), and marked grass beside it.
  * Its other two outputs are the sprite shader's. Nothing moves near water,
  * so its pixels are kept without looking. */
 export const DRAPE_SHADER = glsl`#version 300 es
@@ -89,6 +89,7 @@ uniform sampler2D uFlat;
 uniform sampler2D uFlatOrder;
 uniform vec2 uOrigin;
 uniform float uPeriod;
+${glslConsts({ CROP_ALPHA })}
 layout(location = 0) out vec4 fragColor;
 layout(location = 1) out vec4 treeMask;
 layout(location = 2) out vec4 order;
@@ -105,7 +106,7 @@ void main() {
     fragColor = texelFetch(uFlat, p, 0);
     if (wayNumber(w.xy) > 0.5) {
       vec4 way = wayOver(w.xy, vec2(-0.25, 0.25), vec2(0.5));
-      if (way.a > 0.0) fragColor = way;
+      if (way.a > 0.0) fragColor = vec4(way.rgb, fieldAt(w.xy) ? CROP_ALPHA : 1.0);
       else if (fragColor.r != VERGE.r || fragColor.b != VERGE.b) fragColor = vec4(VERGE, 1.0);
     }
   }

@@ -1,6 +1,5 @@
 """Build low-poly models of the towns' buildings in Blender, after OpenGFX's
-sprites of them in assets/images/opengfx/town.png, with the look of
-openttd_look.py.
+sprites of them, with the look of openttd_look.py.
 
 build() makes the scene "Houses Street", each building once. export() writes
 them for the page (assets/js/render/houses.js). Run inside Blender 5.x, or on

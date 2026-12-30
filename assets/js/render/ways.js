@@ -18,24 +18,17 @@ import { CELL_H, CELL_W, ROW_GRASS, SLOPE_FLAT, SLOPE_TO_SPRITE, SPRITE_H, SPRIT
 import { tilePoint } from "../world/drape.js";
 import { CROSSING_CELLS } from "../world/rails.js";
 import { ROAD_DIRS, ROAD_FLAT_OFFSET, ROAD_SLOPE_OFFSET } from "../world/towns.js";
-import { cellOf } from "./cells.js";
 import { trackCells } from "../world/track.js";
+import { cellOf, sheetFor } from "./cells.js";
+import { drawFields, groundOf, groundPicture } from "./grounds.js";
+import { DASH, GRAIN, GRAINS, KERB, KERB_FADE, POINT, SLABS, TARMAC, TARMAC_WORN, TILE, WAY_TEXELS, covered, grainAt, grey, mixed } from "./texels.js";
 
-/* A tile's picture is WAY_TEXELS points across, each way, RGBA. */
-export const WAY_TEXELS = 64;
-/* World units in a tile, and in a point. */
-const TILE = 16, POINT = TILE / WAY_TEXELS, MIDDLE = TILE / 2;
+const MIDDLE = TILE / 2;
 
 /* A road, in world units: from its middle to its edges; the dashes along
  * it, DASH_WIDE wide, from DASH_FROM to DASH_TO of every DASH_EVERY. A
  * bend's middle has BEND_DASHES of them. */
 const ROAD_HALF = 4.4, DASH_WIDE = 0.65, DASH_EVERY = 4, DASH_FROM = 1.2, DASH_TO = 2.8, BEND_DASHES = 3;
-/* How light the tarmac is at its edges, and how much more for each unit
- * further in; the pavement's kerb, and its slabs KERB_FADE units from it;
- * and how much both vary from point to point. */
-const TARMAC = 50, TARMAC_WORN = 12, KERB = 146, SLABS = 102, KERB_FADE = 3, GRAIN = 34;
-const DASH = 255;
-
 /* Across the track, in world units from its middle, as OpenGFX's: the
  * rails, RAIL_WIDE wide, RAIL_AT either side; sleepers out to SLEEPER_END,
  * SLEEPER_WIDE of every SLEEPER_EVERY or so along it; and ballast, ragged,
@@ -44,8 +37,6 @@ const DASH = 255;
 const RAIL_AT = 1.35, RAIL_WIDE = 0.62, SLEEPER_END = 2.3, SLEEPER_EVERY = 2.2, SLEEPER_WIDE = 0.45, BED_END = 3, BED_RAGGED = 0.6, GROOVE = 0.5;
 const RAIL = [146, 146, 146], SLEEPER = [88, 56, 32], GAP = [26, 16, 8];
 const BALLAST = [[76, 40, 16], [56, 28, 0], [32, 24, 0], [64, 20, 8], [48, 32, 20]];
-/* Points to a grain of ballast or of tarmac, each way. */
-const GRAIN_POINTS = 2;
 /* A picture is gone over in squares of BLOCK points, each looking only at
  * the lines that come near it. */
 const BLOCK = 8, BLOCK_REACH = BLOCK * POINT * Math.SQRT1_2 + BED_END + BED_RAGGED;
@@ -108,24 +99,10 @@ function nearest({ points, along }, x, y, more = END_SLACK) {
   return [Math.sqrt(best), at];
 }
 
-/* A random number, 0 to 1, for the grain at (x, y). */
-function speck(x, y) {
-  let h = Math.imul(x, 374761393) + Math.imul(y, 668265263);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-
-/* How much of a point is within `half` of a line `off` from it. */
-function covered(off, half) { return Math.min(Math.max((half - Math.abs(off)) / POINT + 0.5, 0), 1); }
-
-const mixed = (a, b, f) => (f ? [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f] : a);
-const grey = (v) => [v, v, v];
-
 /* The picture of a tile, WAY_TEXELS squared RGBA: a road going `bits`
  * ways, or 0, `paved` beside it or not, and the track along `curves`, as
  * lists of points in the tile. `grain`, below GRAINS, is which of the
  * patterns its ballast has, so a straight line does not show them repeat. */
-const GRAINS = 4;
 export function wayPicture({ bits = 0, paved = false, curves = [], grain = 0 }) {
   const d = new Uint8ClampedArray(WAY_TEXELS * WAY_TEXELS * 4), lines = curves.map(measured), blocks = WAY_TEXELS / BLOCK;
   const near = Array.from({ length: blocks * blocks }, (_, b) => lines.filter((k) => nearest(k, (b % blocks + 0.5) * BLOCK * POINT, (Math.floor(b / blocks) + 0.5) * BLOCK * POINT, Infinity)[0] <= BLOCK_REACH));
@@ -133,7 +110,7 @@ export function wayPicture({ bits = 0, paved = false, curves = [], grain = 0 }) 
     for (let i = 0; i < WAY_TEXELS; i++) {
       const by = near[Math.floor(j / BLOCK) * blocks + Math.floor(i / BLOCK)];
       if (!bits && !by.length) continue;
-      const x = (i + 0.5) * POINT, y = (j + 0.5) * POINT, noise = speck(grain * WAY_TEXELS + Math.floor(i / GRAIN_POINTS), Math.floor(j / GRAIN_POINTS));
+      const x = (i + 0.5) * POINT, y = (j + 0.5) * POINT, noise = grainAt(grain, i, j);
       let c = null, on = false;
       if (bits) {
         const [off, along, aside] = roadAt(bits, x, y), rough = (noise - 0.5) * GRAIN, step = ((along % DASH_EVERY) + DASH_EVERY) % DASH_EVERY;
@@ -184,20 +161,30 @@ function kindOf(offset) {
   return offset ? ROAD_FLAT_OFFSET.indexOf(offset) : DIRS_ALONG[0];
 }
 
+/* The picture of a road going `bits` ways, drawn once. */
+const roads = new Map();
+function roadPicture(bits, paved) {
+  const kind = `${bits} ${paved}`;
+  if (!roads.has(kind)) roads.set(kind, wayPicture({ bits, paved }));
+  return roads.get(kind);
+}
+
 /* The picture of tile t of world, which is `way`: one for all alike, and
  * for the sprites and the GPU both. */
 const pictures = new WeakMap();
 function pictureOf(world, t, way = wayOf(world, t)) {
+  if (!way.curves) return roadPicture(way.bits, way.paved);
   if (!pictures.has(world)) pictures.set(world, new Map());
-  const drawn = pictures.get(world), kind = `${way.bits} ${way.paved} ${way.grain} ${(way.curves || []).map((k) => k.map((p) => p.map((v) => v.toFixed(2)))).join("/")}`;
+  const drawn = pictures.get(world), kind = `${way.bits} ${way.paved} ${way.grain} ${way.curves.map((k) => k.map((p) => p.map((v) => v.toFixed(2)))).join("/")}`;
   if (!drawn.has(kind)) drawn.set(kind, wayPicture(way));
   return drawn.get(kind);
 }
 
-/* Every road and track of world for the GPU, as { data, width, height },
- * RGBA: its first rows, WAYS_TOP of them, have for each tile the number of
- * its picture, from 1, or 0, low byte first; and the pictures are below,
- * WAYS_ACROSS a row. Roads of a kind share one. Made once for a world:
+/* Every road, track and other made ground of world for the GPU, as { data,
+ * width, height }, RGBA: its first rows, WAYS_TOP of them, have for each tile
+ * the number of its picture, from 1, or 0, low byte first, and then 255 for a
+ * field, which is lit as the hills are; and the pictures are below,
+ * WAYS_ACROSS a row. Tiles alike share one. Made once for a world:
  * both of the GPU's renderers ask for it. */
 export const WAYS_ACROSS = 16, WAYS_TOP = 256;
 const textures = new WeakMap();
@@ -206,16 +193,17 @@ export function waysTexture(world) {
   return textures.get(world);
 }
 function makeWays(world) {
-  const size = world.size, width = WAYS_ACROSS * WAY_TEXELS, places = new Map(), numbers = new Uint16Array(size * size);
+  const size = world.size, width = WAYS_ACROSS * WAY_TEXELS, places = new Map(), numbers = new Uint16Array(size * size), fields = new Uint8Array(size * size);
   for (let t = 0; t < size * size; t++) {
-    const way = wayOf(world, t);
-    if (!way) continue;
-    const picture = pictureOf(world, t, way);
+    const way = wayOf(world, t), ground = way ? null : groundOf(world, t);
+    if (!way && !ground) continue;
+    const picture = way ? pictureOf(world, t, way) : groundPicture(ground);
+    if (ground && ground[0] === "field") fields[t] = 255;
     if (!places.has(picture)) places.set(picture, places.size + 1);
     numbers[t] = places.get(picture);
   }
   const height = WAYS_TOP + Math.max(Math.ceil(places.size / WAYS_ACROSS), 1) * WAY_TEXELS, data = new Uint8Array(width * height * 4);
-  numbers.forEach((k, t) => { data.set([k & 255, k >> 8, 0, 255], (Math.floor(t / size) * width + t % size) * 4); });
+  numbers.forEach((k, t) => { data.set([k & 255, k >> 8, fields[t], 255], (Math.floor(t / size) * width + t % size) * 4); });
   [...places.keys()].forEach((p, i) => {
     const left = i % WAYS_ACROSS * WAY_TEXELS, top = WAYS_TOP + Math.floor(i / WAYS_ACROSS) * WAY_TEXELS;
     for (let y = 0; y < WAY_TEXELS; y++) data.set(p.subarray(y * WAY_TEXELS * 4, (y + 1) * WAY_TEXELS * 4), ((top + y) * width + left) * 4);
@@ -229,59 +217,90 @@ export const WAY_LIGHT = [0.38, -0.3];
 /* Points of the picture looked at a pixel, each way. */
 export const WAY_SAMPLES = 3;
 
-/* Draw `picture` as the map shows it, on a tile of `slope`, over its grass
- * in d, a sprite w by h, RGBA, whose top is `top` below the tile's corner. */
-const GRASS = [48, 96, 4];
-export function drawWay(d, w, h, picture, slope, top) {
-  const lower = top - SPRITE_Y[SLOPE_TO_SPRITE[slope]], at = (v) => Math.min(Math.max(Math.floor(v * WAY_TEXELS), 0), WAY_TEXELS - 1);
-  const high = (bit) => (slope & bit ? 0.5 : 0), [west, south, east, north] = [1, 2, 4, 8].map(high);
-  const light = 1 + WAY_LIGHT[0] * (west + south - north - east) / 2 + WAY_LIGHT[1] * (east + south - north - west) / 2;
-  for (let py = 0; py < h; py++) {
-    for (let px = 0; px < w; px++) {
-      const q = (py * w + px) * 4, sum = [0, 0, 0];
-      if (!d[q + 3]) continue;
-      let count = 0;
-      for (let j = 0; j < WAY_SAMPLES; j++) {
-        for (let i = 0; i < WAY_SAMPLES; i++) {
-          const [fx, fy] = tilePoint(slope, px + (i + 0.5) / WAY_SAMPLES - 0.5, py + lower + (j + 0.5) / WAY_SAMPLES), p = (at(fy) * WAY_TEXELS + at(fx)) * 4;
-          if (!picture[p + 3]) continue;
-          count++;
-          sum.forEach((_, k) => { sum[k] += picture[p + k]; });
-        }
-      }
-      if (count * 2 > WAY_SAMPLES * WAY_SAMPLES) d.set(sum.map((v) => Math.round(v / count * light)), q);
-      else if (d[q + 1] <= d[q] || d[q + 1] <= d[q + 2]) d.set(GRASS, q);
-    }
+/* Which points of a picture each pixel of a tile of `slope` shows, for
+ * drawWay(): WAY_SAMPLES squared a pixel of a cell CELL_W by CELL_H, `lower`
+ * pixels below the slope's own sprite. Found once. */
+const SEEN = WAY_SAMPLES * WAY_SAMPLES, seen = new Map();
+function pointsSeen(slope, lower) {
+  const key = `${slope} ${lower}`;
+  if (seen.has(key)) return seen.get(key);
+  const out = new Uint16Array(CELL_W * CELL_H * SEEN), at = (v) => Math.min(Math.max(Math.floor(v * WAY_TEXELS), 0), WAY_TEXELS - 1);
+  for (let k = 0; k < out.length; k++) {
+    const n = k % SEEN, p = (k - n) / SEEN, i = n % WAY_SAMPLES, j = (n - i) / WAY_SAMPLES;
+    const [fx, fy] = tilePoint(slope, p % CELL_W + (i + 0.5) / WAY_SAMPLES - 0.5, Math.floor(p / CELL_W) + lower + (j + 0.5) / WAY_SAMPLES);
+    out[k] = at(fy) * WAY_TEXELS + at(fx);
   }
+  seen.set(key, out);
+  return out;
 }
 
-/* A copy of image to draw in: [canvas, its context]. */
-function copyOf(image) {
-  const c = document.createElement("canvas");
-  c.width = image.width;
-  c.height = image.height;
-  const ctx = c.getContext("2d", { willReadFrequently: true });
-  ctx.drawImage(image, 0, 0);
-  return [c, ctx];
+/* Draw `picture` as the map shows it, on a tile of `slope`, over its grass
+ * in d, a sprite CELL_W wide and h high, RGBA, whose top is `top` below the
+ * tile's corner; `lit` as a road is there, or not at all. */
+const GRASS = [48, 96, 4];
+export function drawWay(d, w, h, picture, slope, top, lit = true) {
+  const points = pointsSeen(slope, top - SPRITE_Y[SLOPE_TO_SPRITE[slope]]), high = (bit) => (slope & bit ? 0.5 : 0), [west, south, east, north] = [1, 2, 4, 8].map(high);
+  const light = lit ? 1 + WAY_LIGHT[0] * (west + south - north - east) / 2 + WAY_LIGHT[1] * (east + south - north - west) / 2 : 1;
+  for (let p = 0; p < w * h; p++) {
+    const q = p * 4;
+    if (!d[q + 3]) continue;
+    let r = 0, g = 0, b = 0, count = 0;
+    for (let k = p * SEEN; k < (p + 1) * SEEN; k++) {
+      const at = points[k] * 4;
+      if (!picture[at + 3]) continue;
+      count++;
+      r += picture[at];
+      g += picture[at + 1];
+      b += picture[at + 2];
+    }
+    if (count * 2 > SEEN) {
+      d[q] = Math.round(r / count * light);
+      d[q + 1] = Math.round(g / count * light);
+      d[q + 2] = Math.round(b / count * light);
+    } else if (d[q + 1] <= d[q] || d[q + 1] <= d[q + 2]) d.set(GRASS, q);
+  }
 }
 
 /* The grass of the terrain's atlas for a tile of `slope`, a function (slope)
  * to a copy of its pixels, CELL_W by CELL_H. */
-function grassOf(terrain) {
-  const [, ctx] = copyOf(terrain), row = ctx.getImageData(0, ROW_GRASS * CELL_H, terrain.width, CELL_H);
+export function grassOf(terrain) {
+  const c = document.createElement("canvas");
+  c.width = terrain.width;
+  c.height = CELL_H;
+  const ctx = c.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(terrain, 0, -ROW_GRASS * CELL_H);
+  const row = ctx.getImageData(0, 0, terrain.width, CELL_H);
   return (slope) => cellOf(row, [SLOPE_TO_SPRITE[slope] * CELL_W, 0, CELL_W, CELL_H]);
 }
 
-/* The towns' atlas with the roads drawn in their cells, on the grass of the
- * terrain's. */
-export function withRoads(image, terrain, town) {
-  const [c, ctx] = copyOf(image), grass = grassOf(terrain);
+/* The atlas `c`, a canvas, with `grounds` drawn in their cells, on `grass`
+ * (grassOf()): lists of AIRPORT_GROUNDS' kind (grounds.js). */
+export function withGrounds(c, grounds, grass) {
+  const ctx = c.getContext("2d", { willReadFrequently: true });
+  grounds.forEach(([[x, y, , , left, top], ground]) => {
+    const h = SPRITE_H[0], img = ctx.createImageData(CELL_W, h);
+    img.data.set(grass(SLOPE_FLAT).subarray(0, CELL_W * h * 4));
+    drawWay(img.data, CELL_W, h, groundPicture(ground), SLOPE_FLAT, 0);
+    ctx.putImageData(img, x - 31 - left, y - top);
+  });
+  return c;
+}
+
+/* The terrain's atlas `c`, a canvas, with the fields of `world` in their cells. */
+export function withFields(c, world, grass) {
+  drawFields(c.getContext("2d", { willReadFrequently: true }), world, grass, drawWay);
+  return c;
+}
+
+/* The towns' atlas `c`, a canvas, with the roads drawn in their cells. */
+export function withRoads(c, grass, town) {
+  const ctx = c.getContext("2d", { willReadFrequently: true });
   ["grass", "paved"].forEach((side) => {
     town.roads[side].forEach((id, offset) => {
       const [x, y, w, h, , top] = town.sprites[id], slope = +(Object.keys(ROAD_SLOPE_OFFSET).find((k) => ROAD_SLOPE_OFFSET[k] === offset) || SLOPE_FLAT);
       const img = ctx.createImageData(w, h);
       img.data.set(grass(slope).subarray(0, w * h * 4));
-      drawWay(img.data, w, h, wayPicture({ bits: kindOf(offset), paved: side === "paved" }), slope, top);
+      drawWay(img.data, w, h, roadPicture(kindOf(offset), side === "paved"), slope, top);
       ctx.putImageData(img, x, y);
     });
   });
@@ -293,9 +312,8 @@ export function withRoads(image, terrain, town) {
  * of the terrain's; the stations, signals and posts have the cells between
  * (STATION_CELLS and SIGNAL_CELLS in rails.js, POST_CELLS in posts.js). */
 const RAIL_WIDTH = 512, RAIL_HEIGHT = 336;
-export function railAtlas(terrain, world) {
-  const cells = trackCells(world), size = world.size, grass = grassOf(terrain), drawn = new Map(), c = document.createElement("canvas");
-  [c.width, c.height] = cells.reduce(([wide, high], [, [x, y, w, h]]) => [Math.max(wide, x + w), Math.max(high, y + h)], [RAIL_WIDTH, RAIL_HEIGHT]);
+export function railAtlas(grass, world) {
+  const cells = trackCells(world), size = world.size, drawn = new Map(), c = sheetFor([[0, 0, RAIL_WIDTH, RAIL_HEIGHT], ...cells.map(([, cell]) => cell)]);
   const ctx = c.getContext("2d", { willReadFrequently: true });
   CROSSING_CELLS.forEach((sides, paved) => sides.forEach(([x, y, w, h], axis) => {
     const img = ctx.createImageData(w, h), line = axis ? [[MIDDLE, 0], [MIDDLE, TILE]] : [[0, MIDDLE], [TILE, MIDDLE]];

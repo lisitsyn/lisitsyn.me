@@ -1,5 +1,5 @@
 """Build a low-poly model of the map's City Airport in Blender, after the
-sprites in assets/images/opengfx/airport.png, with the look of openttd_look.py.
+sprites, with the look of openttd_look.py.
 
 build() makes the scene "Airport Field", all of it as it stands on the map.
 export() writes its parts for the page, which puts them together

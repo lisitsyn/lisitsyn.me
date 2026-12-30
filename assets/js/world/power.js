@@ -8,8 +8,7 @@
  * Their tiles are marked in factoryTile (factories.js) as POWER_TILE plus
  * the industry tile less 7, so all that keeps off factories (roads,
  * railways, trees, the cat) keeps off them too, and factories.js draws
- * them from the factory atlas, to which main.js adds the power station
- * sprites in a row below the factories' (withIndustrySprites()).
+ * them from the factory atlas, in a row below the factories'.
  *
  * Part of the OpenTTD-style map on the home page, ported from OpenTTD
  * (https://github.com/OpenTTD/OpenTTD) and drawn with OpenGFX sprites
@@ -20,7 +19,6 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { GROUND_SEA, atlasSprite, tileHash } from "./map.js";
-import { REFINERY_ROW } from "./refineries.js";
 import { Survey, buildSite, byCost, levelling, makeLayout, nearestTown, siteEntrance } from "./sites.js";
 
 export const powerMethods = {};
@@ -135,19 +133,4 @@ export function powerGroundSprite(atlas, x, y, z) {
 export function powerBuildingSprite(atlas, tile, x, y, z) {
   const b = POWER_BUILDINGS[tile];
   return powerSprite(atlas, b[0], x * 16 + b[1], y * 16 + b[2], z);
-}
-
-/* The factory atlas `factories` with the power station sprites `power`
- * in a row POWER_ROW down and the oil refineries' `refineries` from
- * REFINERY_ROW down (refineries.js), for main.js. The oil rigs' row between
- * them, RIG_ROW (oilrigs.js), is empty until their models are drawn. */
-export function withIndustrySprites(factories, power, refineries) {
-  const c = document.createElement("canvas");
-  c.width = Math.max(factories.width, power.width, refineries.width);
-  c.height = REFINERY_ROW + refineries.height;
-  const ctx = c.getContext("2d", { willReadFrequently: true });
-  ctx.drawImage(factories, 0, 0);
-  ctx.drawImage(power, 0, POWER_ROW);
-  ctx.drawImage(refineries, 0, REFINERY_ROW);
-  return c;
 }

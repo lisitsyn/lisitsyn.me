@@ -1,5 +1,6 @@
 """Build low-poly models of what stands round the farm fields in Blender: the
-hedges, the rails and the stone wall, their gates, and a bale of straw, after OpenGFX's sprites, with the look of
+hedges, the rails and the stone wall, their gates, and a bale of straw,
+and of what stands round the towns' gardens, after OpenGFX's sprites, with the look of
 openttd_look.py. Each fence is one level tile's edge long, and joins on to the next.
 
 build() makes the scene "Fences Field", one of each. export() writes the
@@ -38,6 +39,9 @@ MATERIALS = {
     "Bale End": ("Bale", 1.8, 3.4, 0.0, 0.5),
     "Bale Core": ("Bale", 0.4, 2.8, 0.0, 0.5),
     "Wall": ("Rock", 2.4, 5.8, 0.0, 0.8),
+    "Bricks": ("Brick", 2.2, 3.2, 0.0, 0.6),
+    "Coping": ("Ash", 2.2, 2.6, 0.0, 0.4),
+    "Picket": ("White", 0.0, 2.6, 0.0, 0.6),
 }
 
 
@@ -117,8 +121,33 @@ class Fence(Model):
             x = to
 
 
+    def bricks(self, a, b, piers):
+        """A garden wall, with a coping and piers."""
+        self.box("Bricks", a, b, -0.8, 0.8, 0, 4.6)
+        self.box("Coping", a, b, -1.1, 1.1, 4.6, 5.3)
+        for i in range(piers + 1):
+            x = a + 1.2 + (b - a - 2.4) * i / piers
+            self.box("Bricks", x - 1.2, x + 1.2, -1.3, 1.3, 0, 5.6)
+            self.box("Coping", x - 1.5, x + 1.5, -1.5, 1.5, 5.6, 6.3)
+
+    def pickets(self, a, b, pales, rnd):
+        """A white fence of pointed pales on two rails."""
+        for z in (1.3, 3.3):
+            self.box("Picket", a, b, -0.55, -0.15, z, z + 0.6)
+        for i in range(pales):
+            x, h = a + (b - a) * (i + 0.5) / pales, 4.5 + rnd.uniform(-0.15, 0.15)
+            corners = [(x - 0.55, 0.3), (x + 0.55, 0.3), (x + 0.55, -0.15), (x - 0.55, -0.15)]
+            for (p, q), (r, s) in zip(corners, corners[1:] + corners[:1]):
+                self.quad("Picket", (r, s, 0), (p, q, 0), (p, q, h), (r, s, h))
+            for s in (0.3, -0.15):
+                tip = [(x - 0.55, s, h), (x, s, h + 1), (x + 0.55, s, h)]
+                self.face("Picket", *(tip if s > 0 else tip[::-1]))
+
+
 def fence(kind, variant):
     m, rnd, a, b = Fence(), Random(kind * 10 + variant), -LONG / 2 - OVER, LONG / 2 + OVER
+    # The towns' gardens' keep to their own tile.
+    c, d = -LONG / 2 + 0.4, LONG / 2 - 0.4
     if kind == 0:
         m.hedge(rnd, a, b, 2.7, 5.6, 0.06, 4)
     elif kind == 1:
@@ -133,6 +162,12 @@ def fence(kind, variant):
         m.hedge(rnd, a, b, 3.0, 5.6, 0.8, 8)
     elif kind == 5:
         m.wall(rnd, a, b)
+    elif kind == 9:
+        m.bricks(c, d, 3 + variant)
+    elif kind == 10:
+        m.hedge(rnd, c, d, 1.7, 4.8, 0.05 + 0.08 * variant, 4)
+    elif kind == 11:
+        m.pickets(c, d, 15, rnd)
     else:
         # A gate, shut and open, and either side of it hedge, rails or wall.
         for x0, x1 in ((a, -GATE - 1.4), (GATE + 1.4, b)):
@@ -152,9 +187,10 @@ def bale():
     return m
 
 
-# In the order of FENCES and GATES in assets/js/world/fields.js.
+# In the order of FENCES and GATES in assets/js/world/fields.js, and last
+# the towns' (assets/js/world/gardens.js).
 KINDS = ["Clipped Hedge", "Hedge and Rails", "Rail Fence", "Hedge", "Hawthorn Hedge", "Dry Stone Wall",
-         "Field Gate", "Field Gate", "Field Gate"]
+         "Field Gate", "Field Gate", "Field Gate", "Garden Wall", "Garden Hedge", "Picket Fence"]
 BALE = "Round Bale"  # after them
 
 

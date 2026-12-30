@@ -46,11 +46,15 @@ import { ROLL_URL, rollAtlas } from "./extras/swissroll.js";
 import { HELICOPTER, facingOf, turnOf } from "./vehicles/poses.js";
 import { MAIL_URL, roadModel } from "./vehicles/trucks.js";
 import { TOWN_DATA } from "./world/towndata.js";
-import { withAirportModels } from "./render/airport.js";
+import { airportAtlas } from "./render/airport.js";
 import { withDockModels } from "./render/docks.js";
 import { withHeliportModel } from "./render/heliport.js";
 import { withHouseModels } from "./render/houses.js";
-import { railAtlas, withRoads } from "./render/ways.js";
+import { grassOf, railAtlas, withFields, withGrounds, withRoads } from "./render/ways.js";
+import { AIRPORT_GROUNDS, PLOTS, STOP_GROUNDS, WORKS_GROUNDS } from "./render/grounds.js";
+import { sheetFor } from "./render/cells.js";
+import { DOCK_CELLS } from "./world/ports.js";
+import { STOP_CELLS } from "./world/stops.js";
 import { withPosts } from "./render/posts.js";
 import { withFences } from "./render/fences.js";
 import { setWireframe } from "./render/model.js";
@@ -58,24 +62,16 @@ import { withRocks } from "./render/rocks.js";
 import { withSignalModels } from "./render/signals.js";
 import { withStationModels, withStopModels } from "./render/stations.js";
 import { treeCanvas } from "./render/trees.js";
-import { withWorksModels } from "./render/works.js";
+import { WORKS_CELLS, withWorksModels } from "./render/works.js";
 import { Viewport } from "./render/viewport.js";
 import { earlyWorld } from "./world/early.js";
-import { withFields } from "./world/fields.js";
-import { withIndustrySprites } from "./world/power.js";
+import { terrainAtlas } from "./world/fields.js";
 import { goTo, pageQuery, pixelRatio, prefersReducedMotion, windowHeight } from "./page/browser.js";
 
 /* Atlases built from OpenGFX by tools/build_opengfx_atlas.py,
  * tools/build_opengfx_town.py, tools/build_opengfx_airport.py,
  * tools/build_opengfx_factory.py and tools/build_opengfx_stops.py. */
 const ATLAS_URL = "/assets/images/opengfx/terrain.png";
-const TOWN_URL = "/assets/images/opengfx/town.png";
-const AIRPORT_URL = "/assets/images/opengfx/airport.png";
-const FACTORY_URL = "/assets/images/opengfx/factory.png";
-const STOPS_URL = "/assets/images/opengfx/stops.png";
-const FIELDS_URL = "/assets/images/opengfx/fields.png";
-const POWER_URL = "/assets/images/opengfx/power.png";
-const REFINERY_URL = "/assets/images/opengfx/refinery.png";
 
 setWireframe(isOn(MODE_WIREFRAME));
 
@@ -269,7 +265,7 @@ function loadImage(url) {
   });
 }
 
-/* Startup: LOADING while the sprite sheets download and the world is
+/* Startup: LOADING while the sprite sheet downloads and the world is
  * generated (world/early.js), then the page RUNNING. If any of them fails,
  * the page stays on its black background. It goes a task at a time
  * (nextTask()), so none of them holds the page up for long. */
@@ -299,23 +295,22 @@ async function start() {
   const canvas = document.getElementById("terrain");
   if (!canvas || !canvas.getContext) return;
   const pause = new PauseControl(document.getElementById("pause-button"));
-  const images = Promise.all([
-    loadImage(ATLAS_URL), loadImage(TOWN_URL), loadImage(AIRPORT_URL), loadImage(FACTORY_URL), loadImage(STOPS_URL), loadImage(POWER_URL), loadImage(REFINERY_URL), loadImage(FIELDS_URL),
-  ]);
+  const image = loadImage(ATLAS_URL);
   const diagnostics = attachDiagnostics(document.getElementById("diagnostics"), document.getElementById("diagnostics-button"), !!kept?.diagnostics);
   diagnostics.know({ seed: early.seed });
-  Promise.all([images, earlyWorld(early.made, early.seed, TOWN_DATA, images)]).then(async ([loaded, { world, software }]) => {
-    /* The power stations' and the oil refineries' sprites go below the factories' (power.js). */
-    const [power, refineries, fields] = loaded.splice(-3);
-    loaded[0] = withFences(withRocks(withFields(loaded[0], fields)));
-    loaded.splice(1, 0, await treeCanvas(isOn(MODE_WIREFRAME) ? null : early.trees));
-    loaded[2] = withHouseModels(withRoads(loaded[2], loaded[0], world.town));
-    loaded.splice(3, 0, withPosts(withSignalModels(withStationModels(railAtlas(loaded[0], world)))));
-    loaded[4] = withHeliportModel(withAirportModels(loaded[4]));
-    loaded[5] = withWorksModels(withIndustrySprites(loaded[5], power, refineries));
-    loaded[6] = withStopModels(withDockModels(loaded[6]));
-    /* In ATLAS_* order: the roll's goes between the airport's and the factories'. */
-    loaded.splice(5, 0, rollAtlas());
+  Promise.all([image, earlyWorld(early.made, early.seed, TOWN_DATA, image)]).then(async ([terrain, { world, software }]) => {
+    const grass = grassOf(terrain), trees = await treeCanvas(isOn(MODE_WIREFRAME) ? null : early.trees);
+    /* In ATLAS_* order. */
+    const loaded = [
+      withFences(withRocks(withFields(terrainAtlas(terrain), world, grass))),
+      trees,
+      withHouseModels(withGrounds(withRoads(sheetFor(TOWN_DATA.sprites), grass, world.town), PLOTS, grass)),
+      withPosts(withSignalModels(withStationModels(railAtlas(grass, world)))),
+      withHeliportModel(withGrounds(airportAtlas(), AIRPORT_GROUNDS, grass)),
+      rollAtlas(),
+      withWorksModels(withGrounds(sheetFor([...WORKS_CELLS, ...WORKS_GROUNDS].map((c) => c.cell || c[0])), WORKS_GROUNDS, grass)),
+      withStopModels(withDockModels(withGrounds(sheetFor([...Object.values(STOP_CELLS), ...DOCK_CELLS, ...STOP_GROUNDS.map(([cell]) => cell)]), STOP_GROUNDS, grass))),
+    ];
     const view = new Viewport(canvas, world, loaded, pause);
     view.onShown = loadTag;
     shown = view;

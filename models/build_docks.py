@@ -1,5 +1,5 @@
 """Build low-poly models of the map's docks in Blender, after OpenGFX's sprites
-of them in assets/images/opengfx/stops.png, with the look of openttd_look.py.
+of them, with the look of openttd_look.py.
 
 build() makes the scene "Docks Yard", each part once. export() writes the parts
 for the page, which puts them together (assets/js/render/docks.js). Run inside

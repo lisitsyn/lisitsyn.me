@@ -20,14 +20,14 @@ import { makeRandom } from "./random.js";
 export const fieldMethods = {};
 
 /* The fields' sheet goes below the terrain's four rows of its atlas
- * (withFields()): a row a stage, FIELD_STAGES of them, then the fences. */
+ * (terrainAtlas()): a row a stage, FIELD_STAGES of them, then the fences. */
 export const FIELD_TOP = 4 * CELL_H, FIELD_STAGES = 9, FENCE_TOP = FIELD_TOP + FIELD_STAGES * CELL_H;
 /* The fences' pictures (render/fences.js): a row for each of FENCE_KINDS
- * kinds, in it FENCE_VARIANTS, each in FENCE_VIEWS cells: along the tile's
+ * kinds, the last ones, from GARDEN_FENCE, the towns' (gardens.js), in it FENCE_VARIANTS, each in FENCE_VIEWS cells: along the tile's
  * south-west and south-east edges when level, when they fall and when they
  * rise towards the viewer. A cell as [w, h, x, y], (x, y) being where the
  * middle of the edge is in it, as high as the end nearer the viewer. */
-export const FENCE_KINDS = 9, FENCE_VARIANTS = 2, FENCE_VIEWS = 6, FENCE_CELL = [44, 44, 22, 30];
+export const GARDEN_FENCE = 9, FENCE_KINDS = 12, FENCE_VARIANTS = 2, FENCE_VIEWS = 6, FENCE_CELL = [44, 44, 22, 30];
 export const FENCE_LEVEL = 0, FENCE_FALLS = 2, FENCE_RISES = 4;
 /* Below them the bales', in BALE_TURNS cells, each as [w, h, x, y] too. */
 export const BALE_TOP = FENCE_TOP + FENCE_KINDS * FENCE_CELL[1], BALE_TURNS = 4, BALE_CELL = [20, 20, 10, 14];
@@ -38,12 +38,12 @@ const FENCES = [0, 0, 3, 3, 4, 4, 1, 2, 5];
  * the kind of fence: in a hedge, in rails or in a wall. */
 const GATE_EVERY = 14, GATES = [6, 6, 7, 6, 6, 8];
 
-/* What grows: the stage it is drawn as and its colour (withFields()), the
+/* What grows: the stage it is drawn as and its colour (terrainAtlas()), the
  * more often the more there are: ploughed earth, seedlings, greens, hay,
  * barley, ripe wheat, and stubble with bales; and how tall the plants of a
  * `tall` one stand, in pixels, up to RAISE. */
 const RAISE = 4;
-const CROPS = [
+export const CROPS = [
   { stage: 0, colour: [82, 60, 42], often: 2 },
   { stage: 1, colour: [80, 78, 42], often: 2 },
   { stage: 2, colour: [50, 88, 24], often: 3, tall: 2 },
@@ -153,6 +153,12 @@ fieldMethods.layFields = function (rnd, farm, x, y, w, h) {
   });
 };
 
+/* What grows on tile t, one of CROPS, or null. */
+fieldMethods.cropAt = function (t) {
+  const f = this.field[t];
+  return f ? CROPS[this.fields[f - 1].crop] : null;
+};
+
 /* The ground sprite of a field's tile (see World.groundSprite), or null: bare
  * earth under a crop that stands on it (cropSprites()). */
 fieldMethods.fieldGroundSprite = function (x, y, slope, u, v) {
@@ -203,45 +209,27 @@ fieldMethods.fenceSprites = function (x, y) {
   return out;
 };
 
-/* The terrain's atlas with the crops below it, a row a stage, on every
- * slope but the steep, and then room for the fences (withFences()). OpenGFX draws the furrows and
- * the light on each slope its own way, which would cut the fields up into
- * tiles, so the crops are its level ones, each brought to its colour
- * (toneCrop()), draped over the slopes (drapeCrop()) and, if tall, raised
- * (raiseCrop()); under the bales, which stand on it (baleSprites()), it is
- * BARE. The shader lights the slopes (GRASS_SHADER in shaders/land.js). */
-const BARE = 0;
-export function withFields(terrain, sheet) {
+/* A copy of the terrain's sheet with room below it for the crops, a row a
+ * stage, on every slope but the steep (drawFields() in render/grounds.js),
+ * and for the fences (withFences()). Under a crop that stands on it the
+ * ground is BARE. The shader lights the slopes (GRASS_SHADER in shaders/land.js). */
+export const BARE = 0;
+export function terrainAtlas(terrain) {
   const c = document.createElement("canvas");
   c.width = terrain.width;
   c.height = BALE_TOP + BALE_CELL[1];
-  const ctx = c.getContext("2d", { willReadFrequently: true });
-  ctx.drawImage(terrain, 0, 0);
-  CROPS.forEach(({ stage, colour, tall }) => {
-    const y = FIELD_TOP + stage * CELL_H;
-    ctx.drawImage(sheet, (stage === BALED ? BARE : stage) * CELL_W, 0, CELL_W, SPRITE_H[0], 0, y, CELL_W, SPRITE_H[0]);
-    const level = ctx.getImageData(0, y, CELL_W, CELL_H);
-    toneCrop(level.data, colour);
-    if (tall) markHeights(level.data, tall);
-    for (let slope = 0; slope < SLOPE_STEEP - 1; slope++) {
-      const out = ctx.createImageData(CELL_W, CELL_H), col = SLOPE_TO_SPRITE[slope];
-      if (slope) drapeCrop(level.data, out.data, slope, ctx.getImageData(col * CELL_W, 0, CELL_W, CELL_H).data);
-      else out.data.set(level.data);
-      if (tall) out.data.set(raiseCrop(out.data, tall));
-      ctx.putImageData(out, col * CELL_W, y);
-    }
-  });
+  c.getContext("2d", { willReadFrequently: true }).drawImage(terrain, 0, 0);
   return c;
 }
 
-/* How tall the plants are at each pixel of the level tile in d, a cell's RGBA,
+/* How tall the plants are at each pixel of the tile of `slope` in d, a cell's RGBA,
  * kept as its alpha, less 1: `tall` along the tops of the ROWS rows they are
  * sown in, which run on from tile to tile, less between them, and ragged. */
-const ROWS = 8;
-export function markHeights(d, tall) {
+export const ROWS = 8;
+export function markHeights(d, tall, slope) {
   for (let p = 0; p < d.length; p += 4) {
     if (!d[p + 3]) continue;
-    const px = p / 4 % CELL_W, [, fy] = tilePoint(SLOPE_FLAT, px, Math.floor(p / 4 / CELL_W) + 0.5);
+    const px = p / 4 % CELL_W, [, fy] = tilePoint(slope, px, Math.floor(p / 4 / CELL_W) + 0.5);
     const row = 0.5 + 0.5 * Math.cos(2 * Math.PI * ROWS * fy), ragged = (Math.imul(p + 7, 2654435761) >>> 16 & 255) / 255;
     d[p + 3] = 1 + Math.max(Math.round(tall * (0.62 + 0.38 * row) + 1.1 * (ragged - 0.6)), 1);
   }
@@ -266,56 +254,4 @@ export function raiseCrop(d, tall) {
     }
   }
   return out;
-}
-
-/* Draw the level tile in `level`, a cell's RGBA, into `out` as it lies on
- * `slope`: each pixel that `grass`, the grass's sprite for the slope, has is the level one's at the point
- * of the tile seen there (tilePoint() in drape.js). */
-export function drapeCrop(level, out, slope, grass) {
-  const h = SPRITE_H[SLOPE_TO_SPRITE[slope]];
-  for (let py = 0; py < h; py++) {
-    for (let px = 0; px < CELL_W; px++) {
-      const q = (py * CELL_W + px) * 4;
-      if (!grass[q + 3]) continue;
-      const [fx, fy] = tilePoint(slope, px, py + 0.5);
-      /* The sprites' edges are stepped: past the level one's, the nearest
-       * it has towards its middle. */
-      let p;
-      for (let i = 0; i <= INWARD; i++) {
-        const k = i / INWARD, x = fx + (0.5 - fx) * k, y = fy + (0.5 - fy) * k, col = Math.round((y - x) * 32 + 31), row = Math.floor((x + y) * 16);
-        p = (row * CELL_W + col) * 4;
-        if (row >= 0 && col >= 0 && col < CELL_W && level[p + 3]) break;
-      }
-      for (let k = 0; k < 4; k++) out[q + k] = level[p + k];
-    }
-  }
-}
-const INWARD = 24;
-
-/* Bring the crop in d, a cell's RGBA, to `colour` on average, and hide its
- * EDGE pixels at each end of a row. */
-const EDGE = 3;
-export function toneCrop(d, colour) {
-  const sum = [0, 0, 0], isCrop = (p) => d[p + 3] !== 0;
-  let count = 0;
-  for (let p = 0; p < d.length; p += 4) {
-    if (!isCrop(p)) continue;
-    for (let k = 0; k < 3; k++) sum[k] += d[p + k];
-    count++;
-  }
-  for (let p = 0; p < d.length; p += 4) {
-    if (isCrop(p)) for (let k = 0; k < 3; k++) d[p + k] = Math.min(Math.round(d[p + k] * colour[k] * count / sum[k]), 255);
-  }
-  for (let y = 0; y < CELL_H; y++) {
-    let from = 0, to = CELL_W - 1;
-    while (from < CELL_W && !d[(y * CELL_W + from) * 4 + 3]) from++;
-    while (to > from && !d[(y * CELL_W + to) * 4 + 3]) to--;
-    if (to - from + 1 < 4 * EDGE) continue;
-    for (let j = 0; j < EDGE; j++) {
-      for (const [at, step] of [[from, 1], [to, -1]]) {
-        const p = (y * CELL_W + at + step * j) * 4, q = (y * CELL_W + at + step * (2 * EDGE - 1 - j)) * 4;
-        for (let k = 0; k < 3; k++) d[p + k] = d[q + k];
-      }
-    }
-  }
 }

@@ -55,7 +55,7 @@ test("the smoke and the lights are on the models", () => {
   }
   /* The flame burns on top of the column's mast, in the same cell. */
   const column = picture(cellOf(REFINERY_TILE + REFINERY_FLARE_PART)), top = column.data.findIndex((v, i) => i % 4 === 3 && v) >> 2;
-  assert.ok(Math.abs(Math.floor(top / column.width) - REFINERY_FLAME[3]) <= 1, `the mast's top: ${Math.floor(top / column.width)}`);
+  assert.ok(Math.abs(Math.floor(top / column.width) - REFINERY_FLAME[1]) <= 1, `the mast's top: ${Math.floor(top / column.width)}`);
   const thirds = WORKS_CELLS.filter((c) => c.part === "rig").map(picture);
   [RIG_BEACON, ...RIG_HELIDECK, ...RIG_FLARE].forEach(([id, x, y]) => { assert.ok(near(thirds[id - 2096], [x, y]), `rig ${id}: ${x}, ${y}`); });
 });

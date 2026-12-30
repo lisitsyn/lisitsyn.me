@@ -20,7 +20,7 @@
 import { SHOW_FLAMES, isOn } from "../page/settings.js";
 import { clock } from "../page/browser.js";
 import { FLAME_FOOT, FLAME_LENGTH, FLAME_MARK, PUFF_FIELDS } from "./shaders/smoke.js";
-import { ATLAS_FACTORY } from "../world/map.js";
+import { speck } from "./texels.js";
 import { REFINERY_FLAME, REFINERY_FLARE_PART, REFINERY_PIPE, refineryPart } from "../world/refineries.js";
 
 export const flareMethods = {};
@@ -88,14 +88,27 @@ export function flameFrame(src, w, h, i) {
   return out;
 }
 
-/* All the frames, side by side in a canvas, from the factories' atlas. */
-function flameSheet(atlas) {
-  const [sx, sy, w, h] = REFINERY_FLAME, wide = w + 2 * BORDER, c = document.createElement("canvas");
+/* The flame, w by h, RGBA, in FLAME_COLOURS: narrow at its foot, on the
+ * mast, widest FLAME_BELLY of the way up, and leaning over to a ragged tip. */
+const FLAME_BELLY = 0.35, FLAME_WIDE = 4.6, FLAME_LEAN = 5, FLAME_RAGGED = 1.8;
+export function flamePicture(w, h) {
+  const d = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    const up = 1 - (y + 0.5) / h, middle = REFINERY_PIPE[0] + FLAME_LEAN * up * up, half = FLAME_WIDE * Math.sin(Math.PI / 2 * Math.min(up / FLAME_BELLY + 0.25, 1)) * Math.sqrt(1 - up);
+    for (let x = 0; x < w; x++) {
+      const own = speck(x, y), off = Math.abs(x + 0.5 - middle) + own * FLAME_RAGGED * up;
+      if (off < half) d.set([...FLAME_COLOURS[Math.min(Math.floor((1 - off / half) * 4 + own * 3), FLAME_COLOURS.length - 1)], 255], (y * w + x) * 4);
+    }
+  }
+  return d;
+}
+
+/* All the frames, side by side in a canvas. */
+function flameSheet() {
+  const [w, h] = REFINERY_FLAME, wide = w + 2 * BORDER, c = document.createElement("canvas");
   c.width = wide * FRAMES;
   c.height = h;
-  const ctx = c.getContext("2d", { willReadFrequently: true });
-  ctx.drawImage(atlas, sx, sy, w, h, 0, 0, w, h);
-  const src = ctx.getImageData(0, 0, w, h).data;
+  const ctx = c.getContext("2d"), src = flamePicture(w, h);
   for (let i = 0; i < FRAMES; i++) {
     const img = ctx.createImageData(wide, h);
     img.data.set(flameFrame(src, w, h, i));
@@ -122,8 +135,8 @@ flareMethods.flareSprites = function () {
   if (this.water || !isOn(SHOW_FLAMES)) return [];
   if (!this.flares) this.flares = flares(this.world);
   if (!this.flares.length) return [];
-  if (!this.flameSheet) this.flameSheet = flameSheet(this.atlases[ATLAS_FACTORY]);
-  const s = this.scale, w = REFINERY_FLAME[2] + 2 * BORDER, h = REFINERY_FLAME[3], step = Math.floor(clock() / 1000 / FRAME_SECONDS) % FRAMES, out = [];
+  if (!this.flameSheet) this.flameSheet = flameSheet();
+  const s = this.scale, w = REFINERY_FLAME[0] + 2 * BORDER, h = REFINERY_FLAME[1], step = Math.floor(clock() / 1000 / FRAME_SECONDS) % FRAMES, out = [];
   this.flares.forEach((f) => {
     const o = this.originAtScreen(f.u, f.v), px = o[0] + f.u * s, py = o[1] + f.v * s;
     if (px + w * s < 0 || py + h * s < 0 || px > this.canvas.width || py > this.canvas.height) return;

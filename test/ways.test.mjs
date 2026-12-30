@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { WAYS_ACROSS, WAYS_TOP, WAY_TEXELS, wayPicture, waysTexture, railAtlas } from "../assets/js/render/ways.js";
+import { WAYS_ACROSS, WAYS_TOP, grassOf, railAtlas, wayPicture, waysTexture } from "../assets/js/render/ways.js";
+import { groundOf } from "../assets/js/render/grounds.js";
+import { WAY_TEXELS } from "../assets/js/render/texels.js";
 import { ROAD_DIRS } from "../assets/js/world/towns.js";
 import { trackCells } from "../assets/js/world/track.js";
 import { testMaps, worldOf } from "./helpers.mjs";
@@ -41,8 +43,8 @@ testMaps([1, 2, 3], "every road and track of the map is in the GPU's texture, an
   for (let t = 0; t < n * n; t++) {
     const kind = numberOf(t);
     if (w.rail[t]) assert.ok(kind, `the track on tile ${t}`);
-    if (!w.rail[t] && !w.road[t]) assert.equal(kind, 0, `tile ${t}`);
-    if (!kind || !w.road[t] || w.rail[t]) continue;
+    if (!w.rail[t] && !w.road[t]) assert.equal(!!kind, !!groundOf(w, t), `tile ${t}`);
+    if (!kind || !w.road[t] || w.rail[t] || w.stopTile[t] >= 0) continue;
     ROAD_DIRS.forEach(([bit, dx, dy], d) => {
       const next = t + dx + dy * n;
       if (!(w.roadBits[t] & bit) || !w.road[next] || !numberOf(next) || !(w.roadBits[next] & ROAD_DIRS[(d + 2) % 4][0])) return;
@@ -62,7 +64,7 @@ test("the railway's atlas has room for every tile of track, and each is drawn", 
     putImageData: (img, x, y) => { drawn.add(`${x},${y}`); },
   }) }) };
   [1, 3].forEach((seed) => {
-    const w = worldOf(seed), c = railAtlas({ width: 1216, height: 192 }, w);
+    const w = worldOf(seed), c = railAtlas(grassOf({ width: 1216, height: 192 }), w);
     trackCells(w).forEach(([tile, [x, y, wide, high]]) => {
       assert.ok(x + wide <= c.width && y + high <= c.height, `tile ${tile}'s cell at ${x},${y} in ${c.width} by ${c.height}`);
       assert.ok(drawn.has(`${x},${y}`), `tile ${tile}`);

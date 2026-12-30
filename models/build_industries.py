@@ -1,6 +1,6 @@
 """Build low-poly models of the map's factories, power stations, oil refineries
-and oil rigs in Blender, after the sprites factory.png, power.png, refinery.png
-and oilrig.png in assets/images/opengfx, with the look of openttd_look.py.
+and oil rigs in Blender, after OpenGFX's sprites of them, with the
+look of openttd_look.py.
 
 build() makes the scene "Works Yard", each part once. export() writes the parts
 for the page, which puts them together (assets/js/render/works.js). Run inside

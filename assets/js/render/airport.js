@@ -10,7 +10,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { drawModel } from "./model.js";
-import { ATLAS_HEIGHT, PART_CELLS, PART_SHIFT, airportPlan } from "../world/airport.js";
+import { ATLAS_HEIGHT, ATLAS_WIDE, PART_CELLS, PART_SHIFT, airportPlan } from "../world/airport.js";
 import { AIRPORT_MODELS } from "../world/airportmodels.js";
 
 export const airportViewMethods = {};
@@ -31,13 +31,12 @@ export function partPicture(part) {
   return pictures[part];
 }
 
-/* The airport's atlas `image`, with every part in its cell. */
-export function withAirportModels(image) {
+/* The airport's atlas, a canvas, with every part in its cell. */
+export function airportAtlas() {
   const c = document.createElement("canvas");
-  c.width = image.width;
+  c.width = ATLAS_WIDE;
   c.height = ATLAS_HEIGHT;
-  const ctx = c.getContext("2d");
-  ctx.drawImage(image, 0, 0);
+  const ctx = c.getContext("2d", { willReadFrequently: true });
   for (const part in PART_CELLS) {
     const pic = partPicture(part), cell = ctx.createImageData(pic.width, pic.height);
     cell.data.set(pic.data);

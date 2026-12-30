@@ -19,7 +19,7 @@ export const airportMethods = {};
 
 /* Atlas cells [x, y, w, h, xoffs, yoffs] of the grounds by sprite number;
  * printed by tools/build_opengfx_airport.py. */
-const GROUND_SPRITES = {"2634":[0,0,64,31,-31,0],"2635":[66,0,64,31,-31,0],"2636":[132,0,64,31,-31,0],"2637":[198,0,64,31,-31,0],"2638":[264,0,64,31,-31,0],"2639":[330,0,64,31,-31,0],"2640":[396,0,64,31,-31,0],"2641":[462,0,64,31,-31,0],"2642":[0,90,64,31,-31,0],"2643":[66,90,64,31,-31,0],"2644":[132,90,64,31,-31,0],"2645":[198,90,64,31,-31,0],"2646":[264,90,64,31,-31,0],"2647":[330,90,64,31,-31,0],"2648":[396,90,64,31,-31,0],"2649":[462,90,64,31,-31,0]};
+export const GROUND_SPRITES = {"2634":[0,0,64,31,-31,0],"2635":[66,0,64,31,-31,0],"2636":[132,0,64,31,-31,0],"2637":[198,0,64,31,-31,0],"2638":[264,0,64,31,-31,0],"2639":[330,0,64,31,-31,0],"2640":[396,0,64,31,-31,0],"2641":[462,0,64,31,-31,0],"2642":[0,90,64,31,-31,0],"2643":[66,90,64,31,-31,0],"2644":[132,90,64,31,-31,0],"2645":[198,90,64,31,-31,0],"2646":[264,90,64,31,-31,0],"2647":[330,90,64,31,-31,0],"2648":[396,90,64,31,-31,0],"2649":[462,90,64,31,-31,0]};
 
 /* table/sprites.h */
 const APRON = 2634, STAND = 2635, TAXI_NS_WEST = 2636, TAXI_EW_SOUTH = 2637, TAXI_XING_SOUTH = 2638;
@@ -31,11 +31,12 @@ const GRASS = -1;
 
 /* What stands on the ground is 3D models (airportmodels.js). They neither
  * turn nor move, so each is drawn once, as the map is seen, into a cell of
- * its own below ATLAS_TOP in the airport's atlas (withAirportModels() in
+ * its own below ATLAS_TOP in the airport's atlas (airportAtlas() in
  * render/airport.js), and is a sprite like any other from there on.
  * PART_CELLS: the cells, as GROUND_SPRITES, by part, in shelves
  * ATLAS_WIDE across. */
-const ATLAS_WIDE = 528, ATLAS_TOP = 360, CELL_GAP = 2;
+export const ATLAS_WIDE = 528;
+const ATLAS_TOP = 360, CELL_GAP = 2;
 /* The middle of the map's tiles is a pixel right of their corners' (the
  * ground sprites' xoffs). */
 export const PART_SHIFT = 1;
@@ -233,6 +234,13 @@ function tileGfx(w, x, y) {
   return k < 0 ? null : CITY[(k / SIZE) | 0][k % SIZE];
 }
 
+/* The number of an airport tile's ground (GROUND_SPRITES), or null for grass
+ * (and off the airport). */
+airportMethods.airportGround = function (x, y) {
+  const gfx = tileGfx(this, x, y);
+  return gfx && gfx.ground !== GRASS ? gfx.ground : null;
+};
+
 /* An airport tile's ground sprite, or null for grass (and off the airport). */
 airportMethods.airportGroundSprite = function (x, y, z) {
   const gfx = tileGfx(this, x, y);
@@ -243,7 +251,7 @@ airportMethods.airportGroundSprite = function (x, y, z) {
 airportMethods.airportFlatSprites = function (x, y, z) {
   const gfx = tileGfx(this, x, y);
   if (!gfx || !gfx.flat) return [];
-  return gfx.flat.map((p) => partSprite(p, x, y, z));
+  return gfx.flat.map((p) => [...partSprite(p, x, y, z), -1]);
 };
 
 /* The buildings, fences and masts (3D models' pictures) standing on an airport tile. */
