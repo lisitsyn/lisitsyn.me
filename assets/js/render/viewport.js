@@ -486,7 +486,7 @@ export class Viewport {
     });
   }
 
-  /* Draw lit windows, entries like vehicleSprites()' marked windows, on
+  /* Draw lit windows and tail lamps, entries like vehicleSprites()' marked windows or tail, on
    * the page's canvas over the night's veil, but not where the trees and
    * buildings nearer the viewer cover them (drawOccluders()). */
   drawWindows(list) {
@@ -640,8 +640,8 @@ export class Viewport {
         if (isOn(MODE_NIGHT)) this.drawVeiled(planes);
         else this.drawSprites(planes);
       }
-      this.drawWindows(vehicles.concat(lamps).filter((v) => v.windows));
-      this.drawSprites(lamps.filter((v) => !v.flush && !v.windows).concat(lights.map((e) => ({ e }))));
+      this.drawWindows(vehicles.concat(lamps).filter((v) => v.windows || v.tail));
+      this.drawSprites(lamps.filter((v) => !v.flush && !v.windows && !v.tail).concat(lights.map((e) => ({ e }))));
       this.drawTexts();
     }
     this.drawAircraft();

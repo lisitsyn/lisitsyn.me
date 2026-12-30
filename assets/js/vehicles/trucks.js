@@ -505,12 +505,31 @@ export function gapAhead(places, grid, i, look, x = places[i * PLACE_FIELDS], y 
   return [gap, ahead];
 }
 
+/* The brake lights of truck, bus or car k, which rolled `rolled` world units
+ * in dt seconds: `braking`, on while it slows down by more than BRAKES_FROM
+ * of its own speed a second, until by less than a quarter of that, and while
+ * it stands, but not PARKED seconds into standing in a bay, when the driver's
+ * foot comes off. Its speed is evened out over BRAKES_EVEN seconds, and they
+ * stay on for BRAKES_HELD at least, so they do not flicker in a queue. */
+const BRAKES_FROM = 0.8, BRAKES_EVEN = 0.2, BRAKES_HELD = 0.3, STANDS = 0.04, PARKED = 1.5;
+export function brakeLights(k, rolled, dt) {
+  if (!(dt > 0)) return;
+  const speed = rolled / dt / TRUCK_SPEED, was = k.rolling ?? speed;
+  k.rolling = was + (speed - was) * Math.min(1, dt / BRAKES_EVEN);
+  const stands = k.rolling < STANDS;
+  k.stood = stands ? (k.stood || 0) + dt : 0;
+  const on = stands ? !k.park || k.stood < PARKED : (was - k.rolling) / dt > (k.braking ? BRAKES_FROM / 4 : BRAKES_FROM);
+  k.brakes = on ? BRAKES_HELD : Math.max(0, (k.brakes || 0) - dt);
+  k.braking = k.brakes > 0;
+}
+
 truckMethods.updateTrucks = function (dt) {
   const w = this.world, trucks = this.trucks, places = placesOf(trucks), grid = gridOf(places);
   bookStations(w, trucks);
   /* In a station, `left` world units before it stops. */
   const forward = (k, left) => nextSpeed(k.speed, Math.min(YARD_SPEED * TRUCK_SPEED, Math.sqrt(2 * BRAKING * TRUCK_SPEED * left)), TRUCK_SPEED, dt);
   const closed = this.closedCrossings ? this.closedCrossings() : new Set();
+  const before = trucks.map((k) => [k.x, k.y]);
   trucks.forEach((k, i) => {
     const base = k.type === CYCLISTS ? CYCLIST_SPEED : TRUCK_SPEED;
     if (k.park) {
@@ -589,6 +608,9 @@ truckMethods.updateTrucks = function (dt) {
     places[i * PLACE_FIELDS] = x;
     places[i * PLACE_FIELDS + 1] = y;
     grid.place(i, x, y);
+  });
+  trucks.forEach((k, i) => {
+    if (k.type !== CYCLISTS) brakeLights(k, Math.hypot(k.x - before[i][0], k.y - before[i][1]), dt);
   });
 };
 
@@ -678,9 +700,11 @@ truckMethods.headlightUniforms = function () {
 /* With those, the tail lamps, as entries like trainLights()' in trains.js:
  * two on the back of each truck and bus, at TAIL_LAMPS of its model, of
  * TAIL_SIZE sprite pixels, and of each car, at CAR_LAMPS, of CAR_LAMP_SIZE, and one under each cyclist's saddle, at
- * CYCLE_LAMP, of CYCLE_LAMP_SIZE. They are hidden unless its back is
- * turned to the viewer, by TAIL_SEEN, the sine of its turn. */
-const TAIL_LAMPS = [[-14, 3.1, 3], [-14, -3.1, 3]], TAIL_SIZE = 1.5, TAIL_SEEN = 0.1, TAIL_COLOUR = [255, 45, 35];
+ * CYCLE_LAMP, of CYCLE_LAMP_SIZE. While it brakes (brakeLights()) they are of
+ * BRAKE_COLOUR, much lighter, and on by day too. They are
+ * hidden unless its back is turned to the viewer, by TAIL_SEEN, the sine of
+ * its turn. */
+const TAIL_LAMPS = [[-14, 3.1, 3], [-14, -3.1, 3]], TAIL_SIZE = 1.5, TAIL_SEEN = 0.1, TAIL_COLOUR = [150, 18, 14], BRAKE_COLOUR = [255, 88, 88];
 const CAR_LAMPS = [[-8.7, 2.3, 2.9], [-8.7, -2.3, 2.9]], CAR_LAMP_SIZE = 1.2;
 const CYCLE_LAMP = [-3, 0, 4.4], CYCLE_LAMP_SIZE = 1;
 truckMethods.tailLights = function () {
@@ -689,16 +713,17 @@ truckMethods.tailLights = function () {
   /* On vehicle or rider k, drawn as `e`, `size` of its model's full size. */
   const add = (k, e, size, lamps, across) => {
     if (!e) return;
+    const colour = k.braking ? BRAKE_COLOUR : TAIL_COLOUR;
     const place = placer(e.pose), [left, top] = e.pose.box, p = this.nearCamera(k.x, k.y);
     lamps.forEach((lamp) => {
       const at = place(lamp), x = e[5] + (at[0] - left) * s * size, y = e[6] + (-at[1] - top) * s * size;
-      const lit = lampSprite(Math.round(x - across * s / 2), Math.round(y - across * s / 2), s * across / LAMP_SIZE, TAIL_COLOUR);
-      out.push({ e: lit, lit: true, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: p[0] + p[1] });
+      const lit = lampSprite(Math.round(x - across * s / 2), Math.round(y - across * s / 2), s * across / LAMP_SIZE, colour);
+      out.push({ e: lit, lit: true, tail: true, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: p[0] + p[1] });
     });
   };
   const away = (k) => Math.sin(facingOf(k)) >= TAIL_SEEN;
   this.trucks.forEach((k, i) => {
-    if (!vehicleLit(i)) return;
+    if (!vehicleLit(i) && !k.braking) return;
     if (k.type === CYCLISTS) ridersOf(k, motionOf(k)).filter(away).forEach((r) => { add(r, this.riderSprite(r), 1, [CYCLE_LAMP], CYCLE_LAMP_SIZE); });
     else if (away(k)) add(k, this.truckSprite(k), ROAD_SIZE, ...(k.type < FIRST_CAR ? [TAIL_LAMPS, TAIL_SIZE] : [CAR_LAMPS, CAR_LAMP_SIZE]));
   });

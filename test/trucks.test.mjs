@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { EFFECT_DAYLIGHT, MODE_NIGHT, isOn, setOn } from "../assets/js/page/settings.js";
 import { RIDERS } from "../assets/js/vehicles/cyclists.js";
 import { facingOf, turnBetween, wayOf } from "../assets/js/vehicles/poses.js";
-import { CYCLISTS, FIRST_CAR, lanePoint, middleOf, newTruck, truckMethods } from "../assets/js/vehicles/trucks.js";
+import { CYCLISTS, FIRST_CAR, brakeLights, lanePoint, middleOf, newTruck, truckMethods } from "../assets/js/vehicles/trucks.js";
 import { ROAD_DIRS } from "../assets/js/world/towns.js";
 import { fakeCanvases, roadTiles, seedRandom, worldOf } from "./helpers.mjs";
 
@@ -54,10 +54,36 @@ test("trucks and buses show two red tail lamps by night and each cyclist one, on
     assert.equal(lamps(CYCLISTS, 0, { route: [[100, 100]] }).length, 0, "hidden, riding nearer");
     setOn(MODE_NIGHT, false);
     assert.equal(lamps(0, Math.PI / 2).length + lamps(CYCLISTS, 0, { route: [[-100, -100]] }).length, 0, "off by day");
+    const [brake, ...others] = lamps(FIRST_CAR, Math.PI / 2, { braking: true });
+    assert.equal(others.length, 1, "on by day while it brakes");
+    assert.equal(lamps(0, -Math.PI / 2, { braking: true }).length, 0, "but not seen from in front");
+    setOn(MODE_NIGHT, true);
+    const [tail] = lamps(FIRST_CAR, Math.PI / 2);
+    assert.ok(brake.e[7] === tail.e[7] && brake.e[0] !== tail.e[0], "as large as the tail lamps, but of another colour");
   } finally {
     setOn(MODE_NIGHT, night);
     setOn(EFFECT_DAYLIGHT, daylight);
   }
+});
+
+test("brake lights come on as a vehicle slows and stands, and go off as it drives on or has parked", () => {
+  const dt = 1 / 60, run = (k, seconds, speedAt) => {
+    const seen = [];
+    for (let i = 0; i < seconds * 60; i++) {
+      brakeLights(k, speedAt(i / 60) * dt, dt);
+      seen.push(k.braking);
+    }
+    return seen;
+  };
+  const k = {}, full = 24;
+  assert.ok(run(k, 2, () => full).every((on) => !on), "off at a steady speed");
+  assert.ok(run(k, 1, (t) => full * (1 - t)).slice(30).every(Boolean), "on while it slows down");
+  assert.ok(run(k, 5, () => 0).every(Boolean), "on while it waits");
+  assert.ok(run(k, 3, (t) => Math.min(full, full * t)).slice(60).every((on) => !on), "off as it drives on");
+  assert.ok(run(k, 3, (t) => full * (1 + 0.02 * Math.sin(t * 9))).every((on) => !on), "off as its speed wavers");
+  k.park = {};
+  run(k, 1, (t) => full * (1 - t));
+  assert.equal(run(k, 4, () => 0).pop(), false, "off once parked");
 });
 
 /* Per type, half the way between its model's wheels, how far in it cuts at
