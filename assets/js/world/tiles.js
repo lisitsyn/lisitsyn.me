@@ -12,7 +12,7 @@
 export const SPRITE_FIELDS = 8;
 
 /* Precompute every sprite to draw: each tile's ground sprite, then the
- * station platforms, airport buildings, rocks, trees and buildings standing on the tiles, all back
+ * station platforms, airport buildings, crops, fences, rocks, trees and buildings standing on the tiles, all back
  * to front. parentStart and parentEnd hold where each tile's trees and
  * buildings are in sprites, for drawing them again over vehicles behind
  * them; groundEnd is where the ground sprites end, and bounds is the
@@ -40,6 +40,8 @@ export function tileSprites(w) {
       parents.push(...w.dockSprites(x, y, sz[1]));
       parents.push(...w.rigSprites(x, y));
       parents.push(...w.rollSprites(x, y));
+      parents.push(...w.cropSprites(x, y, sz[0], sz[1]));
+      parents.push(...w.baleSprites(x, y));
       parents.push(...w.fenceSprites(x, y));
       parents.push(...w.rockSprites(x, y));
       parents.push(...w.treeSprites(x, y, sz[0], sz[1]));
@@ -55,7 +57,7 @@ export function tileSprites(w) {
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
   ground.concat(parents).forEach((e, i) => {
     sprites.set(e, i * SPRITE_FIELDS);
-    sprites[i * SPRITE_FIELDS + 7] = i < ground.length ? -1 : tileOf[i - ground.length];
+    sprites[i * SPRITE_FIELDS + 7] = i < ground.length ? -1 : e[7] ?? tileOf[i - ground.length];
     left = Math.min(left, e[5]);
     top = Math.min(top, e[6]);
     right = Math.max(right, e[5] + e[3]);

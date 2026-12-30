@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FENCES_3D, FENCE_NAMES, fenceFaces, fencePicture } from "../assets/js/render/fences.js";
-import { FENCE_CELL, FENCE_FALLS, FENCE_KINDS, FENCE_LEVEL, FENCE_RISES, FENCE_VARIANTS, FENCE_VIEWS } from "../assets/js/world/fields.js";
+import { BALE_CELL, BALE_TURNS, FENCE_CELL, FENCE_FALLS, FENCE_KINDS, FENCE_LEVEL, FENCE_RISES, FENCE_VARIANTS, FENCE_VIEWS } from "../assets/js/world/fields.js";
 import { range, worldOf } from "./helpers.mjs";
 
 const [W, H, X, Y] = FENCE_CELL, types = range(0, FENCE_KINDS * FENCE_VARIANTS - 1), on = ({ data }, x, y) => data[(y * W + x) * 4 + 3] > 0;
 
 test("every fence's picture fits its cell", () => {
-  assert.equal(FENCES_3D.models.length, types.length);
-  assert.equal(FENCE_NAMES.length, types.length);
+  /* And the bale, last. */
+  assert.equal(FENCES_3D.models.length, types.length + 1);
+  assert.equal(FENCE_NAMES.length, types.length + 1);
   types.forEach((type) => {
     for (let view = 0; view < FENCE_VIEWS; view++) {
       const picture = fencePicture(type, view);
@@ -17,6 +18,15 @@ test("every fence's picture fits its cell", () => {
       assert.ok(count > 60, `${FENCE_NAMES[type]}, view ${view}: ${count}`);
     }
   });
+});
+
+test("a bale's picture fits its cell, whichever way it lies", () => {
+  const [w, h] = BALE_CELL;
+  for (let turn = 0; turn < BALE_TURNS; turn++) {
+    const { data } = fencePicture(types.length, turn), drawn = [];
+    for (let p = 0; p < w * h; p++) if (data[p * 4 + 3]) drawn.push([p % w, Math.floor(p / w)]);
+    assert.ok(drawn.length > 50 && drawn.every(([x, y]) => x && y && x < w - 1 && y < h - 1), `turn ${turn}: ${drawn.length}`);
+  }
 });
 
 test("a fence stands on the ground at both its ends, on every slope", () => {

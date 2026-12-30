@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
 import { test } from "node:test";
-import { drapeCrop, toneCrop } from "../assets/js/world/fields.js";
+import { BALE_TOP, drapeCrop, markHeights, raiseCrop, toneCrop } from "../assets/js/world/fields.js";
 import { SLOPE_STEEP, SLOPE_TO_SPRITE } from "../assets/js/world/map.js";
 import { NO_TREE } from "../assets/js/world/trees.js";
 import { range, testMaps, worldOf } from "./helpers.mjs";
@@ -20,27 +20,26 @@ testMaps(range(1, 6), "every map has farmland, and only on free land", (w) => {
   assert.ok(tiles > 200, `${tiles} tiles of field`);
 });
 
-test("fences stand only where a field meets something else", () => {
+test("a fence or a gate stands wherever a field meets something else, and nowhere else", () => {
   const w = worldOf(3);
   let fences = 0;
   for (let y = 0; y < w.size - 1; y++) {
     for (let x = 0; x < w.size - 1; x++) {
       const t = x + y * w.size, edges = [t + 1, t + w.size].filter((u) => w.field[u] !== w.field[t]).length, got = w.fenceSprites(x, y).length;
-      assert.ok(got <= edges, `${x},${y}`);
+      if (w.isInner(x + 1, y + 1)) assert.equal(got, edges, `${x},${y}`);
+      else assert.equal(got, 0);
       fences += got;
     }
   }
   assert.ok(fences > 100, `${fences} fences`);
 });
 
-test("a crop is brought to its colour on average, its bales left as they are", () => {
+test("a crop is brought to its colour on average", () => {
   const d = new Uint8ClampedArray(64 * 48 * 4);
   for (let p = 0; p < 64 * 31 * 4; p += 4) d.set((p / 4) % 2 ? [40, 60, 20, 255] : [80, 20, 40, 255], p);
-  d.set([200, 180, 120, 255], (10 * 64 + 30) * 4);
   toneCrop(d, [100, 80, 50]);
   const mean = [0, 1, 2].map((k) => { let s = 0; for (let p = 0; p < 64 * 31 * 4; p += 4) s += d[p + k]; return s / (64 * 31); });
   [100, 80, 50].forEach((v, k) => { assert.ok(Math.abs(mean[k] - v) < 2, `${mean}`); });
-  assert.deepEqual([...d.slice((10 * 64 + 30) * 4, (10 * 64 + 30) * 4 + 4)], [200, 180, 120, 255]);
 });
 
 /* Which pixels of terrain.png, one byte each, are opaque: its rows. */
@@ -79,4 +78,39 @@ test("a level crop is draped as it is", () => {
   const out = new Uint8ClampedArray(d.length);
   drapeCrop(d, out, 0, d);
   assert.deepEqual(out, d);
+});
+
+test("a tall crop stands up from its tile, without holes, its rows running on from tile to tile", () => {
+  const rows = terrainRows(), tall = 4, d = new Uint8ClampedArray(64 * 48 * 4), at = (x, y) => (y * 64 + x) * 4;
+  for (let y = 0; y < 48; y++) for (let x = 0; x < 64; x++) if (rows[y][x]) d.set([100, 100, 100, 255], at(x, y));
+  markHeights(d, tall);
+  const out = raiseCrop(d, tall);
+  let raised = 0;
+  for (let y = 0; y < 48; y++) {
+    for (let x = 0; x < 64; x++) {
+      /* The tile itself is 4 pixels lower in the cell, and all covered. */
+      const ground = y >= 4 && d[at(x, y - 4) + 3] > 0;
+      if (ground) assert.equal(out[at(x, y) + 3], 255, `${x},${y}`);
+      else if (out[at(x, y) + 3]) raised++;
+      assert.ok(d[at(x, y) + 3] <= tall + 1);
+    }
+  }
+  assert.ok(raised > 64, `${raised}`);
+});
+
+test("bales lie inside fields, on the stubble", () => {
+  let bales = 0;
+  for (const seed of [1, 2, 3]) {
+    const w = worldOf(seed);
+    for (let y = 0; y < w.size; y++) {
+      for (let x = 0; x < w.size; x++) {
+        const list = w.baleSprites(x, y);
+        bales += list.length;
+        if (!list.length) continue;
+        assert.ok(w.field[x + y * w.size] && !w.cropSprites(x, y, ...w.slope(x, y)).length);
+        list.forEach((e) => { assert.ok(e[2] === BALE_TOP && e.every(Number.isInteger)); });
+      }
+    }
+  }
+  assert.ok(bales > 30, `${bales}`);
 });

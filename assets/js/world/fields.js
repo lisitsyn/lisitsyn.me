@@ -27,25 +27,30 @@ export const FIELD_TOP = 4 * CELL_H, FIELD_STAGES = 9, FENCE_TOP = FIELD_TOP + F
  * south-west and south-east edges when level, when they fall and when they
  * rise towards the viewer. A cell as [w, h, x, y], (x, y) being where the
  * middle of the edge is in it, as high as the end nearer the viewer. */
-export const FENCE_KINDS = 6, FENCE_VARIANTS = 2, FENCE_VIEWS = 6, FENCE_CELL = [44, 44, 22, 30];
+export const FENCE_KINDS = 9, FENCE_VARIANTS = 2, FENCE_VIEWS = 6, FENCE_CELL = [44, 44, 22, 30];
 export const FENCE_LEVEL = 0, FENCE_FALLS = 2, FENCE_RISES = 4;
+/* Below them the bales', in BALE_TURNS cells, each as [w, h, x, y] too. */
+export const BALE_TOP = FENCE_TOP + FENCE_KINDS * FENCE_CELL[1], BALE_TURNS = 4, BALE_CELL = [20, 20, 10, 14];
 /* Kinds of fence, the more often the more there are: 0 and 3 to 4 hedges,
  * 1 rails in a hedge, 2 rails, 5 a stone wall. */
 const FENCES = [0, 0, 3, 3, 4, 4, 1, 2, 5];
-/* One edge in GATE_EVERY is left open, as a gateway. */
-const GATE_EVERY = 14;
+/* One edge in GATE_EVERY has a gate, shut or open, of the kind GATES has for
+ * the kind of fence: in a hedge, in rails or in a wall. */
+const GATE_EVERY = 14, GATES = [6, 6, 7, 6, 6, 8];
 
 /* What grows: the stage it is drawn as and its colour (withFields()), the
  * more often the more there are: ploughed earth, seedlings, greens, hay,
- * barley, ripe wheat, and stubble with bales. */
+ * barley, ripe wheat, and stubble with bales; and how tall the plants of a
+ * `tall` one stand, in pixels, up to RAISE. */
+const RAISE = 4;
 const CROPS = [
   { stage: 0, colour: [82, 60, 42], often: 2 },
   { stage: 1, colour: [80, 78, 42], often: 2 },
-  { stage: 2, colour: [50, 88, 24], often: 3 },
-  { stage: 3, colour: [66, 104, 32], often: 3 },
-  { stage: 4, colour: [104, 116, 46], often: 2 },
-  { stage: 5, colour: [140, 126, 66], often: 1 },
-  { stage: 6, colour: [158, 132, 70], often: 2 },
+  { stage: 2, colour: [50, 88, 24], often: 3, tall: 2 },
+  { stage: 3, colour: [66, 104, 32], often: 3, tall: 3 },
+  { stage: 4, colour: [104, 116, 46], often: 2, tall: 3 },
+  { stage: 5, colour: [140, 126, 66], often: 1, tall: 4 },
+  { stage: 6, colour: [158, 132, 70], often: 2, tall: 4 },
   { stage: 7, colour: [128, 108, 72], often: 1 },
   { stage: 8, colour: [122, 102, 62], often: 1 },
 ];
@@ -148,25 +153,52 @@ fieldMethods.layFields = function (rnd, farm, x, y, w, h) {
   });
 };
 
-/* The ground sprite of a field's tile (see World.groundSprite), or null. */
+/* The ground sprite of a field's tile (see World.groundSprite), or null: bare
+ * earth under a crop that stands on it (cropSprites()). */
 fieldMethods.fieldGroundSprite = function (x, y, slope, u, v) {
   const f = this.field[x + y * this.size];
   if (!f) return null;
+  const col = SLOPE_TO_SPRITE[slope], { stage, tall } = CROPS[this.fields[f - 1].crop];
+  return [ATLAS_TERRAIN, col * CELL_W, FIELD_TOP + (tall ? BARE : stage) * CELL_H, CELL_W, SPRITE_H[col], u - 31, v + SPRITE_Y[col]];
+};
+
+/* The crop standing on a tile, over the foot of the fence behind it. Last,
+ * the order it is drawn in, for tileSprites(): -1, the ground's, so it is lit
+ * and shaded as the ground is. */
+fieldMethods.cropSprites = function (x, y, slope, z) {
+  const f = this.field[x + y * this.size], { stage, tall } = f ? CROPS[this.fields[f - 1].crop] : {};
+  if (!tall) return [];
   const col = SLOPE_TO_SPRITE[slope];
-  return [ATLAS_TERRAIN, col * CELL_W, FIELD_TOP + CROPS[this.fields[f - 1].crop].stage * CELL_H, CELL_W, SPRITE_H[col], u - 31, v + SPRITE_Y[col]];
+  return [[ATLAS_TERRAIN, col * CELL_W, FIELD_TOP + stage * CELL_H, CELL_W, SPRITE_H[col] + RAISE, (y - x) * 32 - 31, (x + y) * 16 - z * 8 + SPRITE_Y[col] - RAISE, -1]];
+};
+
+/* The bales on a tile, one or two in most, clear of its edges and of each
+ * other, back to front. */
+const BALED = FIELD_STAGES - 1;
+fieldMethods.baleSprites = function (x, y) {
+  const t = x + y * this.size, f = this.field[t];
+  if (!f || CROPS[this.fields[f - 1].crop].stage !== BALED) return [];
+  const rnd = makeRandom(t * 7919 + 3), [w, h, cx, cy] = BALE_CELL, count = [0, 1, 1, 2][rnd.range(4)], out = [];
+  for (let i = 0; i < count; i++) {
+    /* In the far half of the tile, and in the near one. */
+    const wx = x * 16 + 4 + rnd.range(count > 1 ? 3 : 9) + (count > 1 ? 6 * i : 0), wy = y * 16 + 4 + rnd.range(count > 1 ? 3 : 9) + (count > 1 ? 6 * i : 0);
+    out.push(atlasSprite(ATLAS_TERRAIN, [rnd.range(BALE_TURNS) * w, BALE_TOP, w, h, -cx, -cy], wx, wy, Math.round(this.pixelZ(wx, wy))));
+  }
+  return out;
 };
 
 /* DrawClearLandFence(): the fences along the tile's two edges nearer the
- * viewer, where the fields either side differ, of the older field's kind. */
+ * viewer, where the fields either side differ, of the older field's kind, or a gate. */
 fieldMethods.fenceSprites = function (x, y) {
   const size = this.size, t = x + y * size, out = [];
   if (!this.isInner(x + 1, y + 1)) return out;
   [[t + 1, this.height[t + 1], 0], [t + size, this.height[t + size], 1]].forEach(([next, top, side]) => {
     const a = this.field[t], b = this.field[next];
-    if (a === b || (t * 7 + side * 5 + (t >> 5)) % GATE_EVERY === 0) return;
+    if (a === b) return;
     const { fence } = this.fields[(a && b ? Math.min(a, b) : a || b) - 1], foot = this.height[t + size + 1];
+    const row = (t * 7 + side * 5 + (t >> 5)) % GATE_EVERY === 0 ? GATES[fence] : fence;
     const view = side + (top > foot ? FENCE_FALLS : top < foot ? FENCE_RISES : FENCE_LEVEL), variant = (x * 5 + y * 3 + side) % FENCE_VARIANTS, [w, h, cx, cy] = FENCE_CELL;
-    out.push(atlasSprite(ATLAS_TERRAIN, [(variant * FENCE_VIEWS + view) * w, FENCE_TOP + fence * h, w, h, (side ? 16 : -16) - cx, 24 - cy], x * 16, y * 16, foot * 8));
+    out.push(atlasSprite(ATLAS_TERRAIN, [(variant * FENCE_VIEWS + view) * w, FENCE_TOP + row * h, w, h, (side ? 16 : -16) - cx, 24 - cy], x * 16, y * 16, foot * 8));
   });
   return out;
 };
@@ -175,32 +207,65 @@ fieldMethods.fenceSprites = function (x, y) {
  * slope but the steep, and then room for the fences (withFences()). OpenGFX draws the furrows and
  * the light on each slope its own way, which would cut the fields up into
  * tiles, so the crops are its level ones, each brought to its colour
- * (toneCrop()) and draped over the slopes (drapeCrop()), but for the
- * bales, which would lie squashed: BARE is drawn there instead. The shader
- * lights the slopes (GRASS_SHADER in shaders/land.js). */
+ * (toneCrop()), draped over the slopes (drapeCrop()) and, if tall, raised
+ * (raiseCrop()); under the bales, which stand on it (baleSprites()), it is
+ * BARE. The shader lights the slopes (GRASS_SHADER in shaders/land.js). */
 const BARE = 0;
 export function withFields(terrain, sheet) {
   const c = document.createElement("canvas");
   c.width = terrain.width;
-  c.height = FENCE_TOP + FENCE_KINDS * FENCE_CELL[1];
+  c.height = BALE_TOP + BALE_CELL[1];
   const ctx = c.getContext("2d", { willReadFrequently: true });
   ctx.drawImage(terrain, 0, 0);
-  CROPS.forEach(({ stage, colour }) => {
-    const y = FIELD_TOP + stage * CELL_H, [level, bare] = [stage, BARE].map((i) => {
-      ctx.clearRect(0, y, CELL_W, CELL_H);
-      ctx.drawImage(sheet, i * CELL_W, 0, CELL_W, SPRITE_H[0], 0, y, CELL_W, SPRITE_H[0]);
-      const img = ctx.getImageData(0, y, CELL_W, CELL_H);
-      toneCrop(img.data, colour);
-      return img;
-    });
-    ctx.putImageData(level, 0, y);
-    for (let slope = 1; slope < SLOPE_STEEP - 1; slope++) {
+  CROPS.forEach(({ stage, colour, tall }) => {
+    const y = FIELD_TOP + stage * CELL_H;
+    ctx.drawImage(sheet, (stage === BALED ? BARE : stage) * CELL_W, 0, CELL_W, SPRITE_H[0], 0, y, CELL_W, SPRITE_H[0]);
+    const level = ctx.getImageData(0, y, CELL_W, CELL_H);
+    toneCrop(level.data, colour);
+    if (tall) markHeights(level.data, tall);
+    for (let slope = 0; slope < SLOPE_STEEP - 1; slope++) {
       const out = ctx.createImageData(CELL_W, CELL_H), col = SLOPE_TO_SPRITE[slope];
-      drapeCrop(stage === FIELD_STAGES - 1 ? bare.data : level.data, out.data, slope, ctx.getImageData(col * CELL_W, 0, CELL_W, CELL_H).data);
+      if (slope) drapeCrop(level.data, out.data, slope, ctx.getImageData(col * CELL_W, 0, CELL_W, CELL_H).data);
+      else out.data.set(level.data);
+      if (tall) out.data.set(raiseCrop(out.data, tall));
       ctx.putImageData(out, col * CELL_W, y);
     }
   });
   return c;
+}
+
+/* How tall the plants are at each pixel of the level tile in d, a cell's RGBA,
+ * kept as its alpha, less 1: `tall` along the tops of the ROWS rows they are
+ * sown in, which run on from tile to tile, less between them, and ragged. */
+const ROWS = 8;
+export function markHeights(d, tall) {
+  for (let p = 0; p < d.length; p += 4) {
+    if (!d[p + 3]) continue;
+    const px = p / 4 % CELL_W, [, fy] = tilePoint(SLOPE_FLAT, px, Math.floor(p / 4 / CELL_W) + 0.5);
+    const row = 0.5 + 0.5 * Math.cos(2 * Math.PI * ROWS * fy), ragged = (Math.imul(p + 7, 2654435761) >>> 16 & 255) / 255;
+    d[p + 3] = 1 + Math.max(Math.round(tall * (0.62 + 0.38 * row) + 1.1 * (ragged - 0.6)), 1);
+  }
+}
+
+/* The tile in d, draped, its alpha as markHeights() left it, with its plants
+ * standing up from it, RAISE pixels lower in the cell: at each pixel, the
+ * nearest one that reaches there. Light at their tips, dark at their feet. */
+const TIP = 1.12, FOOT = 0.55;
+export function raiseCrop(d, tall) {
+  const out = new Uint8ClampedArray(d.length);
+  for (let y = 0; y < CELL_H; y++) {
+    for (let x = 0; x < CELL_W; x++) {
+      for (let up = tall; up >= 0; up--) {
+        const from = y - RAISE + up, p = (from * CELL_W + x) * 4, q = (y * CELL_W + x) * 4;
+        if (from < 0 || from >= CELL_H || !d[p + 3] || d[p + 3] - 1 < up) continue;
+        const light = FOOT + (TIP - FOOT) * up / tall;
+        for (let k = 0; k < 3; k++) out[q + k] = d[p + k] * light;
+        out[q + 3] = 255;
+        break;
+      }
+    }
+  }
+  return out;
 }
 
 /* Draw the level tile in `level`, a cell's RGBA, into `out` as it lies on
@@ -227,12 +292,11 @@ export function drapeCrop(level, out, slope, grass) {
 }
 const INWARD = 24;
 
-/* Bring the crop in d, a cell's RGBA, to `colour` on average, but for what
- * is as light as a bale of hay, and hide its EDGE pixels at each end of a
- * row. */
-const BALE = 330, EDGE = 3;
+/* Bring the crop in d, a cell's RGBA, to `colour` on average, and hide its
+ * EDGE pixels at each end of a row. */
+const EDGE = 3;
 export function toneCrop(d, colour) {
-  const sum = [0, 0, 0], isCrop = (p) => d[p + 3] !== 0 && d[p] + d[p + 1] + d[p + 2] < BALE;
+  const sum = [0, 0, 0], isCrop = (p) => d[p + 3] !== 0;
   let count = 0;
   for (let p = 0; p < d.length; p += 4) {
     if (!isCrop(p)) continue;

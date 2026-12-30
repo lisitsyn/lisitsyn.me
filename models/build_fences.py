@@ -1,6 +1,6 @@
 """Build low-poly models of what stands round the farm fields in Blender: the
-hedges, the rails and the stone wall, after OpenGFX's sprites, with the look of
-openttd_look.py. Each is one level tile's edge long, and joins on to the next.
+hedges, the rails and the stone wall, their gates, and a bale of straw, after OpenGFX's sprites, with the look of
+openttd_look.py. Each fence is one level tile's edge long, and joins on to the next.
 
 build() makes the scene "Fences Field", one of each. export() writes the
 models for the page. Run on its own:
@@ -8,7 +8,7 @@ models for the page. Run on its own:
     Blender --background --factory-startup --python models/build_fences.py
 """
 import sys
-from math import sqrt
+from math import cos, pi, sin, sqrt
 from pathlib import Path
 from random import Random
 
@@ -22,6 +22,7 @@ PREFIX = "Fences"
 LIGHT = (-0.45, 0.55, 0.7)
 LONG = 32 * sqrt(2)  # a tile's edge
 OVER = 1.2           # past each end, to close the corners
+GATE = 8             # half a gateway
 VARIANTS = 2         # as FENCE_VARIANTS in assets/js/world/fields.js
 
 # The page draws the leaves and the stones (assets/js/render/fences.js).
@@ -32,6 +33,10 @@ MATERIALS = {
     "Blossom": ("White", 1.0, 4.0, 0.0, 0.6),
     "Rail": ("Brown", 1.6, 3.8, 0.0, 0.5),
     "Post Top": ("Straw", 1.5, 3.6, 0.0, 0.3),
+    "Gate": ("Timber", 1.6, 3.2, 0.0, 0.3),
+    "Straw": ("Bale", 1.2, 4.6, 0.0, 0.5),
+    "Bale End": ("Bale", 1.8, 3.4, 0.0, 0.5),
+    "Bale Core": ("Bale", 0.4, 2.8, 0.0, 0.5),
     "Wall": ("Rock", 2.4, 5.8, 0.0, 0.8),
 }
 
@@ -70,8 +75,39 @@ class Fence(Model):
             x, h = x0 + (x1 - x0) * (i + 0.5) / posts, 6 + rnd.uniform(-0.3, 0.5)
             self.box("Rail", x - 0.8, x + 0.8, -1, 0.7, 0, h, top="Post Top")
 
-    def wall(self, rnd):
-        a, b = -LONG / 2 - OVER, LONG / 2 + OVER
+    def gate(self, open_):
+        """A gate between its posts, shut, or open, away from the viewer."""
+        for x in (-GATE - 0.9, GATE + 0.9):
+            self.box("Rail", x - 0.9, x + 0.9, -0.9, 0.9, 0, 7.4, top="Post Top")
+
+        def bar(p, q, z0, z1, w0, w1, thick=0.35):
+            """From p to q along the gate, its foot at z0 and w0, its top at z1 and w1."""
+            def at(along, side, z):
+                return (-GATE + side, along, z) if open_ else (-GATE + along, -side, z)
+            self.prism("Gate", [at(p, -thick, z0), at(p, thick, z0), at(p, thick, z1), at(p, -thick, z1)],
+                       [at(q, -thick, w0), at(q, thick, w0), at(q, thick, w1), at(q, -thick, w1)])
+        for z in (1.0, 3.1, 5.2):
+            bar(0, 2 * GATE, z, z + 0.95, z, z + 0.95)
+        for x in (0, 2 * GATE - 1):
+            bar(x, x + 1, 0.8, 6.4, 0.8, 6.4, 0.45)
+        bar(1, 2 * GATE - 1, 1.2, 2.3, 4.9, 6.0, 0.45)
+
+    def bale(self):
+        """Lying on its round side, its ends along x."""
+        r, half, sides = 4.4, 3.4, 14
+        ring = [(r * cos(2 * pi * (i + 0.5) / sides), r + r * sin(2 * pi * (i + 0.5) / sides) - 0.25) for i in range(sides)]
+        for (y, z), (v, w) in zip(ring, ring[1:] + ring[:1]):
+            self.face("Straw", (half, y, z), (half, v, w), (-half, v, w), (-half, y, z))
+        for s in (1, -1):
+            # Rings, as it was rolled up.
+            for k, (outer, inner) in enumerate(((1, 0.72), (0.72, 0.4), (0.4, 0))):
+                def at(p, share):
+                    return (s * half, p[0] * share, r - 0.25 + (p[1] - r + 0.25) * share)
+                for p, q in zip(ring, ring[1:] + ring[:1]):
+                    corners = [at(p, outer), at(q, outer), at(q, inner), at(p, inner)][:4 if inner else 3]
+                    self.face("Bale Core" if k == 1 else "Bale End", *(corners if s > 0 else corners[::-1]))
+
+    def wall(self, rnd, a, b):
         self.prism("Wall", *([(x, -1.9, 0), (x, 1.9, 0), (x, 1.4, 4), (x, -1.4, 4)] for x in (a, b)))
         # The stones on top, on edge.
         x = a
@@ -95,34 +131,53 @@ def fence(kind, variant):
         m.hedge(rnd, a, b, 2.9, 5.6, 0.32, 7)
     elif kind == 4:
         m.hedge(rnd, a, b, 3.0, 5.6, 0.8, 8)
+    elif kind == 5:
+        m.wall(rnd, a, b)
     else:
-        m.wall(rnd)
+        # A gate, shut and open, and either side of it hedge, rails or wall.
+        for x0, x1 in ((a, -GATE - 1.4), (GATE + 1.4, b)):
+            if kind == 6:
+                m.hedge(rnd, x0, x1, 2.7, 5.6, 0.2, 3)
+            elif kind == 7:
+                m.rails(rnd, x0, x1, 1)
+            else:
+                m.wall(rnd, x0, x1)
+        m.gate(variant == 1)
     return m
 
 
-# In the order of FENCES in assets/js/world/fields.js.
-KINDS = ["Clipped Hedge", "Hedge and Rails", "Rail Fence", "Hedge", "Hawthorn Hedge", "Dry Stone Wall"]
+def bale():
+    m = Fence()
+    m.bale()
+    return m
+
+
+# In the order of FENCES and GATES in assets/js/world/fields.js.
+KINDS = ["Clipped Hedge", "Hedge and Rails", "Rail Fence", "Hedge", "Hawthorn Hedge", "Dry Stone Wall",
+         "Field Gate", "Field Gate", "Field Gate"]
+BALE = "Round Bale"  # after them
 
 
 def build():
     clean(PREFIX + " ")
     pixels = pixel_group(PREFIX)
     materials = make_materials(PREFIX, {**MATERIALS, "Grass": ("Company Colour", 1.8, 0.0, 0.0, 1.8)}, LIGHT)
-    meshes = {f"{name} {v + 1}": fence(k, v).mesh(f"{name} {v + 1}", PREFIX, materials) for k, name in enumerate(KINDS) for v in range(VARIANTS)}
-    scene = make_scene(PREFIX + " Field", 144, 96, pixels, False)
+    meshes = {f"{name} {k * VARIANTS + v + 1}": fence(k, v).mesh(f"{name} {k * VARIANTS + v + 1}", PREFIX, materials) for k, name in enumerate(KINDS) for v in range(VARIANTS)}
+    meshes[BALE] = bale().mesh(BALE, PREFIX, materials, smooth=("Straw",))
+    scene = make_scene(PREFIX + " Field", 152, 160, pixels, False)
     ground = Model()
     ground.box("Grass", -200, 200, -200, 200, -2, 0)
     place(scene, PREFIX + " Ground", ground.mesh("Ground", PREFIX, materials), (0, 0, 0), 45)
     for i, (name, mesh) in enumerate(meshes.items()):
         k, v = divmod(i, VARIANTS)
-        place(scene, f"{PREFIX} {name}", mesh, ((k % 3 - 1) * 46 + (v - 0.5) * 8, 48 - (k // 3) * 76 - v * 24, 0), 45)
+        place(scene, f"{PREFIX} {name}", mesh, ((k % 3 - 1) * 46 + (v - 0.5) * 8, 104 - (k // 3) * 76 - v * 24, 0), 45)
     return scene, triangles(meshes)
 
 
 def export():
-    models = [fence(k, v) for k in range(len(KINDS)) for v in range(VARIANTS)]
+    models = [fence(k, v) for k in range(len(KINDS)) for v in range(VARIANTS)] + [bale()]
     return write_models("render/fencemodels.js", "FENCE_MODELS", "build_fences.py", "fields' fences", LIGHT, 3, MATERIALS, models,
-                        KINDS, HEADER.replace("(vehicles/poses.js)", "(fences.js)"))
+                        [*KINDS, BALE], HEADER.replace("(vehicles/poses.js)", "(fences.js)"), smooth=("Straw",))
 
 
 if __name__ == "__main__":
