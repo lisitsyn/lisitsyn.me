@@ -14,23 +14,31 @@ import { glsl, glslConsts } from "./source.js";
 
 /* In the shade there is only the sky's light, SHADE of the sun's and bluer.
  * A shadow's edge is SHARP sprite pixels soft at what casts it and SPREAD
- * more a world unit from it. SUN_STEPS looks are taken towards the sun, the
+ * more a world unit from it, as in hazy air. SUN_STEPS looks are taken towards the sun, the
  * first FIRST_STEP world units on, each STEP_GROWS further than the last; none
  * is above HIGHEST. A wall square to the sun is FACING lighter. */
-const SHADE = [0.5, 0.57, 0.7], SHARP = 3, SPREAD = 0.16, SUN_STEPS = 40, FIRST_STEP = 1.6, STEP_GROWS = 1.06, HIGHEST = 330, FACING = 0.14;
+const SHADE = [0.5, 0.57, 0.7], SHARP = 3, SPREAD = 0.35, SUN_STEPS = 26, FIRST_STEP = 2, STEP_GROWS = 1.1, HIGHEST = 330, FACING = 0.14;
 /* What is round a point hides up to SKY_SHADE of the sky's light there,
  * looking SKY_REACH world units round it. */
 const SKY_SHADE = 0.35, SKY_REACH = 13;
+/* A wall is up to FOOT_SHADE darker at its foot, easing off to FOOT_REACH
+ * sprite pixels up: all of that where it is FOOT_TALL high, and none where it
+ * is under FOOT_LOW, as a fountain's or a hedge's. */
+const FOOT_SHADE = 0.4, FOOT_REACH = 14, FOOT_LOW = 8, FOOT_TALL = 18;
+/* The light on the ground is worked out once for the whole map, in cells
+ * SHADE_CELL world units across, and looked up, smoothly between them
+ * (SHADE_GLSL): it is too soft to need more. */
+export const SHADE_CELL = 4;
 /* A sprite pixel up, against a world unit along the ground (GROUND in vehicles/poses.js). */
 const STEEP = 0.408;
 
 /* GLSL, after a uPeriod uniform and heightAt() (HEIGHT_GLSL in land.js):
- * sunAndSky(p, up), what each channel of the colour at the point p of the
+ * sunAndSky(p), what each channel of the colour at the point p of the
  * ground is multiplied by; and standingLight(at, order), the same for what
  * stands there, drawn in `order`, that sprite pixel `at` shows, at
  * standingPoint(at, order). uSun is the way to the sun along the ground, how far up it
  * is a world unit, and how strong. */
-export const SUN_GLSL = glsl`${glslConsts({ FACING, FIRST_STEP, HIGHEST, SHADE, SHARP, SKY_REACH, SKY_SHADE, SPREAD, STEEP, STEP_GROWS }, { SUN_STEPS })}
+export const SUN_GLSL = glsl`${glslConsts({ FACING, FIRST_STEP, FOOT_LOW, FOOT_REACH, FOOT_SHADE, FOOT_TALL, HIGHEST, SHADE, SHARP, SKY_REACH, SKY_SHADE, SPREAD, STEEP, STEP_GROWS }, { SUN_STEPS })}
 uniform sampler2D uStands;
 uniform vec4 uSun;
 float topAt(vec2 w) { return heightAt(w) + textureLod(uStands, w / uPeriod, 0.0).r * 255.0; }
@@ -78,8 +86,17 @@ vec3 standingLight(vec2 at, float order) {
   float steep = length(falls);
   vec2 side = steep > 0.01 ? falls / steep : vec2(0.0);
   float wall = smoothstep(0.4, 1.5, steep);
+  vec2 inside = p.xy - side * 3.0;
+  float ground = heightAt(p.xy), foot = 1.0 - clamp((p.z - ground) / FOOT_REACH, 0.0, 1.0);
+  foot *= foot * wall * smoothstep(FOOT_LOW, FOOT_TALL, topAt(inside) - ground);
   vec3 q = vec3(p.xy + side * 2.0 * wall, p.z + 2.0);
   float lit = uSun.w > 0.0 ? sunOn(q) : 1.0;
-  return mix(vec3(1.0), mix(SHADE, vec3(1.0 + FACING * wall * max(dot(side, uSun.xy), 0.0)), lit), uSun.w) * mix(1.0, skyOn(q), 0.5);
+  return mix(vec3(1.0), mix(SHADE, vec3(1.0 + FACING * wall * max(dot(side, uSun.xy), 0.0)), lit), uSun.w) * mix(1.0, skyOn(q), 0.5) * (1.0 - FOOT_SHADE * foot);
 }
+`;
+
+/* GLSL, after a uPeriod uniform: shadeAt(w), sunAndSky() at world point w of
+ * the ground, from the map's (SHADE_SHADER in land.js). */
+export const SHADE_GLSL = glsl`uniform sampler2D uShade;
+vec3 shadeAt(vec2 w) { return textureLod(uShade, w / uPeriod, 0.0).rgb; }
 `;

@@ -16,7 +16,7 @@ import { makeTexture, program, programs, useDisplayP3 } from "./gl.js";
 import { mipLevels } from "./gpu.js";
 import { mark } from "./profile.js";
 import { effectsOn } from "../page/settings.js";
-import { lightNow } from "../page/daylight.js";
+import { lightNow, sunNow } from "../page/daylight.js";
 import { CLOUDS_GLSL, CLOUD_LOOP_SECONDS, CLOUD_TEXELS, WIND_MODES } from "./shaders/clouds.js";
 
 /* The noise (shaders/clouds.js) is worked out into a texture CLOUD_KEYS
@@ -139,6 +139,7 @@ export function setSky(gl, p, sky) {
   const lights = sky && sky.headlights;
   if (p.u.uHeadlightCount) gl.uniform1i(p.u.uHeadlightCount, lights ? lights.count : 0);
   if (lights && p.u.uHeadlights) gl.uniform4fv(p.u.uHeadlights, lights.data);
+  if (p.u.uSun) gl.uniform4fv(p.u.uSun, sunNow());
   setCones(gl, p, sky);
 }
 

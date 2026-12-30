@@ -18,7 +18,7 @@ import { BEACH_GLSL, BEACH_REACH, SWASH_GLSL } from "./beach.js";
 import { COVER_GLSL } from "./cover.js";
 import { WAYS_GLSL } from "./ways.js";
 import { WIRE_GLSL } from "./wire.js";
-import { SUN_GLSL } from "./sun.js";
+import { SHADE_CELL, SHADE_GLSL, SUN_GLSL } from "./sun.js";
 import { CLOUD_GLSL, CONE_GLSL } from "./clouds.js";
 import { ORDER_BASE } from "./sprites.js";
 import { LAND_STEPS } from "../../world/land.js";
@@ -51,7 +51,7 @@ const TREE_SWAY = 2, TREE_SWAYS = 90, TREE_SHIMMER = 0.12, TREE_PUSH = 2.5, TREE
  * CONTACT_POINTS points round each ground pixel (contactShade()), or only
  * the CONTACT_FIRST of them, spread out, where nothing stands at those, as
  * by most of the ground. */
-const CONTACT_SHADE = 0.55, CONTACT_REACH = 9, CONTACT_POINTS = 12, CONTACT_FIRST = 5;
+const CONTACT_SHADE = 0.68, CONTACT_REACH = 11, CONTACT_POINTS = 12, CONTACT_FIRST = 5;
 
 /* Lit windows at night (windowLight() in citylights.js) are brightened
  * WINDOW_GLOW of the way to as bright as HDR goes. */
@@ -159,6 +159,22 @@ vec3 nightLit(vec3 shown, vec3 g, bool low, bool bed) {
 }
 `;
 
+/* The sun's and the sky's light on the ground of the whole map, a pixel a
+ * cell of SHADE_CELL world units, from its north corner: drawn when the sun
+ * moves, and looked up by the ground and the vehicles (shadeAt()). */
+export const SHADE_SHADER = glsl`#version 300 es
+precision highp float;
+${glslConsts({ SHADE_CELL })}
+uniform sampler2D uHeight;
+uniform float uPeriod;
+out vec4 fragColor;
+${HEIGHT_GLSL}
+${SUN_GLSL}
+void main() {
+  vec2 w = gl_FragCoord.xy * SHADE_CELL;
+  fragColor = vec4(sunAndSky(vec3(w, heightAt(w))), 1.0);
+}`;
+
 export const GRASS_SHADER = glsl`#version 300 es
 precision highp float;
 ${glslConsts({ BEACH_REACH, CROP_ALPHA, GRASS_ALPHA, LAND_CELL: 16 / LAND_STEPS, WINDOW_ALPHA, WINDOW_CLEAR })}
@@ -179,6 +195,7 @@ ${BEACH_GLSL}
 ${COVER_GLSL}
 ${WIRE_GLSL}
 ${SUN_GLSL}
+${SHADE_GLSL}
 void shadeGround() {
   vec4 ground = texture(uGround, gl_FragCoord.xy / uSize);
   bool grassy = isGrass(ground.rgb);
@@ -213,7 +230,7 @@ void main() {
   float order = floor(stands.r * 255.0 + 0.5) * 256.0 + floor(stands.g * 255.0 + 0.5);
   vec2 at = floor((gl_FragCoord.xy - uOrigin) / uScale) + 0.5;
   /* The lit windows are told by their colours (windowLight()), at night. */
-  if (uSun.w > 0.0 || fragColor.a != WINDOW_ALPHA) fragColor.rgb *= order > 0.5 ? standingLight(at, order) : sunAndSky(landPoint(at));
+  if (uSun.w > 0.0 || fragColor.a != WINDOW_ALPHA) fragColor.rgb *= order > 0.5 ? standingLight(at, order) : shadeAt(landPoint(at).xy);
   if (!effect(MODE_WIREFRAME)) return;
   if (stands.r > 0.0 || stands.g > 0.0) return;
   /* Alpha 1: still, with no swash over it. */
@@ -491,13 +508,16 @@ void main() {
  * the land's pixel under it, as VEHICLE_SHADER's do: behind the trees and
  * buildings nearer the viewer (uOrder) and the Swiss roll where it is in
  * front (ROLL_MARK on the vehicles' layer, uRollOrder); and is shaded as
- * COMPOSITE_SHADER shades a vehicle there: under the clouds' shadows,
+ * COMPOSITE_SHADER shades a vehicle there: under the clouds' shadows and,
+ * but for what stands, those of what is round it, as the ground
+ * MIDDLE sprite pixels down is, about under the middle of its side;
  * and at night under the moon and the lamps and, but for what stands
  * (STANDING), the headlights; a light or the money text (GLOW) as bright
  * as HDR goes. */
+const MIDDLE = 4;
 export const SMOOTH_VEHICLE_SHADER = glsl`#version 300 es
 precision highp float;
-${glslConsts({ GLOW, STANDING, ROLL_MARK, LAMP_LIGHT, HEADLIGHT }, { MODE_NIGHT })}
+${glslConsts({ GLOW, MIDDLE, STANDING, ROLL_MARK, LAMP_LIGHT, HEADLIGHT }, { MODE_NIGHT })}
 uniform sampler2D uVehicles;
 uniform sampler2D uRail;
 uniform sampler2D uOrder;
@@ -527,6 +547,7 @@ ${EFFECTS_GLSL}
 ${CLOUD_GLSL}
 ${GROUND_GLSL}
 ${GROUND_POINT_GLSL}
+${SHADE_GLSL}
 ${GRADE_GLSL}
 ${HEADLIGHT_GLSL}
 ${NIGHT_LIT_GLSL}
@@ -548,7 +569,9 @@ void main() {
     return;
   }
   vec2 at = floor((q - uOrigin) / uSeaScale);
+  bool low = abs(vMeta.x - STANDING) > 0.5;
+  if (low) c.rgb *= shadeAt(groundPoint(at + vec2(0.0, MIDDLE)).xy);
   vec3 shown = toDisplay(c.rgb * cloudShadow(vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5), uP3);
-  shown = lightsOn() ? nightLit(shown, groundPoint(at), abs(vMeta.x - STANDING) > 0.5, abs(vMeta.x - STANDING) > 0.5) : graded(shown);
+  shown = lightsOn() ? nightLit(shown, groundPoint(at), low, low) : graded(shown);
   fragColor = vec4(shown, 1.0);
 }`;

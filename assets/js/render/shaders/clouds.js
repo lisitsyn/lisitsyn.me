@@ -255,7 +255,8 @@ void main() {
  * cloudAt(w, lod) for the clouds over world point w (their thickness,
  * the sunlight on their tops, and their lumps), cloudShadow(w) for world
  * point w on the ground at height 0, 1 in the
- * sun and down to CLOUD_SHADE under thick cloud, its edges soft as the
+ * sun and down to CLOUD_SHADE under thick cloud, away from where the sun is
+ * by the map's clock, its edges soft as the
  * sun is not a point (contrails cast none); and cloudSeen(w, r)
  * for the clouds and contrails, as their colour (premultiplied) and
  * cover, along ray r up from w, for reflections. Contrails are in
@@ -265,11 +266,13 @@ void main() {
  * invisible; CLOUD_GLOSS more is added, as the eye expects to see them,
  * as the ships' are (SHIP_REFLECTANCE in sea.js). */
 export const CLOUD_GLOSS = 0.1;
-export const CLOUD_GLSL = glsl`${glslConsts({ CLOUD_BASE, CLOUD_MIDDLE, CLOUD_SHADE, CLOUD_THICKNESS, FLOW_FADE, FLOW_WINDOW, NOISE_ACROSS, NOISE_ALONG, PUSH_LIFE, PUSH_RADIUS, PUSH_RECOVER, PUSH_SHIFT, PUSH_SPREAD, SHADOW_DENSITY, SHADOW_SPREAD, SUN, TRAIL_DEPTH, TRAIL_FIRM, TRAIL_FORM, TRAIL_FRAY, TRAIL_LIFE, TRAIL_MERGE, TRAIL_SPREAD_OUT, TRAIL_TAPER, WOBBLE_LENGTH, WOBBLE_SIZE }, { EFFECT_CLOUDS, EFFECT_SHADOWS, MAX_PUSHES, MAX_TRAILS, MODE_NIGHT })}
+export const CLOUD_GLSL = glsl`${glslConsts({ CLOUD_BASE, CLOUD_MIDDLE, CLOUD_SHADE, CLOUD_THICKNESS, FLOW_FADE, FLOW_WINDOW, NOISE_ACROSS, NOISE_ALONG, PUSH_LIFE, PUSH_RADIUS, PUSH_RECOVER, PUSH_SHIFT, PUSH_SPREAD, SHADOW_DENSITY, SHADOW_SPREAD, TRAIL_DEPTH, TRAIL_FIRM, TRAIL_FORM, TRAIL_FRAY, TRAIL_LIFE, TRAIL_MERGE, TRAIL_SPREAD_OUT, TRAIL_TAPER, WOBBLE_LENGTH, WOBBLE_SIZE }, { EFFECT_CLOUDS, EFFECT_SHADOWS, MAX_PUSHES, MAX_TRAILS, MODE_NIGHT })}
 uniform vec4 uTrails[${3 * MAX_TRAILS}];
 uniform int uTrailCount;
 uniform vec4 uPushes[${MAX_PUSHES}];
 uniform int uPushCount;
+/* The sun, as in shaders/sun.js. */
+uniform vec4 uSun;
 ${THICKNESS_GLSL}
 /* How far the pushes have moved what is over world point w at height z,
  * and how much of it they have cleared (see MAX_PUSHES). A push is
@@ -377,8 +380,8 @@ float trailDepth(vec3 o, vec3 d) {
 }
 float cloudShadow(vec2 w) {
   /* No sun at night, so no shadows: the moon is too weak to cast them. */
-  if (!effect(EFFECT_SHADOWS) || effect(MODE_NIGHT)) return 1.0;
-  vec2 c = w + vec2(SUN.x / SUN.z, SUN.y / SUN.z) * (CLOUD_BASE + 0.35 * CLOUD_THICKNESS);
+  if (!effect(EFFECT_SHADOWS) || effect(MODE_NIGHT) || uSun.w <= 0.0) return 1.0;
+  vec2 c = w + uSun.xy / uSun.z * (CLOUD_BASE + 0.35 * CLOUD_THICKNESS);
   /* Sunlight is scattered through a cloud more than blocked by it:
    * its shadow is broad and soft, the blur of several looks at the
    * cloud a little apart, and dappled, as thinner parts and the cloud's
@@ -391,7 +394,7 @@ float cloudShadow(vec2 w) {
   }
   t = 0.6 * t / 6.0 + 0.4 * cloudAt(c, 1.0).r;
   float clear = exp(-SHADOW_DENSITY * t);
-  return mix(1.0, CLOUD_SHADE, 1.0 - clear);
+  return mix(1.0, CLOUD_SHADE, (1.0 - clear) * uSun.w);
 }
 vec4 cloudSeen(vec2 w, vec3 r, vec3 sunLight, vec3 skyLight) {
   if (r.z < 0.05) return vec4(0.0);

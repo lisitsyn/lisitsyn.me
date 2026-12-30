@@ -15,7 +15,7 @@ const vehicleAttributes = { attributes: ["aPos", "aFrom", "aTo", "aMeta"] };
 test("the shaders the WebGPU renderer draws with translate to WGSL", () => {
   const G = WATER_GLSL;
   const pairs = [
-    ["sea", G.sea], ["composite", G.composite], ["upscale", G.upscale, null, { flipY: true }], ["grass", G.grass],
+    ["sea", G.sea], ["composite", G.composite], ["upscale", G.upscale, null, { flipY: true }], ["grass", G.grass], ["shade", G.shade],
     ["vehicle", G.vehicle, G.vehicleVertex, vehicleAttributes], ["reflection", G.reflection, G.vehicleVertex, vehicleAttributes],
     ["window glow along rows", G.glowRows], ["and columns", G.glowColumns], ["wakes", G.wake, G.wakeVertex, vehicleAttributes],
     ["aircraft", G.aircraft, G.vehicleVertex, vehicleAttributes],
@@ -33,8 +33,8 @@ test("the shaders the WebGPU renderer draws with translate to WGSL", () => {
 test("the smooth vehicles' shader reads the textures and uniforms the renderers give it", () => {
   const info = translate(SMOOTH_VEHICLE_SHADER, VEHICLE_VERTEX_SHADER, { ...vehicleAttributes, flipY: true });
   const textures = info.textures.map((t) => t.name).sort();
-  assert.deepEqual(textures, ["uClouds", "uCloudsNext", "uHeight", "uOrder", "uRail", "uVehicleLayer", "uVehicles"]);
-  for (const u of ["uSize", "uLowGrid", "uSeaScale", "uOrigin", "uPeriod", "uRollOrder", "uCloudBlend", "uCloudDrift", "uEffects", "uP3", "uHdrBoost", "zTargetHeight"]) {
+  assert.deepEqual(textures, ["uClouds", "uCloudsNext", "uHeight", "uOrder", "uRail", "uShade", "uVehicleLayer", "uVehicles"]);
+  for (const u of ["uSize", "uLowGrid", "uSeaScale", "uOrigin", "uPeriod", "uRollOrder", "uSun", "uCloudBlend", "uCloudDrift", "uEffects", "uP3", "uHdrBoost", "zTargetHeight"]) {
     assert.ok(info.uniforms[u], `uniform ${u}`);
   }
   assert.ok(PLANE_VERTEX_SHADER.includes("-clip.y"), "WebGL's vertex shader turns it the right way up");

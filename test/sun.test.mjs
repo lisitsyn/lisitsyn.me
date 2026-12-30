@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { sunPlace, sunVector } from "../assets/js/page/daylight.js";
+import { chooseTime, sunKey, sunPlace, sunVector } from "../assets/js/page/daylight.js";
 import { STANDS_CELL, stampOf, standsOf } from "../assets/js/render/stands.js";
 import { tileSprites } from "../assets/js/world/tiles.js";
 import { testMaps } from "./helpers.mjs";
@@ -24,6 +24,17 @@ test("the shaders' sun points up the screen for north and right for east, and fa
   assert.equal(sunVector([40, 90])[3], 1);
   assert.equal(sunVector([-3, 250])[3], 0);
   assert.ok(sunVector([60, 180])[2] > sunVector([20, 180])[2] && sunVector([-3, 250])[2] > 0, "steeper the higher it is, and never level");
+});
+
+test("the land's shade is drawn anew as the sun moves, but not through the night", () => {
+  const keys = (...minutes) => new Set(minutes.map((m) => { chooseTime(m); return sunKey(); })).size;
+  try {
+    assert.equal(keys(720, 721, 722, 723), 1, "every few minutes only");
+    assert.equal(keys(720, 740, 760), 3);
+    assert.equal(keys(0, 60, 120, 1380), 1, "the same all night");
+  } finally {
+    chooseTime(null);
+  }
 });
 
 test("a model from above is as high as its roof, over its own ground only", () => {

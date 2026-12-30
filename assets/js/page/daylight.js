@@ -130,6 +130,12 @@ export function sunNow() {
   return sun;
 }
 
+/* What the land's shade is drawn anew for: the sun's moving, but by night, when there is none. */
+export function sunKey() {
+  const now = sunNow();
+  return now[3] > 0 ? now.join() : "night";
+}
+
 let height = sunHeight(mapTime()), dark = height < DARK_BELOW, minute = -1, lit = roomsLit(mapTime());
 const light = new Float32Array(4), listeners = [];
 
