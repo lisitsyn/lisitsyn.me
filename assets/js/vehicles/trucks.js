@@ -21,7 +21,7 @@ import { GROUP_LENGTH, layTracks, rearOf, riderPose, ridersOf } from "./cyclists
 import { LAMP_SIZE, lampSprite, onPose } from "./lights.js";
 import { Nearby } from "./nearby.js";
 import { gateAhead, isYard, parkOn, spurEnd, spurStation, startParking, startTurningBack } from "./parking.js";
-import { facingOf, placer, poseOf, poseSprite, seat, steepness, turnOf, wayOf } from "./poses.js";
+import { facingOf, mayShow, placer, poseOf, poseSprite, seat, steepness, turnOf, wayOf } from "./poses.js";
 import { spriteIn, spriteRect } from "./sprites.js";
 
 export const truckMethods = {};
@@ -618,6 +618,7 @@ truckMethods.updateTrucks = function (dt) {
  * poseSprite() has it, or null off screen. */
 truckMethods.truckSprite = function (k) {
   const w = this.world, [x, y] = bodyOf(k), z = w.pixelZ(x, y);
+  if (!mayShow(this, k, x, y, z)) return null;
   const turn = facingOf(k), way = wayOf(turn), axle = axleOf(k), ax = way[0] * axle, ay = way[1] * axle;
   const slope = steepness(w.pixelZ(x + ax, y + ay) - w.pixelZ(x - ax, y - ay), 2 * axle);
   const model = roadModel(k), pose = poseOf(model.kind, model.type, turn, { pitch: Math.max(-STEEPEST, Math.min(STEEPEST, slope)) });

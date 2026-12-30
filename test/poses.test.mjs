@@ -5,7 +5,7 @@ import { picturedPose } from "../assets/js/render/posepictures.js";
 import { RAMP_COLOURS } from "../assets/js/render/shaders/meshes.js";
 import { aircraftMethods, buffet, lean } from "../assets/js/vehicles/aircraft.js";
 import { helicopterMethods, leanHelicopter } from "../assets/js/vehicles/helicopter.js";
-import { FIRST, HELICOPTER, MODELS, REFLECTION, SHADOW, easeTurn, placer, poseOf, seat, spun, steepness, turnBetween, turnOfDir } from "../assets/js/vehicles/poses.js";
+import { FIRST, HELICOPTER, MODELS, MOST_REACH, REFLECTION, SHADOW, easeTurn, mayShow, placer, poseOf, seat, spun, steepness, turnBetween, turnOfDir } from "../assets/js/vehicles/poses.js";
 import { shipMethods } from "../assets/js/vehicles/ships.js";
 import { trainMethods } from "../assets/js/vehicles/trains.js";
 import { truckMethods } from "../assets/js/vehicles/trucks.js";
@@ -239,4 +239,24 @@ test("an aircraft that goes around leaves the wind behind smoothly", () => {
   assert.ok(Math.abs(a.sway.turn - before) < 0.01);
   for (let i = 0; i < 120; i++) buffet(a, 1 / 60);
   assert.equal(a.sway, null);
+});
+
+test("what is left out before its pose is worked out would not have shown", () => {
+  const point = { x: 0, y: 0 }, sizes = { truckSprite: [truckMethods, "road"], riderSprite: [truckMethods, "cyclist"], shipSprite: [shipMethods, "ship"], carSprite: [trainMethods, "train"] };
+  let furthest = 0;
+  for (const [sprite, [methods, kind]] of Object.entries(sizes)) {
+    const view = Object.assign(Object.create(methods), screen);
+    for (let type = 0; type < COUNTS[kind]; type++) {
+      for (let i = 0; i < 48; i++) {
+        const facing = i * Math.PI / 24, way = [Math.cos(facing), Math.sin(facing)];
+        const e = view[sprite]({ ...point, type, facing, way, dir: 0, front: [0, 0], back: [-way[0], -way[1]], pedals: 0 });
+        if (!e) continue;
+        const [x, y, w, h] = e.slice(5).map((v) => v / screen.scale), from = 2000 / screen.scale;
+        furthest = Math.max(furthest, from - x, from - y, x + w - from, y + h - from);
+      }
+    }
+  }
+  assert.ok(furthest > 20 && furthest < MOST_REACH - 8, `${furthest} sprite pixels, with room for the swell and the slopes`);
+  const far = Object.assign({}, screen, { originAt: () => [-MOST_REACH * 2 - 1, 2000] }), near = Object.assign({}, screen, { originAt: () => [-MOST_REACH * 2 + 1, 2000] });
+  assert.ok(!mayShow(far, point, 0, 0, 0) && mayShow(near, point, 0, 0, 0));
 });

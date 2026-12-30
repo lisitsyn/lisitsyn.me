@@ -248,6 +248,15 @@ export function seat(kind, first, views, together = false) {
  * model (render/meshes.js). */
 export const LIVE = { live: true };
 
+/* Whether any of vehicle k, at world point (x, y, z), may be on screen, before
+ * its pose is worked out: whether that point is, or is within MOST_REACH
+ * sprite pixels, further than any model but an aircraft's goes from it. */
+export const MOST_REACH = 64;
+export function mayShow(view, k, x, y, z) {
+  const s = view.scale, o = view.originAt(k.x, k.y), px = o[0] + (y - x) * 2 * s, py = o[1] + (x + y - z) * s, far = MOST_REACH * s;
+  return px > -far && px < view.canvas.width + far && py > -far && py < view.canvas.height + far;
+}
+
 /* `pose` of vehicle k at world point (x, y, z) of viewport `view`, moved
  * by `off` sprite pixels (seat()), `size` of its full size, as drawImage()'s
  * arguments but for the image, LIVE, with the pose as `pose`; or null off

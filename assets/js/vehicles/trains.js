@@ -16,7 +16,7 @@ import { CURVE_STEPS } from "../world/track.js";
 import { FLAG_VEHICLE_LIGHTS, SHOW_TRAINS, isOn } from "../page/settings.js";
 import { vehicleLit } from "../page/daylight.js";
 import { lightSprite } from "./lights.js";
-import { WINDOWS, partOf, poseOf, poseSprite, seat, steepness, turnOf } from "./poses.js";
+import { WINDOWS, mayShow, partOf, poseOf, poseSprite, seat, steepness, turnOf } from "./poses.js";
 import { spriteIn } from "./sprites.js";
 
 export const trainMethods = {};
@@ -380,7 +380,9 @@ trainMethods.carAt = function (px, py) {
 /* One rail vehicle, turned and pitched as the track under it is, from one
  * bogie to the other, as poseSprite() has it, or null when it is off screen. */
 trainMethods.carSprite = function (k) {
-  const w = this.world, turn = turnOf(k.way), bx = k.way[0] * BOGIE, by = k.way[1] * BOGIE;
+  const w = this.world, z = w.pixelZ(k.x, k.y);
+  if (!mayShow(this, k, k.x, k.y, z)) return null;
+  const turn = turnOf(k.way), bx = k.way[0] * BOGIE, by = k.way[1] * BOGIE;
   const pitch = steepness(w.pixelZ(k.x + bx, k.y + by) - w.pixelZ(k.x - bx, k.y - by), 2 * BOGIE);
-  return poseSprite(this, k, poseOf("train", k.type, turn, { pitch }), seatOf(k.type, turn), k.x, k.y, w.pixelZ(k.x, k.y));
+  return poseSprite(this, k, poseOf("train", k.type, turn, { pitch }), seatOf(k.type, turn), k.x, k.y, z);
 };

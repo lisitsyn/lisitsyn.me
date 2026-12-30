@@ -14,7 +14,7 @@ import { Heap } from "../world/heap.js";
 import { RIG_W } from "../world/oilrigs.js";
 import { nextSpeed, speedBeforeTurn } from "./trucks.js";
 import { blinkOn, lightSprite, onPose } from "./lights.js";
-import { LIVE, REFLECTION, WINDOWS, endOf, facingOf, partOf, pixelOf, placer, poseOf, poseSprite, seat, steepness, turnBetween, turnOfDir, wayOf, easeTurn } from "./poses.js";
+import { LIVE, REFLECTION, WINDOWS, easeTurn, endOf, facingOf, mayShow, partOf, pixelOf, placer, poseOf, poseSprite, seat, steepness, turnBetween, turnOfDir, wayOf } from "./poses.js";
 import { SIGN_TEXT, TEXT_HEIGHT } from "../extras/money.js";
 import { EFFECT_WAVES, FLAG_SWELL, FLAG_WAKES, SHOW_CALLS, SHOW_SHIPS, isOn } from "../page/settings.js";
 import { vehicleLit } from "../page/daylight.js";
@@ -880,7 +880,7 @@ shipMethods.rideOf = function (k) {
 
 /* A ship as poseSprite() has it, or null off screen. */
 shipMethods.shipSprite = function (k) {
-  if (k.dir < 0) return null;
+  if (k.dir < 0 || !mayShow(this, k, k.x, k.y, 0)) return null;
   const turn = facingOf(k), ride = this.rideOf(k);
   return poseSprite(this, k, poseOf("ship", k.type, turn, ride), seatOf(k.type, turn), k.x, k.y, ride.z);
 };

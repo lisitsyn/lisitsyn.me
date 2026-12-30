@@ -10,7 +10,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { poseOf, poseSprite, steepness, turnOf } from "./poses.js";
+import { mayShow, poseOf, poseSprite, steepness, turnOf } from "./poses.js";
 
 /* World units from one to the next, and between a bicycle's wheels. */
 export const RIDERS = 4, RIDER_GAP = 3.6;
@@ -79,7 +79,9 @@ export function ridersOf(k, way) {
 /* Rider r (ridersOf()) in viewport `view`, tilted as the road under its
  * wheels, as poseSprite() has it; null off screen. */
 export function riderPose(view, r) {
-  const w = view.world, slope = steepness(w.pixelZ(...r.front) - w.pixelZ(...r.back), WHEELS_APART);
+  const w = view.world, z = w.pixelZ(r.x, r.y);
+  if (!mayShow(view, r, r.x, r.y, z)) return null;
+  const slope = steepness(w.pixelZ(...r.front) - w.pixelZ(...r.back), WHEELS_APART);
   const pose = poseOf("cyclist", r.type, r.facing, { pitch: Math.max(-STEEPEST, Math.min(STEEPEST, slope)), spin: r.pedals });
-  return poseSprite(view, r, pose, [0, STAND], r.x, r.y, w.pixelZ(r.x, r.y));
+  return poseSprite(view, r, pose, [0, STAND], r.x, r.y, z);
 }
