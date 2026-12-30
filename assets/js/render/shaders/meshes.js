@@ -8,6 +8,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
+import { WIRE_EDGE, WIRE_FILL, WIRE_WHITE } from "./wire.js";
 import { COS_VIEW, MODELS, REFLECTION, SHADOW, SIN_VIEW, TAIL_ROTOR, LEFT_LEG, WINDOWS } from "../../vehicles/poses.js";
 import { BACK, DOOR, INNER, OPEN_SIDE, OPEN_TOP, OUTER, SHOULDERS, WALL_TOP } from "../../vehicles/hangar.js";
 import { glsl, glslConsts, glslFloat } from "./source.js";
@@ -30,7 +31,9 @@ MODELS.forEach((model) => model.faces.forEach((face) => {
  * point, its face's normal, the hub its face spins about, its material
  * (aShade: base, gain, across and dither), aKind: where its ramp starts,
  * how many colours that has, and how it spins (STILL and the like in
- * vehicles/poses.js), and its colour when lit, aGlow, or black. Per vehicle
+ * vehicles/poses.js), and its colour when lit, aGlow, or black, and for the wireframe
+ * aEdge, how far it is from each of its triangle's sides that are drawn as
+ * edges (edgeCorners() in render/meshes.js). Per vehicle
  * drawn (meshInstances()): aCell, the pixel its origin is on; aTurn, its
  * turn, pitch, roll and its rotor's spin; aForm, how its length, width
  * and height are drawn, and which part of it (BODY and the like); and
@@ -38,11 +41,13 @@ MODELS.forEach((model) => model.faces.forEach((face) => {
  * (doorFrom() in vehicles/hangar.js) and 1, or 0s. Placed as placer() in
  * vehicles/poses.js does, nearer the viewer being less deep. Its shade is
  * models/openttd_look.py's. */
-export const MESH_ATTRIBUTES = [["aPoint", 3], ["aNormal", 3], ["aHub", 3], ["aShade", 4], ["aKind", 3], ["aGlow", 3]];
+export const MESH_ATTRIBUTES = [["aPoint", 3], ["aNormal", 3], ["aHub", 3], ["aShade", 4], ["aKind", 3], ["aGlow", 3], ["aEdge", 3]];
 export const MESH_INSTANCE_ATTRIBUTES = [["aCell", 2], ["aTurn", 4], ["aForm", 4], ["aLight", 4], ["aDoor", 4]];
 /* A reflection fades away from the water, REFLECT_FADED of it gone at the
  * top of what it reflects (REFLECT_FADED in sea.js). */
 const FADED = 0.7;
+/* In a wireframe, faces are its rim that face the viewer less than this, the cosine of the angle. */
+const RIM = 0.4;
 export const MESH_VERTEX_SHADER = glsl`#version 300 es
 precision highp float;
 ${glslConsts({ COS_VIEW, SIN_VIEW, FADED, TAIL_ROTOR, LEFT_LEG })}
@@ -52,6 +57,7 @@ in vec3 aHub;
 in vec4 aShade;
 in vec3 aKind;
 in vec3 aGlow;
+in vec3 aEdge;
 in vec2 aCell;
 in vec4 aTurn;
 in vec4 aForm;
@@ -64,6 +70,7 @@ flat out vec3 vGlow;
 flat out vec2 vCell;
 out float vFade;
 out vec4 vHangar;
+out vec3 vEdge;
 vec2 turned(vec2 p, float angle) {
   float c = cos(angle);
   float s = sin(angle);
@@ -81,6 +88,7 @@ vec3 seen(vec3 p) {
   return vec3(p.x, p.y * SIN_VIEW + p.z * COS_VIEW, p.z * SIN_VIEW - p.y * COS_VIEW);
 }
 void main() {
+  vEdge = aEdge;
   vec3 p = aPoint;
   vec3 n = aNormal;
   if (aKind.z > LEFT_LEG - 0.5) {
@@ -107,7 +115,8 @@ void main() {
   /* A reflection is as light as what it reflects. */
   vec3 lit = normalize(seen(posed(n / abs(aForm.xyz))));
   vShade = vec4(aShade.x + aShade.y * max(dot(lit, aLight.xyz), 0.0), aShade.zw, aForm.w);
-  vRamp = vec4(aKind.xy, 0.0, 0.0);
+  /* And how squarely it faces the viewer. */
+  vRamp = vec4(aKind.xy, facing.z / length(facing), 0.0);
   vGlow = aGlow;
   vCell = aCell;
   vFade = 1.0 - FADED * clamp(p.z / aLight.w, 0.0, 1.0);
@@ -131,7 +140,7 @@ bool inSight(vec3 p) {
 export const MESH_SHADER = glsl`#version 300 es
 precision highp float;
 precision highp int;
-${glslConsts({ REFLECTION, SHADOW, WINDOWS, DOOR, BACK, WALL_TOP, OPEN_SIDE, OPEN_TOP, OUTER_FAR: OUTER[0], OUTER_NEAR: OUTER[1], INNER_FAR: INNER[0], INNER_NEAR: INNER[1], SHOULDER_FAR: SHOULDERS[0], SHOULDER_NEAR: SHOULDERS[1] }, { RAMP_COUNT: RAMP_COLOURS.length })}
+${glslConsts({ WIRE_EDGE, WIRE_FILL, WIRE_WHITE, RIM, REFLECTION, SHADOW, WINDOWS, DOOR, BACK, WALL_TOP, OPEN_SIDE, OPEN_TOP, OUTER_FAR: OUTER[0], OUTER_NEAR: OUTER[1], INNER_FAR: INNER[0], INNER_NEAR: INNER[1], SHOULDER_FAR: SHOULDERS[0], SHOULDER_NEAR: SHOULDERS[1] }, { RAMP_COUNT: RAMP_COLOURS.length })}
 uniform vec4 uRamps[RAMP_COUNT];
 flat in vec4 vShade;
 flat in vec4 vRamp;
@@ -139,9 +148,13 @@ flat in vec3 vGlow;
 flat in vec2 vCell;
 in float vFade;
 in vec4 vHangar;
+in vec3 vEdge;
+uniform bool uWireframe;
 out vec4 fragColor;
 ${SHOWS_GLSL}
 void main() {
+  /* Pixels from the triangle's edges. */
+  vec3 off = vEdge / max(fwidth(vEdge), vec3(1e-5));
   if (vHangar.w > 0.5 && !inSight(vHangar.xyz)) discard;
   float part = vShade.w;
   /* Clear where only the windows show, but still in front of those behind it. */
@@ -158,5 +171,7 @@ void main() {
   float grain = 0.3 * mod(q.x + q.y, 2.0) + 0.7 * noise - 0.5;
   float level = floor(vShade.x + vShade.y * (q.x + 0.5) / ${glslFloat(27)} + vShade.z * grain);
   vec4 colour = uRamps[int(vRamp.x + clamp(level, 0.0, vRamp.y - 1.0) + 0.5)];
+  /* The rims of what is round are lines too. */
+  if (uWireframe) colour.rgb = min(off.x, min(off.y, off.z)) < 0.7 || vRamp.z < RIM ? colour.rgb * WIRE_EDGE + WIRE_WHITE : colour.rgb * WIRE_FILL;
   fragColor = vec4(colour.rgb, abs(part - REFLECTION) < 0.5 ? vFade : 1.0);
 }`;

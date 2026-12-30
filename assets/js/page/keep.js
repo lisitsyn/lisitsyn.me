@@ -16,7 +16,7 @@
 import { storeInTab, takeFromTab } from "./browser.js";
 const KEY = "newMapWindows";
 
-/* Keep `state`, { manager, minimap, diagnostics } (whether each is open), for the next load. */
+/* Keep `state`, { manager, minimap, diagnostics, advanced } (whether each is open), for the next load. */
 export function keepWindows(state) {
   storeInTab(KEY, JSON.stringify(state));
 }

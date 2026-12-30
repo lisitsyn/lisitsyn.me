@@ -36,7 +36,7 @@ export const WIND_ANGLE = 0.4, WIND_SPEED = 9, METRES_PER_TILE = 25;
  * divides the other, so the two never line up again before the map
  * itself repeats. Each wave's speed is rounded to a whole number of
  * cycles per loop, so the sea's motion loops too. */
-const GRAVITY = 2.75;
+export const GRAVITY = 2.75;
 export const CASCADES = [{ repeats: mapCells(3), n: 256 }, { repeats: mapCells(13), n: 128 }];
 /* Waves shorter than this, in world units, are shared between the cascades. */
 const SHARED_WAVES = 20;

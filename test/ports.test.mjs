@@ -48,7 +48,8 @@ test("but for the docks and the harbours' roads and cottages, the map is as it w
       });
       for (const key of Object.keys(before)) {
         const a = before[key], b = w[key];
-        if (!ArrayBuffer.isView(a)) continue;
+        /* The land (land.js) is not kept by tiles, and follows the rest. */
+        if (!ArrayBuffer.isView(a) || key === "land") continue;
         for (let t = 0; t < a.length; t++) {
           if (a[t] !== b[t]) assert.ok(docks.has(t), `seed ${seed}: ${key}[${t}] changed off the docks`);
         }

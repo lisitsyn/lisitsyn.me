@@ -19,8 +19,9 @@ import { grassWind } from "./grass.js";
 import { HDR_BOOST, HDR_FORMAT, hdrAvailable, hdrCanvas, hdrDevice, hdrWanted, onHdrChange } from "./hdr.js";
 import { ATLAS_RAIL } from "../world/map.js";
 import { rigUniform } from "../world/oilrigs.js";
+import { LAND_FIELDS, LAND_STEPS } from "../world/land.js";
 import { WATER_GLSL, WATER_SETUP } from "./water.js";
-import { MODE_NIGHT, effectsOn, isOn } from "../page/settings.js";
+import { MODE_NIGHT, MODE_WIREFRAME, effectsOn, isOn } from "../page/settings.js";
 import { lightNow, roomsLitNow } from "../page/daylight.js";
 import { GLOW } from "./shaders/common.js";
 import { LIVE_SIZE, MESH_FIELDS, MESH_INSTANCE_FIELDS, MESH_NAMES, RAMPS, meshVertices } from "./meshes.js";
@@ -130,6 +131,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
     gpuProgram(gpu, G.wake, G.wakeVertex, ["rgba16float"], { blend: ADDED, ...vehicleOptions }),
     gpuProgram(gpu, G.glowRows, null, ["rgba8unorm"]),
     gpuProgram(gpu, G.glowColumns, null, ["rgba8unorm"]),
+    gpuProgram(gpu, G.drape, null, ["rgba8unorm", "rgba8unorm", "rgba8unorm"]),
   ]).then((p) => {
     if (p.some((x) => !x)) return null;
     return build(p);
@@ -138,7 +140,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
   function build(p) {
     const sprite = p[0], coastRows = p[1], coastColumns = p[2], grass = p[3], spectrum = p[4], fft = p[5], fftLast = p[6];
     const sea = p[7], composite = p[8], shape = p[9], light = p[10], cloudDraw = p[11], upscale = p[12], vehicle = p[13];
-    const reflect = p[14], ballUp = p[15], ballDown = p[16], aircraft = p[17], smooth = p[18], puff = p[19], mesh = p[20], wake = p[21], glowRows = p[22], glowColumns = p[23];
+    const reflect = p[14], ballUp = p[15], ballDown = p[16], aircraft = p[17], smooth = p[18], puff = p[19], mesh = p[20], wake = p[21], glowRows = p[22], glowColumns = p[23], drape = p[24];
     ballUp.set("uReflected", 0);
     ballDown.set("uReflected", 1);
     const skies = gpuCloudKeys(gpu, mipmaps, shape, light);
@@ -151,6 +153,8 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
     const glow = cityGlow(world), glowTex = gpuTexture(gpu, glow.n, glow.n, "r8unorm", "linear", "repeat");
     device.queue.writeTexture({ texture: glowTex.texture }, glow.data, { bytesPerRow: glow.n }, [glow.n, glow.n]);
     device.queue.writeTexture({ texture: heightTex.texture }, groundTexels(world), { bytesPerRow: n * GROUND_TEXEL }, [n, n]);
+    const landTex = gpuTexture(gpu, n * LAND_STEPS, n * LAND_STEPS, "rgba8unorm", "linear", "repeat");
+    device.queue.writeTexture({ texture: landTex.texture }, world.land, { bytesPerRow: n * LAND_STEPS * LAND_FIELDS }, [n * LAND_STEPS, n * LAND_STEPS]);
     const atlasTextures = atlases.map((image) => {
       const t = gpuTexture(gpu, image.width, image.height, "rgba8unorm", "nearest", "clamp");
       device.queue.copyExternalImageToTexture({ source: image }, { texture: t.texture }, [image.width, image.height]);
@@ -224,7 +228,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
     device.queue.writeBuffer(cornerBuffer, 0, corners.data);
     const live = device.createTexture({ size: [LIVE_SIZE, LIVE_SIZE], format: "rgba8unorm", usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
     const liveView = live.createView(), liveDepth = device.createTexture({ size: [LIVE_SIZE, LIVE_SIZE], format: DEPTH_FORMAT, usage: GPUTextureUsage.RENDER_ATTACHMENT }).createView();
-    mesh.set("uSize", LIVE_SIZE, LIVE_SIZE).set("uRamps", RAMPS);
+    mesh.set("uSize", LIVE_SIZE, LIVE_SIZE).set("uRamps", RAMPS).set("uWireframe", isOn(MODE_WIREFRAME));
     function drawMeshes(encoder, held) {
       const laid = held.laid;
       if (!laid.count) return;
@@ -303,11 +307,18 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
       const w = low.w, h = low.h;
       const g = sized("ground", w, h, "rgba8unorm", "nearest"), trees = sized("trees", w, h, "rgba8unorm", "nearest");
       const order = sized("order", w, h, "rgba8unorm", "nearest");
-      const pass = sprite.begin(encoder, [g.target, trees.target, order.target], [BLACK, CLEAR, CLEAR]);
+      const flat = sized("flat", w, h, "rgba8unorm", "nearest"), flatOrder = sized("flatOrder", w, h, "rgba8unorm", "nearest");
+      const mapAt = low.at(origin);
       sprite.set("uSize", w, h).set("uScale", 1).set("uEffects", effectsOn());
       const textures = { uAtlas_0: atlasTextures[0], uAtlas_1: atlasTextures[1], uAtlas_2: atlasTextures[2], uAtlas_3: atlasTextures[3], uAtlas_4: atlasTextures[4], uAtlas_5: atlasTextures[5], uAtlas_6: atlasTextures[6], uAtlas_7: atlasTextures[7] };
-      layers.forEach((layer) => {
+      /* The ground's sprites, laid on the smooth land, then what stands on them (drawGround() in water.js). */
+      layers.forEach((layer, i) => {
+        if (i === 1) {
+          drape.set("uOrigin", mapAt[0], mapAt[1]).set("uPeriod", period)
+            .draw(encoder, [g.target, trees.target, order.target], [BLACK, CLEAR, CLEAR], { uFlat: flat, uFlatOrder: flatOrder, uHeight: heightTex, uLand: landTex });
+        }
         if (layer[1] <= layer[0]) return;
+        const pass = i ? sprite.begin(encoder, [g.target, trees.target, order.target], null) : sprite.begin(encoder, [flat.target, trees.target, flatOrder.target], [BLACK, CLEAR, CLEAR]);
         copies.forEach((o) => {
           const at = low.at(o);
           sprite.set("uOrigin", at[0], at[1]).set("uDepthBase", o[2] * n);
@@ -315,15 +326,14 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
           pass.setVertexBuffer(0, spriteBuffer, layer[0] * SPRITE_FIELDS * 4);
           pass.draw(6, layer[1] - layer[0]);
         });
+        pass.end();
       });
-      pass.end();
       const rows = sized("rows", w, h, "r8unorm", "nearest"), coast = sized("coast", w, h, "r8unorm", "nearest");
       coastRows.set("uSize", w, h).set("uScale", 1).draw(encoder, [rows.target], [CLEAR], { uGround: g });
       coastColumns.draw(encoder, [coast.target], [CLEAR], { uRows: rows });
       const shaded = sized("shaded", w, h, "rgba8unorm", "nearest");
-      const mapAt = low.at(origin);
       grass.set("uSize", w, h).set("uOrigin", mapAt[0], mapAt[1]).set("uScale", 1).set("uPeriod", period)
-        .draw(encoder, [shaded.target], [BLACK], { uGround: g, uCoast: coast, uHeight: heightTex, uOrder: order });
+        .draw(encoder, [shaded.target], [BLACK], { uGround: g, uCoast: coast, uHeight: heightTex, uLand: landTex, uOrder: order });
     }
 
     /* The glow round the lit windows (GLOW_ROWS_SHADER in shaders/citylights.js). */

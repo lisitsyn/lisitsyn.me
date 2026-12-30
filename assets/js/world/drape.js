@@ -27,10 +27,15 @@ export function tilePoint(slope, px, py) {
   return [fx, fy];
 }
 
-/* How high the ground is at (fx, fy) of a tile of `slope`, in levels: its
- * two faces are hillFace()'s (render/shaders/grass.js). */
+/* How high the ground is at (fx, fy) of a tile of `slope`, in levels. For
+ * every pixel of the crops and the track, so without making an array. */
 function slopeHeight(slope, fx, fy) {
-  const [n, w, e, s] = [SLOPE_N, SLOPE_W, SLOPE_E, SLOPE_S].map((c) => (slope & c ? 1 : 0));
+  return faceHeight(slope & SLOPE_N ? 1 : 0, slope & SLOPE_W ? 1 : 0, slope & SLOPE_E ? 1 : 0, slope & SLOPE_S ? 1 : 0, fx, fy);
+}
+
+/* How high a tile's own faces are at (fx, fy) of it, 0 to 1 each way, its
+ * corners being n, w, e and s high: hillFace()'s (render/shaders/grass.js). */
+export function faceHeight(n, w, e, s, fx, fy) {
   if (n === s && (w !== e || n < w)) return fx > fy ? n + (w - n) * fx + (s - w) * fy : n + (s - e) * fx + (e - n) * fy;
   if (fx + fy < 1) return n + (w - n) * fx + (e - n) * fy;
   return s + (s - e) * (fx - 1) + (s - w) * (fy - 1);

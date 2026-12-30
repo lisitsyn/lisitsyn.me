@@ -14,6 +14,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
+import { SHOW_TOWN_NAMES, isOn } from "../page/settings.js";
 import { signCanvas } from "./money.js";
 import { makeRandom } from "../world/random.js";
 
@@ -50,7 +51,7 @@ townNameMethods.attachTownNames = function () {
 /* The labels in view, as entries like vehicleSprites()', over everything
  * (over: true), and as bright a white as the money text, by night too. */
 townNameMethods.townLabelSprites = function () {
-  if (!this.townLabels) return [];
+  if (!this.townLabels || !isOn(SHOW_TOWN_NAMES)) return [];
   const w = this.world, s = this.scale, W = this.canvas.width, H = this.canvas.height, out = [];
   w.towns.forEach((t, i) => {
     const c = this.townLabels[i], u = (t.y - t.x) * 32, v = (t.x + t.y) * 16 - w.tileHeight(t.x, t.y) * 8;

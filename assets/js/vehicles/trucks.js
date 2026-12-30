@@ -11,7 +11,7 @@
  */
 import { signCanvas } from "../extras/money.js";
 import { beamStrength, vehicleLit } from "../page/daylight.js";
-import { SHOW_ROAD_VEHICLES, isOn } from "../page/settings.js";
+import { FLAG_VEHICLE_LIGHTS, SHOW_ROAD_VEHICLES, isOn } from "../page/settings.js";
 import { MAX_HEADLIGHTS } from "../render/shaders/citylights.js";
 import { directionBySigns } from "../world/map.js";
 import { BUS_THROUGH } from "../world/stops.js";
@@ -647,6 +647,7 @@ truckMethods.truckAt = function (px, py) {
  * null. */
 const HEADLIGHT_FRONT = 5 * ROAD_SIZE, CAR_FRONT = 3.2 * ROAD_SIZE, CYCLIST_LIGHT = 0.45, HEADLIGHT_MARGIN = 70;
 truckMethods.headlightUniforms = function () {
+  if (!isOn(FLAG_VEHICLE_LIGHTS)) return null;
   const beam = beamStrength();
   let lights = [];
   if (this.trucks && isOn(SHOW_ROAD_VEHICLES)) {
@@ -683,7 +684,7 @@ const TAIL_LAMPS = [[-14, 3.1, 3], [-14, -3.1, 3]], TAIL_SIZE = 1.5, TAIL_SEEN =
 const CAR_LAMPS = [[-8.7, 2.3, 2.9], [-8.7, -2.3, 2.9]], CAR_LAMP_SIZE = 1.2;
 const CYCLE_LAMP = [-3, 0, 4.4], CYCLE_LAMP_SIZE = 1;
 truckMethods.tailLights = function () {
-  if (!this.trucks || !isOn(SHOW_ROAD_VEHICLES)) return [];
+  if (!this.trucks || !isOn(SHOW_ROAD_VEHICLES) || !isOn(FLAG_VEHICLE_LIGHTS)) return [];
   const out = [], s = this.scale;
   /* On vehicle or rider k, drawn as `e`, `size` of its model's full size. */
   const add = (k, e, size, lamps, across) => {

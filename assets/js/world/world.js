@@ -18,6 +18,8 @@ import { stopMethods } from "./stops.js";
 import { portMethods } from "./ports.js";
 import { fieldMethods } from "./fields.js";
 import { heliportMethods } from "./heliport.js";
+import { landMethods } from "./land.js";
+import { faceHeight } from "./drape.js";
 import { oilRigMethods } from "./oilrigs.js";
 import { rockMethods } from "./rocks.js";
 import { railMethods } from "./rails.js";
@@ -83,6 +85,7 @@ export class World {
     this.generateOilRigs();
     this.generateHeliport();
     this.generateFields();
+    this.generateLand();
   }
 
   isInner(x, y) {
@@ -297,7 +300,8 @@ export class World {
     return [ATLAS_TERRAIN, col * CELL_W, sp[0] * CELL_H, CELL_W, SPRITE_H[col], u - 31, v + SPRITE_Y[col]];
   }
 
-  /* Ground height in world units under a world position, like GetSlopePixelZ().
+  /* Ground height in world units under a world position, like GetSlopePixelZ(),
+   * on open ground that of the smooth land over it (land.js).
    * The map wraps around (see Viewport.prototype.period()), so positions
    * off it are on one of its copies. */
   pixelZ(wx, wy) {
@@ -307,9 +311,10 @@ export class World {
     const fx = gx - tx, fy = gy - ty;
     const hn = this.tileHeight(tx, ty), hw = this.tileHeight(tx + 1, ty);
     const he = this.tileHeight(tx, ty + 1), hs = this.tileHeight(tx + 1, ty + 1);
+    if (this.land && this.isOpen(tx, ty)) return faceHeight(hn, hw, he, hs, fx, fy) * 8 + this.landLift(tx, ty, fx, fy);
     const h = hn * (1 - fx) * (1 - fy) + hw * fx * (1 - fy) + he * (1 - fx) * fy + hs * fx * fy;
     return h * 8;
   }
 }
 
-Object.assign(World.prototype, fieldMethods, treeMethods, townMethods, airportMethods, factoryMethods, powerMethods, refineryMethods, stopMethods, railMethods, trackMethods, rollWorldMethods, portMethods, oilRigMethods, heliportMethods, rockMethods);
+Object.assign(World.prototype, fieldMethods, treeMethods, townMethods, airportMethods, factoryMethods, powerMethods, refineryMethods, stopMethods, railMethods, trackMethods, rollWorldMethods, portMethods, oilRigMethods, heliportMethods, rockMethods, landMethods);

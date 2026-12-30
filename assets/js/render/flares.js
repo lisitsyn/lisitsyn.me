@@ -17,6 +17,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
+import { SHOW_FLAMES, isOn } from "../page/settings.js";
 import { clock } from "../page/browser.js";
 import { FLAME_FOOT, FLAME_LENGTH, FLAME_MARK, PUFF_FIELDS } from "./shaders/smoke.js";
 import { ATLAS_FACTORY } from "../world/map.js";
@@ -51,6 +52,7 @@ export function flamePuff(f, seconds, wind, px, py, s, data, n) {
 
 /* The flames in view, as [flame, x, y], the canvas pixel its foot is on. */
 flareMethods.flamesInView = function () {
+  if (!isOn(SHOW_FLAMES)) return [];
   if (!this.flares) this.flares = flares(this.world);
   const s = this.scale, reach = 2 * FLAME_REACH * s;
   return this.flares.map((f) => {
@@ -117,7 +119,7 @@ export function flares(world) {
 
 /* Without a GPU, the flames in view, as lampSprites() has the lamps (citylights.js). */
 flareMethods.flareSprites = function () {
-  if (this.water) return [];
+  if (this.water || !isOn(SHOW_FLAMES)) return [];
   if (!this.flares) this.flares = flares(this.world);
   if (!this.flares.length) return [];
   if (!this.flameSheet) this.flameSheet = flameSheet(this.atlases[ATLAS_FACTORY]);

@@ -11,6 +11,8 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
+import { facing } from "./model.js";
+import { MODE_WIREFRAME, isOn } from "../page/settings.js";
 import { program } from "./gl.js";
 import { MODELS } from "../vehicles/poses.js";
 import { MESH_ATTRIBUTES, MESH_INSTANCE_ATTRIBUTES, MESH_SHADER, MESH_VERTEX_SHADER, RAMP_COLOURS, rampStart } from "./shaders/meshes.js";
@@ -26,19 +28,47 @@ export const MESH_NAMES = MESH_ATTRIBUTES.concat(MESH_INSTANCE_ATTRIBUTES).map((
 /* The ramps' colours, for uRamps. */
 export const RAMPS = new Float32Array(RAMP_COLOURS.flatMap((c) => [c[0] / 255, c[1] / 255, c[2] / 255, 1]));
 
+/* The sides of a model's faces that a wireframe draws, as a function (face,
+ * i) telling whether that from its corner i to the next is: where the surface
+ * ends, or turns by more than CREASE. The faces are but a pixel or two wide,
+ * so the lines between those nearly level with each other would fill them,
+ * and of two faces the one that looks up more has the line. */
+const CREASE = Math.cos(28 * Math.PI / 180), LEVEL = 0.1;
+export function edgesOf(faces) {
+  const sides = new Map(), normals = new Map(), name = (p) => p.map((v) => Math.round(v * 100)).join();
+  const sideOf = (face, i) => [name(face.points[i]), name(face.points[(i + 1) % face.points.length])].sort().join(";");
+  faces.forEach((face) => {
+    const n = facing(face.points[0], face.points[1], face.points[2]), size = Math.hypot(...n);
+    normals.set(face, n.map((v) => v / size));
+    face.points.forEach((_, i) => { sides.set(sideOf(face, i), [...(sides.get(sideOf(face, i)) || []), face]); });
+  });
+  return (face, i) => {
+    const n = normals.get(face), others = sides.get(sideOf(face, i)).filter((f) => f !== face).map((f) => normals.get(f));
+    return others.every((m) => m[0] * n[0] + m[1] * n[1] + m[2] * n[2] < CREASE && n[2] > m[2] - LEVEL);
+  };
+}
+
+/* aEdge of the corners of triangle (0, i - 1, i) of `face`'s fan: 0 along a
+ * side that is drawn, and from it up to 1 at the corner across from it; 1 all
+ * over for the others. */
+export function edgeCorners(face, i, drawn) {
+  const last = face.points.length - 1, sides = [drawn(face, i - 1), i === last && drawn(face, last), i === 2 && drawn(face, 0)];
+  return [0, 1, 2].map((corner) => sides.map((side, k) => side && k !== corner ? 0 : 1));
+}
+
 /* Every model's triangles, MESH_FIELDS floats a corner (MESH_ATTRIBUTES),
  * and per model its [first corner, how many]. */
 export function meshVertices() {
   const data = [], ranges = [];
   MODELS.forEach((model) => {
-    const first = data.length / MESH_FIELDS;
+    const first = data.length / MESH_FIELDS, drawn = edgesOf(model.faces);
     model.faces.forEach((face) => {
-      const [a, b, c] = face.points, u = b.map((v, i) => v - a[i]), v = c.map((w, i) => w - a[i]);
-      const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], size = Math.hypot(...n);
+      const a = face.points[0], n = facing(a, face.points[1], face.points[2]), size = Math.hypot(...n);
       const [ramp, ...numbers] = face.shade, glow = (face.glow || [0, 0, 0]).map((w) => w / 255);
       for (let i = 2; i < face.points.length; i++) {
-        for (const p of [a, face.points[i - 1], face.points[i]]) {
-          data.push(...p, ...n.map((w) => w / size), ...face.hub, ...numbers, rampStart(ramp), ramp.length, face.spin, ...glow);
+        const edge = edgeCorners(face, i, drawn);
+        for (const [k, p] of [a, face.points[i - 1], face.points[i]].entries()) {
+          data.push(...p, ...n.map((w) => w / size), ...face.hub, ...numbers, rampStart(ramp), ramp.length, face.spin, ...glow, ...edge[k]);
         }
       }
     });
@@ -106,6 +136,7 @@ export function glMeshes(gl) {
   gl.useProgram(mesh);
   gl.uniform2f(mesh.u.uSize, LIVE_SIZE, LIVE_SIZE);
   gl.uniform4fv(mesh.u.uRamps, RAMPS);
+  gl.uniform1i(mesh.u.uWireframe, isOn(MODE_WIREFRAME) ? 1 : 0);
   gl.bindVertexArray(array);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);

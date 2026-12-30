@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { WATER_SETUP } from "../assets/js/render/water.js";
-import { DEPTH_TILES } from "../assets/js/render/shaders/sea.js";
+import { DEPTH_TILES } from "../assets/js/render/swell.js";
 import { worldOf } from "./helpers.mjs";
 
 /* depthField() by searching outwards from each sea tile, nearest first. */

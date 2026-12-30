@@ -20,9 +20,20 @@ const isLeaf = names.map((name) => name.startsWith("Leaf"));
 /* With leaves on less of it than this, a crown is seen through: no shade in it. */
 const SHADY = 0.55;
 
-/* The faces of a round part of a crown, as Tree.round() in models/build_trees.py. */
-const SIDES = 10, ROUND = Array.from({ length: SIDES }, (_, i) => [Math.cos(2 * Math.PI * i / SIDES), Math.sin(2 * Math.PI * i / SIDES)]);
-function roundFaces([material, x, y, ...profile]) {
+/* The faces of a round part of a crown, as Tree.round() in
+ * models/build_trees.py but simpler: of SIDES sides, WIDER so that it is as
+ * big as with ten, and a clump, of CLUMP rings there, without the middle one,
+ * those beside it as wide as halfway to it. */
+const SIDES = 7, WIDER = 1.035, CLUMP = 5, ROUND = Array.from({ length: SIDES }, (_, i) => [WIDER * Math.cos(2 * Math.PI * i / SIDES), WIDER * Math.sin(2 * Math.PI * i / SIDES)]);
+function simpler(profile) {
+  if (profile.length !== 2 * CLUMP) return profile;
+  const [z0, r0, z1, r1, , r2, z3, r3, z4, r4] = profile;
+  return [z0, r0, z1, (r1 + r2) / 2, z3, (r3 + r2) / 2, z4, r4];
+}
+/* What is round is one smooth surface over the wider turns between so few sides. */
+const TREE_SMOOTH = 80 * Math.PI / 180;
+function roundFaces([material, x, y, ...drawn]) {
+  const profile = simpler(drawn);
   const rings = Array.from({ length: profile.length / 2 }, (_, k) => ROUND.map(([c, s]) => [x + profile[k * 2 + 1] * c, y + profile[k * 2 + 1] * s, profile[k * 2]]));
   const sides = rings.slice(1).flatMap((top, k) => ROUND.map((_, i) => {
     const j = (i + 1) % SIDES;
@@ -52,7 +63,7 @@ export const TREE_ROWS = Object.keys(trees).map(Number);
 export const typeOf = (kind, stage) => TREE_ROWS.indexOf(kind) * TREE_STAGES + stage;
 const ofEach = (make) => TREE_ROWS.flatMap((kind) => Array.from({ length: TREE_STAGES }, (_, stage) => make(kind, stage)));
 const leafy = names.map((_, k) => k).filter((k) => isLeaf[k]);
-export const TREES = { ...TREE_MODELS, middle: 26, smooth: leafy, models: ofEach(treeFaces), leaves: ofEach(treeLeaves) };
+export const TREES = { ...TREE_MODELS, middle: 26, smooth: leafy, smoothAngle: TREE_SMOOTH, models: ofEach(treeFaces), leaves: ofEach(treeLeaves) };
 export const TREE_NAMES = ofEach((kind, stage) => `${stage < GROWN ? "Young " : stage === DEAD ? "Dead " : ""}${trees[kind].name}`);
 
 /* The picture of a tree, turned `turn` of TREE_TURNS. Its foot is a little

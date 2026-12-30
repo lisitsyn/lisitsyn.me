@@ -17,6 +17,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
+import { attachAdvanced, sameMapQuery } from "./page/advanced.js";
 import { startAnalytics } from "./page/analytics.js";
 import { attachDiagnostics } from "./page/diagnostics.js";
 import { attachNews } from "./page/news.js";
@@ -32,13 +33,14 @@ import { CAT_MOVE_INTERVAL, FIRST_CAT_MOVE_DELAY } from "./vehicles/helicopter.j
 import { FIRST_FLIGHT_DELAY, FLIGHT_INTERVAL, randomBetween } from "./vehicles/aircraft.js";
 import { attachHdrOption } from "./render/hdr.js";
 import { attachHdrPortrait } from "./render/portrait.js";
-import { attachSettings, onEffectsChange } from "./page/settings.js";
+import { DRAW_GPU, MODE_WIREFRAME, attachSettings, isOn, onEffectsChange } from "./page/settings.js";
 import { attachMinimap } from "./page/minimap.js";
 import { followTheSun } from "./page/daylight.js";
 import { attachClock } from "./page/clock.js";
 import { DragTrail, startGlide, wheelPan } from "./page/glide.js";
 import { PROFILE_GPU } from "./render/profile.js";
 import { MONEY_INTERVAL, TEXT_FONT } from "./extras/money.js";
+import { groundAt, tileOf } from "./page/report.js";
 import { PauseControl } from "./page/pause.js";
 import { ROLL_URL, rollAtlas } from "./extras/swissroll.js";
 import { HELICOPTER, facingOf, turnOf } from "./vehicles/poses.js";
@@ -50,6 +52,7 @@ import { withHeliportModel } from "./render/heliport.js";
 import { withHouseModels } from "./render/houses.js";
 import { withPosts } from "./render/posts.js";
 import { withFences } from "./render/fences.js";
+import { setWireframe } from "./render/model.js";
 import { withRocks } from "./render/rocks.js";
 import { withSignalModels } from "./render/signals.js";
 import { withStationModels, withStopModels } from "./render/stations.js";
@@ -79,6 +82,8 @@ const POWER_URL = "/assets/images/opengfx/power.png";
 const REFINERY_URL = "/assets/images/opengfx/refinery.png";
 /* Drawn from a photo by tools/build_cat_sprite.py. */
 
+setWireframe(isOn(MODE_WIREFRAME));
+
 function randomSeed() {
   return (Math.random() * 4294967296) >>> 0;
 }
@@ -89,14 +94,18 @@ function seedFromUrl() {
   return randomSeed();
 }
 
+/* For the next load, the windows as they are, not as on a first visit (keep.js). */
+function keepOpenWindows() {
+  const isOpen = (id) => document.getElementById(id)?.hidden === false;
+  keepWindows({ manager: isOpen("holster"), minimap: isOpen("minimap"), diagnostics: isOpen("diagnostics"), advanced: isOpen("advanced") });
+}
+
 /* The toolbar's map button opens the page on a new random seed, so every
  * map has its own link and Back returns to the one before. */
 function attachNewMap(button) {
   if (!button) return;
   button.addEventListener("click", () => {
-    /* The windows as they are, not as on a first visit (keep.js). */
-    const isOpen = (id) => document.getElementById(id)?.hidden === false;
-    keepWindows({ manager: isOpen("holster"), minimap: isOpen("minimap"), diagnostics: isOpen("diagnostics") });
+    keepOpenWindows();
     const params = new URLSearchParams(pageQuery());
     params.set("seed", String(randomSeed()));
     /* A place on the old map is nowhere in particular on the new one. */
@@ -282,7 +291,15 @@ async function start() {
   preventZoom();
   attachNewMap(document.getElementById("new-map-button"));
   attachHdrOption(document.getElementById("settings-menu"));
-  attachSettings(document.getElementById("settings-menu"));
+  /* Begun by the script at the top of index.html, which picked the seed. */
+  const early = window.earlyWorld || { seed: seedFromUrl(), made: null };
+  let shown = null;
+  function loadAgain() {
+    keepOpenWindows();
+    goTo(sameMapQuery(pageQuery(), early.seed, shown && tileOf(groundAt(shown, shown.canvas.width / 2, shown.canvas.height / 2))));
+  }
+  const menu = document.getElementById("settings-menu");
+  attachSettings(menu, attachAdvanced(document.getElementById("advanced"), menu, loadAgain, !!kept?.advanced));
   followTheSun();
   const canvas = document.getElementById("terrain");
   if (!canvas || !canvas.getContext) return;
@@ -290,15 +307,13 @@ async function start() {
   const images = Promise.all([
     loadImage(ATLAS_URL), loadImage(TOWN_URL), loadImage(RAIL_URL), loadImage(AIRPORT_URL), loadImage(FACTORY_URL), loadImage(STOPS_URL), loadImage(POWER_URL), loadImage(REFINERY_URL), loadImage(FIELDS_URL),
   ]);
-  /* Begun by the script at the top of index.html, which picked the seed. */
-  const early = window.earlyWorld || { seed: seedFromUrl(), made: null };
   const diagnostics = attachDiagnostics(document.getElementById("diagnostics"), document.getElementById("diagnostics-button"), !!kept?.diagnostics);
   diagnostics.know({ seed: early.seed });
   Promise.all([images, earlyWorld(early.made, early.seed, TOWN_DATA, images)]).then(async ([loaded, { world, software }]) => {
     /* The power stations' and the oil refineries' sprites go below the factories' (power.js). */
     const [power, refineries, fields] = loaded.splice(-3);
     loaded[0] = withFences(withRocks(withFields(loaded[0], fields)));
-    loaded.splice(1, 0, await treeCanvas(early.trees));
+    loaded.splice(1, 0, await treeCanvas(isOn(MODE_WIREFRAME) ? null : early.trees));
     loaded[2] = withHouseModels(loaded[2]);
     loaded[3] = withPosts(withSignalModels(withStationModels(withTrack(loaded[3], loaded[0], world))), loaded[2]);
     loaded[4] = withHeliportModel(withAirportModels(loaded[4]));
@@ -308,13 +323,14 @@ async function start() {
     loaded.splice(5, 0, rollAtlas());
     const view = new Viewport(canvas, world, loaded, pause);
     view.onShown = loadTag;
+    shown = view;
     view.resize();
     /* ?at=X,Y centres the view on tile X, Y (as tools/check_hdr.py --at). */
     const at = /[?&]at=(\d+),(\d+)/.exec(pageQuery());
     if (at) view.centreOn([+at[1], +at[2]]);
     /* Without a GPU the map is drawn as it is with reduced motion, but
-     * moving; ?gpu=0 shows it so anywhere. */
-    const noGpu = software || /[?&]gpu=0(&|$)/.test(pageQuery());
+     * moving; ?gpu=0 or the advanced window (DRAW_GPU) shows it so anywhere. */
+    const noGpu = software || !isOn(DRAW_GPU);
     if (!prefersReducedMotion() && !noGpu) {
       view.attachWater(loaded[0]);
       /* ?profile=1 or sync times the WebGL renderer only, ?profile=frames

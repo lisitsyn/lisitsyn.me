@@ -25,7 +25,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { clock } from "../page/browser.js";
-import { MODE_NIGHT, isOn } from "../page/settings.js";
+import { FLAG_LAMPS, MODE_NIGHT, isOn } from "../page/settings.js";
 import { NAV_GREEN, blinkOn, lampSprite, lightSprite } from "../vehicles/lights.js";
 import { ATLAS_FACTORY } from "../world/map.js";
 import { AIRPORT_BUILDINGS } from "../world/airport.js";
@@ -430,7 +430,7 @@ cityLightMethods.lampSprites = function () {
     if (at) out.push({ e: lampSprite(at[0], at[1], s, colour), lit: true, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: p[0] + p[1] + ON_POST });
   });
   if (!night) return out;
-  this.lamps.forEach((l) => {
+  if (isOn(FLAG_LAMPS)) this.lamps.forEach((l) => {
     const p = this.nearCamera(l.x, l.y);
     light(p[0], p[1], l.z, LAMP_COLOURS);
   });

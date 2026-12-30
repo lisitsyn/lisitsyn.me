@@ -14,6 +14,14 @@
  */
 import { leafShader } from "./leaves.js";
 
+/* Whether the models are drawn as the edges of their faces, dark between
+ * them, without leaves: with the advanced window's wireframe (MODE_WIREFRAME in page/settings.js,
+ * which the workers that draw them have none of). The edges are EDGE pixels
+ * wide in their faces; the shades are those of shaders/wire.js. */
+let wireframe = false;
+export function setWireframe(on) { wireframe = on; }
+const EDGE = 0.6, WIRE_FILL = 0.28, WIRE_EDGE = 0.65, WIRE_WHITE = 89;
+
 /* A number from 0 to 1 for pixel (x, y), always the same one. */
 function noise(x, y) {
   let h = Math.imul(x, 374761393) + Math.imul(y, 668265263);
@@ -40,7 +48,7 @@ export function modelRadius(set, type) {
  * (leaves.js) draws the faces of the materials that has, by type. */
 export function drawModel(out, set, type, turn, tilt, zoom, cx = out.width / 2, cy = out.height / 2) {
   const ct = Math.cos(turn), st = Math.sin(turn), ce = Math.cos(tilt), se = Math.sin(tilt);
-  const paint = painter(out, set.light, cx, cy, zoom), faces = set.models[type], rounded = set.smooth && cornerNormals(faces, set.smooth);
+  const paint = painter(out, set.light, cx, cy, zoom), faces = set.models[type], rounded = set.smooth && cornerNormals(faces, set.smooth, set.smoothAngle);
   const seen = (dx, dy, z) => {
     const x = dx * ct - dy * st, y = dx * st + dy * ct;
     return [x, y * se + z * ce, z * se - y * ce];
@@ -59,10 +67,10 @@ export function drawModel(out, set, type, turn, tilt, zoom, cx = out.width / 2, 
 
 /* Per face of `faces`, the way the surface looks at each of its corners, or
  * null for a flat one: those of the materials `smooth` (set.smooth) are one
- * round surface where they meet at less than SMOOTH_ANGLE, so their light
+ * round surface where they meet at less than `angle` (set.smoothAngle), so their light
  * runs on from side to side. Kept, as the window draws a model over and over. */
 const SMOOTH_ANGLE = 40 * Math.PI / 180, roundings = new WeakMap();
-function cornerNormals(faces, smooth) {
+function cornerNormals(faces, smooth, angle = SMOOTH_ANGLE) {
   if (roundings.has(faces)) return roundings.get(faces);
   const meeting = new Map(), cornersOf = (face) => Array.from({ length: (face.length - 1) / 3 }, (_, i) => face.slice(1 + i * 3, 4 + i * 3));
   const normals = faces.map((face) => {
@@ -76,7 +84,7 @@ function cornerNormals(faces, smooth) {
     const n = normals[k];
     if (!n) return null;
     const corners = cornersOf(face).map((q) => {
-      const sum = meeting.get(q.join()).filter((m) => alike(m, n) > Math.cos(SMOOTH_ANGLE)).reduce((a, b) => a.map((v, i) => v + b[i]));
+      const sum = meeting.get(q.join()).filter((m) => alike(m, n) > Math.cos(angle)).reduce((a, b) => a.map((v, i) => v + b[i]));
       return sum.map((v) => v / Math.hypot(...sum));
     });
     return corners.some((c) => alike(c, n) < 0.9999) ? corners : null;
@@ -86,7 +94,7 @@ function cornerNormals(faces, smooth) {
 }
 
 /* The way a face with the corners a, b, c, anticlockwise, looks; not of length 1. */
-function facing(a, b, c) {
+export function facing(a, b, c) {
   const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
   return [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
 }
@@ -106,6 +114,7 @@ export const NOTHING = [];
 export function painter(out, light, cx, cy, zoom, shows = null) {
   const { width, height, data } = out, near = new Float32Array(width * height).fill(-Infinity), bright = Math.hypot(...light);
   return (p, material, flat = null, normals = null, leafAt = null) => {
+    if (wireframe) leafAt = null;
     if (leafAt && facing(p[0], p[1], p[2])[2] < 0) {
       p = [...p].reverse();
       normals = normals && [...normals].reverse().map((n) => n.map((v) => -v));
@@ -137,6 +146,9 @@ export function painter(out, light, cx, cy, zoom, shows = null) {
         data[at * 4 + 1] = colour[1];
         data[at * 4 + 2] = colour[2];
         data[at * 4 + 3] = colour === NOTHING ? 0 : 255;
+        if (!wireframe || colour === NOTHING) continue;
+        const edge = fromEdge(xs, ys, x + 0.5, y + 0.5) < EDGE;
+        for (let i = 0; i < 3; i++) data[at * 4 + i] = edge ? colour[i] * WIRE_EDGE + WIRE_WHITE : colour[i] * WIRE_FILL;
       }
     }
   };
@@ -155,6 +167,16 @@ function between(p, normals, x, y) {
     if (s >= 0 || i === p.length - 2) break;
   }
   return normals[0].map((v, k) => v * (1 - s - t) + normals[i][k] * s + normals[i + 1][k] * t);
+}
+
+/* How far (x, y), in the convex polygon of corners (xs, ys), is from the nearest of its sides. */
+function fromEdge(xs, ys, x, y) {
+  let least = Infinity;
+  for (let i = 0, j = xs.length - 1; i < xs.length; j = i++) {
+    const dx = xs[i] - xs[j], dy = ys[i] - ys[j], long = Math.hypot(dx, dy);
+    if (long) least = Math.min(least, Math.abs(dx * (y - ys[j]) - dy * (x - xs[j])) / long);
+  }
+  return least;
 }
 
 /* Whether (x, y) is in the convex polygon of corners (xs, ys), which run

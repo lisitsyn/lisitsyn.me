@@ -70,8 +70,13 @@ test("a gull hanging faces the wind and stays put but for slipping across it, wh
     }
     assert.ok(across > 8 && across < 30, `${across} across the wind`);
     assert.ok(along < 16, `${along} along it`);
-    for (let i = 0; i < 60 * 8; i++) view.updateSeagulls(1 / 60);
-    assert.equal(k.way, 1);
+    /* It may hang again after, so not at the end of the time, but in it. */
+    let most = 0;
+    for (let i = 0; i < 60 * 8; i++) {
+      view.updateSeagulls(1 / 60);
+      most = Math.max(most, k.way);
+    }
+    assert.equal(most, 1);
   }
 });
 

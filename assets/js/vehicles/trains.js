@@ -13,7 +13,7 @@
 import { ATLAS_RAIL, directionBySigns } from "../world/map.js";
 import { PLATFORM_LENGTH, TRACK_LEFT, TRACK_LOWER, TRACK_RIGHT, TRACK_UPPER, TRACK_X, TRACK_Y } from "../world/rails.js";
 import { CURVE_STEPS } from "../world/track.js";
-import { SHOW_TRAINS, isOn } from "../page/settings.js";
+import { FLAG_VEHICLE_LIGHTS, SHOW_TRAINS, isOn } from "../page/settings.js";
 import { vehicleLit } from "../page/daylight.js";
 import { lightSprite } from "./lights.js";
 import { WINDOWS, partOf, poseOf, poseSprite, seat, steepness, turnOf } from "./poses.js";
@@ -308,7 +308,7 @@ function carEnd(k, side) {
  * vehicleSprites()' in viewport.js, lit (as bright as HDR goes, behind
  * what is nearer the viewer). */
 trainMethods.trainLights = function () {
-  if (!this.trains || !isOn(SHOW_TRAINS)) return [];
+  if (!this.trains || !isOn(SHOW_TRAINS) || !isOn(FLAG_VEHICLE_LIGHTS)) return [];
   const out = [], s = this.scale, o = this.origin(), w = this.world, W = this.canvas.width, H = this.canvas.height;
   this.trains.forEach((train, i) => {
     if (!vehicleLit(i)) return;

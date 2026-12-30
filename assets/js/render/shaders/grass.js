@@ -10,6 +10,7 @@
  */
 import { EFFECT_GRASS, EFFECT_HILLS } from "../../page/settings.js";
 import { mapCells } from "../../world/map.js";
+import { LAND_LEVEL, LAND_LIFT, LAND_SLOPE } from "../../world/land.js";
 import { MAX_PUSHES, PUSH_LIFE } from "./clouds.js";
 import { glsl, glslConsts, glslFloat } from "./source.js";
 
@@ -57,8 +58,8 @@ function vec3(c) { return `vec3(${c.map((v) => glslFloat(v / 255)).join(", ")})`
 
 /* GLSL for the grass shader: isGrass(c) for a ground colour c (0 to 1),
  * grassColour(c) for the OpenGFX colour of grass c, and grass(base, at,
- * period) for that grass with its surface at the sprite pixel `at` from
- * the map origin. */
+ * w, period) for that grass with its surface at the sprite pixel `at`
+ * from the map origin, over world point w. */
 export const GRASS_GLSL = glsl`${glslConsts({ BEND_CELLS, BLADE_BEND, BLADE_PX, MARK_B, MARK_R, PATCH_CELLS, PLAIN, PLAIN_CONTRAST, TUFT_CELLS }, { EFFECT_GRASS })}
 const vec3 GRASS[${GRASS_COLOURS.length}] = vec3[](${GRASS_COLOURS.map(vec3).join(", ")});
 const vec3 PLAIN_MIX[${PLAIN_MIX.length}] = vec3[](${PLAIN_MIX.map(vec3).join(", ")});
@@ -118,10 +119,9 @@ vec3 plainGrass(vec2 at, float period) {
   int i = int(grassRandom(grassKey(at, period), 5u) * ${glslFloat(PLAIN_MIX.length)});
   return mix(${vec3(PLAIN_MEAN)}, PLAIN_MIX[i], PLAIN_CONTRAST);
 }
-vec3 grass(vec3 base, vec2 at, float period) {
+vec3 grass(vec3 base, vec2 at, vec2 w, float period) {
   if (!effect(EFFECT_GRASS)) return base;
-  /* The world point under the sprite pixel at height 0, in periods. */
-  vec2 p = vec2(at.y - at.x / 2.0, at.y + at.x / 2.0) / (2.0 * period);
+  vec2 p = w / period;
   /* Lush, darker patches and dry, yellower ones. */
   float dryness = 0.6 * grassNoise(p * PATCH_CELLS.x, PATCH_CELLS.x)
                 + 0.4 * grassNoise(p * PATCH_CELLS.y, PATCH_CELLS.y);
@@ -152,18 +152,18 @@ vec3 grass(vec3 base, vec2 at, float period) {
  * the sun yellow and those away from it blue, so a grass pixel is first
  * brought back to flat grass, each channel by its face's mean over flat
  * grass's; then lit, keeping its hue, by the brightness from the table
- * for the gradient of the corner heights smoothed over HILL_REACH world
- * units on each side, so the light turns gently over the hills.
- * Smoothing flattens the hills, so that light is HILL_CONTRAST times as
- * far from flat ground's, in ratio; and HILL_TINT of the sprites' tint
- * for that gradient comes back, in ratio too. */
+ * for the gradient of the smooth land there (generateLand() in
+ * world/land.js), so the light turns gently over the hills and shows
+ * every rise and dip. Smoothing flattens the hills, so that light is
+ * HILL_CONTRAST times as far from flat ground's, in ratio; and HILL_TINT
+ * of the sprites' tint for that gradient comes back, in ratio too. */
 const HILL_RGB = [
   [[62.6, 103.6, 18.9], [32.6, 72.8, 14.6], [25.0, 68.4, 10.4]],
   [[68.5, 107.9, 18.6], [48.9, 86.2, 23.5], [30.0, 70.3, 13.8]],
   [[91.5, 119.8, 38.0], [85.4, 114.2, 34.9], [35.5, 80.3, 15.4]],
 ];
 const HILL_SHADE = [[82.0, 54.3, 49.0], [86.3, 68.1, 52.0], [102.3, 96.8, 59.7]];
-const HILL_REACH = 12, HILL_CONTRAST = 1.6, HILL_TINT = 0.35;
+const HILL_CONTRAST = 1.6, HILL_TINT = 0.35;
 /* Where a tile is halved along the north-south diagonal, a vertical fold
  * in its sprite, OpenGFX blends the two faces over a few pixel columns:
  * the column left of the fold is about a quarter of the way from the west
@@ -172,26 +172,15 @@ const HILL_REACH = 12, HILL_CONTRAST = 1.6, HILL_TINT = 0.35;
  * FOLD_BLEND sprite pixels, or that column stands out as a line. */
 const FOLD_BLEND = 3;
 
-/* GLSL for the grass shader, given uHeight (each tile corner's height in
- * levels), uPeriod and EFFECTS_GLSL: hillTone(at, sprite), what each
- * channel of level grass at point `at` from the map origin, in sprite
- * pixels, is multiplied by to light it smoothly; divided by `sprite`, what
- * its sprite's is. Pass a pixel's centre: its corner lies on the
- * edge between two faces for the pixels along tile edges and folds, and the wrong
- * face's colour there shows as a line. */
-export const HILL_GLSL = glsl`${glslConsts({ FOLD_BLEND, HILL_CONTRAST, HILL_REACH, HILL_TINT }, { EFFECT_HILLS })}
-float hillShade(vec2 g) {
-  vec2 a = clamp(g * 2.0 + 1.0, 0.0, 2.0), i = min(floor(a), 1.0), f = a - i;
-  float s[9] = float[](${HILL_SHADE.flat().map(glslFloat).join(", ")});
-  int k = int(i.x) * 3 + int(i.y);
-  return mix(mix(s[k], s[k + 1], f.y), mix(s[k + 3], s[k + 4], f.y), f.x);
-}
-vec3 hillColour(vec2 g) {
-  vec3 s[9] = vec3[](${HILL_RGB.flat().map((c) => `vec3(${c.map(glslFloat).join(", ")})`).join(", ")});
-  vec2 a = clamp(g * 2.0 + 1.0, 0.0, 2.0), i = min(floor(a), 1.0), f = a - i;
-  int k = int(i.x) * 3 + int(i.y);
-  return mix(mix(s[k], s[k + 1], f.y), mix(s[k + 3], s[k + 4], f.y), f.x);
-}
+/* GLSL after a uPeriod uniform: the smooth land (world/land.js) over the
+ * tiles' faces, for the shaders that draw the ground, given uHeight (each
+ * tile corner's height in levels) and uLand (its points). landLift(w) is
+ * how far it is above the face at world point w, landSlope(w) its
+ * gradient there, and landPoint(at) the point of it, [x, y, z], under
+ * point `at` from the map origin, in sprite pixels. */
+export const LAND_GLSL = glsl`${glslConsts({ LAND_LEVEL, LAND_LIFT, LAND_SLOPE })}
+uniform sampler2D uHeight;
+uniform sampler2D uLand;
 float hillCorner(vec2 c) {
   float n = uPeriod / 16.0;
   return floor(texelFetch(uHeight, ivec2(mod(c, n)), 0).r * 255.0 + 0.5) * 8.0;
@@ -217,6 +206,41 @@ vec3 hillFace(vec2 w) {
   }
   return vec3(z, g / 16.0);
 }
+vec3 landAt(vec2 w) { return texture(uLand, w / uPeriod + 0.5 / vec2(textureSize(uLand, 0))).rgb * 255.0 - LAND_LEVEL; }
+float landLift(vec2 w) { return landAt(w).r / LAND_LIFT; }
+vec2 landSlope(vec2 w) { return landAt(w).gb / LAND_SLOPE; }
+/* Along the line of sight (screen v = x + y - z, u = 2 (y - x)) from where
+ * it meets height 0 until it meets the land: the land rises less than a
+ * unit a unit, so each step brings it closer. */
+vec3 landPoint(vec2 at) {
+  vec3 p = vec3(vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5, 0.0);
+  for (int i = 0; i < 8; i++) {
+    p.z = hillFace(p.xy).x + landLift(p.xy);
+    p.xy = vec2(at.y + p.z - at.x * 0.5, at.y + p.z + at.x * 0.5) * 0.5;
+  }
+  return p;
+}
+`;
+
+/* GLSL for the grass shader, after LAND_GLSL and EFFECTS_GLSL:
+ * hillTone(w, sprite), what each channel of level grass at world point w
+ * is multiplied by to light it smoothly; divided by `sprite`, what
+ * its sprite's is. Look at pixels' centres: a pixel's corner lies on the
+ * edge between two faces along tile edges and folds, and the wrong
+ * face's colour there shows as a line. */
+export const HILL_GLSL = glsl`${glslConsts({ FOLD_BLEND, HILL_CONTRAST, HILL_TINT }, { EFFECT_HILLS })}
+float hillShade(vec2 g) {
+  vec2 a = clamp(g * 2.0 + 1.0, 0.0, 2.0), i = min(floor(a), 1.0), f = a - i;
+  float s[9] = float[](${HILL_SHADE.flat().map(glslFloat).join(", ")});
+  int k = int(i.x) * 3 + int(i.y);
+  return mix(mix(s[k], s[k + 1], f.y), mix(s[k + 3], s[k + 4], f.y), f.x);
+}
+vec3 hillColour(vec2 g) {
+  vec3 s[9] = vec3[](${HILL_RGB.flat().map((c) => `vec3(${c.map(glslFloat).join(", ")})`).join(", ")});
+  vec2 a = clamp(g * 2.0 + 1.0, 0.0, 2.0), i = min(floor(a), 1.0), f = a - i;
+  int k = int(i.x) * 3 + int(i.y);
+  return mix(mix(s[k], s[k + 1], f.y), mix(s[k + 3], s[k + 4], f.y), f.x);
+}
 /* The mean colour of the sprite's face at world point w, face being
  * hillFace(w), blended across a north-south fold (see FOLD_BLEND). */
 vec3 hillFaceColour(vec2 w, vec3 face) {
@@ -228,33 +252,13 @@ vec3 hillFaceColour(vec2 w, vec3 face) {
   float k = clamp((u - 0.5) / FOLD_BLEND + 0.5, 0.0, 1.0);
   return mix(hillColour(vec2(hw - hn, hs - hw) / 16.0), hillColour(vec2(hs - he, he - hn) / 16.0), k);
 }
-/* The corner heights between the corners, bilinearly. */
-float hillHeight(vec2 w) {
-  vec2 t = floor(w / 16.0), f = w / 16.0 - t;
-  return mix(mix(hillCorner(t), hillCorner(t + vec2(1.0, 0.0)), f.x), mix(hillCorner(t + vec2(0.0, 1.0)), hillCorner(t + 1.0), f.x), f.y);
-}
-/* What colour the hill at sprite pixel 'at' makes what is drawn on it as
+/* What colour the hill at world point w makes what is drawn on it as
  * if level, and in 'sprite' what its own sprite has done of that. */
-vec3 hillTone(vec2 at, out vec3 sprite) {
+vec3 hillTone(vec2 w, out vec3 sprite) {
   sprite = vec3(1.0);
   if (!effect(EFFECT_HILLS)) return vec3(1.0);
-  /* Along the line of sight to the face it meets, as groundPoint() in
-   * water.js does. */
-  vec2 w = vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5;
-  vec3 face;
-  for (int i = 0; i < 6; i++) {
-    face = hillFace(w);
-    w = vec2(at.y + face.x - at.x * 0.5, at.y + face.x + at.x * 0.5) * 0.5;
-  }
-  face = hillFace(w);
-  float r = HILL_REACH;
-  vec2 g = vec2(0.0);
-  for (int k = -1; k <= 1; k++) {
-    float o = float(k) * r * 0.5;
-    g.x += hillHeight(w + vec2(r, o)) - hillHeight(w - vec2(r, o));
-    g.y += hillHeight(w + vec2(o, r)) - hillHeight(w - vec2(o, r));
-  }
-  g /= 6.0 * r;
+  vec3 face = hillFace(w);
+  vec2 g = landSlope(w);
   float shade = hillShade(g) / ${glslFloat(HILL_SHADE[1][1])};
   vec3 level = hillColour(vec2(0.0)), tint = pow(hillColour(g) / level / shade, vec3(HILL_TINT));
   sprite = hillFaceColour(w, face) / level;

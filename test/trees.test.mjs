@@ -59,8 +59,7 @@ test("a forest has trees of many kinds turned every way, at stages that are draw
   const w = worldOf(3), kinds = new Set(), turns = new Array(TREE_TURNS).fill(0);
   for (let y = 0; y < w.size - 1; y++) {
     for (let x = 0; x < w.size - 1; x++) {
-      const [slope, z] = w.slope(x, y);
-      for (const [, sx, sy] of w.treeSprites(x, y, slope, z)) {
+      for (const [, sx, sy] of w.treeSprites(x, y)) {
         const kind = sy / H, stage = sx / W % TREE_STAGES;
         assert.ok(TREE_ROWS.includes(kind) && greenGrowth(kind, stage) === stage, `kind ${kind} at stage ${stage}, on ${x},${y}`);
         kinds.add(kind);
@@ -79,7 +78,7 @@ test("a press finds the tree there, and it stays in its window whichever way it 
   for (let t = 0; t < w.size * w.size && pressed < 200; t += 3) {
     const x = t % w.size, y = (t - x) / w.size;
     if (!w.treeCount[t] || !w.isInner(x, y)) continue;
-    const [slope, z] = w.slope(x, y), e = w.treeSprites(x, y, slope, z).pop();
+    const e = w.treeSprites(x, y).pop();
     /* Its trunk's foot, the camera over the tile. */
     const view = Object.assign(Object.create(treeViewMethods), { world, scale: 1, canvas: { width: 0, height: 0 }, cu: (y - x) * 32, cv: (x + y) * 16, originAtScreen: () => [-(y - x) * 32, -(x + y) * 16] });
     const hit = view.treeAt(e[5] - LEFT + 0.5 - view.cu, e[6] - TOP + 3.5 - view.cv);

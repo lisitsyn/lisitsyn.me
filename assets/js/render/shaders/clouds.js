@@ -9,7 +9,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { EFFECT_CLOUDS, EFFECT_SHADOWS, MODE_NIGHT } from "../../page/settings.js";
+import { EFFECT_CLOUDS, EFFECT_SHADOWS, FLAG_CITY_GLOW, MODE_NIGHT } from "../../page/settings.js";
 import { WORLD_SIZE, mapCells } from "../../world/map.js";
 import { EFFECTS_GLSL, GRADE_GLSL, P3_GLSL } from "./screen.js";
 import { glsl, glslConsts, glslFloat } from "./source.js";
@@ -465,7 +465,7 @@ vec3 machCones(vec2 xy) {
 
 const CLOUD_SHADER = glsl`#version 300 es
 precision highp float;
-${glslConsts({ CLOUD_BASE, CLOUD_SIGMA, CLOUD_THICKNESS, MARCH_STEPS, CITY_GLOW }, { MODE_NIGHT })}
+${glslConsts({ CLOUD_BASE, CLOUD_SIGMA, CLOUD_THICKNESS, MARCH_STEPS, CITY_GLOW }, { FLAG_CITY_GLOW, MODE_NIGHT })}
 uniform sampler2D uClouds;
 uniform sampler2D uCityGlow;
 uniform sampler2D uCloudsNext;
@@ -598,7 +598,7 @@ void main() {
   vec3 shown = toDisplay(toSrgb(c), uP3);
   float cloudAlpha = alpha - (trail > 0.001 ? 1.0 - exp(-trail) : 0.0);
   vec3 cloudOnly = cloudAlpha > 0.002 ? toDisplay(toSrgb(1.0 - exp(-(light - trailLight) / cloudAlpha * 1.4)), uP3) : shown;
-  vec3 glow = effect(MODE_NIGHT) ? CITY_GLOW * texture(uCityGlow, (under(at, BASE) + 8.0) / uPeriod).r * smoothstep(0.0, 0.8, cloudAlpha) : vec3(0.0);
+  vec3 glow = effect(MODE_NIGHT) && effect(FLAG_CITY_GLOW) ? CITY_GLOW * texture(uCityGlow, (under(at, BASE) + 8.0) / uPeriod).r * smoothstep(0.0, 0.8, cloudAlpha) : vec3(0.0);
   fragColor = vec4((graded(mix(shown, hdrBoostAs(shown, cloudOnly), smoothstep(0.6, 0.95, alpha))) + glow) * alpha, alpha) * (1.0 - cone.z) + white;
 }`;
 

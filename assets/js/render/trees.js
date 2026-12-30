@@ -36,7 +36,7 @@ export async function treeCanvas(made, patience = TREES_PATIENCE_MS) {
 const TREE_REACH = 9;
 treeViewMethods.treeAt = function (px, py) {
   if (!isOn(SHOW_TREES)) return null;
-  const e = standingAt(this, px, py, TREE_REACH, (w, x, y, slope, z) => w.treeSprites(x, y, slope, z), (s) => treePicture(...cellOf(s)));
+  const e = standingAt(this, px, py, TREE_REACH, (w, x, y) => w.treeSprites(x, y), (s) => treePicture(...cellOf(s)));
   if (!e) return null;
   const [kind, stage, turn] = cellOf(e);
   return { kind: "tree", type: typeOf(kind, stage), turn: turn * 2 * Math.PI / TREE_TURNS };

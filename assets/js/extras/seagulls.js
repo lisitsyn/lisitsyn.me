@@ -12,7 +12,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { DIR_DELTA, GROUND_SHORE } from "../world/map.js";
-import { SHOW_GULLS, isOn } from "../page/settings.js";
+import { SHOW_CALLS, SHOW_GULLS, isOn } from "../page/settings.js";
 import { SIGN_TEXT, TEXT_HEIGHT } from "./money.js";
 import { spriteIn, spriteRect } from "../vehicles/sprites.js";
 import { turnOf } from "../vehicles/poses.js";
@@ -288,7 +288,7 @@ gullMethods.callFrom = function (flock, dt) {
   flock.call -= dt;
   if (flock.call > 0) return;
   flock.call = between(CALL_EVERY);
-  if (!isOn(SHOW_GULLS)) return;
+  if (!isOn(SHOW_GULLS) || !isOn(SHOW_CALLS)) return;
   const heard = this.gulls.filter((k) => k.flock === flock).map((k) => this.gullCallPoint(k)).filter((p) => this.textPointShows(p));
   if (heard.length) this.addTextAt(pick(heard), pick(CALLS), SIGN_TEXT, -1);
 };

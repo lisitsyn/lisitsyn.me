@@ -32,8 +32,9 @@ const MEADOW_CELLS = mapCells(29), MEADOW = [1.12, 1.1, 0.85], FLOWERS = 0.05;
 const EARTH = [0.37, 0.29, 0.185], WEAR_REACH = 6, WEAR_CELLS = mapCells(700);
 
 /* GLSL for GRASS_SHADER, after GRASS_GLSL, BEACH_GLSL, MARK_TEST and
- * GROUND_POINT_GLSL, with its uGround and uPeriod: cover(g, at, pixel),
- * grass of colour g at sprite pixel `at` from the map origin, pixel
+ * HEIGHT_GLSL, with its uGround and uPeriod: cover(g, at, w, pixel),
+ * grass of colour g at sprite pixel `at` from the map origin, over the
+ * land's point w (landPoint() in grass.js), pixel
  * `pixel` of uGround, with all this on it. uOrder is as in
  * COMPOSITE_SHADER. */
 export const COVER_GLSL = glsl`${glslConsts({ DAMP, DRY, EARTH, FLOWERS, HOLLOW_FULL, HOLLOW_REACH, LITTER, LITTER_MOST, LOW_GROUND, MEADOW, MEADOW_CELLS, WEAR_CELLS, WEAR_REACH })}
@@ -60,9 +61,8 @@ float wornAt(ivec2 p) {
   }
   return 0.0;
 }
-vec3 cover(vec3 g, vec2 at, ivec2 pixel) {
+vec3 cover(vec3 g, vec2 at, vec3 w, ivec2 pixel) {
   if (!effect(EFFECT_GRASS)) return g;
-  vec3 w = groundPoint(at);
   vec2 p = w.xy / uPeriod;
   uvec2 key = grassKey(at, uPeriod);
   float light = dot(g, vec3(0.3, 0.59, 0.11)) / 0.27;

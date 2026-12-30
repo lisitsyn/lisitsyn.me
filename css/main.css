@@ -154,7 +154,9 @@ body { padding-bottom: 28px; }
 #settings-menu li { margin: 0; padding: 0; font: inherit; -webkit-font-smoothing: none; }
 #settings-menu label { display: flex; align-items: center; gap: 6px; padding: 0 8px; color: #101010; cursor: pointer; }
 #settings-menu label:hover, #settings-menu label:focus-within { background: #101010; color: #fcfcfc; }
-#settings-menu input { margin: 0; accent-color: #548414; }
+#settings-menu input, #advanced input { margin: 0; accent-color: #548414; }
+#settings-menu button { display: block; box-sizing: border-box; width: 100%; margin: 0; padding: 0 8px; border: 0; border-radius: 0; background: none; color: #101010; font: inherit; text-align: left; cursor: pointer; }
+#settings-menu button:hover, #settings-menu button:focus { background: #101010; color: #fcfcfc; outline: none; }
 
 /* The helicopter's controls (assets/js/page/pilot.js): a small window in the grey widget colours of the
  * status bar, with a caption, a close box that lands, and a round pad with an arrow at each side and a knob
@@ -227,6 +229,25 @@ body { padding-bottom: 28px; }
 #vehicle canvas { display: block; width: 320px; max-width: calc(100vw - 52px); height: auto; border: 2px solid; border-color: #626562 #a8a8a8 #a8a8a8 #626562; background: #a8a8a8; image-rendering: pixelated; touch-action: none; cursor: grab; }
 #vehicle canvas.dragging { cursor: grabbing; }
 #vehicle canvas:focus:not(:focus-visible) { outline: none; }
+
+/* The advanced window (assets/js/page/advanced.js), opened from the settings menu, under its button. */
+#advanced { position: fixed; top: 52px; right: 16px; z-index: 4; box-sizing: border-box; width: 340px; max-width: calc(100vw - 32px); font-family: "OpenTTD Sans", "Helvetica Neue", Helvetica, sans-serif; font-size: 20px; line-height: 24px; -webkit-font-smoothing: none; }
+#advanced[hidden], #advanced button[hidden] { display: none; }
+#advanced .caption { display: flex; }
+#advanced .closebox, #advanced h2, #advanced .body { border: 2px solid; border-color: #a8a8a8 #626562 #626562 #a8a8a8; background: #838583; }
+#advanced .closebox { flex: none; box-sizing: content-box; width: 24px; height: 24px; margin: 0; padding: 0; border-radius: 0; color: #101010; font: inherit; line-height: 24px; text-align: center; cursor: pointer; }
+#advanced h2 { flex: 1; margin: 0; padding: 0 6px; background: #548414; color: #fcfcfc; font: inherit; text-shadow: 2px 2px 0 #101010; }
+#advanced .body { padding: 8px; }
+#advanced .flags { max-height: calc(100vh - 210px); margin-bottom: 8px; overflow-y: auto; overscroll-behavior: contain; }
+#advanced h3 { margin: 6px 0 0; padding: 0; color: #fcfcfc; font: inherit; text-shadow: 2px 2px 0 #101010; }
+#advanced h3:first-child { margin-top: 0; }
+#advanced ul { margin: 0; padding: 0; list-style: none; }
+#advanced li { margin: 0; padding: 0; font: inherit; }
+#advanced label { display: flex; align-items: center; gap: 6px; padding: 0 8px; color: #101010; cursor: pointer; }
+#advanced label:hover, #advanced label:focus-within { background: #101010; color: #fcfcfc; }
+#advanced .reload, #advanced .reset { display: block; width: 100%; height: 32px; margin: 4px 0 0; padding: 0; border: 2px solid; border-color: #a8a8a8 #626562 #626562 #a8a8a8; border-radius: 0; background: #838583; color: #fcfcfc; font: inherit; text-shadow: 2px 2px 0 #101010; cursor: pointer; }
+#advanced .reload { background: #548414; }
+#advanced .closebox:active, #advanced .reload:active, #advanced .reset:active { border-color: #626562 #a8a8a8 #a8a8a8 #626562; }
 
 /* The diagnostics window (assets/js/page/diagnostics.js), over the others: its text can be selected. */
 #diagnostics { position: fixed; top: 52px; left: 16px; z-index: 4; box-sizing: border-box; width: 640px; max-width: calc(100vw - 32px); font-family: "OpenTTD Sans", "Helvetica Neue", Helvetica, sans-serif; font-size: 20px; line-height: 24px; -webkit-font-smoothing: none; }

@@ -10,6 +10,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
+import { SHOW_MONEY, isOn } from "../page/settings.js";
 import { pixelRatio } from "../page/browser.js";
 export const moneyMethods = {};
 
@@ -186,6 +187,7 @@ moneyMethods.showMeow = function () {
 };
 
 moneyMethods.showMoney = function () {
+  if (!isOn(SHOW_MONEY)) return;
   const cpm = CPM_RANGE[0] + Math.floor(Math.random() * (CPM_RANGE[1] - CPM_RANGE[0] + 1));
   this.addText(this.visibleTile(this.homes), `-$${cpm} CPM`, TEXT_COST);
   this.addText(this.visibleTile(this.shops), `+$${randomGmv()} GMV`, TEXT_INCOME);

@@ -398,7 +398,7 @@ const FLOAT = vecOf("f", 1), INT = vecOf("i", 1), UINT = vecOf("u", 1), BOOL = v
 const BUILTINS = {
   radians: "same", degrees: "same", sin: "same", cos: "same", tan: "same", asin: "same", acos: "same",
   exp: "same", log: "same", exp2: "same", log2: "same", sqrt: "same", inversesqrt: "same",
-  abs: "same", sign: "same", floor: "same", ceil: "same", fract: "same", trunc: "same",
+  fwidth: "same", abs: "same", sign: "same", floor: "same", ceil: "same", fract: "same", trunc: "same",
   min: "widest", max: "widest", clamp: "same", mix: "widest", step: "x", smoothstep: "x", pow: "same",
   normalize: "same", reflect: "same", length: "scalar", distance: "scalar", dot: "scalar", cross: "same",
   all: "bool", any: "bool",

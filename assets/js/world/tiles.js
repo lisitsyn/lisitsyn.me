@@ -44,7 +44,7 @@ export function tileSprites(w) {
       parents.push(...w.baleSprites(x, y));
       parents.push(...w.fenceSprites(x, y));
       parents.push(...w.rockSprites(x, y));
-      parents.push(...w.treeSprites(x, y, sz[0], sz[1]));
+      parents.push(...w.treeSprites(x, y));
       parents.push(...w.houseSprites(x, y, sz[1]));
       end[x + y * w.size] = parents.length;
     }

@@ -20,7 +20,7 @@ import { NAV_GREEN, blinkOn, lightSprite, onPose } from "./lights.js";
 import { SHADOW, WINDOWS, easeTurn, endOf, partOf, pixelOf, poseOf, poseSprite, seat, steepness, turnBetween, turnOf, turnOfDir } from "./poses.js";
 import { steerAfter } from "./taxiing.js";
 import { canvasOf, picturedPose } from "../render/posepictures.js";
-import { MODE_NIGHT, NIGHT_VEIL, SHOW_AIRCRAFT, isOn } from "../page/settings.js";
+import { FLAG_CONTRAILS, MODE_NIGHT, NIGHT_VEIL, SHOW_AIRCRAFT, SHOW_CALLS, isOn } from "../page/settings.js";
 import { TEXT_HEIGHT, TEXT_RISE } from "../extras/money.js";
 
 export const aircraftMethods = {};
@@ -1389,7 +1389,7 @@ aircraftMethods.passCall = function (a, dt) {
   const u = (a.y - a.x) * 2, v = a.x + a.y - a.z - CALL_RISE - TEXT_HEIGHT;
   const px = o[0] + u * s, py = o[1] + v * s;
   const side = CALL_MARGIN * s, top = (TEXT_RISE + TEXT_HEIGHT) * s;
-  if (isOn(SHOW_AIRCRAFT) && px >= side && py >= top && px < this.canvas.width - side && py < this.canvas.height - side) {
+  if (isOn(SHOW_AIRCRAFT) && isOn(SHOW_CALLS) && px >= side && py >= top && px < this.canvas.width - side && py < this.canvas.height - side) {
     this.addTextAt([u, v], c.text, TEXT_ATC, -1);
     a.call = null;
   } else if (c.age > CALL_WAIT && a.phase !== "inbound") a.call = null;
@@ -1399,7 +1399,7 @@ aircraftMethods.passCall = function (a, dt) {
  * (see MAX_TRAILS in render/shaders/clouds.js), at the copy of the map nearest the
  * camera; none while aircraft are hidden. */
 aircraftMethods.contrailUniforms = function () {
-  const now = this.skyTime, list = isOn(SHOW_AIRCRAFT) ? this.contrails.slice(-MAX_TRAILS) : [];
+  const now = this.skyTime, list = isOn(SHOW_AIRCRAFT) && isOn(FLAG_CONTRAILS) ? this.contrails.slice(-MAX_TRAILS) : [];
   const data = this.trailData || (this.trailData = new Float32Array(MAX_TRAILS * 12));
   list.forEach((c, i) => {
     const n = Math.hypot(c.vx, c.vy), t = now - c.start;
@@ -1573,7 +1573,7 @@ export function machCone(a, seconds) {
 const NOSE_AHEAD = 13;
 aircraftMethods.coneUniforms = function () {
   let data = this.coneData || (this.coneData = new Float32Array(MAX_CONES * 8)), count = 0, s = this.scale;
-  if (!isOn(SHOW_AIRCRAFT)) return { data, count: 0 };
+  if (!isOn(SHOW_AIRCRAFT) || !isOn(FLAG_CONTRAILS)) return { data, count: 0 };
   this.aircraft.forEach((a) => {
     const strength = machCone(a, this.skyTime || 0);
     if (!strength || count >= MAX_CONES) return;

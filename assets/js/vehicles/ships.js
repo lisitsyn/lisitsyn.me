@@ -14,11 +14,12 @@ import { Heap } from "../world/heap.js";
 import { RIG_W } from "../world/oilrigs.js";
 import { nextSpeed, speedBeforeTurn } from "./trucks.js";
 import { blinkOn, lightSprite, onPose } from "./lights.js";
-import { LIVE, REFLECTION, WINDOWS, endOf, facingOf, partOf, pixelOf, placer, poseOf, poseSprite, seat, turnBetween, turnOfDir, easeTurn } from "./poses.js";
+import { LIVE, REFLECTION, WINDOWS, endOf, facingOf, partOf, pixelOf, placer, poseOf, poseSprite, seat, steepness, turnBetween, turnOfDir, wayOf, easeTurn } from "./poses.js";
 import { SIGN_TEXT, TEXT_HEIGHT } from "../extras/money.js";
-import { SHOW_SHIPS, isOn } from "../page/settings.js";
+import { EFFECT_WAVES, FLAG_SWELL, FLAG_WAKES, SHOW_CALLS, SHOW_SHIPS, isOn } from "../page/settings.js";
 import { vehicleLit } from "../page/daylight.js";
 import { VEHICLE_FIELDS } from "../render/shaders/vehicles.js";
+import { swellHeight } from "../render/swell.js";
 import { followWake, wakeInstances, wakeSpans } from "./wakes.js";
 
 export const shipMethods = {};
@@ -848,7 +849,7 @@ function hail(view, dt, period) {
 
 /* Ship k sounds its horn: "TOOT" rises from it, where it can be read. */
 shipMethods.toot = function (k) {
-  if (!isOn(SHOW_SHIPS)) return;
+  if (!isOn(SHOW_SHIPS) || !isOn(SHOW_CALLS)) return;
   const turn = facingOf(k), off = seatOf(k.type, turn), top = placer(poseOf("ship", k.type, turn))(HORNS[k.type]);
   /* The horn, in screen pixels from the map origin at 1x. */
   const u = (k.y - k.x) * 2 + off[0] + top[0], v = k.x + k.y + off[1] - top[1];
@@ -865,11 +866,24 @@ const seatOf = seat("ship", 0, SHIP_VIEWS.map((views) => {
   return views.map((v) => [v[0], v[1], -v[0] / 2, rise - v[1] / 2]);
 }), true);
 
+/* How ship k rides the swell (render/swell.js), as { z, pitch, roll }: up
+ * and down with the mean of it under the hull, and leaning with the water
+ * from stern to bow and from side to side, HALF_BEAM each way, RIDE of the
+ * way, as a hull that long is slow to. Level where the sea is still:
+ * without a GPU, or with the waves off. */
+const HALF_BEAM = 4, RIDE = 0.6;
+shipMethods.rideOf = function (k) {
+  if (!this.water || !isOn(EFFECT_WAVES) || !isOn(FLAG_SWELL)) return { z: 0, pitch: 0, roll: 0 };
+  const [fx, fy] = wayOf(facingOf(k)), half = HALF_LENGTH[k.type] * 0.7, at = (a, b) => swellHeight(this.world, k.x + fx * a - fy * b, k.y + fy * a + fx * b, this.water.ms / 1000);
+  const bow = at(half, 0), stern = at(-half, 0), left = at(0, HALF_BEAM), right = at(0, -HALF_BEAM);
+  return { z: (bow + stern + left + right) / 4, pitch: steepness(bow - stern, 2 * half) * RIDE, roll: steepness(left - right, 2 * HALF_BEAM) * RIDE };
+};
+
 /* A ship as poseSprite() has it, or null off screen. */
 shipMethods.shipSprite = function (k) {
   if (k.dir < 0) return null;
-  const turn = facingOf(k);
-  return poseSprite(this, k, poseOf("ship", k.type, turn), seatOf(k.type, turn), k.x, k.y, 0);
+  const turn = facingOf(k), ride = this.rideOf(k);
+  return poseSprite(this, k, poseOf("ship", k.type, turn, ride), seatOf(k.type, turn), k.x, k.y, ride.z);
 };
 
 /* The ship drawn at canvas pixel (px, py), give or take SHIP_SLOP sprite
@@ -936,7 +950,7 @@ const HALF_LENGTH = SHIP_VIEWS.map((_, type) => endOf("ship", type, [1, 0, 0])[0
  * pixel (WAKE_VERTEX_SHADER), as { data, count }, or null without any. */
 let wakeData = new Float32Array(0);
 shipMethods.shipWakes = function () {
-  if (!this.ships || !isOn(SHOW_SHIPS)) return null;
+  if (!this.ships || !isOn(SHOW_SHIPS) || !isOn(FLAG_WAKES)) return null;
   const s = this.scale, w = Math.ceil(this.canvas.width / s), h = Math.ceil(this.canvas.height / s);
   const wakes = this.ships.map((k) => (k.dir < 0 ? [] : wakeSpans(k, HALF_LENGTH[k.type]))), most = wakes.reduce((sum, l) => sum + l.length, 0) * VEHICLE_FIELDS;
   if (wakeData.length < most) wakeData = new Float32Array(most * 2);
@@ -958,7 +972,7 @@ shipMethods.shipReflectionSprites = function (w, h) {
   const out = [], s = this.scale;
   this.ships.forEach((k) => {
     if (k.dir < 0) return;
-    const turn = facingOf(k), pose = poseOf("ship", k.type, turn, { part: REFLECTION }), off = seatOf(k.type, turn), at = this.originAt(k.x, k.y);
+    const turn = facingOf(k), pose = poseOf("ship", k.type, turn, { ...this.rideOf(k), part: REFLECTION }), off = seatOf(k.type, turn), at = this.originAt(k.x, k.y);
     /* Where shipSprite() has the ship, to the sprite pixel. */
     const x = Math.floor(at[0] / s + (k.y - k.x) * 2 + off[0]) + pose.box[0], y = Math.floor(at[1] / s + k.x + k.y + off[1]) + pose.box[1];
     if (x + pose.box[2] < 0 || x > w || y + pose.box[3] < 0 || y > h) return;

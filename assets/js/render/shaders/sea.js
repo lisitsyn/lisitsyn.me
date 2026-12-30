@@ -12,11 +12,13 @@
  */
 import { EFFECTS_GLSL } from "./screen.js";
 import { MOST_RIGS, RIG_LEGS } from "../../world/oilrigs.js";
-import { EFFECT_REFLECTIONS, EFFECT_WAVES } from "../../page/settings.js";
+import { EFFECT_REFLECTIONS, EFFECT_WAVES, FLAG_FOAM, FLAG_SWELL } from "../../page/settings.js";
 import { CLOUD_GLOSS, CLOUD_GLSL, CLOUD_SHADE } from "./clouds.js";
 import { glsl, glslConsts, glslFloat } from "./source.js";
 import { mapCells } from "../../world/map.js";
 import { GROUND_GLSL, MARK, MARK_TEST, NOISE_GLSL, RIPPLE_OCTAVES } from "./common.js";
+import { WIRE_GLSL } from "./wire.js";
+import { DEPTH_TILES, SHELTER, SWELL } from "../swell.js";
 import { CASCADES, DRAWN_SLOPE_VARIANCE, METRES_PER_TILE, WIND_ANGLE, unresolvedSlopes } from "./waves.js";
 
 /* How much the sea's tones above SEA_PIVOT are stretched toward white
@@ -31,8 +33,11 @@ const SWELL_TILES = 5;
 const SWELL_SLOPE = 0.16;
 const SWELL_SHARPNESS = 1.5;
 
-/* How far from land the sea gets deep, in tiles. */
-export const DEPTH_TILES = 8;
+/* How much paler the swell's crests are, where the light comes through
+ * them, and darker its troughs, a unit of height; how much lighter its
+ * faces toward the sun are, and darker those away from it, for a slope of
+ * 1; and how much sooner its crests break into whitecaps, a unit up. */
+const CREST_LIGHT = 0.1, FACE_LIGHT = 2.2, CREST_BREAKS = 0.22;
 
 /* See REFLECT_WOBBLE and SHIP_REFLECTANCE in the sea shader. Water at
  * this angle reflects only about 3% of light (Fresnel), which would
@@ -88,7 +93,7 @@ function seaShader(slopes) {
   const wind = [Math.cos(WIND_ANGLE), Math.sin(WIND_ANGLE)];
   return glsl`#version 300 es
 precision highp float;
-${glslConsts({ CHURN_CALM, CHURN_PALE, CHURN_WHITE, CLOUD_GLOSS, CLOUD_SHADE, LEG_BREAKS, LEG_DRIFT, LEG_FOAM, LEG_RADIUS, LEG_SWELLS, LEG_WHITE, SEA_HIGHLIGHTS, SEA_PIVOT, SWELL_SHARPNESS, SWELL_SLOPE, SWELL_TILES, WAKE_WHITE }, { EFFECT_REFLECTIONS, EFFECT_WAVES })}
+${glslConsts({ CHURN_CALM, CHURN_PALE, CHURN_WHITE, CLOUD_GLOSS, CLOUD_SHADE, CREST_BREAKS, CREST_LIGHT, FACE_LIGHT, LEG_BREAKS, LEG_DRIFT, LEG_FOAM, LEG_RADIUS, LEG_SWELLS, LEG_WHITE, SEA_HIGHLIGHTS, SEA_PIVOT, SHELTER, SWELL_SHARPNESS, SWELL_SLOPE, SWELL_TILES, WAKE_WHITE }, { EFFECT_REFLECTIONS, EFFECT_WAVES, FLAG_FOAM, FLAG_SWELL })}
 uniform sampler2D uGround;
 uniform sampler2D uDepth;
 uniform vec2 uSize;
@@ -118,6 +123,8 @@ layout(location = 1) out vec4 windows;
 const float PI = 3.14159265;
 const vec3 MARK = vec3(${MARK.map(glslFloat).join(", ")});
 const float DEPTH_TILES = ${glslFloat(DEPTH_TILES)};
+/* How far from land the sea gets deep. */
+const float DEEP_TILES = 8.0;
 const float METRES_PER_TILE = ${glslFloat(METRES_PER_TILE)};
 const float SLOPE_RMS = ${glslFloat(Math.sqrt(DRAWN_SLOPE_VARIANCE))};
 const vec2 WIND = vec2(${wind.map(glslFloat).join(", ")});
@@ -213,12 +220,24 @@ float legFoam(vec2 w) {
   }
   return foam;
 }
+/* The swell (swell.js): x and y waves across the map, cycles a loop, and height. */
+const vec4 SWELL[${SWELL.length}] = vec4[](${SWELL.map((v) => `vec4(${v.map(glslFloat).join(", ")})`).join(", ")});
+/* How high it is at world point w, tiles from the shore, and its slopes there. */
+vec3 swellAt(vec2 w, float tiles) {
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < ${SWELL.length}; i++) {
+    float phase = 2.0 * PI * fract(dot(SWELL[i].xy, w / uPeriod) - fract(SWELL[i].z * uLoop));
+    sum += SWELL[i].w * vec3(cos(phase), -sin(phase) * 2.0 * PI / uPeriod * SWELL[i].xy);
+  }
+  return sum * smoothstep(SHELTER.x, SHELTER.y, tiles);
+}
 float tilesAt(vec2 w) { return texture(uDepth, w / uPeriod).r * DEPTH_TILES; }
 ${GROUND_GLSL}
 ${MARK_TEST}
 ${NOISE_GLSL}
 ${EFFECTS_GLSL}
 ${CLOUD_GLSL}
+${WIRE_GLSL}
 void main() {
   /* This pixel covers uSeaScale by uSeaScale screen pixels. Draw the sea
    * where there is water in it or beside it, for the screen pixels
@@ -240,6 +259,17 @@ void main() {
    * of RemapCoords(). */
   vec2 p = (at - uOrigin) / uScale;
   vec2 w = vec2(p.y - p.x * 0.5, p.y + p.x * 0.5) * 0.5;
+  /* Then along the line of sight to where the surface is, up on the
+   * swell: what is seen moves up the screen with it. */
+  vec3 lift = vec3(0.0);
+  if (effect(EFFECT_WAVES) && effect(FLAG_SWELL)) {
+    vec2 level = w;
+    float off = tilesAt(level);
+    if (off > SHELTER.x) for (int i = 0; i < 3; i++) {
+      lift = swellAt(w, off);
+      w = level + lift.x * 0.5;
+    }
+  }
   vec2 uv = w / uPeriod;
   /* Pressing on the map pushes the water as it does the clouds (see
    * MAX_PUSHES in clouds.js), at sea level under the finger: the waves
@@ -252,7 +282,7 @@ void main() {
     calm = smoothstep(0.05, 0.6, calm);
   }
   /* Tiles from the shore, and which way is out to sea. */
-  float tiles = tilesAt(w);
+  float tiles = min(tilesAt(w), DEEP_TILES);
   /* Within 2.5 tiles of the shore, where the surf and the noise for it
    * are made; near fades their effects out before then, so nothing
    * changes at the edge. */
@@ -274,7 +304,8 @@ void main() {
  * WAVE_STEPS), blended by how far between them this frame is. */
 ${cascadeSlopes()}
   slope *= mix(0.3, 1.0, open) * (1.0 - 0.6 * swell);
-  float steepness = length(slope) / SLOPE_RMS;
+  float steepness = length(slope) / SLOPE_RMS + CREST_BREAKS * lift.x * open;
+  slope += lift.yz;
   /* Breakers: lines that keep roughly to the coast, bent and broken by
    * a slow noise so no two run alike. */
   /* Noise costs the most here, so each kind is made only where it
@@ -304,7 +335,8 @@ ${cascadeSlopes()}
   }
   float legs = legFoam(w);
   vec4 wake = vec4(0.0);
-  if (uWakesOn) wake = texelFetch(uWakes, ivec2(at / uSeaScale), 0);
+  /* The wakes are laid out on the level sea. */
+  if (uWakesOn) wake = texelFetch(uWakes, ivec2(at / uSeaScale + vec2(0.0, lift.x)), 0);
   wake.zw = min(wake.zw, vec2(1.0));
   slope = slope * (1.0 - CHURN_CALM * wake.z) + wake.xy;
   if (shore || breaks || legs > 0.0 || wake.z + wake.w > 0.0) {
@@ -331,7 +363,7 @@ ${cascadeSlopes()}
   vec3 seabed = SEABED * (1.0 + near * 0.3 * r3.x) * (1.0 + caustics * 0.6);
   vec3 below = light / PI * mix(mix(DEEP_WATER, seabed, through), SILT, 0.5 * exp(-tiles * 1.4));
   below = mix(below, light / PI * BUBBLES, CHURN_PALE * wake.z * (0.85 + 0.3 * r1.x));
-  below *= 1.0 - fresnel(cosView);
+  below *= max(1.0 + CREST_LIGHT * lift.x - FACE_LIGHT * dot(lift.yz, normalize(SUN.xy)), 0.3) * (1.0 - fresnel(cosView));
   /* The sky reflected. */
   vec3 r = reflect(-VIEW, n);
   vec3 sky = mix(SKY_HORIZON, SKY_ZENITH, sqrt(clamp(r.z, 0.0, 1.0)));
@@ -350,7 +382,7 @@ ${cascadeSlopes()}
    * texture's filter; and on whole pixels right by it, so sharp. */
   vec3 glow = vec3(0.0);
   if (uReflectOn && effect(EFFECT_REFLECTIONS)) {
-    vec2 p = at / uSeaScale - uReflectRect.xy;
+    vec2 p = at / uSeaScale - uReflectRect.xy + vec2(0.0, lift.x);
     float far = reflectedFar(p), blur = REFLECT_BLUR * far;
     p += vec2(2.0 * (slope.y - slope.x), slope.x + slope.y) * REFLECT_WOBBLE * mix(REFLECT_STILL, 1.0, far);
     p = mix(floor(p) + 0.5, p, min(3.0 * far, 1.0));
@@ -388,7 +420,7 @@ ${cascadeSlopes()}
   foam = max(foam, legs * LEG_WHITE * smoothstep(-0.2, 0.25, r2.x + r3.x * 0.8));
   foam = max(foam, wake.w * WAKE_WHITE * smoothstep(-0.4, 0.2, r2.x + r3.x * 0.8));
   foam = max(foam, wake.z * wake.z * CHURN_WHITE * smoothstep(-0.75, 0.55, r2.x + r3.x * 0.8 + r1.x * 0.5));
-  if (!effect(EFFECT_WAVES)) foam = 0.0;
+  if (!effect(EFFECT_WAVES) || !effect(FLAG_FOAM)) foam = 0.0;
   c = mix(c, FOAM * light / PI, clamp(foam * (1.0 - calm), 0.0, 1.0));
   /* Tone-map the sun's glitter softly, and dither, so the dark sea's
    * gradients do not band. */
@@ -399,6 +431,7 @@ ${cascadeSlopes()}
    * dark water stays as it is. */
   srgb = min(srgb + max(srgb - SEA_PIVOT, 0.0) * SEA_HIGHLIGHTS, 1.0);
   srgb += (hash(at) + hash(at + 17.31) - 1.0) / 255.0;
+  if (effect(MODE_WIREFRAME)) srgb = wired(srgb, w, 8.0);
   fragColor = vec4(srgb, 1.0);
   windows = vec4(glow, 1.0);
 }`;

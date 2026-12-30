@@ -12,14 +12,16 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { EFFECTS_GLSL, GRADE_GLSL, P3_GLSL } from "./screen.js";
-import { EFFECT_TREES, EFFECT_WAVES, MODE_NIGHT } from "../../page/settings.js";
+import { EFFECT_TREES, EFFECT_WAVES, FLAG_LAMPS, MODE_NIGHT } from "../../page/settings.js";
 import { HEADLIGHT_GLSL, WINDOW_ALPHA, WINDOW_LIGHT_GLSL } from "./citylights.js";
 import { BEACH_GLSL, BEACH_REACH, SWASH_GLSL } from "./beach.js";
 import { COVER_GLSL } from "./cover.js";
+import { WIRE_GLSL } from "./wire.js";
 import { CLOUD_GLSL, CONE_GLSL } from "./clouds.js";
 import { ORDER_BASE } from "./sprites.js";
+import { LAND_STEPS } from "../../world/land.js";
 import { glsl, glslConsts } from "./source.js";
-import { CROP_ALPHA, GRASS_GLSL, GRASS_MOTION_GLSL, HILL_GLSL } from "./grass.js";
+import { CROP_ALPHA, GRASS_GLSL, GRASS_MOTION_GLSL, HILL_GLSL, LAND_GLSL } from "./grass.js";
 import { GLOW, GROUND_GLSL, MARK_TEST, NOISE_GLSL, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_DIM, SHADOW_MARK, STANDING, STANDING_MARK, TEXT_MARK } from "./common.js";
 
 /* The ground's alpha where it is grass, for the composite shader to
@@ -72,6 +74,34 @@ const HALO_LIGHT = 0.8, HALO_HAZE = 0.08, HALO_HDR = 0.4;
 const TRACK_LIGHT = 0.6, TRACK_SPILL = 0.12;
 const LAMP_LIGHT = [1.1, 0.74, 0.36], HEADLIGHT = [2.4, 2.3, 2.0];
 
+/* The ground's sprites laid on the smooth land (world/land.js): each pixel
+ * is the one of uFlat, where the tiles' own faces show them, that is over
+ * the same point of the map; they are apart only up and down the screen.
+ * Its other two outputs are the sprite shader's. Nothing moves near water,
+ * so its pixels are kept without looking. */
+export const DRAPE_SHADER = glsl`#version 300 es
+precision highp float;
+uniform sampler2D uFlat;
+uniform sampler2D uFlatOrder;
+uniform vec2 uOrigin;
+uniform float uPeriod;
+layout(location = 0) out vec4 fragColor;
+layout(location = 1) out vec4 treeMask;
+layout(location = 2) out vec4 order;
+${MARK_TEST}
+${LAND_GLSL}
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  fragColor = texelFetch(uFlat, p, 0);
+  if (!isWater(fragColor.rgb)) {
+    vec3 w = landPoint(floor(gl_FragCoord.xy - uOrigin) + 0.5);
+    p.y = clamp(p.y + int(floor(landLift(w.xy) + 0.5)), 0, textureSize(uFlat, 0).y - 1);
+    fragColor = texelFetch(uFlat, p, 0);
+  }
+  treeMask = vec4(0.0, 0.0, 0.0, 1.0);
+  order = texelFetch(uFlatOrder, p, 0);
+}`;
+
 /* Grass, with its surface (grass.js) and what grows on it (cover.js), and beaches (beach.js), shaded
  * into a copy of the ground each time the ground is redrawn rather than
  * every frame, as they hold still; uCoast is how far each sprite pixel
@@ -82,14 +112,15 @@ const LAMP_LIGHT = [1.1, 0.74, 0.36], HEADLIGHT = [2.4, 2.3, 2.0];
 /* GLSL: the ground's height (uHeight) at a world point, and the ground
  * point under a sprite pixel; for COMPOSITE_SHADER and
  * SMOOTH_VEHICLE_SHADER, after a uPeriod uniform. */
-const GROUND_POINT_GLSL = `uniform sampler2D uHeight;
-/* The ground's height at world point w, as World.pixelZ(): corner
+const HEIGHT_GLSL = `/* The ground's height at world point w, as World.pixelZ(): corner
  * heights, a level 8 units, between them bilinearly (texel centres are
  * the corners, half a tile from the tiles' middles). */
 float heightAt(vec2 w) {
   return texture(uHeight, (w + 8.0) / uPeriod).r * 255.0 * 8.0;
 }
-/* The world point on the ground under sprite pixel 'at': along the
+`;
+const GROUND_POINT_GLSL = `uniform sampler2D uHeight;
+${HEIGHT_GLSL}/* The world point on the ground under sprite pixel 'at': along the
  * line of sight (screen v = x + y - z, u = 2 (y - x)) from where it
  * meets height 0 until it meets the ground. Slopes rise at most half a
  * unit a unit, so each step at least halves the error. */
@@ -115,7 +146,7 @@ vec3 groundPoint(vec2 at) {
 const NIGHT_LIT_GLSL = `bool lightsOn() { return effect(MODE_NIGHT) || uHeadlightCount > 0; }
 vec3 nightLit(vec3 shown, vec3 g, bool low, bool bed) {
   vec4 ground = texture(uHeight, (g.xy + 8.0) / uPeriod);
-  float lamp = effect(MODE_NIGHT) ? ground.g + ground.a * ${TRACK_LIGHT} * (bed ? 1.0 : ${TRACK_SPILL}) : 0.0;
+  float lamp = effect(MODE_NIGHT) && effect(${FLAG_LAMPS}) ? ground.g + ground.a * ${TRACK_LIGHT} * (bed ? 1.0 : ${TRACK_SPILL}) : 0.0;
   float beams = low ? headlightsAt(g.xy) : 0.0;
   return p3Encode(p3Linear(graded(shown)) + p3Linear(shown) * (LAMP_LIGHT * lamp + HEADLIGHT * beams));
 }
@@ -123,7 +154,7 @@ vec3 nightLit(vec3 shown, vec3 g, bool low, bool bed) {
 
 export const GRASS_SHADER = glsl`#version 300 es
 precision highp float;
-${glslConsts({ BEACH_REACH, CROP_ALPHA, GRASS_ALPHA, WINDOW_ALPHA, WINDOW_CLEAR })}
+${glslConsts({ BEACH_REACH, CROP_ALPHA, GRASS_ALPHA, LAND_CELL: 16 / LAND_STEPS, WINDOW_ALPHA, WINDOW_CLEAR })}
 uniform sampler2D uGround;
 uniform sampler2D uCoast;
 uniform vec2 uSize;
@@ -134,15 +165,17 @@ out vec4 fragColor;
 ${EFFECTS_GLSL}
 ${MARK_TEST}
 ${GRASS_GLSL}
-${GROUND_POINT_GLSL}
+${LAND_GLSL}
+${HEIGHT_GLSL}
 ${HILL_GLSL}
 ${BEACH_GLSL}
 ${COVER_GLSL}
-void main() {
+${WIRE_GLSL}
+void shadeGround() {
   vec4 ground = texture(uGround, gl_FragCoord.xy / uSize);
   bool grassy = isGrass(ground.rgb);
   if (abs(ground.a - CROP_ALPHA) < 0.02) {
-    vec3 sprite, tone = hillTone(floor((gl_FragCoord.xy - uOrigin) / uScale) + 0.5, sprite);
+    vec3 sprite, tone = hillTone(landPoint(floor((gl_FragCoord.xy - uOrigin) / uScale) + 0.5).xy, sprite);
     fragColor = vec4(ground.rgb * tone, 1.0);
     return;
   }
@@ -154,16 +187,24 @@ void main() {
   float d = texelFetch(uCoast, ivec2(gl_FragCoord.xy / uScale), 0).r * BEACH_REACH;
   vec3 turf = vec3(0.0);
   if (grassy) {
-    vec3 sprite, tone = hillTone(at + 0.5, sprite);
+    vec3 w = landPoint(at + 0.5), sprite, tone = hillTone(w.xy, sprite);
     /* Without the hills lit smoothly the sprites' own light is kept. */
     bool plain = isPlain(ground.rgb) && effect(EFFECT_GRASS) && effect(EFFECT_HILLS);
-    turf = cover(grass((plain ? plainGrass(at, uPeriod) : grassColour(ground.rgb) / sprite) * tone, at, uPeriod), at, ivec2(gl_FragCoord.xy));
+    turf = cover(grass((plain ? plainGrass(at, uPeriod) : grassColour(ground.rgb) / sprite) * tone, at, w.xy, uPeriod), at, w, ivec2(gl_FragCoord.xy));
   }
   fragColor = beach(turf, grassy, at, d, uPeriod);
   if (grassy && fragColor.a == 1.0) fragColor.a = GRASS_ALPHA;
   /* The sand's alpha is how far it is from the water; kept clear of
    * WINDOW_ALPHA, or the night would light it as a window. */
   else if (abs(fragColor.a - WINDOW_ALPHA) < WINDOW_CLEAR) fragColor.a = WINDOW_ALPHA + (fragColor.a < WINDOW_ALPHA ? -WINDOW_CLEAR : WINDOW_CLEAR);
+}
+void main() {
+  shadeGround();
+  if (!effect(MODE_WIREFRAME) || isWater(fragColor.rgb)) return;
+  vec4 stands = texelFetch(uOrder, ivec2(gl_FragCoord.xy), 0);
+  if (stands.r > 0.0 || stands.g > 0.0) return;
+  /* Alpha 1: still, with no swash over it. */
+  fragColor = vec4(wired(fragColor.rgb, landPoint(floor((gl_FragCoord.xy - uOrigin) / uScale) + 0.5).xy, LAND_CELL), 1.0);
 }`;
 
 /* The land, from the ground with its grass and beaches shaded, moving in
