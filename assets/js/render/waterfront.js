@@ -22,6 +22,7 @@ import { WINDOW_FIRST } from "./shaders/citylights.js";
 import { REFLECT_GLASS, REFLECT_GLOW_ALPHA, REFLECT_IDS, REFLECT_TONES } from "./shaders/common.js";
 import { NIGHT_SHIFT_LIT } from "./shaders/sprites.js";
 import { reflectedWorksPicture, worksGlassRows } from "./works.js";
+import { penOf } from "./pen.js";
 
 /* A building's reflection: each column of its sprite mirrored about its
  * lowest pixel, where it stands, squashed to REFLECT_STRETCH of its
@@ -49,7 +50,7 @@ export function mirrorSprites(atlas, sprites, paint) {
   const src = document.createElement("canvas");
   src.width = atlas.width;
   src.height = atlas.height;
-  const sctx = src.getContext("2d", { willReadFrequently: true });
+  const sctx = penOf(src);
   sctx.drawImage(atlas, 0, 0);
   /* Shelf-pack the cells. */
   let cells = {}, x = 0, y = 0, shelf = 0;
@@ -63,7 +64,7 @@ export function mirrorSprites(atlas, sprites, paint) {
   const sheet = document.createElement("canvas");
   sheet.width = SHEET_W;
   sheet.height = Math.max(1, y + shelf);
-  const ctx = sheet.getContext("2d"), image = ctx.createImageData(sheet.width, sheet.height), nimage = ctx.createImageData(sheet.width, sheet.height);
+  const ctx = penOf(sheet), image = ctx.createImageData(sheet.width, sheet.height), nimage = ctx.createImageData(sheet.width, sheet.height);
   const night = document.createElement("canvas");
   night.width = sheet.width;
   night.height = sheet.height;
@@ -76,7 +77,7 @@ export function mirrorSprites(atlas, sprites, paint) {
     putCell(nimage, nd, c);
   });
   ctx.putImageData(image, 0, 0);
-  night.getContext("2d").putImageData(nimage, 0, 0);
+  penOf(night).putImageData(nimage, 0, 0);
   return { sheet, night, cells };
 }
 

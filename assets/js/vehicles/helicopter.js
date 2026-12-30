@@ -14,6 +14,7 @@ import { lightSprite } from "./lights.js";
 import { HELICOPTER, SHADOW, endOf, facingOf, pixelOf, poseOf, poseSprite, seat, turnBetween, turnOf, easeTurn } from "./poses.js";
 import { castBy, shadowOf } from "./shadows.js";
 import { clock } from "../page/browser.js";
+import { penOf } from "../render/pen.js";
 
 export const helicopterMethods = {};
 
@@ -230,7 +231,7 @@ function ropePixel() {
   if (!rope) {
     rope = document.createElement("canvas");
     rope.width = rope.height = 1;
-    const ctx = rope.getContext("2d");
+    const ctx = penOf(rope);
     ctx.fillStyle = "#101010";
     ctx.fillRect(0, 0, 1, 1);
   }

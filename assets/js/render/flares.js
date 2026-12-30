@@ -22,6 +22,7 @@ import { clock } from "../page/browser.js";
 import { FLAME_FOOT, FLAME_LENGTH, FLAME_MARK, PUFF_FIELDS } from "./shaders/smoke.js";
 import { speck } from "./texels.js";
 import { REFINERY_FLAME, REFINERY_FLARE_PART, REFINERY_PIPE, refineryPart } from "../world/refineries.js";
+import { penOf } from "./pen.js";
 
 export const flareMethods = {};
 
@@ -108,7 +109,7 @@ function flameSheet() {
   const [w, h] = REFINERY_FLAME, wide = w + 2 * BORDER, c = document.createElement("canvas");
   c.width = wide * FRAMES;
   c.height = h;
-  const ctx = c.getContext("2d"), src = flamePicture(w, h);
+  const ctx = penOf(c), src = flamePicture(w, h);
   for (let i = 0; i < FRAMES; i++) {
     const img = ctx.createImageData(wide, h);
     img.data.set(flameFrame(src, w, h, i));

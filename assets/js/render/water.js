@@ -50,6 +50,7 @@ import { AIRCRAFT_SHADER, BALL_FIELDS, BALL_SHADER, BALL_VERTEX_SHADER, PLANE_VE
 import { PUFF_FIELDS, PUFF_SHADER, PUFF_VERTEX_SHADER } from "./shaders/smoke.js";
 import { WAKE_SHADER, WAKE_VERTEX_SHADER } from "./shaders/wakes.js";
 import { pixelRatio } from "../page/browser.js";
+import { penOf } from "./pen.js";
 
 export const waterMethods = {};
 
@@ -68,7 +69,7 @@ function recolouredAtlas(atlas, colour) {
   const c = document.createElement("canvas");
   c.width = w;
   c.height = atlas.height;
-  const ctx = c.getContext("2d", { willReadFrequently: true });
+  const ctx = penOf(c);
   ctx.drawImage(atlas, 0, 0);
   const img = ctx.getImageData(0, top, w, CELL_H), d = img.data;
   for (let p = 0; p < d.length; p += 4) {
@@ -111,7 +112,7 @@ function packVehicles(pack, vehicles, rail) {
   const c = pack.canvas || (pack.canvas = document.createElement("canvas"));
   c.width = w;
   c.height = Math.max(h, 1);
-  const ctx = c.getContext("2d");
+  const ctx = penOf(c);
   ctx.clearRect(0, 0, c.width, c.height);
   images.forEach((img, i) => { ctx.drawImage(img, 0, pack.y[i]); });
   pack.width = Math.max(w, LIVE_SIZE);

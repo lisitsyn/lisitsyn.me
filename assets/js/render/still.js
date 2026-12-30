@@ -12,6 +12,7 @@
 import { PART_SHIFT } from "../world/airport.js";
 import { ATLAS_TOWN } from "../world/map.js";
 import { drawModel } from "./model.js";
+import { penOf } from "./pen.js";
 
 const MAP_TILT = Math.PI / 6;
 
@@ -76,7 +77,7 @@ export function withPictures(image, pictures) {
   const c = document.createElement("canvas");
   c.width = image.width;
   c.height = image.height;
-  const ctx = c.getContext("2d");
+  const ctx = penOf(c);
   ctx.drawImage(image, 0, 0);
   pictures.forEach(([[x, y, w, h], picture]) => {
     const img = ctx.createImageData(w, h);
@@ -139,7 +140,7 @@ function drawnAt(image, x, y) {
   if (!one) {
     const c = document.createElement("canvas");
     c.width = c.height = 1;
-    one = c.getContext("2d", { willReadFrequently: true });
+    one = penOf(c);
   }
   one.clearRect(0, 0, 1, 1);
   one.drawImage(image, x, y, 1, 1, 0, 0, 1, 1);

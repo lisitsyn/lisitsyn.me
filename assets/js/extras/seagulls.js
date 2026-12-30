@@ -19,6 +19,7 @@ import { turnOf } from "../vehicles/poses.js";
 import { castBy, shadowOf } from "../vehicles/shadows.js";
 import { drawModel } from "../render/model.js";
 import { GULL_MODEL } from "./gullmodel.js";
+import { penOf } from "../render/pen.js";
 
 export const gullMethods = {};
 
@@ -154,7 +155,7 @@ function gullSheets() {
     const c = document.createElement("canvas");
     c.width = width;
     c.height = height;
-    return { c, ctx: c.getContext("2d") };
+    return { c, ctx: penOf(c) };
   });
   const img = sheets[0].ctx.createImageData(GULL_CELL, GULL_CELL);
   for (let row = 0; row < WINGS.length; row++) {

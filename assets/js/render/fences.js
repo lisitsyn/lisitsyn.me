@@ -13,6 +13,7 @@ import { BALE_CELL, BALE_TOP, BALE_TURNS, FENCE_CELL, FENCE_FALLS, FENCE_KINDS, 
 import { FENCE_MODELS } from "./fencemodels.js";
 import { drawModel } from "./model.js";
 import { standingAt } from "./still.js";
+import { penOf } from "./pen.js";
 
 export const fenceViewMethods = {};
 
@@ -67,7 +68,7 @@ export function fencePicture(type, view) {
 
 /* Draw them into the terrain atlas `atlas`, a canvas, which it returns. */
 export function withFences(atlas) {
-  const ctx = atlas.getContext("2d"), [w, h] = FENCE_CELL;
+  const ctx = penOf(atlas), [w, h] = FENCE_CELL;
   const put = ({ data, width, height }, x, y) => {
     const img = ctx.createImageData(width, height);
     img.data.set(data);

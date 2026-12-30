@@ -15,6 +15,7 @@
 import { ATLAS_ROLL } from "../world/map.js";
 import { makeRandom } from "../world/random.js";
 import { prefersReducedMotion } from "../page/browser.js";
+import { penOf } from "../render/pen.js";
 
 export const ROLL_URL = "https://tapkee.lisitsyn.me";
 
@@ -146,7 +147,7 @@ function drawPoints(canvas, amount) {
     canvas.width = b[2];
     canvas.height = b[3];
   }
-  const ctx = canvas.getContext("2d"), img = ctx.createImageData(b[2], b[3]), d = img.data;
+  const ctx = penOf(canvas), img = ctx.createImageData(b[2], b[3]), d = img.data;
   backToFront(false, amount).forEach((e) => {
     const q = project(e.w, false), cx = q[0] - b[0], cy = q[1] - b[1], colour = jet(e.p.v), r = Math.ceil(BALL_RADIUS);
     for (let j = -r; j <= r; j++) {

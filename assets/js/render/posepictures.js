@@ -11,6 +11,7 @@
 import { fromHangar, inSight } from "../vehicles/hangar.js";
 import { FIRST, MODELS, SHADOW, WINDOWS, placer, poseOf, spun } from "../vehicles/poses.js";
 import { NOTHING, painter } from "./model.js";
+import { penOf } from "./pen.js";
 
 /* A picture of `pose` (poseOf() in vehicles/poses.js), a pixel to a sprite
  * pixel, the size of its box, as { data, width, height }. */
@@ -55,7 +56,7 @@ function sharedPicture(pose) {
     const { width, height, data } = drawPose(near), canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
-    canvas.getContext("2d").putImageData(new ImageData(data, width, height), 0, 0);
+    penOf(canvas).putImageData(new ImageData(data, width, height), 0, 0);
     out = { canvas, box: near.box };
     if (canvases.size >= CANVASES_KEPT) canvases.delete(canvases.keys().next().value);
   }

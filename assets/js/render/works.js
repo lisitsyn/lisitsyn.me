@@ -17,6 +17,7 @@ import { POWER_LAYOUTS, POWER_TILE } from "../world/power.js";
 import { REFINERY_LAYOUTS, REFINERY_TILE, REFINERY_TILES } from "../world/refineries.js";
 import { INDUSTRY_MODELS } from "./industrymodels.js";
 import { mirroredFrom, mirroredPicture, movedFaces, stillPicture } from "./still.js";
+import { penOf } from "./pen.js";
 
 export const worksViewMethods = {};
 
@@ -75,7 +76,7 @@ function pictureOf(works) {
 /* The industries' atlas `atlas`, a canvas, with every building and yard
  * drawn from its model. */
 export function withWorksModels(atlas) {
-  const ctx = atlas.getContext("2d");
+  const ctx = penOf(atlas);
   WORKS_CELLS.forEach((works) => {
     const [x, y, w, h] = works.cell, img = ctx.createImageData(w, h);
     img.data.set(pictureOf(works).data);

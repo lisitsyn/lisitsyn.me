@@ -17,6 +17,7 @@ import { pixelRatio } from "../page/browser.js";
 import { castBy, shadowOf } from "../vehicles/shadows.js";
 import { drawModel } from "../render/model.js";
 import { CAT_MODEL } from "./catmodel.js";
+import { penOf } from "../render/pen.js";
 
 export const catMethods = {};
 
@@ -78,7 +79,7 @@ catMethods.attachCat = function (topCss, bottomCss) {
   const picture = catPicture(), sprite = document.createElement("canvas");
   sprite.width = picture.width;
   sprite.height = picture.height;
-  const ctx = sprite.getContext("2d"), image = ctx.createImageData(sprite.width, sprite.height);
+  const ctx = penOf(sprite), image = ctx.createImageData(sprite.width, sprite.height);
   image.data.set(picture.data);
   ctx.putImageData(image, 0, 0);
   this.catSprite = sprite;
@@ -87,7 +88,7 @@ catMethods.attachCat = function (topCss, bottomCss) {
   const sil = document.createElement("canvas");
   sil.width = sprite.width;
   sil.height = sprite.height;
-  const c = sil.getContext("2d");
+  const c = penOf(sil);
   c.drawImage(sprite, 0, 0);
   c.globalCompositeOperation = "source-in";
   c.fillStyle = "#000";

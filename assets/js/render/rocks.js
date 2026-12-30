@@ -13,6 +13,7 @@ import { ROCK_CELL, ROCK_KINDS, ROCK_TURNS } from "../world/rocks.js";
 import { drawModel } from "./model.js";
 import { ROCK_MODELS } from "./rockmodels.js";
 import { standingAt } from "./still.js";
+import { penOf } from "./pen.js";
 
 export const rockViewMethods = {};
 
@@ -37,7 +38,7 @@ export function rockPicture(kind, turn, cell = ROCK_CELL) {
 
 /* Draw them into the terrain atlas `atlas`, a canvas, which it returns. */
 export function withRocks(atlas) {
-  const ctx = atlas.getContext("2d"), [w, h] = ROCK_CELL;
+  const ctx = penOf(atlas), [w, h] = ROCK_CELL;
   for (let k = 0; k < ROCK_KINDS * ROCK_TURNS; k++) {
     const img = ctx.createImageData(w, h);
     img.data.set(rockPicture(Math.floor(k / ROCK_TURNS), k % ROCK_TURNS).data);

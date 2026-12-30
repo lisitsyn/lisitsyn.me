@@ -16,6 +16,7 @@ import { ATLAS_TERRAIN, CELL_H, CELL_W, GROUND_GRASS, GROUND_ROUGH, SLOPE_FLAT, 
 import { tilePoint } from "./drape.js";
 import { NO_TREE } from "./trees.js";
 import { makeRandom } from "./random.js";
+import { penOf } from "../render/pen.js";
 
 export const fieldMethods = {};
 
@@ -218,7 +219,7 @@ export function terrainAtlas(terrain) {
   const c = document.createElement("canvas");
   c.width = terrain.width;
   c.height = BALE_TOP + BALE_CELL[1];
-  c.getContext("2d", { willReadFrequently: true }).drawImage(terrain, 0, 0);
+  penOf(c).drawImage(terrain, 0, 0);
   return c;
 }
 

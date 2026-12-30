@@ -12,6 +12,7 @@
  */
 import { SHOW_MONEY, isOn } from "../page/settings.js";
 import { pixelRatio } from "../page/browser.js";
+import { penOf } from "../render/pen.js";
 export const moneyMethods = {};
 
 /* Every second a pair of ShowCostOrIncomeAnimation()-style texts rise
@@ -53,7 +54,7 @@ const glyphSheets = {};
 
 export function glyphSheet(colour) {
   if (glyphSheets[colour]) return glyphSheets[colour];
-  const c = document.createElement("canvas"), ctx = c.getContext("2d", { willReadFrequently: true });
+  const c = document.createElement("canvas"), ctx = penOf(c);
   ctx.font = TEXT_FONT;
   let glyphs = {}, x = 0;
   for (let k = 0; k < TEXT_CHARS.length; k++) {
@@ -97,7 +98,7 @@ export const SIGN_TEXT = "#fcfcfc";
 const SIGN_EDGE = "#101010", SIGN_PAD = 3;
 export function signCanvas(text, fill) {
   const sheet = glyphSheet(SIGN_TEXT), glyphs = sheet.canvas, frame = fill ? 1 + SIGN_PAD : 0;
-  const c = document.createElement("canvas"), ctx = c.getContext("2d");
+  const c = document.createElement("canvas"), ctx = penOf(c);
   c.width = textWidth(sheet, text) + 1 + 2 * frame;
   c.height = glyphs.height + (fill ? 2 : 0);
   if (fill) {

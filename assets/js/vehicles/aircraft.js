@@ -23,6 +23,7 @@ import { steerAfter } from "./taxiing.js";
 import { canvasOf, picturedPose } from "../render/posepictures.js";
 import { FLAG_CONTRAILS, MODE_NIGHT, NIGHT_VEIL, SHOW_AIRCRAFT, SHOW_CALLS, isOn } from "../page/settings.js";
 import { TEXT_HEIGHT, TEXT_RISE } from "../extras/money.js";
+import { penOf } from "../render/pen.js";
 
 export const aircraftMethods = {};
 
@@ -1726,7 +1727,7 @@ aircraftMethods.drawAircraft = function () {
     sky.height = this.canvas.height;
     this.skyDrawn = [];
   }
-  const ctx = sky.getContext("2d");
+  const ctx = penOf(sky);
   (this.skyDrawn || []).forEach((r) => { ctx.clearRect(r[0] - 1, r[1] - 1, r[2] + 2, r[3] + 2); });
   const drawn = this.skyDrawn = [];
   /* The GPU draws them where it draws the ground (makePlanes() in water.js, watergpu.js). */

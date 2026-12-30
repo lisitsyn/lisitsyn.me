@@ -16,12 +16,13 @@
  */
 import { CELL_H, ROW_WATER } from "../world/map.js";
 import { MARK_B, MARK_G, MARK_R, SAND_COLOURS } from "./shaders/beach.js";
+import { penOf } from "./pen.js";
 
 /* Mark the beach in the shore row of terrain atlas canvas c, in place. */
 export function markBeach(c) {
   const key = {};
   SAND_COLOURS.forEach((s, i) => { key[(s[0] << 16) | (s[1] << 8) | s[2]] = i; });
-  const ctx = c.getContext("2d"), top = ROW_WATER * CELL_H;
+  const ctx = penOf(c), top = ROW_WATER * CELL_H;
   const img = ctx.getImageData(0, top, c.width, CELL_H), d = img.data;
   for (let p = 0; p < d.length; p += 4) {
     const i = key[(d[p] << 16) | (d[p + 1] << 8) | d[p + 2]];

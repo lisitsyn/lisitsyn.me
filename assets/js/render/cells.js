@@ -8,6 +8,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
+import { penOf } from "./pen.js";
 /* An empty atlas, a canvas, with room for `cells`, [x, y, w, h] each. */
 export function sheetFor(cells) {
   const c = document.createElement("canvas");
@@ -30,7 +31,7 @@ export function putCell({ data, width }, d, [x, y, w, h]) {
 /* Do change(pixels, w, h) to each of the cells of canvas c, in place. */
 export function changeCells(c, cells, change) {
   if (!cells.length) return;
-  const ctx = c.getContext("2d", { willReadFrequently: true }), image = ctx.getImageData(0, 0, c.width, c.height);
+  const ctx = penOf(c), image = ctx.getImageData(0, 0, c.width, c.height);
   cells.forEach((cell) => {
     const d = cellOf(image, cell);
     change(d, cell[2], cell[3]);

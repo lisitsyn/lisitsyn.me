@@ -39,6 +39,7 @@ import { RIG_BEACON, RIG_FLARE, RIG_HELIDECK, RIG_SPRITES, rigTiles } from "../w
 import { POWER_BEACONS, POWER_TILE, powerBuildingSprite } from "../world/power.js";
 import { REFINERY_BEACONS, REFINERY_LAMPS, REFINERY_OFFICES, REFINERY_TILE, refineryPart } from "../world/refineries.js";
 import { WINDOW_FIRST, WINDOW_IDS } from "./shaders/citylights.js";
+import { penOf } from "./pen.js";
 
 /* OpenGFX palette entries 128-133: window glass. */
 export const WINDOW_COLOURS = [[36, 40, 68], [48, 52, 84], [64, 64, 100], [80, 80, 116], [100, 100, 136], [132, 132, 164]];
@@ -85,7 +86,7 @@ function markCells(atlas, cells, mark) {
   const c = document.createElement("canvas");
   c.width = atlas.width;
   c.height = atlas.height;
-  const ctx = c.getContext("2d", { willReadFrequently: true });
+  const ctx = penOf(c);
   ctx.drawImage(atlas, 0, 0);
   changeCells(c, cells, (d, w) => { mark(d, w); });
   return c;

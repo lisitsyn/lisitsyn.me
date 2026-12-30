@@ -15,6 +15,7 @@
  */
 import { clock } from "../page/browser.js";
 import { picturedPose } from "../render/posepictures.js";
+import { penOf } from "../render/pen.js";
 
 /* A light: a cross three sprite pixels wide, by default NAV_RED: its
  * middle's colour, then its arms'. */
@@ -35,7 +36,7 @@ function lightImage(colours) {
   if (lightCanvases[key]) return lightCanvases[key];
   const c = lightCanvases[key] = document.createElement("canvas");
   c.width = c.height = LIGHT_SIZE;
-  const ctx = c.getContext("2d"), img = ctx.createImageData(LIGHT_SIZE, LIGHT_SIZE);
+  const ctx = penOf(c), img = ctx.createImageData(LIGHT_SIZE, LIGHT_SIZE);
   [[1, 0], [0, 1], [1, 1], [2, 1], [1, 2]].forEach((p) => {
     const k = (p[1] * LIGHT_SIZE + p[0]) * 4, rgb = colours[p[0] === 1 && p[1] === 1 ? 0 : 1];
     img.data.set([rgb[0], rgb[1], rgb[2], 255], k);
@@ -63,7 +64,7 @@ export function lampSprite(dx, dy, s, colour) {
   if (!c) {
     c = lampCanvases[key] = document.createElement("canvas");
     c.width = c.height = LAMP_SIZE;
-    const ctx = c.getContext("2d");
+    const ctx = penOf(c);
     ctx.fillStyle = `rgb(${key})`;
     ctx.fillRect(0, 0, LAMP_SIZE, LAMP_SIZE);
   }

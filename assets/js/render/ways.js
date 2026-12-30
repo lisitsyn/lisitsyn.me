@@ -22,6 +22,7 @@ import { trackCells } from "../world/track.js";
 import { cellOf, sheetFor } from "./cells.js";
 import { drawFields, groundOf, groundPicture } from "./grounds.js";
 import { DASH, GRAIN, GRAINS, KERB, KERB_FADE, POINT, SLABS, TARMAC, TARMAC_WORN, TILE, WAY_TEXELS, covered, grainAt, grey, mixed } from "./texels.js";
+import { penOf } from "./pen.js";
 
 const MIDDLE = TILE / 2;
 
@@ -267,7 +268,7 @@ export function grassOf(terrain) {
   const c = document.createElement("canvas");
   c.width = terrain.width;
   c.height = CELL_H;
-  const ctx = c.getContext("2d", { willReadFrequently: true });
+  const ctx = penOf(c);
   ctx.drawImage(terrain, 0, -ROW_GRASS * CELL_H);
   const row = ctx.getImageData(0, 0, terrain.width, CELL_H);
   return (slope) => cellOf(row, [SLOPE_TO_SPRITE[slope] * CELL_W, 0, CELL_W, CELL_H]);
@@ -276,7 +277,7 @@ export function grassOf(terrain) {
 /* The atlas `c`, a canvas, with `grounds` drawn in their cells, on `grass`
  * (grassOf()): lists of AIRPORT_GROUNDS' kind (grounds.js). */
 export function withGrounds(c, grounds, grass) {
-  const ctx = c.getContext("2d", { willReadFrequently: true });
+  const ctx = penOf(c);
   grounds.forEach(([[x, y, , , left, top], ground]) => {
     const h = SPRITE_H[0], img = ctx.createImageData(CELL_W, h);
     img.data.set(grass(SLOPE_FLAT).subarray(0, CELL_W * h * 4));
@@ -288,13 +289,13 @@ export function withGrounds(c, grounds, grass) {
 
 /* The terrain's atlas `c`, a canvas, with the fields of `world` in their cells. */
 export function withFields(c, world, grass) {
-  drawFields(c.getContext("2d", { willReadFrequently: true }), world, grass, drawWay);
+  drawFields(penOf(c), world, grass, drawWay);
   return c;
 }
 
 /* The towns' atlas `c`, a canvas, with the roads drawn in their cells. */
 export function withRoads(c, grass, town) {
-  const ctx = c.getContext("2d", { willReadFrequently: true });
+  const ctx = penOf(c);
   ["grass", "paved"].forEach((side) => {
     town.roads[side].forEach((id, offset) => {
       const [x, y, w, h, , top] = town.sprites[id], slope = +(Object.keys(ROAD_SLOPE_OFFSET).find((k) => ROAD_SLOPE_OFFSET[k] === offset) || SLOPE_FLAT);
@@ -314,7 +315,7 @@ export function withRoads(c, grass, town) {
 const RAIL_WIDTH = 512, RAIL_HEIGHT = 336;
 export function railAtlas(grass, world) {
   const cells = trackCells(world), size = world.size, drawn = new Map(), c = sheetFor([[0, 0, RAIL_WIDTH, RAIL_HEIGHT], ...cells.map(([, cell]) => cell)]);
-  const ctx = c.getContext("2d", { willReadFrequently: true });
+  const ctx = penOf(c);
   CROSSING_CELLS.forEach((sides, paved) => sides.forEach(([x, y, w, h], axis) => {
     const img = ctx.createImageData(w, h), line = axis ? [[MIDDLE, 0], [MIDDLE, TILE]] : [[0, MIDDLE], [TILE, MIDDLE]];
     img.data.set(grass(SLOPE_FLAT).subarray(0, w * h * 4));

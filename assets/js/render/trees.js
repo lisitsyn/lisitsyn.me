@@ -14,6 +14,7 @@ import { nextTask, workerAnswer } from "../page/tasks.js";
 import { TREE_CELL, TREE_STAGES, TREE_TURNS } from "../world/trees.js";
 import { standingAt } from "./still.js";
 import { treeAtlas, treePicture, typeOf } from "./treepictures.js";
+import { penOf } from "./pen.js";
 
 export const treeViewMethods = {};
 
@@ -25,7 +26,7 @@ export async function treeCanvas(made, patience = TREES_PATIENCE_MS) {
   const { data, width, height } = await workerAnswer(made, Promise.resolve(), patience) || await treeAtlas(nextTask), c = document.createElement("canvas");
   c.width = width;
   c.height = height;
-  const ctx = c.getContext("2d"), img = ctx.createImageData(width, height);
+  const ctx = penOf(c), img = ctx.createImageData(width, height);
   img.data.set(data);
   ctx.putImageData(img, 0, 0);
   return c;

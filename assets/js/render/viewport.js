@@ -45,6 +45,7 @@ import { waterfrontMethods } from "./waterfront.js";
 import { waterMethods } from "./water.js";
 import { gpuWaterMethods } from "./watergpu.js";
 import { clock, isPageHidden, pixelRatio, windowHeight, windowWidth } from "../page/browser.js";
+import { penOf } from "./pen.js";
 
 /* Sprite entries: atlas, sx, sy, w, h, left, top, and for a tree or
  * building the x + y of the tile it is drawn with, which decides what
@@ -91,7 +92,7 @@ const MODE_STILL = "still", MODE_ANIMATING = "animating", MODE_PAUSED = "paused"
 export class Viewport {
   constructor(canvas, world, atlases, pause) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext("2d");
+    this.ctx = penOf(canvas);
     this.world = world;
     this.atlases = atlases;
     this.centreOn(world.startTile());
@@ -332,7 +333,7 @@ export class Viewport {
       return;
     }
     if (!dx && !dy) return;
-    this.ground.getContext("2d").drawImage(this.ground, dx, dy);
+    penOf(this.ground).drawImage(this.ground, dx, dy);
     if (dx) this.drawGroundIn(dx > 0 ? 0 : w + dx, 0, Math.abs(dx), h);
     if (dy) this.drawGroundIn(0, dy > 0 ? 0 : h + dy, w, Math.abs(dy));
   }
@@ -342,7 +343,7 @@ export class Viewport {
    * sprites after the ground (ViewportDrawParentSprites()), each layer in
    * every copy of the map in view. */
   drawGroundIn(left, top, width, height) {
-    const ctx = this.ground.getContext("2d"), s = this.scale, t = this.sprites;
+    const ctx = penOf(this.ground), s = this.scale, t = this.sprites;
     const right = left + width, bottom = top + height;
     const atlases = this.atlases.slice();
     atlases[ATLAS_TERRAIN] = this.terrainAtlas();
@@ -475,7 +476,7 @@ export class Viewport {
       const e = canvasOf(v.e), w = Math.ceil(e[7]), h = Math.ceil(e[8]);
       if (c.width < w) c.width = w;
       if (c.height < h) c.height = h;
-      const g = c.getContext("2d");
+      const g = penOf(c);
       g.clearRect(0, 0, c.width, c.height);
       g.imageSmoothingEnabled = false;
       g.globalCompositeOperation = "source-over";
@@ -491,7 +492,7 @@ export class Viewport {
    * the page's canvas over the night's veil, but not where the trees and
    * buildings nearer the viewer cover them (drawOccluders()). */
   drawWindows(list) {
-    const ctx = this.ctx, c = this.windowCanvas || (this.windowCanvas = document.createElement("canvas")), g = c.getContext("2d");
+    const ctx = this.ctx, c = this.windowCanvas || (this.windowCanvas = document.createElement("canvas")), g = penOf(c);
     list.forEach((v) => {
       const e = canvasOf(v.e), w = Math.ceil(e[7]), h = Math.ceil(e[8]);
       if (c.width < w) c.width = w;
