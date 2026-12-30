@@ -455,12 +455,13 @@ export class Viewport {
   }
 
   /* Draw entries like vehicleSprites()' on the page's canvas, shadows as
-   * black at a quarter alpha; where the GPU does not. */
+   * black, not soft but fainter the softer they would be; where the GPU
+   * does not. */
   drawSprites(list) {
     const ctx = this.ctx;
     ctx.imageSmoothingEnabled = false;
     list.forEach((v) => {
-      ctx.globalAlpha = v.shadow ? 0.25 : 1;
+      ctx.globalAlpha = v.shadow ? v.e.cast.shade / (1 + v.e.cast.soft / 6) : 1;
       ctx.drawImage(...canvasOf(v.e));
     });
     ctx.globalAlpha = 1;

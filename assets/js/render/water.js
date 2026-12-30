@@ -37,8 +37,9 @@ import { LIVE } from "../vehicles/poses.js";
 import { mipLevels } from "./gpu.js";
 import { cpu, mark, now as profileNow } from "./profile.js";
 import { EFFECT_REFLECTIONS, FLAG_CLOUD_PUSH, MODE_NIGHT, SHOW_SHIPS, effectsOn, isOn } from "../page/settings.js";
-import { lightNow, roomsLitNow } from "../page/daylight.js";
-import { GLOW, MARK, MARK_TEST, OVER_ALL, SHADOW, STANDING } from "./shaders/common.js";
+import { lightNow, roomsLitNow, sunNow } from "../page/daylight.js";
+import { standsOf } from "./stands.js";
+import { GLOW, MARK, MARK_TEST, OVER_ALL, SHADOW, SHADOW_SOFT, STANDING } from "./shaders/common.js";
 import { CASCADES, FFT_SHADER, LOOP_SECONDS, SPECTRUM_SHADER, WAVE_STEPS, initialSpectra } from "./shaders/waves.js";
 import { REFLECT_BLUR, REFLECT_WOBBLE, SEA_SHADER } from "./shaders/sea.js";
 import { GLOW_COLUMNS_SHADER, GLOW_ROWS_SHADER } from "./shaders/citylights.js";
@@ -147,9 +148,11 @@ function vehicleInstances(pack, vehicles, rail, phase, scale, data) {
     }
     const e = v.e, onRail = e[0] === rail, sy = e[2] + (onRail ? 0 : rowOf(pack, e[0]));
     /* Lit entries (lamps) are as bright as the glowing ones but behind what is nearer. */
-    const kind = v.glow || v.lit ? GLOW : v.shadow ? SHADOW : onRail ? 1 : v.standing || v.over ? STANDING : 0;
-    data.set([e[1], sy, e[3], e[4], (e[5] - phase[0]) / scale + 1, (e[6] - phase[1]) / scale + 1, e[7] / scale, e[8] / scale,
-      kind, v.glow || v.shadow || v.over ? OVER_ALL : v.tx + v.ty + ORDER_BASE], n * VEHICLE_FIELDS);
+    /* A shadow (shadowOf() in vehicles/shadows.js) reaches as far round its sprite as it is soft. */
+    const soft = v.shadow ? Math.round(e.cast.soft) : 0;
+    const kind = v.glow || v.lit ? GLOW : v.shadow ? SHADOW + soft * SHADOW_SOFT : onRail ? 1 : v.standing || v.over ? STANDING : 0;
+    data.set([e[1], sy, e[3], e[4], (e[5] - phase[0]) / scale + 1 - soft, (e[6] - phase[1]) / scale + 1 - soft, e[7] / scale + 2 * soft, e[8] / scale + 2 * soft,
+      kind, v.shadow ? OVER_ALL + e.cast.shade : v.glow || v.over ? OVER_ALL : v.tx + v.ty + ORDER_BASE], n * VEHICLE_FIELDS);
     n++;
   });
   return { count: n, split: split < 0 ? n : split, roll: split >= 0 };
@@ -355,6 +358,10 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   makeTexture(gl, UNIT_FFT, gl.NEAREST, gl.CLAMP_TO_EDGE);
   const ways = gl.getParameter(gl.TEXTURE_BINDING_2D), wayPictures = waysTexture(world);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, wayPictures.width, wayPictures.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, wayPictures.data);
+  /* And how high what stands on it is, too. */
+  makeTexture(gl, UNIT_FFT, gl.LINEAR, gl.REPEAT);
+  const stands = gl.getParameter(gl.TEXTURE_BINDING_2D), standing = standsOf(world, sprites, groundEnd);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, standing.n, standing.n, 0, gl.RED, gl.UNSIGNED_BYTE, standing.data);
   gl.activeTexture(gl.TEXTURE0 + UNIT_GROUND);
 
   /* Per cascade: its starting spectrum, two float targets the FFT goes
@@ -476,6 +483,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   gl.uniform1i(grass.u.uHeight, UNIT_HEIGHT);
   gl.uniform1i(grass.u.uOrder, UNIT_ORDER);
   gl.uniform1i(grass.u.uLand, UNIT_FFT);
+  gl.uniform1i(grass.u.uStands, UNIT_COAST_ROWS);
   gl.uniform1f(grass.u.uPeriod, period);
   gl.useProgram(drape);
   gl.uniform1i(drape.u.uFlat, UNIT_COAST_ROWS);
@@ -632,6 +640,8 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     mark(gl, "ground grass");
     gl.bindFramebuffer(gl.FRAMEBUFFER, shaded.fb);
     gl.useProgram(grass);
+    bindTo(UNIT_COAST_ROWS, stands);
+    gl.uniform4fv(grass.u.uSun, sunNow());
     gl.uniform1i(grass.u.uEffects, effectsOn());
     gl.uniform2f(grass.u.uSize, w, h);
     gl.uniform2f(grass.u.uOrigin, mapAt[0], mapAt[1]);
@@ -819,7 +829,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     /* The grass's detail is shaded into the ground, so turning it on or
      * off draws the ground again. */
     const low = lowGround(width, height, origin, scale);
-    const key = [width, height, scale, low.anchor[0], low.anchor[1], effects].join();
+    const key = [width, height, scale, low.anchor[0], low.anchor[1], effects, ...sunNow()].join();
     copies.origin = origin;
     /* fullTarget() clears drawnFor when it makes a target anew. */
     fullTarget(groundHeld, UNIT_GROUND, low.w, low.h);

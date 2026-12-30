@@ -16,6 +16,7 @@ import { SHOW_CALLS, SHOW_GULLS, isOn } from "../page/settings.js";
 import { SIGN_TEXT, TEXT_HEIGHT } from "./money.js";
 import { spriteIn, spriteRect } from "../vehicles/sprites.js";
 import { turnOf } from "../vehicles/poses.js";
+import { castBy, shadowOf } from "../vehicles/shadows.js";
 import { drawModel } from "../render/model.js";
 import { GULL_MODEL } from "./gullmodel.js";
 
@@ -308,20 +309,21 @@ export function gullCell(k) {
 }
 
 /* The gulls in view, as entries like vehicleSprites()' in viewport.js:
- * { shadows, over }. Shadows are placed as in SetAircraftPosition(). */
+ * { shadows, over }. Shadows are where the sun throws them (shadowOf() in vehicles/shadows.js). */
 gullMethods.seagullSprites = function () {
   const w = this.world, shadows = [], over = [];
   if (!isOn(SHOW_GULLS)) return { shadows, over };
   this.gulls.forEach((k) => {
-    const gy = k.y - (k.z - w.pixelZ(k.x, k.y)) / 8, e = this.gullSprite(k, this.gullSheet, k.y, k.z), shadow = this.gullSprite(k, this.gullShadows, gy, w.pixelZ(k.x, gy));
+    const at = shadowOf(k.x, k.y, k.z, (x, y) => w.pixelZ(x, y));
+    const e = this.gullSprite(k, this.gullSheet, k.x, k.y, k.z), shadow = castBy(this.gullSprite(k, this.gullShadows, at.x, at.y, at.z), at);
     if (e) over.push({ e, over: true });
     if (shadow) shadows.push({ e: shadow, shadow: true });
   });
   return { shadows, over };
 };
-gullMethods.gullSprite = function (k, sheet, y, z) {
+gullMethods.gullSprite = function (k, sheet, x, y, z) {
   const [col, row] = gullCell(k);
-  return spriteIn(this, sheet, col * GULL_CELL, row * GULL_CELL, GULL_CELL, GULL_CELL, spriteRect(this, k, GULL_VIEW, k.x, y, z));
+  return spriteIn(this, sheet, col * GULL_CELL, row * GULL_CELL, GULL_CELL, GULL_CELL, spriteRect(this, k, GULL_VIEW, x, y, z));
 };
 
 /* The gull at canvas pixel (px, py), as { kind, type, turn } for the window,
@@ -331,7 +333,7 @@ const GULL_REACH = 6;
 gullMethods.gullAt = function (px, py) {
   if (!isOn(SHOW_GULLS)) return null;
   const k = this.gulls.find((gull) => {
-    const e = this.gullSprite(gull, this.gullSheet, gull.y, gull.z);
+    const e = this.gullSprite(gull, this.gullSheet, gull.x, gull.y, gull.z);
     return e && Math.hypot(px - e[5] - e[7] / 2, py - e[6] - e[8] / 2) <= GULL_REACH * this.scale;
   });
   return k ? { kind: "gull", type: 0, turn: gullTurn(k.heading) } : null;

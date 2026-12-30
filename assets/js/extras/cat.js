@@ -14,6 +14,7 @@
 import { NO_TREE } from "../world/trees.js";
 import { spriteIn } from "../vehicles/sprites.js";
 import { pixelRatio } from "../page/browser.js";
+import { castBy, shadowOf } from "../vehicles/shadows.js";
 import { drawModel } from "../render/model.js";
 import { CAT_MODEL } from "./catmodel.js";
 
@@ -185,8 +186,8 @@ catMethods.catRectAt = function (x, y, z) {
 catMethods.catShadowSprite = function () {
   const k = this.cat, w = this.world;
   if (!k || k.z === null) return null;
-  const gy = k.y - (k.z - w.pixelZ(k.x, k.y)) / 8, r = this.catRectAt(k.x, gy, w.pixelZ(k.x, gy)), img = this.catShadow;
-  return spriteIn(this, img, 0, 0, img.width, img.height, r);
+  const at = shadowOf(k.x, k.y, k.z, (x, y) => w.pixelZ(x, y)), img = this.catShadow;
+  return castBy(spriteIn(this, img, 0, 0, img.width, img.height, this.catRectAt(at.x, at.y, at.z)), at);
 };
 
 /* The cat's sprite as drawImage()'s arguments (see truckSprite() in

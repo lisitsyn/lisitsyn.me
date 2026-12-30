@@ -58,6 +58,27 @@ export function sunHeight(date) {
   return Math.asin(Math.sin(lat) * Math.sin(tilt) + Math.cos(lat) * Math.cos(tilt) * Math.cos(hour)) / rad;
 }
 
+/* Where the sun is at `date`: [degrees up, degrees round from north, by east]. */
+export function sunPlace(date) {
+  const up = sunHeight(date), rad = Math.PI / 180;
+  const summer = date.getTimezoneOffset() < Math.max(new Date(date.getFullYear(), 0, 1).getTimezoneOffset(), new Date(date.getFullYear(), 6, 1).getTimezoneOffset());
+  const day = (date - new Date(date.getFullYear(), 0, 1)) / 86400000, tilt = -23.44 * Math.cos(2 * Math.PI * (day + 10) / 365) * rad;
+  const from = Math.acos(Math.max(-1, Math.min(1, (Math.sin(tilt) - Math.sin(up * rad) * Math.sin(LATITUDE * rad)) / (Math.cos(up * rad) * Math.cos(LATITUDE * rad))))) / rad;
+  return [up, date.getHours() + date.getMinutes() / 60 - (summer ? 1 : 0) < 12 ? from : 360 - from];
+}
+
+/* That sun as the shaders take it (uSun in render/shaders/sun.js): the world
+ * x and y of the unit vector to it along the ground, how many sprite pixels up
+ * it is each world unit that way, and how strong, 0 to 1. North is up the
+ * screen. It is drawn no lower than SUN_LOWEST degrees, and SUN_RAISED of the
+ * way up from there, or a winter's day would be all shadow; it fades out as it
+ * sets, from SUN_FULL degrees up to SUN_GONE. */
+const SUN_LOWEST = 22, SUN_RAISED = 0.75, SUN_FULL = 9, SUN_GONE = 0, UP_A_UNIT = 1 / 0.408;
+export function sunVector([up, round]) {
+  const rad = Math.PI / 180, right = Math.sin(round * rad), north = Math.cos(round * rad), high = SUN_LOWEST + SUN_RAISED * Math.max(up, 0);
+  return [(-right - north) * Math.SQRT1_2, (right - north) * Math.SQRT1_2, Math.tan(high * rad) * UP_A_UNIT, Math.max(0, Math.min(1, (up - SUN_GONE) / (SUN_FULL - SUN_GONE)))];
+}
+
 /* The light with the sun `height` degrees up, as [r, g, b, colourfulness]. */
 export function skyLight(height) {
   if (height >= SKY[0][0]) return DAY_LIGHT.slice();
@@ -94,6 +115,20 @@ export function mapTime() {
 
 /* The chosen minute of the day, or null while the clock goes. */
 export function chosenTime() { return chosen; }
+
+/* The sun now, moved on every SUN_EVERY minutes, as the land is shaded anew
+ * for it, or with the daylight cycle off, where it is on DAY_SUN: a morning's. */
+const SUN_EVERY = 4, DAY_SUN = sunVector([38, 125]);
+let sun = DAY_SUN, sunFor = null;
+export function sunNow() {
+  if (!isOn(EFFECT_DAYLIGHT)) return DAY_SUN;
+  const date = mapTime(), slot = Math.floor(date / 60000 / SUN_EVERY);
+  if (slot !== sunFor) {
+    sunFor = slot;
+    sun = sunVector(sunPlace(new Date(slot * SUN_EVERY * 60000)));
+  }
+  return sun;
+}
 
 let height = sunHeight(mapTime()), dark = height < DARK_BELOW, minute = -1, lit = roomsLit(mapTime());
 const light = new Float32Array(4), listeners = [];

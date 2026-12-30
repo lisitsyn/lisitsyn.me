@@ -102,9 +102,11 @@ export const ROLL_MARK = 0.5, ROLL_VIVIDNESS = 1.3, ROLL_GLOW = 0.45;
  * bright as HDR goes. Shadows of what flies (aircraft.js, helicopter.js)
  * are SHADOW in their instances, of order OVER_ALL too, and alpha
  * SHADOW_MARK in the layer: the composite and upscale shaders darken
- * the land and sea under them by SHADOW_DIM, as black at that alpha
- * would. */
-export const GLOW = 2, OVER_ALL = 65535, TEXT_MARK = 0.75, SHADOW = 3, SHADOW_MARK = 0.25, SHADOW_DIM = 0.25;
+ * the land and sea under them by the layer's red, as black at that alpha
+ * would. Their instances say how soft their edge is, SHADOW_SOFT more than
+ * SHADOW for each sprite pixel, and how dark they are, as much over OVER_ALL
+ * (vehicleInstances() in water.js). */
+export const GLOW = 2, OVER_ALL = 65535, TEXT_MARK = 0.75, SHADOW = 3, SHADOW_MARK = 0.25, SHADOW_SOFT = 0.05;
 /* What stands tall or flies rather than runs on the ground (the cat,
  * and what goes over everything: the helicopter, low aircraft, signs)
  * is STANDING in its instances and alpha STANDING_MARK in the layer, so

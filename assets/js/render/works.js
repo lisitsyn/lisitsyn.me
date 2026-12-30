@@ -37,7 +37,7 @@ const { types, names, models } = INDUSTRY_MODELS;
 
 /* The faces of `part`, its paint (the materials "Colour" and "Rib") of
  * `colour`; (dx, dy) sprite pixels to the right and away from the viewer. */
-function paintedFaces(part, colour, dx = 0, dy = 0) {
+export function worksFaces(part, colour, dx = 0, dy = 0) {
   const paint = new Map(colour ? ["Colour", "Rib"].map((name) => [names.indexOf(name), names.indexOf(`${name} ${colour}`)]) : []);
   return movedFaces(models[types.indexOf(part)], dx, dy).map((face) => [paint.get(face[0]) ?? face[0], ...face.slice(1)]);
 }
@@ -45,18 +45,18 @@ function paintedFaces(part, colour, dx = 0, dy = 0) {
 /* A picture w by h of `part` in `colour`, its top left (left, top) screen
  * pixels from its tile's north corner, as { data, width, height }, RGBA. */
 export function worksPicture(part, colour, w, h, left, top) {
-  return stillPicture(INDUSTRY_MODELS, paintedFaces(part, colour), w, h, left, top);
+  return stillPicture(INDUSTRY_MODELS, worksFaces(part, colour), w, h, left, top);
 }
 
 /* The same of what the still water it stands in shows of it, `squash` of
  * its height. */
 export function reflectedWorksPicture(part, colour, w, h, left, top, squash) {
-  return mirroredPicture(INDUSTRY_MODELS, paintedFaces(part, colour), w, h, left, top, squash);
+  return mirroredPicture(INDUSTRY_MODELS, worksFaces(part, colour), w, h, left, top, squash);
 }
 
 /* The rows of worksPicture() that the glass in that one mirrors (mirroredFrom()). */
 export function worksGlassRows(part, colour, left, top, squash) {
-  return mirroredFrom(INDUSTRY_MODELS, paintedFaces(part, colour), (name) => name.startsWith("Glass"), left, top, squash);
+  return mirroredFrom(INDUSTRY_MODELS, worksFaces(part, colour), (name) => name.startsWith("Glass"), left, top, squash);
 }
 
 /* Every cell of the factories' atlas with a building in it, as { cell:
@@ -111,7 +111,7 @@ function wholeWorks({ layouts, step }, type) {
   const my = (Math.min(...tiles.map((t) => t[1])) + Math.max(...tiles.map((t) => t[1])) + 1) * 8;
   return tiles.flatMap(([x, y, k]) => {
     const wx = x * 16 - mx, wy = y * 16 - my, dx = 2 * (wy - wx), dy = -2 * (wx + wy);
-    return slab(dx, dy).concat(paintedFaces(...worksPart(k + step * colour), dx, dy));
+    return slab(dx, dy).concat(worksFaces(...worksPart(k + step * colour), dx, dy));
   });
 }
 
@@ -132,7 +132,7 @@ export const WORKS = Object.fromEntries(Object.entries(KINDS).map(([kind, of]) =
 ]));
 WORKS.rig = {
   ...INDUSTRY_MODELS, middle: 34,
-  models: lazily(1, () => paintedFaces("rig", null, 2 * (RIG_MIDDLE[0] - RIG_MIDDLE[1]), 2 * (RIG_MIDDLE[0] + RIG_MIDDLE[1]))),
+  models: lazily(1, () => worksFaces("rig", null, 2 * (RIG_MIDDLE[0] - RIG_MIDDLE[1]), 2 * (RIG_MIDDLE[0] + RIG_MIDDLE[1]))),
 };
 
 /* The works in this.world, each as { kind, type, parts }: its parts as {

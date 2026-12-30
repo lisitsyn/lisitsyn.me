@@ -15,6 +15,7 @@ import { HELIPORT_PAD } from "../world/heliport.js";
 import { RIG_PAD } from "../world/oilrigs.js";
 import { onPose } from "./lights.js";
 import { SHADOW } from "./poses.js";
+import { castBy, shadowOf } from "./shadows.js";
 import { CLIMB_SPEED, CRUISE_HEIGHT, FLY_SPEED, directionOf, leanHelicopter } from "./helicopter.js";
 
 export const shuttleMethods = {};
@@ -128,8 +129,8 @@ function surface(world, k, x, y) {
 shuttleMethods.shuttleSprites = function () {
   const k = this.shuttle, out = { shadows: [], among: [], over: [] };
   if (!k) return out;
-  const under = surface(this.world, k, k.x, k.y), gy = k.y - (k.z - under) / 8;
-  const shadow = this.helicopterSprite(k, k.x, gy, surface(this.world, k, k.x, gy), SHADOW);
+  const at = shadowOf(k.x, k.y, k.z, (x, y) => surface(this.world, k, x, y));
+  const shadow = castBy(this.helicopterSprite(k, at.x, at.y, at.z, SHADOW), at);
   if (k.phase !== "wait" && shadow) out.shadows.push({ e: shadow, shadow: true });
   const low = k.phase !== "fly" && k.pads.some((p) => p[0] === k.x && p[1] === k.y && k.z - p[2] < PAD_LOW);
   const p = this.nearCamera(k.x, k.y), e = this.helicopterSprite(k, k.x, k.y, k.z);

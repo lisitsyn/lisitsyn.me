@@ -11,7 +11,7 @@
 import { BALL_LIGHT, BALL_RADIUS } from "../../extras/swissroll.js";
 import { EFFECTS_GLSL, GRADE_GLSL, P3_GLSL } from "./screen.js";
 import { glsl, glslConsts, glslFloat } from "./source.js";
-import { GLOW, GROUND_GLSL, REFLECT_GLASS, REFLECT_GLOW_ALPHA, REFLECT_IDS, REFLECT_TONES, ROLL_MARK, SHADOW, SHADOW_MARK, STANDING, STANDING_MARK, TEXT_MARK } from "./common.js";
+import { GLOW, GROUND_GLSL, REFLECT_GLASS, REFLECT_GLOW_ALPHA, REFLECT_IDS, REFLECT_TONES, ROLL_MARK, SHADOW, SHADOW_MARK, SHADOW_SOFT, STANDING, STANDING_MARK, TEXT_MARK } from "./common.js";
 import { WINDOW_LIGHT_GLSL, WINDOW_ROOM_GLSL } from "./citylights.js";
 
 /* The vehicles, signals and cat (see vehicleSprites() in viewport.js),
@@ -69,7 +69,7 @@ void main() {
 }`;
 export const VEHICLE_SHADER = glsl`#version 300 es
 precision highp float;
-${glslConsts({ GLOW, SHADOW, SHADOW_MARK, STANDING, STANDING_MARK, TEXT_MARK })}
+${glslConsts({ GLOW, SHADOW, SHADOW_MARK, SHADOW_SOFT, STANDING, STANDING_MARK, TEXT_MARK })}
 uniform sampler2D uVehicles;
 uniform sampler2D uRail;
 uniform sampler2D uOrder;
@@ -81,13 +81,34 @@ flat in vec2 vMeta;
 in vec2 vAt;
 out vec4 fragColor;
 ${GROUND_GLSL}
+/* How much of the light the shadow whose sprite is in the middle of its
+ * rectangle, 'soft' pixels in from its edges, takes here: the share of the
+ * points round this one that are under it. */
+float shadowHere(float soft) {
+  vec2 size = vTo.zw - 2.0 * soft, at = floor(vAt) + 0.5 - soft;
+  float under = 0.0, total = 0.0;
+  for (int i = 0; i < 24; i++) {
+    float r = sqrt((float(i) + 0.5) / 24.0), a = 2.399963 * float(i), near = 1.2 - r;
+    vec2 q = at + r * soft * vec2(cos(a), sin(a));
+    total += near;
+    if (q.x < 0.0 || q.y < 0.0 || q.x >= size.x || q.y >= size.y) continue;
+    under += near * step(0.5, texelFetch(uVehicles, ivec2(vFrom.xy + floor(q * vFrom.zw / size)), 0).a);
+  }
+  return fract(vMeta.y) * under / total;
+}
 void main() {
+  if (abs(vMeta.x - SHADOW) < 0.5) {
+    float dim = shadowHere(floor((vMeta.x - SHADOW) / SHADOW_SOFT + 0.5));
+    if (dim < 0.01) discard;
+    fragColor = vec4(dim, 0.0, 0.0, SHADOW_MARK);
+    return;
+  }
   ivec2 p = ivec2(vFrom.xy + floor(floor(vAt) * vFrom.zw / vTo.zw));
   vec4 c = abs(vMeta.x - 1.0) < 0.5 ? texelFetch(uRail, p, 0) : texelFetch(uVehicles, p, 0);
   if (c.a < 0.5) discard;
   vec4 o = texture(uOrder, groundUV(uLowGrid + (floor(gl_FragCoord.xy) - 0.5) * uSeaScale));
   if (floor(o.r * 255.0 + 0.5) * 256.0 + floor(o.g * 255.0 + 0.5) > vMeta.y) discard;
-  fragColor = vec4(c.rgb, abs(vMeta.x - GLOW) < 0.5 ? TEXT_MARK : abs(vMeta.x - SHADOW) < 0.5 ? SHADOW_MARK
+  fragColor = vec4(c.rgb, abs(vMeta.x - GLOW) < 0.5 ? TEXT_MARK
     : abs(vMeta.x - STANDING) < 0.5 ? STANDING_MARK : 1.0);
 }`;
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setNight } from "../assets/js/page/settings.js";
-import { cityGlow, forestShade, groundTexels, runwayLights, townLamps, trackLamps } from "../assets/js/render/citylights.js";
+import { cityGlow, forestDepth, groundTexels, runwayLights, townLamps, trackLamps } from "../assets/js/render/citylights.js";
 import { aircraftMethods } from "../assets/js/vehicles/aircraft.js";
 import { blinkOn, onPose } from "../assets/js/vehicles/lights.js";
 import { shipMethods } from "../assets/js/vehicles/ships.js";
@@ -153,8 +153,8 @@ test("the runway is edged with lights, green where aircraft land and red at its 
   assert.ok(lights.every((l) => l[2][0].join() === "255,255,255"), "every one white-hot in the middle, as bright as HDR goes");
 });
 
-test("the trees shade the ground smoothly, darker the denser the forest, and nothing far from them", () => {
-  const w = worldOf(3), n = w.size - 1, shade = forestShade(w);
+test("forest is deeper the denser its trees, smoothly, and there is none far from them", () => {
+  const w = worldOf(3), n = w.size - 1, shade = forestDepth(w);
   const trees = (x, y, r) => {
     let c = 0;
     for (let j = -r; j < r; j++) for (let i = -r; i < r; i++) {
@@ -169,7 +169,7 @@ test("the trees shade the ground smoothly, darker the denser the forest, and not
       const s = shade[x + y * n];
       assert.ok(s >= 0 && s <= 1);
       assert.ok(Math.abs(s - shade[(x + 1) % n + y * n]) < 0.25 && Math.abs(s - shade[x + ((y + 1) % n) * n]) < 0.25, `smooth at ${x},${y}`);
-      if (trees(x, y, 8) === 0) assert.equal(s, 0, `no shade far from trees at ${x},${y}`);
+      if (trees(x, y, 8) === 0) assert.equal(s, 0, `no forest far from trees at ${x},${y}`);
       if (trees(x, y, 2) >= 40) deep = Math.max(deep, s);
       if (trees(x, y, 8) <= 4) lone = Math.max(lone, s);
     }

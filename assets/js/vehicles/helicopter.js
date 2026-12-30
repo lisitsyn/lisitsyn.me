@@ -12,6 +12,7 @@
 import { DIR_DELTA } from "../world/map.js";
 import { lightSprite } from "./lights.js";
 import { HELICOPTER, SHADOW, endOf, facingOf, pixelOf, poseOf, poseSprite, seat, turnBetween, turnOf, easeTurn } from "./poses.js";
+import { castBy, shadowOf } from "./shadows.js";
 import { clock } from "../page/browser.js";
 
 export const helicopterMethods = {};
@@ -243,9 +244,8 @@ function ropePixel() {
 helicopterMethods.helicopterSpriteList = function () {
   const h = this.helicopter, w = this.world;
   if (!h) return [];
-  /* Shadow placement as in SetAircraftPosition(). */
-  const gy = h.y - (h.z - w.pixelZ(h.x, h.y)) / 8;
-  const out = [{ e: this.helicopterSprite(h, h.x, gy, w.pixelZ(h.x, gy), SHADOW), shadow: true }];
+  const at = shadowOf(h.x, h.y, h.z, (x, y) => w.pixelZ(x, y));
+  const out = [{ e: castBy(this.helicopterSprite(h, at.x, at.y, at.z, SHADOW), at), shadow: true }];
   const catShadow = h.carrying ? this.catShadowSprite() : null;
   if (catShadow) out.push({ e: catShadow, shadow: true });
   if (h.carrying) {

@@ -215,7 +215,7 @@ const TRACK_REACH = 22;
 /* The ground texture of the shaders (uHeight): per tile corner, the
  * corners of the map's tiles but its last row and column (which are its
  * first again), its height in levels, how much the lamps light it, how
- * deep in forest it is (forestShade()) and how much the railway lines'
+ * deep in forest it is (forestDepth()) and how much the railway lines'
  * lamps light the track there (the shader has them light little but it),
  * each 0 to 255: RGBA, n by n. Made once a world: the WebGL and WebGPU renderers and
  * cityGlow() share it. */
@@ -227,7 +227,7 @@ export function groundTexels(world) {
 }
 function makeGroundTexels(world) {
   const track = lampLight(world, trackLamps(world).map((l) => ({ x: l.by[0], y: l.by[1] })), TRACK_REACH);
-  const n = world.size - 1, out = new Uint8Array(n * n * GROUND_TEXEL), light = groundLight(world, townLamps(world)), forest = forestShade(world);
+  const n = world.size - 1, out = new Uint8Array(n * n * GROUND_TEXEL), light = groundLight(world, townLamps(world)), forest = forestDepth(world);
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
       const k = (x + y * n) * GROUND_TEXEL;
@@ -274,16 +274,16 @@ function groundLight(world, lamps) {
   return light.map((v) => Math.min(v, 1));
 }
 
-/* How deep in forest each tile corner is, 0 to 1, for the trees' shade
- * on the ground under them (FOREST_SHADE in shaders/land.js): each tile's
+/* How deep in forest each tile corner is, 0 to 1, for the woodland
+ * floor under the trees (shaders/cover.js): each tile's
  * trees (up to TREES_FULL) shared among its four corners, spread
- * FOREST_SPREAD tiles each way by two box blurs, so the shade has no
- * detail of its own, and eased in, so a lone tree or two hardly shades
- * and a wood thickening into forest darkens the more; FOREST_FULL of
- * the tiles round full of trees is full shade, as deep as the forests
+ * FOREST_SPREAD tiles each way by two box blurs, so it has no
+ * detail of its own, and eased in, so a lone tree or two hardly counts
+ * and a wood thickening into forest counts the more; FOREST_FULL of
+ * the tiles round full of trees is 1, as deep as the forests
  * grow (about two trees a tile; trees.js). */
 const TREES_FULL = 4, FOREST_SPREAD = 3, FOREST_FULL = 0.57;
-export function forestShade(world) {
+export function forestDepth(world) {
   let n = world.size - 1, field = new Float32Array(n * n);
   if (!world.treeType) return field;
   for (let y = 0; y < n; y++) {

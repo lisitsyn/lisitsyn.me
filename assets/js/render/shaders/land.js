@@ -18,12 +18,13 @@ import { BEACH_GLSL, BEACH_REACH, SWASH_GLSL } from "./beach.js";
 import { COVER_GLSL } from "./cover.js";
 import { WAYS_GLSL } from "./ways.js";
 import { WIRE_GLSL } from "./wire.js";
+import { SUN_GLSL } from "./sun.js";
 import { CLOUD_GLSL, CONE_GLSL } from "./clouds.js";
 import { ORDER_BASE } from "./sprites.js";
 import { LAND_STEPS } from "../../world/land.js";
 import { glsl, glslConsts, glslFloat } from "./source.js";
 import { CROP_ALPHA, GRASS_GLSL, GRASS_MOTION_GLSL, HILL_GLSL, LAND_GLSL, MARK_B, MARK_R, PLAIN } from "./grass.js";
-import { GLOW, GROUND_GLSL, MARK_TEST, NOISE_GLSL, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_DIM, SHADOW_MARK, STANDING, STANDING_MARK, TEXT_MARK } from "./common.js";
+import { GLOW, GROUND_GLSL, MARK_TEST, NOISE_GLSL, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_MARK, STANDING, STANDING_MARK, TEXT_MARK } from "./common.js";
 
 /* The ground's alpha where it is grass, for the composite shader to
  * move it in the wind. */
@@ -43,12 +44,6 @@ const MAX_LIGHT = 6;
  * TREE_PUSH times as far again as they pass; in all they lean at most
  * TREE_LEAN times TREE_SWAY. */
 const TREE_SWAY = 2, TREE_SWAYS = 90, TREE_SHIMMER = 0.12, TREE_PUSH = 2.5, TREE_LEAN = 2.5;
-/* The trees' shade on the ground deep in a forest, as a share of its
- * light, and on their own crowns, as a share of that (COMPOSITE_SHADER).
- * Their roots and trunks are under the crowns, so darker: at the foot
- * FOREST_ROOTS times as deep in shade as the ground, easing off to the
- * crowns' FOREST_CROWN of the way up. */
-const FOREST_SHADE = 0.45, FOREST_CANOPY = 0.5, FOREST_ROOTS = 1.6, FOREST_CROWN = 0.4;
 
 /* The shade where buildings and trees meet the ground, up to
  * CONTACT_SHADE of its light, fading out over CONTACT_REACH sprite
@@ -183,6 +178,7 @@ ${HILL_GLSL}
 ${BEACH_GLSL}
 ${COVER_GLSL}
 ${WIRE_GLSL}
+${SUN_GLSL}
 void shadeGround() {
   vec4 ground = texture(uGround, gl_FragCoord.xy / uSize);
   bool grassy = isGrass(ground.rgb);
@@ -212,8 +208,13 @@ void shadeGround() {
 }
 void main() {
   shadeGround();
-  if (!effect(MODE_WIREFRAME) || isWater(fragColor.rgb)) return;
+  if (isWater(fragColor.rgb)) return;
   vec4 stands = texelFetch(uOrder, ivec2(gl_FragCoord.xy), 0);
+  float order = floor(stands.r * 255.0 + 0.5) * 256.0 + floor(stands.g * 255.0 + 0.5);
+  vec2 at = floor((gl_FragCoord.xy - uOrigin) / uScale) + 0.5;
+  /* The lit windows are told by their colours (windowLight()), at night. */
+  if (uSun.w > 0.0 || fragColor.a != WINDOW_ALPHA) fragColor.rgb *= order > 0.5 ? standingLight(at, order) : sunAndSky(landPoint(at));
+  if (!effect(MODE_WIREFRAME)) return;
   if (stands.r > 0.0 || stands.g > 0.0) return;
   /* Alpha 1: still, with no swash over it. */
   fragColor = vec4(wired(fragColor.rgb, landPoint(floor((gl_FragCoord.xy - uOrigin) / uScale) + 0.5).xy, LAND_CELL), 1.0);
@@ -229,7 +230,7 @@ void main() {
  * beaches here, in time with the surf (see the sea shader). */
 export const COMPOSITE_SHADER = glsl`#version 300 es
 precision highp float;
-${glslConsts({ CONTACT_REACH, CONTACT_SHADE, FOREST_SHADE, FOREST_CANOPY, FOREST_ROOTS, FOREST_CROWN, BEACH_REACH, MAX_LIGHT, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_DIM, SHADOW_MARK, TEXT_MARK, TREE_LEAN, TREE_PUSH, TREE_SHIMMER, TREE_SWAY, TREE_SWAYS, STANDING_MARK, WINDOW_ALPHA, WINDOW_GLOW, LAMP_LIGHT, HEADLIGHT, HALO_HAZE, HALO_HDR, HALO_LIGHT }, { CONTACT_FIRST, CONTACT_POINTS, EFFECT_TREES, EFFECT_WAVES, MODE_NIGHT, ORDER_BASE })}
+${glslConsts({ CONTACT_REACH, CONTACT_SHADE, BEACH_REACH, MAX_LIGHT, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_MARK, TEXT_MARK, TREE_LEAN, TREE_PUSH, TREE_SHIMMER, TREE_SWAY, TREE_SWAYS, STANDING_MARK, WINDOW_ALPHA, WINDOW_GLOW, LAMP_LIGHT, HEADLIGHT, HALO_HAZE, HALO_HDR, HALO_LIGHT }, { CONTACT_FIRST, CONTACT_POINTS, EFFECT_TREES, EFFECT_WAVES, MODE_NIGHT, ORDER_BASE })}
 uniform sampler2D uGround;
 uniform sampler2D uVehicleLayer;
 uniform vec2 uLowGrid;
@@ -353,7 +354,7 @@ void main() {
     fragColor = vec4(shown, 1.0);
     return;
   }
-  float dim = abs(vehicle.a - SHADOW_MARK) < 0.1 ? SHADOW_DIM : 0.0;
+  float dim = abs(vehicle.a - SHADOW_MARK) < 0.1 ? vehicle.r : 0.0;
   vec3 g = vec3(0.0);
   bool gKnown = false;
   /* Trees sway: a tree pixel shows the tree pixel that has swayed onto
@@ -411,13 +412,10 @@ void main() {
     if (!gKnown) g = groundPoint(at);
     c = grassMoving(c, g.xy, g.z, uLoop, uPeriod);
   }
-  /* In the trees' shade (forestShade() in citylights.js): the ground
-   * FOREST_SHADE darker deep in a forest, the trees' roots more and their
-   * crowns FOREST_CANOPY of that, the buildings not at all; and where things meet the ground. */
-  if (leaf || !standing(src)) {
+  /* Where things meet the ground. */
+  if (!leaf && !standing(src)) {
     if (!gKnown) { g = groundPoint(at); gKnown = true; }
-    c *= 1.0 - FOREST_SHADE * texture(uHeight, (g.xy + 8.0) / uPeriod).b * (leaf ? mix(FOREST_ROOTS, FOREST_CANOPY, smoothstep(0.0, FOREST_CROWN, treeAt(src).g)) : 1.0);
-    if (!leaf) c *= 1.0 - CONTACT_SHADE * contactShade(src, g);
+    c *= 1.0 - CONTACT_SHADE * contactShade(src, g);
   }
   /* Leaves flicker as they turn in the wind. */
   if (leaf) c *= 1.0 + TREE_SHIMMER * noise(vec3(src / (uSeaScale * 2.5), uLoop * 600.0), vec3(4096.0, 4096.0, 600.0)).x;

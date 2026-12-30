@@ -18,6 +18,7 @@ import { directionOf } from "./helicopter.js";
 import { doorFrom, onHangar, touchesWalls } from "./hangar.js";
 import { NAV_GREEN, blinkOn, lightSprite, onPose } from "./lights.js";
 import { SHADOW, WINDOWS, easeTurn, endOf, partOf, pixelOf, poseOf, poseSprite, seat, steepness, turnBetween, turnOf, turnOfDir } from "./poses.js";
+import { castBy, shadowOf } from "./shadows.js";
 import { steerAfter } from "./taxiing.js";
 import { canvasOf, picturedPose } from "../render/posepictures.js";
 import { FLAG_CONTRAILS, MODE_NIGHT, NIGHT_VEIL, SHOW_AIRCRAFT, SHOW_CALLS, isOn } from "../page/settings.js";
@@ -1453,8 +1454,8 @@ export function placePlane(a, x, y, z, part) {
 }
 
 /* The aircraft's shadows on the ground, as entries like vehicleSprites()'
- * in viewport.js (shadow: true, see drawSprites()). Shadow placement as
- * in SetAircraftPosition(). */
+ * in viewport.js (shadow: true, see drawSprites()), where the sun throws
+ * them (shadowOf() in shadows.js). */
 aircraftMethods.aircraftShadowSprites = function () {
   if (!isOn(SHOW_AIRCRAFT)) return [];
   const flying = this.aircraft.filter((a) => a.z > a.ground).map((a) => this.shadowSprite(a)).filter(Boolean);
@@ -1463,8 +1464,8 @@ aircraftMethods.aircraftShadowSprites = function () {
 
 /* The shadow of aircraft a, in the air, as aircraftSprite() has it. */
 aircraftMethods.shadowSprite = function (a) {
-  const w = this.world, gy = a.y - ((a.z - w.pixelZ(a.x, a.y)) / 8);
-  return this.aircraftSprite(a, a.x, gy, w.pixelZ(a.x, gy), false, SHADOW);
+  const at = shadowOf(a.x, a.y, a.z, (x, y) => this.world.pixelZ(x, y));
+  return castBy(this.aircraftSprite(a, at.x, at.y, at.z, false, SHADOW), at);
 };
 
 /* The aircraft in view above the clouds, as drawImage()'s arguments,
@@ -1693,6 +1694,7 @@ aircraftMethods.dissolvePixels = function (high, shadow) {
       point.pose = e.pose;
       point.pixel = [p.x, p.y];
       if (high) point.sunlit = sunlit(a);
+      if (shadow) point.cast = { ...e.cast, soft: 0 };
       out.push(point);
     });
   });
