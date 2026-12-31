@@ -23,7 +23,7 @@ import { attachDiagnostics } from "./page/diagnostics.js";
 import { attachNews } from "./page/news.js";
 import { attachOrders } from "./page/orders.js";
 import { attachPilot } from "./page/pilot.js";
-import { nextTask } from "./page/tasks.js";
+import { eachInTurn, nextTask } from "./page/tasks.js";
 import { watchForProblems } from "./page/problems.js";
 import { attachToolbar } from "./page/toolbar.js";
 import { attachVehicleWindow } from "./page/vehiclewindow.js";
@@ -57,6 +57,8 @@ import { DOCK_CELLS } from "./world/ports.js";
 import { STOP_CELLS } from "./world/stops.js";
 import { withPosts } from "./render/posts.js";
 import { withFences } from "./render/fences.js";
+import { meshVertices } from "./render/meshes.js";
+import { stampSteps } from "./render/stands.js";
 import { setWireframe } from "./render/model.js";
 import { withRocks } from "./render/rocks.js";
 import { withSignalModels } from "./render/signals.js";
@@ -265,6 +267,26 @@ function loadImage(url) {
   });
 }
 
+/* Whether to try and draw with the GPU: not with reduced motion, nor where
+ * ?gpu=0 or the advanced window (DRAW_GPU) says so. */
+function drawsWithGpu() { return !prefersReducedMotion() && isOn(DRAW_GPU); }
+
+/* A promise of the atlases (ATLAS_*) that are the same for every world, drawn
+ * from `terrain`, the sprite sheet, a task at a time: the land's still
+ * without its fields; and the grass to draw the rest of them on. */
+async function sheetsOf(terrain) {
+  const grass = grassOf(terrain);
+  const [land, town, airport, roll, works, stops] = await eachInTurn([
+    () => withFences(withRocks(terrainAtlas(terrain))),
+    () => withHouseModels(withGrounds(withRoads(sheetFor(TOWN_DATA.sprites), grass, TOWN_DATA), PLOTS, grass)),
+    () => withHeliportModel(withGrounds(airportAtlas(), AIRPORT_GROUNDS, grass)),
+    rollAtlas,
+    () => withWorksModels(withGrounds(sheetFor([...WORKS_CELLS, ...WORKS_GROUNDS].map((c) => c.cell || c[0])), WORKS_GROUNDS, grass)),
+    () => withStopModels(withDockModels(withGrounds(sheetFor([...Object.values(STOP_CELLS), ...DOCK_CELLS, ...STOP_GROUNDS.map(([cell]) => cell)]), STOP_GROUNDS, grass))),
+  ]);
+  return { grass, land, town, airport, roll, works, stops };
+}
+
 /* Startup: LOADING while the sprite sheet downloads and the world is
  * generated (world/early.js), then the page RUNNING. If any of them fails,
  * the page stays on its black background. It goes a task at a time
@@ -298,35 +320,27 @@ async function start() {
   const image = loadImage(ATLAS_URL);
   const diagnostics = attachDiagnostics(document.getElementById("diagnostics"), document.getElementById("diagnostics-button"), !!kept?.diagnostics);
   diagnostics.know({ seed: early.seed });
-  Promise.all([image, earlyWorld(early.made, early.seed, TOWN_DATA, image)]).then(async ([terrain, { world, software }]) => {
-    const grass = grassOf(terrain), trees = await treeCanvas(isOn(MODE_WIREFRAME) ? null : early.trees);
+  /* What needs no world is drawn while the worker is still making it. */
+  const sheets = image.then(sheetsOf);
+  if (drawsWithGpu()) sheets.then(() => eachInTurn([meshVertices, ...stampSteps()]));
+  Promise.all([sheets, earlyWorld(early.made, early.seed, TOWN_DATA, sheets)]).then(async ([{ grass, land, town, airport, roll, works, stops }, { world, software }]) => {
+    const trees = await treeCanvas(isOn(MODE_WIREFRAME) ? null : early.trees);
+    const [, rail] = await eachInTurn([() => withFields(land, world, grass), () => withPosts(withSignalModels(withStationModels(railAtlas(grass, world))))]);
+    await nextTask();
     /* In ATLAS_* order. */
-    const loaded = [
-      withFences(withRocks(withFields(terrainAtlas(terrain), world, grass))),
-      trees,
-      withHouseModels(withGrounds(withRoads(sheetFor(TOWN_DATA.sprites), grass, world.town), PLOTS, grass)),
-      withPosts(withSignalModels(withStationModels(railAtlas(grass, world)))),
-      withHeliportModel(withGrounds(airportAtlas(), AIRPORT_GROUNDS, grass)),
-      rollAtlas(),
-      withWorksModels(withGrounds(sheetFor([...WORKS_CELLS, ...WORKS_GROUNDS].map((c) => c.cell || c[0])), WORKS_GROUNDS, grass)),
-      withStopModels(withDockModels(withGrounds(sheetFor([...Object.values(STOP_CELLS), ...DOCK_CELLS, ...STOP_GROUNDS.map(([cell]) => cell)]), STOP_GROUNDS, grass))),
-    ];
-    const view = new Viewport(canvas, world, loaded, pause);
+    const view = new Viewport(canvas, world, [land, trees, town, rail, airport, roll, works, stops], pause);
     view.onShown = loadTag;
+    /* Before the first frame, which resize() asks for. Without a GPU the
+     * map is drawn as it is with reduced motion, but moving. */
+    if (drawsWithGpu() && !software) await view.attachWater(land);
     shown = view;
     view.resize();
     /* ?at=X,Y centres the view on tile X, Y (as tools/check_hdr.py --at). */
     const at = /[?&]at=(\d+),(\d+)/.exec(pageQuery());
     if (at) view.centreOn([+at[1], +at[2]]);
-    /* Without a GPU the map is drawn as it is with reduced motion, but
-     * moving; ?gpu=0 or the advanced window (DRAW_GPU) shows it so anywhere. */
-    const noGpu = software || !isOn(DRAW_GPU);
-    if (!prefersReducedMotion() && !noGpu) {
-      view.attachWater(loaded[0]);
-      /* ?profile=1 or sync times the WebGL renderer only, ?profile=frames
-       * whichever draws (see profile.js). */
-      if (!PROFILE_GPU) view.attachGpuWater();
-    }
+    /* ?profile=1 or sync times the WebGL renderer only, ?profile=frames
+     * whichever draws (see profile.js). */
+    if (drawsWithGpu() && !software && !PROFILE_GPU) view.attachGpuWater();
     diagnostics.know({ software });
     diagnostics.watch(view);
     /* Trees may be hidden with reduced motion too, so the ground is drawn again on any change. */

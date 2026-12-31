@@ -60,29 +60,44 @@ export function stampOf(faces) {
   }
 }
 
-/* The faces of what is drawn from cell (x, y) of an atlas, by "atlas x y". */
-function facesByCell() {
-  const out = new Map(), add = (atlas, [x, y], faces) => { out.set(`${atlas} ${x} ${y}`, faces); };
+/* The stamp of what is drawn from cell (x, y) of an atlas, by "atlas x y",
+ * each as a function making it once. */
+let stamps = null;
+function stampsByCell() {
+  if (stamps) return stamps;
+  const out = stamps = new Map(), add = (atlas, [x, y], faces) => { out.set(`${atlas} ${x} ${y}`, once(() => stampOf(faces()))); };
   Object.entries(HOUSE_OF_SPRITE).forEach(([id, house]) => { add(ATLAS_TOWN, TOWN_DATA.sprites[id], () => houseFaces(...house)); });
   WORKS_CELLS.forEach(({ cell, part, colour }) => { if (part !== "rig") add(ATLAS_FACTORY, cell, () => worksFaces(part, colour)); });
   Object.entries(STOP_CELLS).forEach(([id, cell]) => { add(ATLAS_STOPS, cell, () => stationPart(id)); });
   Object.entries(STATION_CELLS).forEach(([id, cell]) => { add(ATLAS_RAIL, cell, () => stationPart(id)); });
   Object.entries(PART_CELLS).forEach(([part, cell]) => { add(ATLAS_AIRPORT, cell, () => AIRPORT_MODELS.models[AIRPORT_MODELS.types.indexOf(part)]); });
   TREE_ROWS.forEach((kind) => {
-    for (let k = 0; k < TREE_STAGES * TREE_TURNS; k++) add(ATLAS_TREES, [k * TREE_CELL[0], kind * TREE_CELL[1]], () => TREES.models[typeOf(kind, k % TREE_STAGES)]);
+    /* Turned, a tree is as wide. */
+    const stages = Array.from({ length: TREE_STAGES }, (_, stage) => once(() => stampOf(TREES.models[typeOf(kind, stage)])));
+    for (let k = 0; k < TREE_STAGES * TREE_TURNS; k++) out.set(`${ATLAS_TREES} ${k * TREE_CELL[0]} ${kind * TREE_CELL[1]}`, stages[k % TREE_STAGES]);
   });
   return out;
+}
+function once(make) {
+  let made = null;
+  return () => made || (made = make());
+}
+
+/* Make them all ahead of standsOf(), whatever the world is, as functions
+ * that make some of them each. */
+const STAMPS_A_STEP = 40;
+export function stampSteps() {
+  const all = [...stampsByCell().values()];
+  return Array.from({ length: Math.ceil(all.length / STAMPS_A_STEP) }, (_, k) => () => { all.slice(k * STAMPS_A_STEP, (k + 1) * STAMPS_A_STEP).forEach((make) => { make(); }); });
 }
 
 /* The heights over the ground of all that stands on `world`, whose sprites
  * are `sprites` (tileSprites()) from index `from`: { data, n }, n by n, a
  * byte each, from the map's north corner. */
 export function standsOf(world, sprites, from) {
-  const n = (world.size - 1) * 16 / STANDS_CELL, data = new Uint8Array(n * n), cells = facesByCell(), stamps = new Map();
+  const n = (world.size - 1) * 16 / STANDS_CELL, data = new Uint8Array(n * n), cells = stampsByCell();
   for (let i = from; i < sprites.length; i += SPRITE_FIELDS) {
-    const key = `${sprites[i]} ${sprites[i + 1]} ${sprites[i + 2]}`;
-    if (!stamps.has(key)) stamps.set(key, cells.has(key) ? stampOf(cells.get(key)()) : null);
-    const stamp = stamps.get(key);
+    const stamp = cells.get(`${sprites[i]} ${sprites[i + 1]} ${sprites[i + 2]}`)?.();
     if (!stamp) continue;
     const [left, top] = originIn(sprites[i], sprites[i + 1], sprites[i + 2]);
     const u = sprites[i + 5] - left, v = sprites[i + 6] - top;

@@ -39,6 +39,7 @@ import { mipLevels } from "./gpu.js";
 import { cpu, mark, now as profileNow } from "./profile.js";
 import { EFFECT_REFLECTIONS, FLAG_CLOUD_PUSH, MODE_NIGHT, SHOW_SHIPS, isOn } from "../page/settings.js";
 import { sunKey } from "../page/daylight.js";
+import { nextTask } from "../page/tasks.js";
 import { standsOf } from "./stands.js";
 import { SHADE_CELL } from "./shaders/sun.js";
 import { GLOW, MARK, MARK_TEST, OVER_ALL, SHADOW, SHADOW_SOFT, STANDING } from "./shaders/common.js";
@@ -287,8 +288,9 @@ const UNIT_ORDER = UNIT_LAND + 1, UNIT_VEHICLES = UNIT_ORDER + 1, UNIT_VEHICLE_L
  * ground is drawn from `sprites` (tileSprites() in world/tiles.js), the
  * ground sprites ending at groundEnd, out of `atlases`. Its context can
  * be lost at any time (the GPU is reset, or the browser reclaims it),
- * after which shader.lost is true. */
-function makeWaterShader(world, period, sprites, groundEnd, atlases) {
+ * after which shader.lost is true. A promise of it, as it is made a task at
+ * a time (nextTask()). */
+async function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   const canvas = document.createElement("canvas");
   const gl = canvas.getContext && canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: false });
   if (!gl || drawsInSoftware(gl) || !gl.getExtension("EXT_color_buffer_float")) return null;
@@ -311,9 +313,11 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   /* After the triangle, which they are drawn with. */
   const skies = cloudKeys(gl, UNIT_CLOUDS);
+  await nextTask();
   const meshes = glMeshes(gl);
   if (!skies || !meshes) return null;
 
+  await nextTask();
   const n = world.size - 1;
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
   makeTexture(gl, UNIT_DEPTH, gl.LINEAR, gl.REPEAT);
@@ -329,10 +333,12 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   const land = gl.getParameter(gl.TEXTURE_BINDING_2D);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, n * LAND_STEPS, n * LAND_STEPS, 0, gl.RGBA, gl.UNSIGNED_BYTE, world.land);
   /* And the roads and the railway on it, bound only then too. */
+  await nextTask();
   makeTexture(gl, UNIT_FFT, gl.NEAREST, gl.CLAMP_TO_EDGE);
   const ways = gl.getParameter(gl.TEXTURE_BINDING_2D), wayPictures = waysTexture(world);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, wayPictures.width, wayPictures.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, wayPictures.data);
   /* And how high what stands on it is, too. */
+  await nextTask();
   makeTexture(gl, UNIT_FFT, gl.LINEAR, gl.REPEAT);
   const stands = gl.getParameter(gl.TEXTURE_BINDING_2D), standing = standsOf(world, sprites, groundEnd);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, standing.n, standing.n, 0, gl.RED, gl.UNSIGNED_BYTE, standing.data);
@@ -348,6 +354,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   /* Per cascade: its starting spectrum, two float targets the FFT goes
    * back and forth between, and the waves it ends in, with mipmaps, at
    * two steps (see WAVE_STEPS). */
+  await nextTask();
   const spectra = initialSpectra(period), cascades = [];
   for (let i = 0; i < CASCADES.length; i++) {
     const c = CASCADES[i];
@@ -421,6 +428,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     }
   }
   const layers = [[0, groundEnd / SPRITE_FIELDS], [groundEnd / SPRITE_FIELDS, sprites.length / SPRITE_FIELDS]];
+  await nextTask();
   gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
   atlases.forEach((image, i) => {
     makeTexture(gl, UNIT_ATLAS + i, gl.NEAREST, gl.CLAMP_TO_EDGE);
@@ -869,8 +877,9 @@ export const WATER_GLSL = {
  * canvas under the viewport's, which then has only what moves on it;
  * otherwise, and with reduced motion, where this is not called, the
  * ground is drawn into a canvas (Viewport.prototype.drawGround()) and
- * the sea is still water of one colour. */
-waterMethods.attachWater = function (atlas) {
+ * the sea is still water of one colour. It is made a task at a time, and the
+ * promise is kept once it is; a frame drawn before that has no GPU's. */
+waterMethods.attachWater = async function (atlas) {
   const marked = recolouredAtlas(atlas, MARK);
   markGrass(marked);
   markBeach(marked);
@@ -882,12 +891,14 @@ waterMethods.attachWater = function (atlas) {
   markVerges(atlases[ATLAS_RAIL], CROSSING_GROUND.concat(trackCells(this.world).map(([, cell]) => cell)));
   atlases[ATLAS_AIRPORT] = markAirportWindows(this.atlases[ATLAS_AIRPORT]);
   atlases[ATLAS_FACTORY] = markFactoryWindows(this.atlases[ATLAS_FACTORY]);
-  const shader = makeWaterShader(this.world, this.period(), this.sprites, this.groundEnd, atlases);
+  await nextTask();
+  const shader = await makeWaterShader(this.world, this.period(), this.sprites, this.groundEnd, atlases);
   if (!shader) return;
   shader.canvas.id = "terrain-gl";
   shader.canvas.setAttribute("aria-hidden", "true");
   if (this.shown) shader.canvas.classList.add("ready");
   this.canvas.parentNode.insertBefore(shader.canvas, this.canvas);
+  await nextTask();
   /* The clouds go over what moves, on a canvas of their own. */
   const clouds = makeClouds(this.period(), cityGlow(this.world));
   if (clouds) {
