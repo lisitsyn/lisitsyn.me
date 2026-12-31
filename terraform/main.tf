@@ -430,8 +430,21 @@ locals {
     !endswith(file, ".tf") &&
     !endswith(file, ".tfvars") &&
     !endswith(file, ".tfstate") &&
-    !endswith(file, ".md")
+    !endswith(file, ".md") &&
+    !endswith(file, ".br")
   ])
+
+  # The bundles, which tools/build_site.py has compressed (<name>.br beside
+  # each) further than CloudFront does: those are uploaded in their place.
+  # Every client is sent them compressed, so only what a browser that runs
+  # the map asks for is among them, not the pages.
+  compressed_files = toset([
+    for file in local.filtered_files : file
+    if fileexists("${local.site_dir}/${file}.br")
+  ])
+  sources = {
+    for file in local.filtered_files : file => "${local.site_dir}/${file}${contains(local.compressed_files, file) ? ".br" : ""}"
+  }
 }
 
 resource "aws_s3_object" "website_files" {
@@ -439,7 +452,9 @@ resource "aws_s3_object" "website_files" {
 
   bucket = aws_s3_bucket.website.id
   key    = each.value
-  source = "${local.site_dir}/${each.value}"
+  source = local.sources[each.value]
+
+  content_encoding = contains(local.compressed_files, each.value) ? "br" : null
 
   # Set content type based on file extension
   content_type = lookup({
@@ -466,5 +481,5 @@ resource "aws_s3_object" "website_files" {
   # tools/deploy.sh clears its cache on every deploy.
   cache_control = contains(["png", "jpg", "jpeg", "gif", "svg", "ico", "webp", "woff2"], lower(split(".", each.value)[length(split(".", each.value)) - 1])) ? "public, max-age=86400" : "public, max-age=0, s-maxage=86400, must-revalidate"
 
-  etag = filemd5("${local.site_dir}/${each.value}")
+  etag = filemd5(local.sources[each.value])
 }

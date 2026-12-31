@@ -6,7 +6,8 @@
 # Terraform (aws_s3_object.website_files), so new files are created, changed
 # ones replaced and removed ones deleted, and the state matches what is live.
 # Then clears the CloudFront cache and checks every file served live is
-# byte-for-byte the built one.
+# byte-for-byte the built one, or the compressed one beside it (*.br, see
+# tools/build_site.py), which is served in its place.
 #
 # Refuses to run with uncommitted changes to the site, so what is live is
 # always a commit, or when the tests (make test) fail.
@@ -53,11 +54,20 @@ echo "Checking $url..."
 checked=0 different=0
 while IFS= read -r file; do
   checked=$((checked + 1))
-  if [ "$(curl -sf "$url/$file" | shasum)" != "$(shasum < "build/$file")" ]; then
+  built="build/$file"
+  if [ -f "$built.br" ]; then
+    built="$built.br"
+    if ! curl -sfI "$url/$file" | grep -qi '^content-encoding: br'; then
+      echo "NOT MARKED AS COMPRESSED: $url/$file" >&2
+      different=$((different + 1))
+      continue
+    fi
+  fi
+  if [ "$(curl -sf "$url/$file" | shasum)" != "$(shasum < "$built")" ]; then
     echo "DIFFERENT: $url/$file" >&2
     different=$((different + 1))
   fi
-done < <(cd build && find . -type f | sed 's|^\./||' | sort)
+done < <(cd build && find . -type f ! -name '*.br' | sed 's|^\./||' | sort)
 
 if [ "$different" -gt 0 ]; then
   echo "$different of $checked files served live differ from $(git rev-parse --short HEAD)" >&2

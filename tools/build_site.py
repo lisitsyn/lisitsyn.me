@@ -50,6 +50,11 @@ The stylesheet and the bundle are minified with esbuild: comments and
 whitespace go and local names get shorter (index.html: 912 KB to
 637 KB, or 401 KB to 353 KB with Brotli, when all of it was inline).
 
+The bundles, the page's and the workers', are also compressed as far as
+Brotli goes, into <name>.br beside each, which is what is uploaded under
+the bundle's name (terraform/main.tf): CloudFront compresses what it
+serves too, but lightly (index.bundle.js: 610 KB against 454 KB).
+
 The bundle is checked with `node --check`, so the build fails rather
 than ship a page whose scripts do not parse.
 
@@ -193,12 +198,33 @@ def check_syntax(code):
         sys.exit("the bundled scripts do not parse:\n" + result.stderr)
 
 
+# Brotli at its strongest, from stdin to stdout, checked to come back the same.
+BROTLI = '''
+const { constants: c, brotliCompressSync, brotliDecompressSync } = require("node:zlib");
+const text = require("node:fs").readFileSync(0);
+const small = brotliCompressSync(text, { params: {
+  [c.BROTLI_PARAM_QUALITY]: c.BROTLI_MAX_QUALITY, [c.BROTLI_PARAM_LGWIN]: c.BROTLI_MAX_WINDOW_BITS,
+  [c.BROTLI_PARAM_MODE]: c.BROTLI_MODE_TEXT, [c.BROTLI_PARAM_SIZE_HINT]: text.length } });
+if (!brotliDecompressSync(small).equals(text)) throw new Error("does not come back the same");
+process.stdout.write(small);
+'''
+
+
+def write_bundle(path, code):
+    """The bundle at path, and compressed beside it."""
+    path.write_text(code)
+    result = subprocess.run(["node", "-e", BROTLI], input=code.encode(), capture_output=True)
+    if result.returncode:
+        sys.exit(f"{path.name} could not be compressed:\n" + result.stderr.decode())
+    path.with_name(path.name + ".br").write_bytes(result.stdout)
+    print(f"{path.name}: {len(code.encode())} bytes, {len(result.stdout)} compressed")
+
+
 def build_worker(site_dir, worker):
     """The worker as one script beside its source; returns its URL."""
     code = bundle(site_dir / JS_DIR, [worker])
     name = worker.replace(".js", f"-{hashlib.sha256(code.encode()).hexdigest()[:12]}.js")
-    (site_dir / JS_DIR / name).write_text(code)
-    print(f"{name}: {len(code)} bytes")
+    write_bundle(site_dir / JS_DIR / name, code)
     return f"/{JS_DIR}/{name}"
 
 
@@ -217,8 +243,7 @@ def build_page(page, site_dir, worker_urls):
             sys.exit(f"{page.name}: module scripts in more than one directory")
         code = inline_images(SCRIPT_IMAGE, bundle(js_dir, [Path(src).name for _, src in scripts]), site_dir)
         name = f"{page.stem}.bundle.js"
-        (js_dir / name).write_text(code)
-        print(f"{name}: {len(code)} bytes")
+        write_bundle(js_dir / name, code)
         url = f"/{js_dir.relative_to(site_dir)}/{name}"
         first = True
 
