@@ -23,6 +23,9 @@ const STOP_GROUNDS = {"2692":[0,0,64,31,-31,0],"2693":[66,0,64,37,-31,-6],"2694"
  * corner; the drive-through stops' SPR_ROADSTOP_BASE + i as 3000 + i. */
 export const STOP_CELLS = {"2696":[264,0,24,14,-26,0],"2697":[330,0,24,14,4,0],"2698":[396,0,24,14,4,15],"2699":[462,0,24,14,-26,15],"2700":[0,70,29,22,-27,7],"2701":[66,70,28,20,-27,-4],"2702":[132,70,29,24,0,-8],"2703":[198,70,28,24,1,6],"2704":[264,70,28,24,1,6],"2705":[330,70,29,22,-27,7],"2706":[396,70,28,20,-27,-4],"2707":[462,70,29,24,0,-8],"2712":[264,140,28,27,4,1],"2713":[330,140,27,18,-24,13],"2714":[396,140,28,18,-30,-2],"2715":[462,140,27,27,-1,-13],"2716":[0,210,38,31,-33,0],"2717":[66,210,35,32,-29,-14],"2718":[132,210,38,27,-3,-10],"2719":[198,210,35,28,-4,3],"2720":[264,210,28,18,-26,-4],"2721":[330,210,27,19,5,-3],"2722":[396,210,28,19,0,12],"2723":[462,210,27,18,-30,11],"3000":[0,280,29,22,-27,7],"3001":[66,280,29,24,0,-8],"3002":[132,280,28,20,-27,-4],"3003":[198,280,28,24,1,6]};
 
+/* The truck stations' offices', whose windows are lit at night. */
+export const DEPOT_CELLS = [2716, 2717, 2718, 2719].map((id) => STOP_CELLS[id]);
+
 /* The kinds of stop, as stopTile holds them: a bay stop is its kind plus
  * the way into it, an index into ROAD_DIRS (towns.js: north-west,
  * south-west, south-east, north-east); a drive-through stop is its kind
@@ -170,6 +173,14 @@ stopMethods.stopSprites = function (x, y, z) {
   if (this.isInner(x - 1, y)) add(x - 1, y, 1, this.slope(x - 1, y)[1]);
   add(x, y, 0, z);
   return out;
+};
+
+/* The parts of the truck station on tile t, as { id, edge }, edge the way,
+ * [1, 0] or [0, 1], to the tile in front that it is drawn with, or null; none if there is no such station. */
+stopMethods.truckStationParts = function (t) {
+  const k = this.stopTile ? this.stopTile[t] : -1;
+  if (k < TRUCK_BAY || k >= BUS_THROUGH) return [];
+  return stopParts(k).map((p) => ({ id: p[4], edge: [null, [1, 0], [0, 1]][partSide(p)] }));
 };
 
 /* All the parts of the stop on tile (x, y), as { id, e }: its sprite's number and the sprite. */

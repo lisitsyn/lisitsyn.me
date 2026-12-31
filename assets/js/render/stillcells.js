@@ -21,7 +21,7 @@ import { POWER_TILE } from "../world/power.js";
 import { STATION_BUILDINGS, STATION_CELLS } from "../world/rails.js";
 import { REFINERY_OFFICE_PART, REFINERY_TILE, refineryPart } from "../world/refineries.js";
 import { ROCK_CELL, ROCK_KINDS, ROCK_TURNS } from "../world/rocks.js";
-import { STOP_CELLS } from "../world/stops.js";
+import { DEPOT_CELLS, STOP_CELLS } from "../world/stops.js";
 import { TOWN_DATA } from "../world/towndata.js";
 import { TREE_CELL, TREE_STAGES, TREE_TURNS } from "../world/trees.js";
 import { DOCK_MODELS } from "./dockmodels.js";
@@ -72,9 +72,9 @@ export function stillCells() {
     const own = Object.values(RIG_SPRITES).find((s) => s[0] === cell[0] && s[1] === cell[1]), u = own[4] - cell[4], v = own[5] - cell[5];
     add(ATLAS_FACTORY, cell, INDUSTRY_MODELS, () => worksFaces("rig", null), { panes: PANES, lit: NIGHT_SHIFT_LIT, spare: k !== 1, from: [(v - u / 2) / 2, (v + u / 2) / 2] });
   });
-  Object.entries(STOP_CELLS).forEach(([id, cell]) => { add(ATLAS_STOPS, cell, STATION_MODELS, () => stationPart(id)); });
-  DOCK_CELLS.forEach((cell, k) => { add(ATLAS_STOPS, cell, DOCK_MODELS, () => dockFaces(k)); });
   const holds = (cells, cell) => cells.some((c) => c[0] === cell[0] && c[1] === cell[1]);
+  Object.entries(STOP_CELLS).forEach(([id, cell]) => { add(ATLAS_STOPS, cell, STATION_MODELS, () => stationPart(id), { panes: holds(DEPOT_CELLS, cell) ? PANES : NO_PANES, lit: 1 }); });
+  DOCK_CELLS.forEach((cell, k) => { add(ATLAS_STOPS, cell, DOCK_MODELS, () => dockFaces(k)); });
   Object.entries(STATION_CELLS).forEach(([id, cell]) => { add(ATLAS_RAIL, cell, STATION_MODELS, () => stationPart(id), { panes: holds(STATION_BUILDINGS, cell) ? PANES : NO_PANES, lit: NIGHT_SHIFT_LIT }); });
   Object.entries(PART_CELLS).forEach(([part, cell]) => {
     add(ATLAS_AIRPORT, cell, AIRPORT_MODELS, () => AIRPORT_MODELS.models[AIRPORT_MODELS.types.indexOf(part)], { panes: holds(AIRPORT_BUILDINGS, cell) ? PANES : NO_PANES, lit: AIRPORT_LIT });

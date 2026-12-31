@@ -66,9 +66,10 @@ const REFLECTED_WINDOW = 0.75;
 const HALO_LIGHT = 0.8, HALO_HAZE = 0.08, HALO_HDR = 0.4;
 /* The lamps' and headlights' light (citylights.js) on what is under
  * them: its colour times how much of it falls there, at most. */
-/* How bright the railway lines' lamps light the track, and how much of
- * that what is round it, the grass and the trees, gets. */
-const TRACK_LIGHT = 0.6, TRACK_SPILL = 0.12;
+/* How bright the railway lines' lamps light the track, by the square of how
+ * much of their light falls there, for small pools with dark between them; and
+ * how much of that what is round it, the grass and the trees, gets. */
+const TRACK_LIGHT = 1, TRACK_SPILL = 0.08;
 const LAMP_LIGHT = [1.1, 0.74, 0.36], HEADLIGHT = [2.4, 2.3, 2.0];
 
 /* The ground's sprites laid on the smooth land (world/land.js): each pixel
@@ -155,7 +156,7 @@ vec3 groundPoint(vec2 at) {
 const NIGHT_LIT_GLSL = `bool lightsOn() { return effect(MODE_NIGHT) || uHeadlightCount > 0; }
 vec3 nightLit(vec3 shown, vec3 g, bool low, bool bed) {
   vec4 ground = texture(uHeight, (g.xy + 8.0) / uPeriod);
-  float lamp = effect(MODE_NIGHT) && effect(${FLAG_LAMPS}) ? ground.g + ground.a * ${TRACK_LIGHT} * (bed ? 1.0 : ${TRACK_SPILL}) : 0.0;
+  float lamp = effect(MODE_NIGHT) && effect(${FLAG_LAMPS}) ? ground.g + ground.a * ground.a * ${TRACK_LIGHT.toFixed(1)} * (bed ? 1.0 : ${TRACK_SPILL}) : 0.0;
   float beams = low ? headlightsAt(g.xy) : 0.0;
   return p3Encode(p3Linear(graded(shown)) + p3Linear(shown) * (LAMP_LIGHT * lamp + HEADLIGHT * beams));
 }

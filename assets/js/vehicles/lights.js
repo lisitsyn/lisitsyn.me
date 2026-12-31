@@ -56,11 +56,11 @@ export function lightSprite(p, dx, dy, s, colours) {
   return e;
 }
 
-/* A signal's lamp, 2 by 2 sprite pixels of one colour, its top left at
- * canvas pixel (dx, dy), as lightSprite(). */
+/* A signal's lamp, 2 sprite pixels high and wide, or `across` wide, of one
+ * colour, its top left at canvas pixel (dx, dy), as lightSprite(). */
 export const LAMP_SIZE = 2;
 const lampCanvases = {};
-export function lampSprite(dx, dy, s, colour) {
+export function lampSprite(dx, dy, s, colour, across = LAMP_SIZE) {
   const key = colour.join();
   let c = lampCanvases[key];
   if (!c) {
@@ -69,7 +69,7 @@ export function lampSprite(dx, dy, s, colour) {
     ctx.fillStyle = `rgb(${key})`;
     ctx.fillRect(0, 0, LAMP_SIZE, LAMP_SIZE);
   }
-  const e = [c, 0, 0, LAMP_SIZE, LAMP_SIZE, dx, dy, LAMP_SIZE * s * camera.zoom, LAMP_SIZE * s * camera.zoom];
+  const e = [c, 0, 0, LAMP_SIZE, LAMP_SIZE, dx, dy, Math.max(across * camera.zoom, 1) * s, Math.max(LAMP_SIZE * camera.zoom, 1) * s];
   e.glow = true;
   return e;
 }

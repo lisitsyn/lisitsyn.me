@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setNight } from "../assets/js/page/settings.js";
-import { cityGlow, forestDepth, groundTexels, runwayLights, townLamps, trackLamps } from "../assets/js/render/citylights.js";
+import { cityGlow, forestDepth, groundTexels, runwayLights, townLamps, trackLamps, truckStationLamps } from "../assets/js/render/citylights.js";
 import { aircraftMethods } from "../assets/js/vehicles/aircraft.js";
 import { blinkOn, onPose } from "../assets/js/vehicles/lights.js";
 import { shipMethods } from "../assets/js/vehicles/ships.js";
@@ -68,7 +68,7 @@ test("towns have a lamp on every other paved road tile, above the road, and the 
     assert.ok(beside.length > 0, `at a platform, ${l.x},${l.y}`);
   }
   for (const l of lamps) {
-    if (l.station) continue;
+    if (l.station || l.on) continue;
     const t = l.tx + l.ty * w.size;
     if (w.isPier(t)) {
       assert.ok(l.x > l.tx * 16 && l.x < l.tx * 16 + 16 && l.y > l.ty * 16 && l.y < l.ty * 16 + 16 && l.z > 0, "over the pier");
@@ -176,4 +176,20 @@ test("forest is deeper the denser its trees, smoothly, and there is none far fro
   }
   assert.ok(deep > 0.8, `deep in a forest ${deep.toFixed(2)}`);
   assert.ok(lone < 0.05, `by a lone tree ${lone.toFixed(2)}`);
+});
+
+test("a truck station has two double lamps, over its posts, lighting its ground", () => {
+  const w = worldOf(1), lamps = truckStationLamps(w), texels = groundTexels(w), n = w.size - 1;
+  const stations = [...w.stopTile].flatMap((k, t) => (k >= 4 && k < 8 ? [t] : []));
+  assert.ok(stations.length > 3);
+  assert.equal(lamps.length, stations.length * 4);
+  stations.forEach((t) => {
+    const x = t % w.size, y = (t - x) / w.size, own = lamps.filter((l) => l.tx === x && l.ty === y);
+    own.forEach((l) => {
+      assert.ok(l.x > x * 16 - 2 && l.x < x * 16 + 18 && l.y > y * 16 - 2 && l.y < y * 16 + 18, "on its tile");
+      assert.ok(Math.abs(l.z - w.tileHeight(x, y) * 8 - 13.3) < 0.2, "as high as the bulbs");
+    });
+    const corners = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([i, j]) => texels[(x + i + (y + j) * n) * 4 + 1]);
+    assert.ok(corners.filter((v) => v > 150).length >= 2, `lit: ${corners}`);
+  });
 });

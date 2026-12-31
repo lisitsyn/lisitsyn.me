@@ -16,7 +16,7 @@ import { PLATFORM_LENGTH, STATION_CELLS } from "../world/rails.js";
 import { BUS_THROUGH, STOP_CELLS } from "../world/stops.js";
 import { STATION_MODELS } from "./stationmodels.js";
 import { houseCovers, movedFaces, shownAt, stillPicture, withPictures } from "./still.js";
-import { groundOf, onModel, tileOrder } from "../world/camera.js";
+import { COS_VIEW, groundOf, onModel, tileOrder } from "../world/camera.js";
 
 export const stationViewMethods = {};
 
@@ -63,6 +63,20 @@ function reshaped(faces, to, mirrors) {
 export function stationPart(id) {
   const [name, edge, back] = PARTS[id], { at, mirrors } = EDGES[edge];
   return reshaped(modelOf(name), (s, d) => at(back ? 16 - s : s, d), mirrors !== Boolean(back));
+}
+
+/* Where the bulbs of the part for sprite `id` are on its tile, [x, y, z] in
+ * world units: a box of BULB_FACES faces of Lamp each. */
+const BULB_FACES = 5, LAMP = STATION_MODELS.names.indexOf("Lamp"), bulbs = new Map();
+export function partBulbs(id) {
+  if (bulbs.has(id)) return bulbs.get(id);
+  const faces = stationPart(id).filter(([material]) => material === LAMP), out = [];
+  for (let i = 0; i < faces.length; i += BULB_FACES) {
+    const corners = faces.slice(i, i + BULB_FACES).flatMap(([, ...at]) => Array.from({ length: at.length / 3 }, (_, k) => [...groundOf(at[k * 3], at[k * 3 + 1]), at[k * 3 + 2] * COS_VIEW]));
+    out.push([0, 1, 2].map((k) => { const v = corners.map((c) => c[k]); return (Math.min(...v) + Math.max(...v)) / 2; }));
+  }
+  bulbs.set(id, out);
+  return out;
 }
 
 /* The picture of the part for sprite `id`, in cell [x, y, w, h, left, top], drawn once. */

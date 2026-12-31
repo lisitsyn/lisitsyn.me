@@ -140,7 +140,7 @@ export function pixelOn(view, e, px, py) {
 
 /* Whether pixel (x, y) of `image` is not transparent. */
 let one = null;
-function drawnAt(image, x, y) {
+export function drawnAt(image, x, y) {
   if (!one) one = penOf(newCanvas(1, 1));
   one.clearRect(0, 0, 1, 1);
   one.drawImage(image, x, y, 1, 1, 0, 0, 1, 1);

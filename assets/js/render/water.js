@@ -16,8 +16,8 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_AIRPORT, ATLAS_FACTORY, ATLAS_RAIL, ATLAS_TERRAIN, ATLAS_TOWN, CELL_H, ROW_WATER } from "../world/map.js";
-import { cityGlow, groundTexels, markAirportWindows, markFactoryWindows, markStationWindows, markWindows } from "./citylights.js";
+import { ATLAS_AIRPORT, ATLAS_FACTORY, ATLAS_RAIL, ATLAS_STOPS, ATLAS_TERRAIN, ATLAS_TOWN, CELL_H, ROW_WATER } from "../world/map.js";
+import { cityGlow, groundTexels, markAirportWindows, markDepotWindows, markFactoryWindows, markStationWindows, markWindows } from "./citylights.js";
 import { CLOUD_MIDDLE, MAX_PUSHES, PUSH_LIFE } from "./shaders/clouds.js";
 import { cloudKeys, cloudWindAt, makeClouds, skySeconds } from "./clouds.js";
 import { GROUND_MARGIN, frameOf, mapValues } from "./frame.js";
@@ -917,6 +917,7 @@ waterMethods.attachWater = async function (atlas) {
   markVerges(atlases[ATLAS_TOWN], this.world.town.roads.grass.map((i) => this.world.town.sprites[i].slice(0, 4)));
   atlases[ATLAS_RAIL] = markStationWindows(this.atlases[ATLAS_RAIL]);
   markVerges(atlases[ATLAS_RAIL], CROSSING_GROUND.concat(trackCells(this.world).map(([, cell]) => cell)));
+  atlases[ATLAS_STOPS] = markDepotWindows(this.atlases[ATLAS_STOPS]);
   atlases[ATLAS_AIRPORT] = markAirportWindows(this.atlases[ATLAS_AIRPORT]);
   atlases[ATLAS_FACTORY] = markFactoryWindows(this.atlases[ATLAS_FACTORY]);
   const base = atlases.slice();

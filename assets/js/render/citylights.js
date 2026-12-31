@@ -28,19 +28,23 @@ import { clock } from "../page/browser.js";
 import { FLAG_LAMPS, MODE_NIGHT, isOn } from "../page/settings.js";
 import { NAV_GREEN, blinkOn, lampSprite, lightSprite } from "../vehicles/lights.js";
 import { changeCells } from "./cells.js";
-import { ATLAS_FACTORY } from "../world/map.js";
+import { ATLAS_FACTORY, ATLAS_STOPS } from "../world/map.js";
 import { AIRPORT_BUILDINGS } from "../world/airport.js";
 import { HELIPORT_LIGHTS, HELIPORT_SPRITE } from "../world/heliport.js";
 import { FACTORY_BUILDINGS, FACTORY_CHIMNEYS } from "../world/factories.js";
 import { NO_TREE } from "../world/trees.js";
 import { CRANE_TIPS, LAMP_INSET, PIER_DECK, docksOf } from "../world/ports.js";
 import { STATION_BUILDINGS } from "../world/rails.js";
+import { DEPOT_CELLS } from "../world/stops.js";
+import { SPRITE_FIELDS } from "../world/tiles.js";
+import { partBulbs } from "./stations.js";
+import { drawnAt } from "./still.js";
 import { RIG_BEACON, RIG_FLARE, RIG_HELIDECK, RIG_SPRITES, rigTiles } from "../world/oilrigs.js";
 import { POWER_BEACONS, POWER_TILE, powerBuildingSprite } from "../world/power.js";
 import { REFINERY_BEACONS, REFINERY_LAMPS, REFINERY_OFFICES, REFINERY_TILE, refineryPart } from "../world/refineries.js";
 import { WINDOW_FIRST, WINDOW_IDS } from "./shaders/citylights.js";
 import { copyOf } from "./pen.js";
-import { camera, nearness, screenOf, tileOrder } from "../world/camera.js";
+import { camera, isoOf, nearness, screenOf, tileOrder } from "../world/camera.js";
 import { wrap } from "../world/wrap.js";
 import { smoothstep } from "../world/clamp.js";
 import { spotOn } from "./stillcells.js";
@@ -83,6 +87,11 @@ export function markAirportWindows(atlas) {
  * (STATION_BUILDINGS in rails.js); not the signals' posts, as blue. */
 export function markStationWindows(atlas) {
   return markCells(atlas, STATION_BUILDINGS, markPanes);
+}
+
+/* A copy of the stops' atlas with the truck stations' offices' marked so. */
+export function markDepotWindows(atlas) {
+  return markCells(atlas, DEPOT_CELLS, markPanes);
 }
 
 /* A copy of `atlas` with mark(pixels, width) done to each cell [x, y, w, h]. */
@@ -192,8 +201,46 @@ export function streetLamps(world) {
   return out;
 }
 
+/* The truck stations', as townLamps(): their posts' bulbs (partBulbs() in
+ * stations.js); and `on`, the corner furthest from the viewer of the tile their
+ * post is drawn with. */
+export function truckStationLamps(world) {
+  const out = [], size = world.size;
+  for (let t = 0; world.stopTile && t < size * size; t++) {
+    const tx = t % size, ty = (t - tx) / size;
+    world.truckStationParts(t).forEach(({ id, edge }) => {
+      const on = [tx + (edge ? edge[0] : 0), ty + (edge ? edge[1] : 0)];
+      partBulbs(id).forEach(([x, y, z]) => {
+        out.push({ x: tx * 16 + x, y: ty * 16 + y, z: world.tileHeight(tx, ty) * 8 + z, tx, ty, on: on.map((c) => c * 16) });
+      });
+    });
+  }
+  return out;
+}
+
+/* Whether lamp `l` of them is covered on `view`'s map as it is made by what
+ * stands as near as the tile its post is drawn with, and is drawn after that: on
+ * the tiles beside it, up to SITE_REACH, as the works' are. What is on nearer tiles
+ * the shaders tell; and on a turned or smaller map each pixel is as near as it
+ * is (turned.js). */
+const SITE_REACH = 4;
+function lampCovered(view, l) {
+  const { sprites, parentStart, parentEnd } = view.unturned, size = view.world.size, [u, v] = isoOf(l.x, l.y, l.z).map(Math.round), [x, y] = l.on.map((c) => c / 16);
+  const covers = (i) => {
+    const col = u - sprites[i + 5], row = v - sprites[i + 6];
+    return col >= 0 && row >= 0 && col < sprites[i + 3] && row < sprites[i + 4] && drawnAt(view.atlases[sprites[i]], sprites[i + 1] + col, sprites[i + 2] + row);
+  };
+  let post = parentStart[x + y * size];
+  for (let i = post; i < parentEnd[x + y * size]; i += SPRITE_FIELDS) if (sprites[i] === ATLAS_STOPS) post = i;
+  for (let k = -SITE_REACH; k <= SITE_REACH; k++) {
+    const t = x + k + (y - k) * size;
+    for (let i = Math.max(parentStart[t], post + SPRITE_FIELDS); i < parentEnd[t]; i += SPRITE_FIELDS) if (covers(i)) return true;
+  }
+  return false;
+}
+
 /* Those, the docks' at each corner of their piers (ports.js) and the railway
- * stations'. */
+ * and truck stations'. */
 export function townLamps(world) {
   const out = streetLamps(world);
   docksOf(world).forEach(({ pier: [tx, ty] }) => {
@@ -201,7 +248,7 @@ export function townLamps(world) {
       out.push({ x: tx * 16 + i, y: ty * 16 + j, z: PIER_DECK + PIER_LAMP, tx, ty });
     });
   });
-  return out.concat(stationLamps(world));
+  return out.concat(stationLamps(world), truckStationLamps(world));
 }
 
 /* How far a lamp's light reaches, in world units, and how it falls off.
@@ -398,20 +445,22 @@ export function crossingColour(l, closed, seconds) {
  * lit (drawn as bright as HDR goes, among the vehicles by depth); the
  * runway's, set in the ground, flush: under every vehicle, so aircraft
  * on the runway cover them. */
+const TRACK_LAMP_COLOUR = [255, 200, 110];
 const ON_POST = 0.01;  // so much nearer than the post it is on, a light covers it
 cityLightMethods.lampSprites = function () {
   const night = isOn(MODE_NIGHT);
-  if (night && !this.lamps) this.lamps = townLamps(this.world).concat(trackLamps(this.world));
+  if (night && !this.lamps) this.lamps = townLamps(this.world).concat(trackLamps(this.world).map((l) => ({ ...l, narrow: true }))).map((l) => (l.on ? { ...l, covered: lampCovered(this, l) } : l));
   const out = [], s = this.scale, W = this.canvas.width, H = this.canvas.height, o0 = this.origin();
   /* At world point (x, y, z) at the copy of the map nearest the camera. */
   function place(x, y, z) {
     const [u, v] = screenOf(x, y, z), px = o0[0] + Math.round(u) * s, py = o0[1] + Math.round(v) * s;
     return px < -4 * s || py < -4 * s || px > W + 4 * s || py > H + 4 * s ? null : [px, py];
   }
-  function light(x, y, z, colours, flush) {
+  /* `on` is a point of the tile that what it is on is drawn with. */
+  function light(x, y, z, colours, flush, on = [x, y]) {
     const at = place(x, y, z);
     if (!at) return;
-    out.push({ e: lightSprite([0, 0], at[0], at[1], s, colours), lit: true, flush: !!flush, tx: Math.floor(x / 16), ty: Math.floor(y / 16), depth: nearness(x, y) + ON_POST });
+    out.push({ e: lightSprite([0, 0], at[0], at[1], s, colours), lit: true, flush: !!flush, tx: Math.floor(on[0] / 16), ty: Math.floor(on[1] / 16), depth: nearness(x, y) + ON_POST });
   }
   const corner = this.airportCorner && this.airportCorner();
   if (corner) {
@@ -427,8 +476,15 @@ cityLightMethods.lampSprites = function () {
   });
   if (!night) return out;
   if (isOn(FLAG_LAMPS)) this.lamps.forEach((l) => {
+    if (l.covered && !camera.redrawn) return;
     const p = this.nearCamera(l.x, l.y);
-    light(p[0], p[1], l.z, LAMP_COLOURS);
+    if (!l.narrow) {
+      light(p[0], p[1], l.z, LAMP_COLOURS, false, l.on ? [p[0] - l.x + l.on[0] + 8, p[1] - l.y + l.on[1] + 8] : p);
+      return;
+    }
+    /* A railway line's, just the middle of its lantern (POST_CELLS in posts.js). */
+    const at = place(p[0], p[1], l.z);
+    if (at) out.push({ e: lampSprite(at[0] + camera.zoom * s, at[1], s, TRACK_LAMP_COLOUR, 1), lit: true, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: nearness(...p) + ON_POST });
   });
   /* The power stations', the factories' and the refineries' beacons, in
    * screen pixels from the map origin at 1x, high on their chimneys, the cranes' and the oil

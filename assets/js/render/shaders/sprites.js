@@ -35,7 +35,7 @@ import { FENCE_TOP, FIELD_TOP } from "../../world/fields.js";
  * people work through it: WORKS_LIT in the factories, AIRPORT_LIT in
  * the airport, more glass than wall, NIGHT_SHIFT_LIT in the stations and
  * on the oil rigs (RIG_ROW down the factories' atlas), and all of the
- * refineries' few (REFINERY_ROW down it); 0 for a town's house, whose
+ * refineries' few (REFINERY_ROW down it) and the truck stations'; 0 for a town's house, whose
  * rooms go by the hour. And in the fourth, which of the rooms this
  * window is (windowRoom() in citylights.js). */
 export const WORKS_LIT = 0.3, AIRPORT_LIT = 0.16;
@@ -144,12 +144,13 @@ void main() {
   /* The Swiss roll is drawn with the vehicles (BALL_SHADER) here. */
   if (c.a < 0.5 || atlas == ATLAS_ROLL || (atlas == ATLAS_TREES && !effect(SHOW_TREES))) discard;
   /* A window (markWindows() and the like in citylights.js). */
-  bool window = (atlas == ATLAS_TOWN || atlas == ATLAS_FACTORY || atlas == ATLAS_AIRPORT || atlas == ATLAS_RAIL) && c.a < 0.98;
+  bool window = (atlas == ATLAS_TOWN || atlas == ATLAS_FACTORY || atlas == ATLAS_AIRPORT || atlas == ATLAS_RAIL || atlas == ATLAS_STOPS) && c.a < 0.98;
   fragColor = vec4(c.rgb, window ? WINDOW_ALPHA : 1.0);
   /* A crop's, for the grass shader to light as the hills are. */
   if (!own && atlas == ATLAS_TERRAIN && vSource.z >= FIELD_TOP && vSource.z < FENCE_TOP) fragColor.a = CROP_ALPHA;
   float lit = NIGHT_SHIFT_LIT;
   if (atlas == ATLAS_TOWN) lit = 0.0;
+  else if (atlas == ATLAS_STOPS) lit = 1.0;
   else if (atlas == ATLAS_AIRPORT) lit = AIRPORT_LIT;
   else if (atlas == ATLAS_FACTORY) lit = vSource.z >= REFINERY_ROW ? 1.0 : vSource.z >= RIG_ROW ? NIGHT_SHIFT_LIT : WORKS_LIT;
   if (own) lit = beside.g;

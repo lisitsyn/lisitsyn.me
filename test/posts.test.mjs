@@ -25,6 +25,8 @@ test("each post is whole in a cell of its own", () => {
 test("the lights are on the posts: a street lamp's in its lantern, a crossing's over its two lamps", () => {
   const w = worldOf(3);
   streetLamps(w).concat(trackLamps(w)).forEach(({ x, y, z }) => { assert.ok(drawnAt(0, 0, Math.round(w.pixelZ(x, y) - z))[0] > 150, `the lantern's glass at ${x},${y}`); });
+  /* A railway line's lights only the middle of that glass, two pixels high. */
+  for (const [x, y, lit] of [[0, 0, 1], [1, 0, 1], [2, 0, 1], [1, 1, 1], [-1, 0, 0], [3, 0, 0], [1, 2, 0], [1, -1, 0]]) assert.equal(drawnAt(0, x, y - 12)[0] > 150, !!lit, `${x},${y}`);
   CROSSING_LAMPS.forEach((lamps, axis) => lamps.forEach(([x, y]) => {
     for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
       const [r, g, b, a] = drawnAt(1 + axis, x + i, y + j);
