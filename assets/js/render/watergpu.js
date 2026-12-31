@@ -55,9 +55,10 @@ function gpuCloudKeys(gpu, mipmaps, shape, light) {
   const scratch = gpuTexture(gpu, n, n, "rgba16float", "linear", "repeat", 1);
   const slots = [gpuTexture(gpu, n, n, "rgba16float", "mipmap", "repeat", levels), gpuTexture(gpu, n, n, "rgba16float", "mipmap", "repeat", levels)];
   const keys = [-1, -1];
+  let sunFor = null;
   function make(encoder, key, slot) {
     shape.set("uTime", key / CLOUD_SETUP.KEYS).draw(encoder, [scratch.target], [CLEAR], {});
-    light.draw(encoder, [slots[slot].target], [CLEAR], { uShape: scratch });
+    light.set("uSun", ...sunNow()).draw(encoder, [slots[slot].target], [CLEAR], { uShape: scratch });
     mipmaps(encoder, slots[slot]);
     keys[slot] = key;
   }
@@ -66,6 +67,10 @@ function gpuCloudKeys(gpu, mipmaps, shape, light) {
      * far between them it is. */
     update (encoder, seconds) {
       const t = (seconds % CLOUD_SETUP.LOOP_SECONDS) / CLOUD_SETUP.LOOP_SECONDS * CLOUD_SETUP.KEYS, key = Math.floor(t), next = (key + 1) % CLOUD_SETUP.KEYS;
+      if (sunFor !== sunKey()) {
+        keys.fill(-1);
+        sunFor = sunKey();
+      }
       if (!keys.includes(key)) make(encoder, key, keys[0] === next ? 1 : 0);
       if (!keys.includes(next)) make(encoder, next, keys[0] === key ? 1 : 0);
       return { now: slots[keys.indexOf(key)], next: slots[keys.indexOf(next)], blend: t - key };

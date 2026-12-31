@@ -16,7 +16,7 @@ import { makeTexture, program, programs, useDisplayP3 } from "./gl.js";
 import { mipLevels } from "./gpu.js";
 import { mark } from "./profile.js";
 import { effectsOn } from "../page/settings.js";
-import { lightNow, sunNow } from "../page/daylight.js";
+import { lightNow, sunKey, sunNow } from "../page/daylight.js";
 import { CLOUDS_GLSL, CLOUD_LOOP_SECONDS, CLOUD_TEXELS, WIND_MODES } from "./shaders/clouds.js";
 
 /* The noise (shaders/clouds.js) is worked out into a texture CLOUD_KEYS
@@ -60,7 +60,7 @@ export function cloudDrift(seconds) {
  * texture units unit and unit + 1, repeating, with mipmaps for soft
  * shadows: red the noise, green the sunlight on the clouds' tops. Unit
  * unit + 2 is used while they are worked out. update(seconds) works out
- * the key frames that time falls between, if they are new, binds the
+ * the key frames that time falls between, if they are new or the sun has moved, binds the
  * earlier on unit and the later on unit + 1, and returns how far between
  * them it is. Null where they cannot be made. */
 export function cloudKeys(gl, unit) {
@@ -80,6 +80,7 @@ export function cloudKeys(gl, unit) {
     return ok ? { texture: t, fb } : null;
   }
   const scratch = target(unit + 2), slots = [target(unit), target(unit + 1)], keys = [-1, -1];
+  let sunFor = null;
   if (!scratch || !slots[0] || !slots[1]) return null;
   gl.useProgram(light);
   gl.uniform1i(light.u.uShape, unit + 2);
@@ -95,6 +96,7 @@ export function cloudKeys(gl, unit) {
     gl.activeTexture(gl.TEXTURE0 + unit + 2);
     gl.bindTexture(gl.TEXTURE_2D, scratch.texture);
     gl.useProgram(light);
+    gl.uniform4fv(light.u.uSun, sunNow());
     gl.bindFramebuffer(gl.FRAMEBUFFER, slots[slot].fb);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindTexture(gl.TEXTURE_2D, slots[slot].texture);
@@ -108,6 +110,10 @@ export function cloudKeys(gl, unit) {
   return {
     update (seconds) {
       const t = (seconds % CLOUD_LOOP_SECONDS) / CLOUD_LOOP_SECONDS * CLOUD_KEYS, key = Math.floor(t), next = (key + 1) % CLOUD_KEYS;
+      if (sunFor !== sunKey()) {
+        keys.fill(-1);
+        sunFor = sunKey();
+      }
       if (!keys.includes(key)) make(key, keys[0] === next ? 1 : 0);
       if (!keys.includes(next)) make(next, keys[0] === key ? 1 : 0);
       const active = gl.getParameter(gl.ACTIVE_TEXTURE);

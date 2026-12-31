@@ -9,6 +9,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
+import { STEEP } from "./camera.js";
 import { ORDER_BASE } from "./sprites.js";
 import { glsl, glslConsts } from "./source.js";
 
@@ -29,8 +30,6 @@ const FOOT_SHADE = 0.4, FOOT_REACH = 14, FOOT_LOW = 8, FOOT_TALL = 18;
  * SHADE_CELL world units across, and looked up, smoothly between them
  * (SHADE_GLSL): it is too soft to need more. */
 export const SHADE_CELL = 4;
-/* A sprite pixel up, against a world unit along the ground (GROUND in vehicles/poses.js). */
-export const STEEP = 0.408;
 
 /* GLSL, after a uPeriod uniform and heightAt() (HEIGHT_GLSL in land.js):
  * sunAndSky(p), what each channel of the colour at the point p of the

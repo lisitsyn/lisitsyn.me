@@ -8,6 +8,9 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 
+/* A sprite pixel up, against a world unit along the ground (GROUND in vehicles/poses.js). */
+export const STEEP = 0.408;
+
 /* GLSL: screenOf(w) and groundUnder(at, z) as in world/camera.js; and
  * TO_VIEWER, the way to the viewer from anywhere: along it, screenOf() stays
  * the same. */

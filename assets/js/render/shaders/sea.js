@@ -13,9 +13,8 @@
 import { EFFECTS_GLSL } from "./screen.js";
 import { MOST_RIGS, RIG_LEGS } from "../../world/oilrigs.js";
 import { EFFECT_REFLECTIONS, EFFECT_WAVES, FLAG_FOAM, FLAG_SWELL } from "../../page/settings.js";
-import { CLOUD_GLOSS, CLOUD_GLSL, CLOUD_SHADE, LIGHT_GLSL } from "./clouds.js";
+import { CLOUD_GLOSS, CLOUD_GLSL, CLOUD_SHADE, LIGHT_GLSL, SKY_SUN_GLSL } from "./clouds.js";
 import { glsl, glslConsts, glslFloat } from "./source.js";
-import { STEEP } from "./sun.js";
 import { mapCells } from "../../world/map.js";
 import { GROUND_GLSL, MARK, MARK_TEST, NOISE_GLSL, RIPPLE_OCTAVES } from "./common.js";
 import { WIRE_GLSL } from "./wire.js";
@@ -73,18 +72,10 @@ const LEG_SWELLS = 45, LEG_BREAKS = 0.9, LEG_RADIUS = 1.4, LEG_FOAM = 4, LEG_DRI
  * in it down by CHURN_CALM. */
 const WAKE_WHITE = 0.8, CHURN_WHITE = 0.55, CHURN_PALE = 0.5, CHURN_CALM = 0.7;
 
-/* GLSL, after LIGHT_GLSL and CLOUD_GLSL: the way to the sun that glitters on
- * the sea. The map looks north, with the sun behind the viewer, where none
- * of it would come back. So it is taken to be as high, and as far to the
- * right or the left, but beyond the scene, and GLITTER_SWING of the way
- * round, or it would leave the waves in the morning and the evening. As it
- * sets the moon takes over, where SUN is. */
+/* How much of the way round the sun that lights the sea (SKY_SUN_GLSL) goes
+ * to the side: all of it, and the glitter would leave the waves in the
+ * morning and the evening. */
 const GLITTER_SWING = 0.55;
-const GLITTER_GLSL = `vec3 glitterSun() {
-  float right = (uSun.y - uSun.x) * 0.7071068 * ${GLITTER_SWING}, away = sqrt(1.0 - right * right);
-  vec3 sun = normalize(vec3(vec2(-right - away, right - away) * 0.7071068, uSun.z * ${STEEP}));
-  return normalize(mix(SUN, sun, uSun.w));
-}`;
 
 /* The sea shader. World x and y run down-right and down-left on screen, z up; the camera
  * looks along (-1, -1, -2), as screen y = x + y - z, about 55 degrees
@@ -102,14 +93,14 @@ const GLITTER_GLSL = `vec3 glitterSun() {
  *     equations for water;
  *   - the sun reflected by the waves too small to draw, as Cox and Munk's
  *     slope distribution, so it glitters where drawn waves tilt toward it,
- *     by the hour (GLITTER_GLSL);
+ *     by the hour (SKY_SUN_GLSL in clouds.js);
  *   - foam: surf breaking along the shore in lines that follow the coast,
  *     and whitecaps where crests meet in gusts. */
 function seaShader(slopes) {
   const wind = [Math.cos(WIND_ANGLE), Math.sin(WIND_ANGLE)];
   return glsl`#version 300 es
 precision highp float;
-${glslConsts({ CHURN_CALM, CHURN_PALE, CHURN_WHITE, CLOUD_GLOSS, CLOUD_SHADE, CREST_BREAKS, CREST_LIGHT, FACE_LIGHT, LEG_BREAKS, LEG_DRIFT, LEG_FOAM, LEG_RADIUS, LEG_SWELLS, LEG_WHITE, SEA_HIGHLIGHTS, SEA_PIVOT, SHELTER, SWELL_SHARPNESS, SWELL_SLOPE, SWELL_TILES, WAKE_WHITE }, { EFFECT_REFLECTIONS, EFFECT_WAVES, FLAG_FOAM, FLAG_SWELL })}
+${glslConsts({ CHURN_CALM, CHURN_PALE, CHURN_WHITE, CLOUD_GLOSS, CLOUD_SHADE, CREST_BREAKS, CREST_LIGHT, FACE_LIGHT, GLITTER_SWING, LEG_BREAKS, LEG_DRIFT, LEG_FOAM, LEG_RADIUS, LEG_SWELLS, LEG_WHITE, SEA_HIGHLIGHTS, SEA_PIVOT, SHELTER, SWELL_SHARPNESS, SWELL_SLOPE, SWELL_TILES, WAKE_WHITE }, { EFFECT_REFLECTIONS, EFFECT_WAVES, FLAG_FOAM, FLAG_SWELL })}
 uniform sampler2D uGround;
 uniform sampler2D uDepth;
 uniform vec2 uSize;
@@ -247,7 +238,7 @@ ${MARK_TEST}
 ${NOISE_GLSL}
 ${EFFECTS_GLSL}
 ${CLOUD_GLSL}
-${GLITTER_GLSL}
+${SKY_SUN_GLSL}
 ${WIRE_GLSL}
 void main() {
   /* This pixel covers uSeaScale by uSeaScale screen pixels. Draw the sea
@@ -364,7 +355,8 @@ ${cascadeSlopes()}
    * wave, the sun's. */
   /* In a cloud's shadow, the sun's share of it goes. */
   float sunny = (cloudShadow(w) - CLOUD_SHADE) / (1.0 - CLOUD_SHADE);
-  vec3 light = SKY_LIGHT + SUN_LIGHT * SUN.z * sunny;
+  vec3 sun = skySun(GLITTER_SWING);
+  vec3 light = SKY_LIGHT + SUN_LIGHT * MOON.z * sunny;
   float cosView = max(dot(n, TO_VIEWER), 0.05);
   /* Up out of the water: the seabed, with light focused on it by the
    * ripples, seen through twice the depth of water, and deep water's
@@ -373,7 +365,7 @@ ${cascadeSlopes()}
   vec3 seabed = SEABED * (1.0 + near * 0.3 * r3.x) * (1.0 + caustics * 0.6);
   vec3 below = light / PI * mix(mix(DEEP_WATER, seabed, through), SILT, 0.5 * exp(-tiles * 1.4));
   below = mix(below, light / PI * BUBBLES, CHURN_PALE * wake.z * (0.85 + 0.3 * r1.x));
-  below *= max(1.0 + CREST_LIGHT * lift.x - FACE_LIGHT * dot(lift.yz, normalize(SUN.xy)), 0.3) * (1.0 - fresnel(cosView));
+  below *= max(1.0 + CREST_LIGHT * lift.x - FACE_LIGHT * dot(lift.yz, normalize(sun.xy)), 0.3) * (1.0 - fresnel(cosView));
   /* The sky reflected. */
   vec3 r = reflect(-TO_VIEWER, n);
   vec3 sky = mix(SKY_HORIZON, SKY_ZENITH, sqrt(clamp(r.z, 0.0, 1.0)));
@@ -410,7 +402,7 @@ ${cascadeSlopes()}
   /* The sun reflected by the facets too small to draw: Cox and Munk's
    * distribution of their slopes about the wave drawn, in the wind's
    * frame, gives how many face it just so. */
-  vec3 mirror = normalize(glitterSun() + TO_VIEWER);
+  vec3 mirror = normalize(sun + TO_VIEWER);
   vec2 d = -mirror.xy / mirror.z - slope;
   vec2 dw = vec2(dot(d, WIND), dot(d, vec2(-WIND.y, WIND.x)));
   float facets = exp(-0.5 * (dw.x * dw.x / SIGMA_UP2 + dw.y * dw.y / SIGMA_CROSS2)) / (2.0 * PI * sqrt(SIGMA_UP2 * SIGMA_CROSS2));

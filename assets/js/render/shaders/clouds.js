@@ -13,7 +13,7 @@ import { EFFECT_CLOUDS, EFFECT_SHADOWS, FLAG_CITY_GLOW, MODE_NIGHT } from "../..
 import { WORLD_SIZE, mapCells } from "../../world/map.js";
 import { EFFECTS_GLSL, GRADE_GLSL, P3_GLSL } from "./screen.js";
 import { glsl, glslConsts, glslFloat } from "./source.js";
-import { CAMERA_GLSL } from "./camera.js";
+import { CAMERA_GLSL, STEEP } from "./camera.js";
 
 /* The clouds' shape: noise over the map and over time, whose cells are
  * fractions of the map and of CLOUD_LOOP_SECONDS, warped so the edges
@@ -55,12 +55,20 @@ export const CLOUD_MIDDLE = CLOUD_BASE + CLOUD_THICKNESS / 2;
 export const CLOUD_LOOP_SECONDS = 720;
 /* The map repeats every PERIOD world units (Viewport.prototype.period()). */
 const PERIOD = (WORLD_SIZE - 1) * 16;
-/* The sun 40 degrees up, behind the scene and a little to the left on
- * screen, near where the OpenGFX sprites are lit from, so the waves
- * glitter as the sea does from an aircraft flying toward the sun;
- * light from it, dimmed by thin cloud, and from a grey sky. */
-const SUN = [-0.2307, -0.7305, 0.6428];
-export const LIGHT_GLSL = glslConsts({ SUN, SUN_LIGHT: [0.8, 0.77, 0.7], SKY_LIGHT: [0.5, 0.54, 0.58] });
+/* The moon 40 degrees up, behind the scene and a little to the left on
+ * screen; and light from the sun, dimmed by thin cloud, and from a grey sky. */
+const MOON = [-0.2307, -0.7305, 0.6428];
+export const LIGHT_GLSL = glslConsts({ MOON, SUN_LIGHT: [0.8, 0.77, 0.7], SKY_LIGHT: [0.5, 0.54, 0.58] });
+/* GLSL, after uSun (SUN_GLSL in sun.js) and MOON: the way to the sun that
+ * lights the clouds and the sea. The map looks north, with the sun behind the
+ * viewer, where it would light the clouds flat and none of its glitter on the
+ * sea would come back. So it is taken to be as high, and as far to the right
+ * or the left, times swing, but beyond the scene. As it sets the moon takes over. */
+export const SKY_SUN_GLSL = `vec3 skySun(float swing) {
+  float right = (uSun.y - uSun.x) * 0.7071068 * swing, away = sqrt(max(1.0 - right * right, 0.0));
+  vec3 sun = normalize(vec3(vec2(-right - away, right - away) * 0.7071068, uSun.z * ${STEEP}));
+  return normalize(mix(MOON, sun, uSun.w));
+}`;
 /* How dark cloud shadow is, against sunlight: what the sky alone lights. */
 export const CLOUD_SHADE = 0.5;
 /* How far apart, in world units, the looks that blur a cloud's shadow
@@ -238,14 +246,17 @@ void main() {
  * to blue. */
 const LIGHT_SHADER = glsl`#version 300 es
 precision highp float;
-${glslConsts({ CLOUD_TEXELS, CLOUD_THICKNESS, PERIOD, SUN })}
+${glslConsts({ CLOUD_TEXELS, CLOUD_THICKNESS, MOON, PERIOD })}
 uniform sampler2D uShape;
+uniform vec4 uSun;
 out vec4 fragColor;
 ${THICKNESS_GLSL}
+${SKY_SUN_GLSL}
 void main() {
   vec2 uv = gl_FragCoord.xy / CLOUD_TEXELS;
   float n = texture(uShape, uv).r, top = cloudThickness(n) * CLOUD_THICKNESS, depth = 0.0;
-  vec2 toSun = vec2(SUN.x / SUN.z, SUN.y / SUN.z) / PERIOD;
+  vec3 sun = skySun(1.0);
+  vec2 toSun = sun.xy / sun.z / PERIOD;
   for (int k = 1; k <= 12; k++) {
     float up = float(k) * CLOUD_THICKNESS / 12.0;
     float above = cloudThickness(texture(uShape, uv + toSun * up).r) * CLOUD_THICKNESS - (top + up);
@@ -495,6 +506,7 @@ ${EFFECTS_GLSL}
 ${GRADE_GLSL}
 ${CAMERA_GLSL}
 ${CLOUD_GLSL}
+${SKY_SUN_GLSL}
 /* Henyey and Greenstein's phase function, g from -1 (back) to 1. */
 float henyeyGreenstein(float c, float g) {
   float d = 1.0 + g * g - 2.0 * g * c;
@@ -545,7 +557,8 @@ void main() {
   float jitter = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
   float through = 1.0;
   vec3 light = vec3(0.0);
-  float cosTheta = dot(-SUN, TO_VIEWER);
+  vec3 sun = skySun(1.0);
+  float cosTheta = dot(-sun, TO_VIEWER);
   /* Contrails first: they are higher than the clouds, so in front. Thin,
    * so the sun reaches all of them. */
   float trail = trailDepth(vec3(groundUnder(at, 0.0), 0.0), TO_VIEWER);
@@ -573,8 +586,8 @@ void main() {
     float last = 0.0;
     for (int l = 0; l < 3; l++) {
       float reach = l == 0 ? 3.0 : l == 1 ? 8.0 : 16.0;
-      float hl = h + SUN.z * reach / THICK;
-      if (hl < 1.0) depth += cloud(w + SUN.xy * reach, hl).x * SIGMA * (reach - last);
+      float hl = h + sun.z * reach / THICK;
+      if (hl < 1.0) depth += cloud(w + sun.xy * reach, hl).x * SIGMA * (reach - last);
       last = reach;
     }
     float scattered = sunScatter(depth, cosTheta);
