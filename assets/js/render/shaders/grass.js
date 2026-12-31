@@ -132,14 +132,15 @@ vec3 grass(vec3 base, vec2 at, vec2 w, float period) {
   vec2 side = vec2(2.0 * tuft.z + tuft.w, 2.0 * tuft.w - tuft.z);
   float lit = dot(normalize(side + 1e-4), vec2(${SUN_XY.map(glslFloat).join(", ")})) * smoothstep(0.05, 0.6, tuft.x);
   float gap = smoothstep(0.0, 0.12, tuft.y - tuft.x);
-  g *= (1.0 + 0.22 * lit) * mix(0.68, 1.0, gap);
+  /* They and the blades are lost in the distance: uView.x of them is left. */
+  g *= mix(0.95, (1.0 + 0.22 * lit) * mix(0.68, 1.0, gap), uView.x);
   /* Blades: strokes BLADE_PX tall, staggered by column, each its own
    * shade with a lighter tip. */
   float column = at.x + floor(BLADE_BEND * grassNoise(p * BEND_CELLS, BEND_CELLS) + 0.5);
   float stagger = floor(grassRandom(grassKey(vec2(column, 0.0), period), 3u) * BLADE_PX);
   float row = mod(at.y + stagger, BLADE_PX);
   float shade = grassRandom(grassKey(vec2(column, at.y - row), period), 1u);
-  return g * (0.86 + 0.26 * shade + (row == 0.0 ? 0.08 : 0.0));
+  return g * mix(1.0, 0.86 + 0.26 * shade + (row == 0.0 ? 0.08 : 0.0), uView.x);
 }`;
 
 /* Hills lit smoothly. Each OpenGFX slope sprite is lit as one flat face,

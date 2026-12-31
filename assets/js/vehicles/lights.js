@@ -16,6 +16,7 @@
 import { clock } from "../page/browser.js";
 import { picturedPose } from "../render/posepictures.js";
 import { newCanvas, penOf } from "../render/pen.js";
+import { camera } from "../world/camera.js";
 
 /* A light: a cross three sprite pixels wide, by default NAV_RED: its
  * middle's colour, then its arms'. */
@@ -48,7 +49,9 @@ function lightImage(colours) {
  * (dx, dy), scale s, in `colours` (as NAV_RED, which it is by default),
  * as drawImage()'s arguments marked glow. */
 export function lightSprite(p, dx, dy, s, colours) {
-  const e = [lightImage(colours || NAV_RED), 0, 0, LIGHT_SIZE, LIGHT_SIZE, dx + (p[0] - 1) * s, dy + (p[1] - 1) * s, LIGHT_SIZE * s, LIGHT_SIZE * s];
+  /* A sprite pixel at least, however small the map is. */
+  const size = Math.max(LIGHT_SIZE * camera.zoom, 1) * s, left = dx + (p[0] + 0.5) * s - size / 2, top = dy + (p[1] + 0.5) * s - size / 2;
+  const e = [lightImage(colours || NAV_RED), 0, 0, LIGHT_SIZE, LIGHT_SIZE, left, top, size, size];
   e.glow = true;
   return e;
 }
@@ -66,7 +69,7 @@ export function lampSprite(dx, dy, s, colour) {
     ctx.fillStyle = `rgb(${key})`;
     ctx.fillRect(0, 0, LAMP_SIZE, LAMP_SIZE);
   }
-  const e = [c, 0, 0, LAMP_SIZE, LAMP_SIZE, dx, dy, LAMP_SIZE * s, LAMP_SIZE * s];
+  const e = [c, 0, 0, LAMP_SIZE, LAMP_SIZE, dx, dy, LAMP_SIZE * s * camera.zoom, LAMP_SIZE * s * camera.zoom];
   e.glow = true;
   return e;
 }

@@ -26,6 +26,7 @@ import { attachPilot } from "./page/pilot.js";
 import { eachInTurn, nextTask } from "./page/tasks.js";
 import { watchForProblems } from "./page/problems.js";
 import { attachToolbar } from "./page/toolbar.js";
+import { PinchTrail, attachZoom } from "./page/zoomtools.js";
 import { attachVehicleWindow } from "./page/vehiclewindow.js";
 import { keepWindows, keptWindows } from "./page/keep.js";
 import { CAT_URL } from "./extras/cat.js";
@@ -128,28 +129,31 @@ function attachPanning(canvas, view, pilot, orders, vehicleWindow) {
   let drag = { state: DRAG_IDLE, id: null, x: 0, y: 0, moved: 0, vehicle: null };
   /* A flick glides on after the pointer lets go (glide.js), but not with reduced motion. */
   let trail = new DragTrail(), glide = null;
+  /* Two fingers on the map, or a trackpad, spread or pinched, zoom it (zoomtools.js) instead. */
+  const pinch = new PinchTrail((by, x, y) => { zoomAt(view, by, x, y); });
   const still = prefersReducedMotion();
+  function pixelAt(e) {
+    const dpr = pixelRatio();
+    return view.onNearestCopy(e.clientX * dpr, e.clientY * dpr);
+  }
   function linkAt(e) {
-    const dpr = pixelRatio(), x = e.clientX * dpr, y = e.clientY * dpr;
+    const [x, y] = pixelAt(e);
     return view.hitsCat(x, y) ? CAT_URL : view.hitsMailTruck(x, y) ? MAIL_URL : view.hitsRoll(x, y) ? ROLL_URL : null;
   }
   function onRoll(e) {
-    const dpr = pixelRatio();
-    return view.hitsRoll(e.clientX * dpr, e.clientY * dpr);
+    return view.hitsRoll(...pixelAt(e));
   }
   canvas.addEventListener("pointerleave", () => { view.hoverRoll(false); });
   function onHelicopter(e) {
-    const dpr = pixelRatio();
-    return view.hitsHelicopter(e.clientX * dpr, e.clientY * dpr);
+    return view.hitsHelicopter(...pixelAt(e));
   }
   function onAirport(e) {
-    const dpr = pixelRatio();
-    return view.hitsAirport(e.clientX * dpr, e.clientY * dpr);
+    return view.hitsAirport(...pixelAt(e));
   }
   /* The vehicle, the airport, the works, the dock or the station pressed; `above` if it flies over what else is there. */
   function vehicleAt(e) {
     if (!vehicleWindow) return null;
-    const dpr = pixelRatio(), x = e.clientX * dpr, y = e.clientY * dpr;
+    const [x, y] = pixelAt(e);
     const gull = view.gullAt(x, y);
     if (gull) return { ...gull, above: true };
     const plane = view.aircraftAt(x, y);
@@ -173,6 +177,7 @@ function attachPanning(canvas, view, pilot, orders, vehicleWindow) {
   }
   canvas.addEventListener("pointerdown", (e) => {
     view.touched();
+    pinch.down(e);
     if (drag.state !== DRAG_IDLE || e.button !== 0) return;
     /* A touch catches the map as it glides. */
     if (glide) glide.stop();
@@ -191,6 +196,14 @@ function attachPanning(canvas, view, pilot, orders, vehicleWindow) {
       if (e.pointerType === "mouse") view.hoverRoll(onRoll(e));
       return;
     }
+    if (pinch.move(e)) {
+      /* Not a click, nor a flick, when the fingers lift. */
+      drag.moved = Infinity;
+      trail = new DragTrail();
+      drag.x = drag.id === e.pointerId ? e.clientX : drag.x;
+      drag.y = drag.id === e.pointerId ? e.clientY : drag.y;
+      return;
+    }
     if (e.pointerId !== drag.id) return;
     drag.moved += Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y);
     view.pan(e.clientX - drag.x, e.clientY - drag.y);
@@ -200,6 +213,7 @@ function attachPanning(canvas, view, pilot, orders, vehicleWindow) {
     drag.y = e.clientY;
   });
   function end(e) {
+    pinch.up(e);
     if (drag.state !== DRAG_DRAGGING || e.pointerId !== drag.id) return;
     const click = e.type === "pointerup" && drag.moved <= CLICK_SLOP;
     const vehicle = click ? drag.vehicle : null;
@@ -224,18 +238,31 @@ function attachPanning(canvas, view, pilot, orders, vehicleWindow) {
   /* Two fingers on a trackpad, or a mouse wheel, scroll the map as a page
    * scrolls, anywhere on the page, over a window too, so the page itself
    * never scrolls off the map (but what scrolls on its own, a long menu,
-   * does); a pinch (a wheel with ctrlKey) would zoom the page, so it is
-   * cancelled, as preventZoom() cancels Safari's. */
+   * does); a pinch (a wheel with ctrlKey) zooms the map instead of the page,
+   * as Safari's own pinch gestures do. */
   window.addEventListener("wheel", (e) => {
     if (scrollsItself(e.target, e.deltaX, e.deltaY)) return;
     e.preventDefault();
-    if (e.ctrlKey) return;
+    if (e.ctrlKey) {
+      pinch.wheel(e);
+      return;
+    }
     if (glide) glide.stop();
     glide = null;
     view.touched();
     const d = wheelPan(e.deltaX, e.deltaY, e.deltaMode, windowHeight());
     view.pan(d[0], d[1]);
   }, { passive: false });
+  ["gesturestart", "gesturechange"].forEach((type) => {
+    document.addEventListener(type, (e) => { pinch.gesture(e); });
+  });
+}
+
+/* Zoom `view` `by` steps out, what is at (x, y) in CSS pixels staying there. */
+function zoomAt(view, by, x, y) {
+  const dpr = pixelRatio();
+  view.touched();
+  view.zoomBy(by, [x * dpr, y * dpr]);
 }
 
 /* Whether element el, or one it is in, short of the page, would scroll
@@ -361,7 +388,14 @@ async function start() {
     const top = holster ? holster.getBoundingClientRect().bottom : 0;
     const bottom = statusbar ? statusbar.getBoundingClientRect().top : Infinity;
     if (holster && !at) view.showStartBelow(top, bottom);
-    window.addEventListener("resize", () => { view.resize(); });
+    window.addEventListener("resize", () => {
+      view.resize();
+      view.fitZoom();
+    });
+    attachZoom(document.getElementById("zoom-in-button"), document.getElementById("zoom-out-button"), view);
+    /* ?zoom=2 starts two steps out. */
+    const out = /[?&]zoom=(\d)(&|$)/.exec(pageQuery());
+    if (out) view.zoomBy(+out[1]);
     const orders = attachOrders(news, document.getElementById("courier-arrow"), document.getElementById("statusbar-money"), view);
     const pilot = attachPilot(document.getElementById("pilot"), view, orders && orders.hide);
     attachPanning(canvas, view, pilot, orders, attachVehicleWindow(document.getElementById("vehicle")));

@@ -21,7 +21,7 @@ import { vehicleLit } from "../page/daylight.js";
 import { VEHICLE_FIELDS } from "../render/shaders/vehicles.js";
 import { swellHeight } from "../render/swell.js";
 import { followWake, wakeInstances, wakeSpans } from "./wakes.js";
-import { nearness, screenOf, seenTurn } from "../world/camera.js";
+import { camera, nearness, screenOf, seenTurn } from "../world/camera.js";
 import { wrap } from "../world/wrap.js";
 
 export const shipMethods = {};
@@ -852,7 +852,7 @@ shipMethods.toot = function (k) {
   if (!isOn(SHOW_SHIPS) || !isOn(SHOW_CALLS)) return;
   const turn = seenTurn(facingOf(k)), off = seatOf(k.type, turn), top = placer(poseOf("ship", k.type, turn))(HORNS[k.type]);
   /* The horn, in screen pixels from the map origin at 1x. */
-  const at = screenOf(k.x, k.y), u = at[0] + off[0] + top[0], v = at[1] + off[1] - top[1];
+  const at = screenOf(k.x, k.y), u = at[0] + off[0] * camera.zoom + top[0], v = at[1] + off[1] * camera.zoom - top[1];
   if (this.textPointShows([u, v])) this.addTextAt([u, v - TEXT_HEIGHT], "TOOT", SIGN_TEXT, -1);
 };
 
@@ -958,8 +958,14 @@ shipMethods.shipWakes = function () {
   wakes.forEach((spans, i) => {
     if (!spans.length) return;
     /* Where shipSprite() has the ship. */
-    const k = this.ships[i], at = this.originAt(k.x, k.y), off = seatOf(k.type, seenTurn(facingOf(k))), ox = at[0] / s + off[0], oy = at[1] / s + off[1];
-    count = wakeInstances(spans, (p) => { const [u, v] = screenOf(p[0], p[1]); return [ox + u, oy + v]; }, w, h, wakeData, count);
+    const k = this.ships[i], at = this.originAt(k.x, k.y), off = seatOf(k.type, seenTurn(facingOf(k)));
+    const copies = this.everywhere([at[0] / s + off[0] * camera.zoom, at[1] / s + off[1] * camera.zoom], 1);
+    if (wakeData.length < (count + spans.length * copies.length) * VEHICLE_FIELDS) {
+      const longer = new Float32Array((count + spans.length * copies.length) * VEHICLE_FIELDS * 2);
+      longer.set(wakeData);
+      wakeData = longer;
+    }
+    copies.forEach(([ox, oy]) => { count = wakeInstances(spans, (p) => { const [u, v] = screenOf(p[0], p[1]); return [ox + u, oy + v]; }, w, h, wakeData, count); });
   });
   return count ? { data: wakeData, count } : null;
 };

@@ -22,9 +22,9 @@ import { LAMP_SIZE, lampSprite, onPose } from "./lights.js";
 import { Nearby } from "./nearby.js";
 import { gateAhead, isYard, parkOn, spurEnd, spurStation, startParking, startTurningBack } from "./parking.js";
 import { facingOf, mayShow, placer, poseOf, poseSprite, seat, steepness, turnOf, wayOf } from "./poses.js";
-import { spriteIn, spriteRect } from "./sprites.js";
+import { POSTS_SEEN, spriteIn, spriteRect } from "./sprites.js";
 import { clamp } from "../world/clamp.js";
-import { nearness, seenTurn } from "../world/camera.js";
+import { camera, nearness, seenTurn } from "../world/camera.js";
 
 export const truckMethods = {};
 
@@ -720,7 +720,7 @@ truckMethods.tailLights = function () {
     const place = placer(e.pose), [left, top] = e.pose.box, p = this.nearCamera(k.x, k.y);
     lamps.forEach((lamp) => {
       const at = place(lamp), x = e[5] + (at[0] - left) * s * size, y = e[6] + (-at[1] - top) * s * size;
-      const lit = lampSprite(Math.round(x - across * s / 2), Math.round(y - across * s / 2), s * across / LAMP_SIZE, colour);
+      const lit = lampSprite(Math.round(x - across * camera.zoom * s / 2), Math.round(y - across * camera.zoom * s / 2), s * across / LAMP_SIZE, colour);
       out.push({ e: lit, lit: true, tail: true, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: nearness(...p) });
     });
   };
@@ -743,7 +743,7 @@ truckMethods.mailSignRect = function () {
  * it goes over the vehicles and trees (over: true), as OpenTTD draws
  * signs last. */
 truckMethods.mailSignSprite = function () {
-  if (!this.mailTruck || !isOn(SHOW_ROAD_VEHICLES)) return null;
+  if (!this.mailTruck || !isOn(SHOW_ROAD_VEHICLES) || camera.zoom < POSTS_SEEN) return null;
   const c = this.mailSign, e = spriteIn(this, c, 0, 0, c.width, c.height, this.mailSignRect());
   return e && { e, over: true };
 };

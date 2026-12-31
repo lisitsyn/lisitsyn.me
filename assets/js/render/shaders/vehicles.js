@@ -220,13 +220,14 @@ uniform vec2 uLowGrid;
 uniform float uSeaScale;
 uniform float uRollOrder;
 uniform bool uReflected;
+uniform vec4 uView;
 flat in vec2 vMiddle;
 flat in vec4 vTint;
 out vec4 fragColor;
 ${GROUND_GLSL}
 ${ORDER_GLSL}
 void main() {
-  vec2 d = (gl_FragCoord.xy - vMiddle) / BALL_RADIUS;
+  vec2 d = (gl_FragCoord.xy - vMiddle) / max(BALL_RADIUS * uView.x, 0.6);
   float rr = dot(d, d);
   if (rr > 1.0) discard;
   float lit = max(0.0, dot(vec3(d, sqrt(1.0 - rr)), vec3(${BALL_LIGHT.map(glslFloat).join(", ")})));

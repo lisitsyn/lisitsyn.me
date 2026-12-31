@@ -64,8 +64,13 @@ float skyOn(vec3 p) {
 vec3 sunAndSky(vec3 p) {
   return mix(vec3(1.0), mix(SHADE, vec3(1.0), uSun.w > 0.0 ? sunOn(p) : 1.0), uSun.w) * skyOn(p);
 }
-/* The point that sprite pixel at shows, so near the viewer. */
-vec3 standingAt(vec2 at, float near) { return vec3(worldWay(vec2(near * 0.5 - at.x * 0.25, near * 0.5 + at.x * 0.25)), near - at.y); }
+/* The point that sprite pixel at shows, so near the viewer. With the map
+ * smaller, a pixel is too much of it to tell how high that is: the top there. */
+vec3 standingAt(vec2 at, float near) {
+  float across = at.x / uView.x * 0.25;
+  vec2 w = worldWay(vec2(near * 0.5 - across, near * 0.5 + across));
+  return vec3(w, uView.x < 1.0 ? topAt(w) : near - at.y);
+}
 /* Looked for along the line of sight over its tile, from the viewer's side. */
 vec3 standingPoint(vec2 at, float order) {
   float nearest = order - ${ORDER_BASE}.0 + 32.0;

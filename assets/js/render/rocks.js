@@ -26,12 +26,13 @@ export const ROCKS = { ...ROCK_MODELS, leaves: ROCK_MODELS.models.map(() => ({ [
 export const ROCK_NAMES = ROCK_MODELS.types;
 
 /* The picture of a rock, turned `turn` of ROCK_TURNS, in `cell`, as ROCK_CELL. */
-const turnOf = (turn) => turn * 2 * Math.PI / ROCK_TURNS, kept = new Map();
+export const rockTurn = (turn) => turn * 2 * Math.PI / ROCK_TURNS;
+const kept = new Map();
 export function rockPicture(kind, turn, cell = ROCK_CELL) {
   const key = [kind, turn, ...cell].join();
   if (!kept.has(key)) {
     const [width, height, left, top] = cell, out = { width, height, data: new Uint8ClampedArray(width * height * 4) };
-    drawModel(out, { ...ROCKS, middle: 0 }, kind, turnOf(turn), MAP_TILT, 1, -left, -top);
+    drawModel(out, { ...ROCKS, middle: 0 }, kind, rockTurn(turn), MAP_TILT, 1, -left, -top);
     kept.set(key, out);
   }
   return kept.get(key);
@@ -53,5 +54,5 @@ export function withRocks(atlas) {
 const ROCK_REACH = 5, cellOf = (e) => [Math.floor(e[1] / ROCK_CELL[0] / ROCK_TURNS), e[1] / ROCK_CELL[0] % ROCK_TURNS];
 rockViewMethods.rockAt = function (px, py) {
   const e = standingAt(this, px, py, ROCK_REACH, (w, x, y) => w.rockSprites(x, y), (s) => rockPicture(...cellOf(s)));
-  return e && { kind: "rock", type: cellOf(e)[0], turn: turnOf(cellOf(e)[1]) };
+  return e && { kind: "rock", type: cellOf(e)[0], turn: rockTurn(cellOf(e)[1]) };
 };

@@ -48,6 +48,7 @@ test("a turned building is on its own tile, each pixel of it as near as it is", 
 test("every model is seen whole from every side, its depths within a byte", () => {
   const quays = Object.values(QUAY_CELLS).map(([x, y]) => `${ATLAS_TOWN} ${x} ${y}`);
   turned((scenery) => stillCells().forEach((cell, key) => {
+    if (cell.small) return;
     const [atlas, x, y] = key.split(" ").map(Number), e = Object.defineProperty([atlas, x, y, cell.box[0], cell.box[1], 0, 0], "stands", { value: [160, 160, 0] });
     if (cell.spare) {
       assert.equal(scenery.seen(e), null, "the rig's other thirds");

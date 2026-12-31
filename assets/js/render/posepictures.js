@@ -12,6 +12,7 @@ import { fromHangar, inSight } from "../vehicles/hangar.js";
 import { FIRST, MODELS, SHADOW, WINDOWS, placer, poseOf, spun } from "../vehicles/poses.js";
 import { NOTHING, painter } from "./model.js";
 import { newCanvas, penOf } from "./pen.js";
+import { camera } from "../world/camera.js";
 import { wrap } from "../world/wrap.js";
 
 /* A picture of `pose` (poseOf() in vehicles/poses.js), a pixel to a sprite
@@ -30,7 +31,7 @@ function drawPose(pose) {
  * are kept, and stand for those turned less than half a POSE_STEP from them. */
 const POSES_KEPT = 1500, POSE_STEP = Math.PI / 48, SHADOW_COLOUR = [0, 0, 0], kept = new Map();
 export function picturedPose(pose) {
-  const key = [pose.model, pose.part, ...[pose.turn, pose.pitch, pose.roll, pose.spin].map((a) => Math.round(a / POSE_STEP)), pose.box[2], pose.box[3], pose.box[0], pose.box[1], ...(pose.door || []).map((v) => Math.round(v * 4))].join();
+  const key = [pose.model, pose.part, ...[pose.turn, pose.pitch, pose.roll, pose.spin].map((a) => Math.round(a / POSE_STEP)), pose.box[2], pose.box[3], pose.box[0], pose.box[1], camera.zoom, camera.tilt, ...(pose.door || []).map((v) => Math.round(v * 4))].join();
   let out = kept.get(key);
   if (out) return out;
   if (kept.size >= POSES_KEPT) kept.clear();

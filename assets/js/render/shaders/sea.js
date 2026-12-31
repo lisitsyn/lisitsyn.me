@@ -337,7 +337,7 @@ ${cascadeSlopes()}
   float legs = legFoam(w);
   vec4 wake = vec4(0.0);
   /* The wakes are laid out on the level sea. */
-  if (uWakesOn) wake = texelFetch(uWakes, ivec2(at / uSeaScale + vec2(0.0, lift.x)), 0);
+  if (uWakesOn) wake = texelFetch(uWakes, ivec2(at / uSeaScale + vec2(0.0, lift.x * uView.x * uView.z)), 0);
   wake.zw = min(wake.zw, vec2(1.0));
   slope = slope * (1.0 - CHURN_CALM * wake.z) + wake.xy;
   if (shore || breaks || legs > 0.0 || wake.z + wake.w > 0.0) {
@@ -376,7 +376,7 @@ ${cascadeSlopes()}
   /* The clouds' extra gloss (CLOUD_GLOSS) follows Fresnel's law too:
    * facets tilted away from the eye, seen at a lower angle, reflect
    * more, and those facing it less, as much as flat water on average. */
-  vec3 c = below + sky * fresnel(cosView) + cloud.rgb * CLOUD_GLOSS * fresnel(cosView) / fresnel(VIEWER_UP);
+  vec3 c = below + sky * fresnel(cosView) + cloud.rgb * CLOUD_GLOSS * fresnel(cosView) / fresnel(viewerUp());
   /* Ships reflected, in front of the sky: their reflections (one pixel
    * per sprite pixel, alpha premultiplied, see reflectionLayer()) are
    * looked up where the waves tilt the view, so they waver and break,
@@ -385,7 +385,7 @@ ${cascadeSlopes()}
    * texture's filter; and on whole pixels right by it, so sharp. */
   vec3 glow = vec3(0.0);
   if (uReflectOn && effect(EFFECT_REFLECTIONS)) {
-    vec2 p = at / uSeaScale - uReflectRect.xy + vec2(0.0, lift.x);
+    vec2 p = at / uSeaScale - uReflectRect.xy + vec2(0.0, lift.x * uView.x * uView.z);
     float far = reflectedFar(p), blur = REFLECT_BLUR * far;
     p += screenOf(vec3(slope.xy, 0.0)) * REFLECT_WOBBLE * mix(REFLECT_STILL, 1.0, far);
     p = mix(floor(p) + 0.5, p, min(3.0 * far, 1.0));
@@ -407,7 +407,7 @@ ${cascadeSlopes()}
   vec2 d = -mirror.xy / mirror.z - slope;
   vec2 dw = vec2(dot(d, WIND), dot(d, vec2(-WIND.y, WIND.x)));
   float facets = exp(-0.5 * (dw.x * dw.x / SIGMA_UP2 + dw.y * dw.y / SIGMA_CROSS2)) / (2.0 * PI * sqrt(SIGMA_UP2 * SIGMA_CROSS2));
-  c += SUN_LIGHT * sunny * (1.0 - calm) * fresnel(dot(mirror, viewer)) * facets / (4.0 * VIEWER_UP * pow(mirror.z, 4.0));
+  c += SUN_LIGHT * sunny * (1.0 - calm) * fresnel(dot(mirror, viewer)) * facets / (4.0 * viewerUp() * pow(mirror.z, 4.0));
   /* Foam. Surf comes in lines that keep to the coast, sharp in front
    * and trailing foam behind;
    * out at sea a few crests break into whitecaps. */

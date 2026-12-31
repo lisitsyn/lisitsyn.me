@@ -49,7 +49,7 @@ float windowRoom(float id, vec2 at, bool house) {
 
 /* The glow round the lit windows, at one pixel per sprite pixel: their
  * light blurred, along the rows and then the columns, as a bell curve
- * GLOW_WIDTH sprite pixels wide does, cut off at GLOW_REACH. Its square
+ * GLOW_WIDTH sprite pixels wide does, cut off at GLOW_REACH, less the smaller the map is. Its square
  * root is kept, for smoother steps where it is faint. Drawn again only
  * with the ground, or as rooms light up. */
 const GLOW_WIDTH = 5, GLOW_REACH = 14;
@@ -58,13 +58,14 @@ function glowShader(uniforms, light) {
 precision highp float;
 ${glslConsts({ GLOW_WIDTH, WINDOW_ALPHA }, { GLOW_REACH })}
 ${uniforms}
+uniform vec4 uView;
 out vec4 fragColor;
 void main() {
   ivec2 i = ivec2(gl_FragCoord.xy), size = textureSize(uGround, 0);
   vec3 sum = vec3(0.0);
   float total = 0.0;
   for (int k = -GLOW_REACH; k <= GLOW_REACH; k++) {
-    float near = exp(-0.5 * float(k * k) / (GLOW_WIDTH * GLOW_WIDTH));
+    float near = exp(-0.5 * float(k * k) / (GLOW_WIDTH * GLOW_WIDTH * uView.x));
     total += near;
     ${light}
   }

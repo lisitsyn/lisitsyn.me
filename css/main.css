@@ -106,13 +106,15 @@ img { -webkit-user-drag: none; }
  * button opens a dropdown menu like dropdown.cpp: grey panel, black text, the hovered item on a black bar
  * in white, and divider items drawn as a dark line over a light one. Colours are OpenTTD palette entries:
  * grey panel shades 10/8/6, TextColour::Black 1 and TextColour::White 15. */
-#toolbar { position: fixed; top: 0; right: 0; z-index: 2; display: flex; font-family: "OpenTTD Sans", "Helvetica Neue", Helvetica, sans-serif; font-size: 20px; line-height: 24px; -webkit-font-smoothing: none; }
+#toolbar { position: fixed; top: 0; right: 0; z-index: 2; display: flex; flex-wrap: wrap; justify-content: flex-end; font-family: "OpenTTD Sans", "Helvetica Neue", Helvetica, sans-serif; font-size: 20px; line-height: 24px; -webkit-font-smoothing: none; }
 #toolbar .tool { display: block; box-sizing: border-box; width: 44px; height: 44px; margin: 0; padding: 0; border: 2px solid; border-color: #a8a8a8 #626562 #626562 #a8a8a8; border-radius: 0; background: #838583; line-height: 0; cursor: pointer; list-style: none; }
 #toolbar .tool[hidden] { display: none; }
+#toolbar .tool:disabled { cursor: default; }
+#toolbar .tool:disabled img { opacity: 0.35; transform: none; }
 #toolbar .tool img { display: block; width: 40px; height: 40px; image-rendering: pixelated; }
 #toolbar summary::-webkit-details-marker { display: none; }
-#toolbar .tool:active, #toolbar .tool[aria-pressed="true"], #help-menu[open] > summary, #settings-menu[open] > summary { border-color: #626562 #a8a8a8 #a8a8a8 #626562; }
-#toolbar .tool:active img, #toolbar .tool[aria-pressed="true"] img, #help-menu[open] > summary img, #settings-menu[open] > summary img { transform: translate(2px, 2px); }
+#toolbar .tool:active:enabled, #toolbar summary.tool:active, #toolbar .tool[aria-pressed="true"], #help-menu[open] > summary, #settings-menu[open] > summary { border-color: #626562 #a8a8a8 #a8a8a8 #626562; }
+#toolbar .tool:active:enabled img, #toolbar summary.tool:active img, #toolbar .tool[aria-pressed="true"] img, #help-menu[open] > summary img, #settings-menu[open] > summary img { transform: translate(2px, 2px); }
 
 /* OpenTTD-style status bar (statusbar_gui.cpp) at 2x interface scale: the date panel (140 px at 1x) in
  * TextColour::White and the news panel, blank except for "*  *  PAUSED  *  *" in TextColour::Yellow (68)

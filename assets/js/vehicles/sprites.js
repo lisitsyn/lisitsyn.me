@@ -8,7 +8,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { screenOf } from "../world/camera.js";
+import { camera, screenOf } from "../world/camera.js";
 
 /* Where a sprite with view v ([w, h, xoffs, yoffs]) at world point
  * (x, y, z) goes on viewport `view`, as [x, y, w, h], at the copy of the
@@ -16,9 +16,12 @@ import { screenOf } from "../world/camera.js";
  * pixel, not the sprite pixel, so it glides (SMOOTH_VEHICLE_SHADER in
  * render/shaders/land.js). */
 export function spriteRect(view, k, v, x, y, z) {
-  const s = view.scale, o = view.originAt(k.x, k.y), [across, down] = screenOf(x, y, z);
-  return [o[0] + Math.round((across + v[2]) * s), o[1] + Math.round((down + v[3]) * s), v[0] * s, v[1] * s];
+  const s = view.scale, zoom = camera.zoom, o = view.originAt(k.x, k.y), [across, down] = screenOf(x, y, z);
+  return [o[0] + Math.round((across + v[2] * zoom) * s), o[1] + Math.round((down + v[3] * zoom) * s), v[0] * zoom * s, v[1] * zoom * s];
 }
+
+/* The map is this small, and smaller, without the posts and signals along it. */
+export const POSTS_SEEN = 0.4;
 
 /* The w by h pixels of `image` from (sx, sy), in rectangle r of the
  * canvas, as drawImage()'s arguments; or null off screen. */

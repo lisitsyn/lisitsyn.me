@@ -17,7 +17,7 @@ import { ROAD_VEHICLES } from "./roadmodels.js";
 import { SHIPS } from "./shipmodels.js";
 import { TRAINS } from "./trainmodels.js";
 import { DIR_DELTA } from "../world/map.js";
-import { COS_VIEW, SIN_VIEW, onModel, screenOf } from "../world/camera.js";
+import { COS_VIEW, camera, onModel, screenOf } from "../world/camera.js";
 import { wrap } from "../world/wrap.js";
 import { clamp } from "../world/clamp.js";
 
@@ -194,12 +194,12 @@ export function poseOf(kind, type, turn, { pitch = 0, roll = 0, spin = 0, part =
  * pixels. MESH_VERTEX_SHADER in render/shaders/meshes.js does the same. */
 export function placer(pose) {
   const [fx, fy, fz] = pose.form, cr = Math.cos(pose.roll), sr = Math.sin(pose.roll), cp = Math.cos(pose.pitch), sp = Math.sin(pose.pitch);
-  const ct = Math.cos(pose.turn), st = Math.sin(pose.turn);
+  const ct = Math.cos(pose.turn), st = Math.sin(pose.turn), { zoom, sin, cos } = camera;
   return (p) => {
     const x = p[0] * fx, y = p[1] * fy, z = p[2] * fz;
     const y1 = y * cr - z * sr, z1 = y * sr + z * cr, x2 = x * cp - z1 * sp, z2 = x * sp + z1 * cp;
     const away = x2 * st + y1 * ct;
-    return [x2 * ct - y1 * st, away * SIN_VIEW + z2 * COS_VIEW, z2 * SIN_VIEW - away * COS_VIEW];
+    return [(x2 * ct - y1 * st) * zoom, (away * sin + z2 * cos) * zoom, (z2 * sin - away * cos) * zoom];
   };
 }
 
@@ -254,7 +254,7 @@ export const LIVE = { live: true };
  * sprite pixels, further than any model but an aircraft's goes from it. */
 export const MOST_REACH = 64;
 export function mayShow(view, x, y, z) {
-  const [px, py] = view.canvasPoint(x, y, z), far = MOST_REACH * view.scale;
+  const [px, py] = view.canvasPoint(x, y, z), far = MOST_REACH * camera.zoom * view.scale;
   return px > -far && px < view.canvas.width + far && py > -far && py < view.canvas.height + far;
 }
 
@@ -264,7 +264,7 @@ export function mayShow(view, x, y, z) {
  * screen. To the screen pixel (spriteRect() in sprites.js), or, `whole`,
  * the sprite pixel. */
 export function poseSprite(view, k, pose, off, x, y, z, size = 1, whole = false) {
-  const s = view.scale, o = view.originAt(k.x, k.y), at = screenOf(x, y, z), u = at[0] + off[0], v = at[1] + off[1];
+  const s = view.scale, o = view.originAt(k.x, k.y), at = screenOf(x, y, z), u = at[0] + off[0] * camera.zoom, v = at[1] + off[1] * camera.zoom;
   const px = o[0] + (whole ? Math.round(u) * s : Math.round(u * s)), py = o[1] + (whole ? Math.round(v) * s : Math.round(v * s));
   const [left, top, w, h] = pose.box, r = [px + left * s * size, py + top * s * size, w * s * size, h * s * size];
   if (r[0] + r[2] < 0 || r[0] > view.canvas.width || r[1] + r[3] < 0 || r[1] > view.canvas.height) return null;

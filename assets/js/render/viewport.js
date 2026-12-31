@@ -40,6 +40,7 @@ import { rockViewMethods } from "./rocks.js";
 import { signalViewMethods } from "./signals.js";
 import { stationViewMethods } from "./stations.js";
 import { treeViewMethods } from "./trees.js";
+import { zoomMethods } from "./zoom.js";
 import { worksViewMethods } from "./works.js";
 import { waterfrontMethods } from "./waterfront.js";
 import { waterMethods } from "./water.js";
@@ -75,6 +76,8 @@ const RUN_SPRITES = 32, RUN_FIELDS = 6;
 /* Trees and buildings up to this many tiles away from a vehicle, in x and
  * in y, can hide it; the tallest OpenGFX houses reach about 3 tiles up. */
 const OCCLUDER_REACH = 4;
+/* How many copies of the map either way may be in view. */
+const COPIES = 3;
 
 /* The render loop is in one of three modes, and independently a frame is
  * either pending (a requestAnimationFrame callback is queued) or not:
@@ -139,7 +142,7 @@ export class Viewport {
     /* sprites, groundEnd, bounds, parentStart and parentEnd (world/tiles.js),
      * as the camera is turned; and as they are unturned. */
     this.unturned = world.tiles || tileSprites(world);
-    this.scenery = camera.turn ? turnedScenery(atlases) : null;
+    this.scenery = camera.redrawn ? turnedScenery(atlases) : null;
     Object.assign(this, this.scenery ? tileSprites(world, (e) => this.scenery.seen(e)) : this.unturned);
     this.findMerchants();
   }
@@ -203,8 +206,77 @@ export class Viewport {
   /* The copy of world point (wx, wy) nearest the camera, as the number of
    * periods [k, m] to add to it in x and in y. */
   nearestCopy(wx, wy) {
-    const P = this.period(), c = this.cameraPoint();
-    return [Math.round((c[0] - wx) / P), Math.round((c[1] - wy) / P)];
+    const P = this.period(), c = this.cameraPoint(), k = Math.round((c[0] - wx) / P), m = Math.round((c[1] - wy) / P);
+    if (camera.zoom === 1) return [k, m];
+    /* On a smaller map, the one least far across the screen, against how wide it is, and
+     * down it: on the screen if any is. */
+    const [u, v] = screenOf(wx - c[0], wy - c[1]), { x, y } = this.copySteps(), W = this.canvas.width, H = this.canvas.height;
+    let best = null, least = Infinity;
+    for (let i = k - 1; i <= k + 1; i++) {
+      for (let j = m - 1; j <= m + 1; j++) {
+        const far = Math.max(Math.abs(u + i * x[0] + j * y[0]) / W, Math.abs(v + i * x[1] + j * y[1]) / H);
+        if (far >= least) continue;
+        least = far;
+        best = [i, j];
+      }
+    }
+    return best;
+  }
+
+  /* How far on the screen, in sprite pixels, a copy of the map is from the next, along x and along y. */
+  copySteps() {
+    const P = this.period();
+    return { x: screenOf(P, 0), y: screenOf(0, P) };
+  }
+
+  /* Canvas pixel (px, py), or, on another copy of the map than the one all that
+   * is there is found on (nearestCopy()), the same pixel of that. */
+  onNearestCopy(px, py) {
+    if (camera.zoom === 1) return [px, py];
+    const s = this.scale, [x, y] = groundUnder((px - this.canvas.width / 2) / s + this.cu, (py - this.canvas.height / 2) / s + this.cv);
+    return this.canvasPoint(x, y, 0);
+  }
+
+  /* Point [x, y] of the screen, in pixels `s` of which are a sprite pixel, and
+   * where the same is on every other copy of the map that may be in view: only
+   * on a smaller map is any. */
+  everywhere([px, py], s = this.scale) {
+    if (camera.zoom === 1) return [[px, py]];
+    return this.copyShifts().map(([u, v]) => [px + u * s, py + v * s]);
+  }
+
+  /* How far those copies are from the one something is on, in sprite pixels, that one first, and how much nearer the viewer. */
+  copyShifts() {
+    const key = [...camera.values.uView, ...camera.values.uTurn, this.canvas.width, this.canvas.height, this.scale].join();
+    if (this.shifts?.key === key) return this.shifts.list;
+    const { x, y } = this.copySteps(), P = this.period(), W = this.canvas.width / this.scale + 128, H = this.canvas.height / this.scale + 128, list = [[0, 0, 0]];
+    for (let k = -COPIES; k <= COPIES; k++) {
+      for (let m = -COPIES; m <= COPIES; m++) {
+        const u = k * x[0] + m * y[0], v = k * x[1] + m * y[1];
+        if ((k || m) && Math.abs(u) < W && Math.abs(v) < H) list.push([u, v, nearness(k * P, m * P)]);
+      }
+    }
+    this.shifts = { key, list };
+    return list;
+  }
+
+  /* `list`, entries like vehicleSprites()', with those of the same on the other copies of the map in view. */
+  onEveryCopy(list) {
+    if (camera.zoom === 1 || this.copyShifts().length < 2) return list;
+    const s = this.scale, W = this.canvas.width, H = this.canvas.height, out = [];
+    list.forEach((v) => {
+      out.push(v);
+      if (!v.e) return;
+      this.copyShifts().forEach(([du, dv, nearer], i) => {
+        const x = v.e[5] + du * s, y = v.e[6] + dv * s;
+        if (!i || x + v.e[7] < 0 || y + v.e[8] < 0 || x > W || y > H) return;
+        const e = Object.assign(v.e.slice(), v.e);
+        e[5] = x;
+        e[6] = y;
+        out.push({ ...v, e, depth: v.depth + nearer });
+      });
+    });
+    return out;
   }
 
   /* World point (wx, wy) moved to its copy nearest the camera. */
@@ -316,8 +388,8 @@ export class Viewport {
    * `pad` canvas pixels of it, back to front. */
   copiesInView(pad) {
     const s = this.scale, b = this.bounds, p = pad || 0, W = this.canvas.width + p, H = this.canvas.height + p, out = [];
-    for (let k = -2; k <= 2; k++) {
-      for (let m = -2; m <= 2; m++) {
+    for (let k = -COPIES; k <= COPIES; k++) {
+      for (let m = -COPIES; m <= COPIES; m++) {
         const o = this.copyOrigin(k, m), x = o[0] + b[0] * s, y = o[1] + b[1] * s;
         if (x + b[2] * s >= -p && x <= W && y + b[3] * s >= -p && y <= H) out.push([k, m]);
       }
@@ -623,11 +695,11 @@ export class Viewport {
     /* The runway's lights, flush with the ground, under every vehicle; the
      * other lamps among them by depth, so what is nearer covers them. */
     const flush = lamps.filter((v) => v.flush);
-    const among = vehicles.concat(lamps.filter((v) => !v.flush)).sort((a, b) => a.depth - b.depth);
+    const among = this.onEveryCopy(vehicles.concat(lamps.filter((v) => !v.flush))).sort((a, b) => a.depth - b.depth);
     /* The ground and sea's own parts are timed in drawWater() (water.js). */
     cpu("lights", t0);
     t0 = profileNow();
-    const onGpu = this.drawWater(flying.shadows.concat(flush, among, flying.over, lights.map((e) => ({ e, glow: true })), this.textSprites()));
+    const onGpu = this.drawWater(this.onEveryCopy(flying.shadows.concat(flush)).concat(among, this.onEveryCopy(flying.over.concat(lights.map((e) => ({ e, glow: true })))), this.textSprites()));
     if (!onGpu) {
       if (this.groundDirty) this.drawGround();
       this.ctx.drawImage(this.ground, 0, 0);
@@ -676,4 +748,4 @@ export class Viewport {
   }
 }
 
-Object.assign(Viewport.prototype, airportViewMethods, dockViewMethods, heliportViewMethods, houseViewMethods, postViewMethods, rockViewMethods, fenceViewMethods, signalViewMethods, stationViewMethods, treeViewMethods, worksViewMethods, cityLightMethods, flareMethods, smokeMethods, waterfrontMethods, moneyMethods, aircraftMethods, truckMethods, shipMethods, rollViewMethods, trainMethods, catMethods, courierMethods, townNameMethods, gullMethods, helicopterMethods, shuttleMethods, waterMethods, gpuWaterMethods);
+Object.assign(Viewport.prototype, airportViewMethods, dockViewMethods, heliportViewMethods, houseViewMethods, postViewMethods, rockViewMethods, fenceViewMethods, signalViewMethods, stationViewMethods, zoomMethods, treeViewMethods, worksViewMethods, cityLightMethods, flareMethods, smokeMethods, waterfrontMethods, moneyMethods, aircraftMethods, truckMethods, shipMethods, rollViewMethods, trainMethods, catMethods, courierMethods, townNameMethods, gullMethods, helicopterMethods, shuttleMethods, waterMethods, gpuWaterMethods);

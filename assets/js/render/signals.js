@@ -51,7 +51,7 @@ signalViewMethods.signalAt = function (px, py) {
     const e = this.signalSprite(signal);
     if (!e) continue;
     const id = Object.keys(SIGNAL_CELLS).find((k) => SIGNAL_CELLS[k][0] === e[1] && SIGNAL_CELLS[k][1] === e[2]), [, , , , left, top] = SIGNAL_CELLS[id];
-    const across = (px - e[5]) / this.scale + left, up = -((py - e[6]) / this.scale + top);
+    const across = (px - e[5]) * e[3] / e[7] + left, up = -((py - e[6]) * e[4] / e[8] + top);
     if (Math.abs(across) > SIGNAL_HALF + SIGNAL_SLOP || up < -SIGNAL_SLOP || up > SIGNAL_TALL + SIGNAL_SLOP) continue;
     const size = this.world.size, tile = signal.tile;
     if (!houseCovers(this, px, py, tile % size, Math.floor(tile / size))) return { kind: "signal", type: signal.green ? 1 : 0, turn: signalTurn(id) };

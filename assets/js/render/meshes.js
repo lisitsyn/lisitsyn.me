@@ -133,7 +133,7 @@ export function layOutPoses(held, sprites) {
     if (last && last[0] === pose.model) last[2]++;
     else held.draws.push([pose.model, i, 1]);
     held.data.set([cell[0] - pose.box[0], cell[1] - pose.box[1], pose.turn, pose.pitch, pose.roll, pose.spin, ...pose.form, pose.part,
-      ...model.light.map((v) => v / bright), model.reach[1][2], ...(pose.door || NO_DOOR), pose.door && !camera.turn ? 1 : 0], i * MESH_INSTANCE_FIELDS);
+      ...model.light.map((v) => v / bright), model.reach[1][2], ...(pose.door || NO_DOOR), pose.door && !camera.redrawn ? 1 : 0], i * MESH_INSTANCE_FIELDS);
   });
   return held;
 }
@@ -190,7 +190,7 @@ export function glMeshes(gl) {
       gl.clearBufferfv(gl.DEPTH, 0, [1]);
       gl.disable(gl.SCISSOR_TEST);
       gl.enable(gl.DEPTH_TEST);
-      gl.useProgram(mesh);
+      mesh.give({});
       gl.bindVertexArray(array);
       gl.bindBuffer(gl.ARRAY_BUFFER, instances);
       gl.bufferData(gl.ARRAY_BUFFER, laid.data.subarray(0, laid.count * MESH_INSTANCE_FIELDS), gl.DYNAMIC_DRAW);

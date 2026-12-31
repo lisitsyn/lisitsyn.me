@@ -32,7 +32,8 @@ const SAND_MIN = 0.8, SAND_MAX = 7, WET = 2, WRACK = 3.6, RUNUP = 3.2;
 /* Screen and world distances: a step of du sprite pixels across and dv
  * down is sqrt((dv^2 + du^2 / 4) / 2) world units on the ground, as
  * screen u = 2 (y - x) and v = x + y. So BEACH_REACH is up to ROW_REACH
- * pixels across and COLUMN_REACH down. */
+ * pixels across and COLUMN_REACH down; and no more as the camera goes up
+ * (uView in camera.js), where all is smaller. */
 const ROW_REACH = Math.ceil(2 * Math.SQRT2 * BEACH_REACH), COLUMN_REACH = Math.ceil(Math.SQRT2 * BEACH_REACH);
 
 /* The distance from each pixel of the ground to the nearest water, at
@@ -65,6 +66,7 @@ void main() {
 precision highp float;
 ${glslConsts({ BEACH_REACH }, { COLUMN_REACH })}
 uniform sampler2D uRows;
+uniform vec4 uView;
 out vec4 fragColor;
 void main() {
   ivec2 i = ivec2(gl_FragCoord.xy), size = textureSize(uRows, 0);
@@ -73,9 +75,9 @@ void main() {
     int y = i.y + k;
     if (y < 0 || y >= size.y) continue;
     float du = texelFetch(uRows, ivec2(i.x, y), 0).r * 255.0;
-    if (du < 254.5) best = min(best, du * du * 0.25 + float(k * k));
+    if (du < 254.5) best = min(best, du * du * 0.25 + float(k * k) / (uView.y * uView.y));
   }
-  fragColor = vec4(clamp(sqrt(best * 0.5) / BEACH_REACH, 0.0, 1.0), 0.0, 0.0, 1.0);
+  fragColor = vec4(clamp(sqrt(best * 0.5) / uView.x / BEACH_REACH, 0.0, 1.0), 0.0, 0.0, 1.0);
 }`;
   return { rows, columns };
 }

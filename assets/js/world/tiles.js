@@ -8,8 +8,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { camera, eachTileBackToFront, isoOf, screenOf, tileOrder } from "./camera.js";
-import { farPoint } from "./map.js";
+import { asMade, camera, eachTileBackToFront, screenOf, tileOrder } from "./camera.js";
 
 /* Numbers to a sprite in the list; the last is the order of its tile
  * (tileOrder()), or, for what lies on the ground, ON_GROUND, below any. On a
@@ -18,14 +17,14 @@ import { farPoint } from "./map.js";
  * unturned map, and the shader (SPRITE_VERTEX_SHADER) lays it on the tile. */
 export const SPRITE_FIELDS = 8, ON_GROUND = -8192;
 
-/* Sprite e, of tile (x, y), laid on it, the heights of its corners n, w, e and
+/* Sprite e, as made (asMade()), of tile (x, y), laid on it, the heights of its corners n, w, e and
  * s, in levels, and `tall` pixels over them. Its last number is, less
  * ON_GROUND: x, y, the lowest corner, `tall`, and how many levels each corner
  * is over the lowest, in threes. */
 function laidOn(e, x, y, corners, tall) {
-  const [u, v] = isoOf(x * 16, y * 16), [fu, fv] = farPoint(x, y, 0), low = Math.min(...corners);
+  const low = Math.min(...corners);
   const over = corners.reduceRight((sum, h) => sum * 3 + h - low, 0);
-  return [...e.slice(0, 5), e[5] + u - fu, e[6] + v - fv, ON_GROUND - 1 - (x | y << 8 | low << 16 | tall << 20 | over << 23)];
+  return [...e.slice(0, 7), ON_GROUND - 1 - (x | y << 8 | low << 16 | tall << 20 | over << 23)];
 }
 
 /* The screen rectangle sprite e is in, [left, top, right, bottom]. */
@@ -53,12 +52,12 @@ export function tileSprites(w, seen = null) {
     const sz = w.slope(x, y);
     const quay = w.isQuay(x, y), t = x + y * w.size, corners = [t, t + 1, t + w.size, t + w.size + 1].map((c) => w.height[c]);
     /* Laid on the tile, `high` levels up all over or as high as the ground, if the map is turned. */
-    const lay = (list, high, tall = 0) => (camera.turn ? list.map((e) => laidOn(e, x, y, high === undefined ? corners : corners.map(() => high), tall)) : list);
-    const under = [w.groundSprite(x, y, sz[0], sz[1])];
+    const lay = (made, high, tall = 0) => (camera.redrawn ? asMade(made).map((e) => laidOn(e, x, y, high === undefined ? corners : corners.map(() => high), tall)) : made());
+    const under = () => [w.groundSprite(x, y, sz[0], sz[1])];
     /* But a quay's walls stand. */
-    ground.push(...(quay ? (seen ? under.map((e) => seen(e).e) : under) : lay(under)));
+    ground.push(...(quay ? (seen ? under().map((e) => seen(e).e) : under()) : lay(under)));
     start[x + y * w.size] = parents.length;
-    parents.push(...lay(w.quaySprites(x, y, sz[1]), sz[1] + 1));
+    parents.push(...lay(() => w.quaySprites(x, y, sz[1]), sz[1] + 1));
     parents.push(...w.airportFlatSprites(x, y, sz[1]));
     parents.push(...w.stationFrontSprites(x, y));
     parents.push(...w.stationRearSprites(x, y, sz[1]));
@@ -70,7 +69,7 @@ export function tileSprites(w, seen = null) {
     parents.push(...w.dockSprites(x, y, sz[1]));
     parents.push(...w.rigSprites(x, y));
     parents.push(...w.rollSprites(x, y));
-    parents.push(...lay(w.cropSprites(x, y, sz[0], sz[1]), undefined, w.cropHeight(x, y)));
+    parents.push(...lay(() => w.cropSprites(x, y, sz[0], sz[1]), undefined, w.cropHeight(x, y)));
     parents.push(...w.baleSprites(x, y));
     parents.push(...w.fenceSprites(x, y));
     parents.push(...w.rockSprites(x, y));

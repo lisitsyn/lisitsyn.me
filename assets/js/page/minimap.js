@@ -230,7 +230,7 @@ export function attachMinimap(win, button, view, open) {
     /* Up by the ground's height there, so that ground is in the middle. */
     const [tx, ty] = groundUnder(...cam).map((c) => wrap(Math.floor(c / 16), k));
     view.cu = cam[0];
-    view.cv = cam[1] - (w.isInner(tx, ty) ? w.tileHeight(tx, ty) * 8 : 0);
+    view.cv = cam[1] - -screenOf(0, 0, w.isInner(tx, ty) ? w.tileHeight(tx, ty) * 8 : 0)[1];
     view.wrap();
     view.invalidate();
     draw();

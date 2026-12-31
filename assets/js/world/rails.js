@@ -10,10 +10,10 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_RAIL, SLOPE_FLAT, tileSprite } from "./map.js";
+import { ATLAS_RAIL, SLOPE_FLAT, atlasSprite, tileSprite } from "./map.js";
 import { Heap } from "./heap.js";
 import { ROAD_DIRS } from "./towns.js";
-import { screenOf, seenTurn } from "./camera.js";
+import { seenTurn } from "./camera.js";
 
 export const railMethods = {};
 
@@ -705,8 +705,8 @@ railMethods.signalSprite = function (signal, green) {
   const look = SIGNAL_OF_PIECE[signal.piece][signal.edge], pos = SIGNAL_POSITIONS[look[1]];
   const tx = signal.tile % this.size, ty = (signal.tile - tx) / this.size;
   const wx = tx * 16 + pos[0], wy = ty * 16 + pos[1], z = this.pixelZ(wx, wy);
-  const s = SIGNAL_CELLS[SIGNAL_PATH_ONEWAY + seenLook(look[0]) * 2 + (green ? 1 : 0)], [u, v] = screenOf(wx, wy, z);
-  return [ATLAS_RAIL, s[0], s[1], s[2], s[3], u + s[4], v + s[5]];
+  const s = SIGNAL_CELLS[SIGNAL_PATH_ONEWAY + seenLook(look[0]) * 2 + (green ? 1 : 0)];
+  return atlasSprite(ATLAS_RAIL, s, wx, wy, z);
 };
 
 /* The ground sprite of a rail tile (see World.groundSprite), or null. */

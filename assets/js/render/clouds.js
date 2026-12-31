@@ -112,7 +112,7 @@ export function cloudKeys(gl, unit) {
   const keys = twoSteps(CLOUD_KEYS, make);
   return {
     update (seconds) {
-      const sun = `${sunKey()} ${camera.turn}`;
+      const sun = `${sunKey()} ${camera.values.uTurn} ${camera.values.uView}`;
       if (sunFor !== sun) keys.forget();
       sunFor = sun;
       const { now, next, blend } = keys.at((seconds % CLOUD_LOOP_SECONDS) / CLOUD_LOOP_SECONDS);

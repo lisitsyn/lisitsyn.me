@@ -11,15 +11,15 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { ATLAS_RAIL, directionOf } from "../world/map.js";
-import { ALL_PIECES, PLATFORM_LENGTH, TRACK_LEFT, TRACK_LOWER, TRACK_RIGHT, TRACK_UPPER } from "../world/rails.js";
+import { ALL_PIECES, PLATFORM_LENGTH, SIGNAL_CELLS, SIGNAL_PATH_ONEWAY, TRACK_LEFT, TRACK_LOWER, TRACK_RIGHT, TRACK_UPPER } from "../world/rails.js";
 import { CURVE_STEPS } from "../world/track.js";
 import { FLAG_VEHICLE_LIGHTS, SHOW_TRAINS, isOn } from "../page/settings.js";
 import { vehicleLit } from "../page/daylight.js";
 import { lightSprite } from "./lights.js";
 import { WINDOWS, mayShow, partOf, poseOf, poseSprite, seat, steepness, turnOf } from "./poses.js";
-import { spriteIn } from "./sprites.js";
+import { POSTS_SEEN, spriteIn } from "./sprites.js";
 import { clamp } from "../world/clamp.js";
-import { nearness, seenTurn } from "../world/camera.js";
+import { camera, nearness, screenOf, seenTurn } from "../world/camera.js";
 
 export const trainMethods = {};
 
@@ -349,8 +349,10 @@ trainMethods.trainHeadlights = function () {
  * drawImage()'s arguments (see truckSprite() in trucks.js), or null when
  * it is off screen. */
 trainMethods.signalSprite = function (signal) {
-  const s = this.scale, o = this.originAt(signal.x, signal.y), e = signal.sprites[signal.green ? 1 : 0];
-  return spriteIn(this, this.atlases[ATLAS_RAIL], e[1], e[2], e[3], e[4], [o[0] + e[5] * s, o[1] + e[6] * s, e[3] * s, e[4] * s]);
+  const s = this.scale, o = this.originAt(signal.x, signal.y), e = signal.sprites[signal.green ? 1 : 0], zoom = camera.zoom;
+  if (zoom < POSTS_SEEN) return null;
+  const [u, v] = screenOf(...e.stands), [left, top] = SIGNAL_CELLS[SIGNAL_PATH_ONEWAY].slice(4);
+  return spriteIn(this, this.atlases[ATLAS_RAIL], e[1], e[2], e[3], e[4], [o[0] + (u + left * zoom) * s, o[1] + (v + top * zoom) * s, e[3] * zoom * s, e[4] * zoom * s]);
 };
 
 /* The engine or car drawn at canvas pixel (px, py), give or take CAR_SLOP

@@ -23,7 +23,7 @@ import { FLAME_FOOT, FLAME_LENGTH, FLAME_MARK, PUFF_FIELDS } from "./shaders/smo
 import { speck } from "./texels.js";
 import { REFINERY_FLAME, REFINERY_FLARE_PART, REFINERY_PIPE, refineryPart } from "../world/refineries.js";
 import { newCanvas, penOf, putPicture } from "./pen.js";
-import { screenOf, tileOrder } from "../world/camera.js";
+import { camera, screenOf, tileOrder } from "../world/camera.js";
 import { clamp } from "../world/clamp.js";
 import { spotOn } from "./stillcells.js";
 
@@ -40,7 +40,7 @@ const FLAME_REACH = FLAME_HEIGHT / FLAME_LENGTH;
 
 /* How far a flame leans in `wind`, to the right, in its lengths. */
 function leanIn(wind) {
-  return clamp(screenOf(...wind)[0] * FLAME_BLOWN / FLAME_HEIGHT, -MOST_LEAN, MOST_LEAN);
+  return clamp(screenOf(...wind)[0] / camera.zoom * FLAME_BLOWN / FLAME_HEIGHT, -MOST_LEAN, MOST_LEAN);
 }
 
 /* How far right of its foot a flame's smoke starts, in sprite pixels: over most of it. */
@@ -50,7 +50,7 @@ export function flameTip(wind) { return leanIn(wind) * FLAME_HEIGHT * 0.65; }
  * PUFF_VERTEX_SHADER takes it: its foot at canvas pixel (px, py), sprite
  * scale s, in `wind`, world units a second. */
 export function flamePuff(f, seconds, wind, px, py, s, data, n) {
-  const r = FLAME_REACH * s;
+  const r = FLAME_REACH * camera.zoom * s;
   data.set([px, py - FLAME_FOOT * r, r, (seconds + f.phase * 7.3) % FLAME_LOOP, leanIn(wind) - FLAME_MARK, f.phase / FRAMES], n * PUFF_FIELDS);
 }
 
@@ -58,8 +58,8 @@ export function flamePuff(f, seconds, wind, px, py, s, data, n) {
 flareMethods.flamesInView = function () {
   if (!isOn(SHOW_FLAMES)) return [];
   if (!this.flares) this.flares = flares(this.world);
-  const reach = 2 * FLAME_REACH * this.scale;
-  return this.flares.map((f) => [f, ...this.canvasPixel(f.u + BORDER + REFINERY_PIPE[0], f.v + REFINERY_PIPE[1])])
+  const { zoom } = camera, reach = 2 * FLAME_REACH * zoom * this.scale;
+  return this.flares.flatMap((f) => this.everywhere(this.canvasPixel(f.u + (BORDER + REFINERY_PIPE[0]) * zoom, f.v + REFINERY_PIPE[1] * zoom)).map((at) => [f, ...at]))
     .filter(([, x, y]) => x > -reach && y > -reach && x < this.canvas.width + reach && y < this.canvas.height + reach);
 };
 
@@ -121,7 +121,7 @@ export function flares(world) {
     if (refineryPart(world.factoryTile[t]) !== REFINERY_FLARE_PART) continue;
     const x = t % size, y = (t - x) / size, [e] = world.factorySprites(x, y, world.tileHeight(x, y));
     const pipe = spotOn(e, REFINERY_PIPE);
-    out.push({ u: pipe.u - REFINERY_PIPE[0] - BORDER, v: pipe.v - REFINERY_PIPE[1], tx: x, ty: y, phase: (x * 11 + y * 5) % FRAMES });
+    out.push({ u: pipe.u - (REFINERY_PIPE[0] + BORDER) * camera.zoom, v: pipe.v - REFINERY_PIPE[1] * camera.zoom, tx: x, ty: y, phase: (x * 11 + y * 5) % FRAMES });
   }
   return out;
 }

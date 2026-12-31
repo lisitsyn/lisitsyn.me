@@ -249,17 +249,17 @@ rollViewMethods.rollOrigin = function () {
 rollViewMethods.rollBalls = function () {
   const r = this.world.roll;
   if (!r) return null;
-  const o = this.rollOrigin(), s = this.scale, W = this.canvas.width, H = this.canvas.height;
+  const o = this.rollOrigin(), s = this.scale * camera.zoom, W = this.canvas.width, H = this.canvas.height;
   if (o[0] + (UPRIGHT[0] + UPRIGHT[2]) * s < 0 || o[0] + UPRIGHT[0] * s > W) return null;
   if (o[1] + (REFLECTED[1] + REFLECTED[3]) * s < 0 || o[1] + UPRIGHT[1] * s > H) return null;
   let amount = this.rollAmount || 0, balls = this.rollBallCache;
-  if (!balls || balls.amount !== amount || balls.turn !== camera.turn) {
-    balls = this.rollBallCache = { amount, turn: camera.turn, upright: ballInstances(false, amount), reflected: ballInstances(true, amount) };
+  if (!balls || balls.amount !== amount || balls.camera !== camera.values.uView || balls.turn !== camera.turn) {
+    balls = this.rollBallCache = { amount, turn: camera.turn, camera: camera.values.uView, upright: ballInstances(false, amount), reflected: ballInstances(true, amount) };
   }
   const p = this.nearCamera(r.x * 16, r.y * 16);
   return {
-    base: [Math.floor(o[0] / s), Math.floor(o[1] / s)], upright: balls.upright, reflected: balls.reflected,
-    count: POINTS.length, tile: camera.turn ? Math.round(nearness(...p)) + 16 : tileOrder(Math.floor(p[0] / 16), Math.floor(p[1] / 16)),
+    base: [Math.floor(o[0] / this.scale), Math.floor(o[1] / this.scale)], upright: balls.upright, reflected: balls.reflected,
+    count: POINTS.length, tile: camera.redrawn ? Math.round(nearness(...p)) + 16 : tileOrder(Math.floor(p[0] / 16), Math.floor(p[1] / 16)),
   };
 };
 
@@ -275,7 +275,7 @@ rollViewMethods.rollEntry = function () {
 /* Is canvas pixel (px, py) on or around the roll or its reflection? */
 rollViewMethods.hitsRoll = function (px, py) {
   if (!this.world.roll) return false;
-  const o = this.rollOrigin(), s = this.scale, m = CLICK_MARGIN;
+  const o = this.rollOrigin(), s = this.scale * camera.zoom, m = CLICK_MARGIN;
   const left = o[0] + (UPRIGHT[0] - m) * s, top = o[1] + (UPRIGHT[1] - m) * s;
   const right = o[0] + (UPRIGHT[0] + UPRIGHT[2] + m) * s, bottom = o[1] + (REFLECTED[1] + REFLECTED[3] + m) * s;
   return px >= left && px < right && py >= top && py < bottom;

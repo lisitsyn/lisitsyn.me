@@ -116,7 +116,10 @@ void main() {
     c = texelFetch(uAtlas[${ATLAS_TERRAIN}], p, 0);
     if (own) beside = texelFetch(uAtlas[${ATLAS_TERRAIN}], p + ivec2(int(vRect.x), 0), 0);
   }
-  else if (atlas == ATLAS_TREES) c = texelFetch(uAtlas[${ATLAS_TREES}], p, 0);
+  else if (atlas == ATLAS_TREES) {
+    c = texelFetch(uAtlas[${ATLAS_TREES}], p, 0);
+    if (own) beside = texelFetch(uAtlas[${ATLAS_TREES}], p + ivec2(int(vRect.x), 0), 0);
+  }
   else if (atlas == ATLAS_TOWN) {
     c = texelFetch(uAtlas[${ATLAS_TOWN}], p, 0);
     if (own) beside = texelFetch(uAtlas[${ATLAS_TOWN}], p + ivec2(int(vRect.x), 0), 0);

@@ -12,11 +12,11 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { ATLAS_RAIL } from "../world/map.js";
-import { spriteIn } from "../vehicles/sprites.js";
+import { POSTS_SEEN, spriteIn } from "../vehicles/sprites.js";
 import { streetLamps, trackLamps } from "./citylights.js";
 import { STATION_MODELS } from "./stationmodels.js";
 import { houseCovers, stillPicture, withPictures } from "./still.js";
-import { screenOf, seenTurn } from "../world/camera.js";
+import { camera, screenOf, seenTurn } from "../world/camera.js";
 
 export const postViewMethods = {};
 
@@ -51,8 +51,9 @@ function seenKind(kind) { return kind === LAMP_POST ? kind : CROSSING_POST + (ki
 
 /* A post's sprite, as signalSprite() in vehicles/trains.js. */
 postViewMethods.postSprite = function (post) {
-  const s = this.scale, o = this.originAt(post.x, post.y), [x, y, w, h, left, top] = POST_CELLS[seenKind(post.kind)], [u, v] = screenOf(post.x, post.y, post.z);
-  return spriteIn(this, this.atlases[ATLAS_RAIL], x, y, w, h, [o[0] + (Math.round(u) + left) * s, o[1] + (Math.round(v) + top) * s, w * s, h * s]);
+  if (camera.zoom < POSTS_SEEN) return null;
+  const s = this.scale * camera.zoom, o = this.originAt(post.x, post.y), [x, y, w, h, left, top] = POST_CELLS[seenKind(post.kind)], [u, v] = screenOf(post.x, post.y, post.z);
+  return spriteIn(this, this.atlases[ATLAS_RAIL], x, y, w, h, [o[0] + Math.round(u) * this.scale + left * s, o[1] + Math.round(v) * this.scale + top * s, w * s, h * s]);
 };
 
 /* The posts, as drawModel() takes them, and their names. */

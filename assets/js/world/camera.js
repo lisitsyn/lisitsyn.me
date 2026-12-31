@@ -11,14 +11,39 @@
  */
 
 /* How far the map is turned to the left under the viewer, in radians: at 0 it
- * is seen as OpenTTD shows it, and is made so (world.js). `values` is what the
- * shaders have of it: every program is given it (render/gl.js, render/gpu.js). */
-export const camera = { turn: 0, values: { uTurn: [1, 0] } };
+ * is seen as OpenTTD shows it, and is made so (world.js). How big it is, `zoom`,
+ * 1 being OpenTTD's size; and how high the viewer looks from, `tilt`, in radians,
+ * `sin` and `cos` being its. `redrawn` is whether that is not how OpenTTD shows
+ * it, so that the pictures of what stands there are not it either
+ * (render/turned.js). `values` is what the shaders have of it: every program is
+ * given it (render/gl.js, render/gpu.js); uView is [zoom, how much longer the
+ * ground looks down the screen, and a height up it, than OpenTTD's, redrawn],
+ * and uLooks [zoom, sin, cos], for the models. */
+export const camera = { turn: 0, zoom: 1, tilt: Math.PI / 6, sin: 0.5, cos: Math.sqrt(3) / 2, redrawn: false, values: { uTurn: [1, 0], uView: [1, 1, 1, 0], uLooks: [1, 0.5, Math.sqrt(3) / 2] } };
 export function turnCamera(turn) {
   const quarter = Math.round(turn / (Math.PI / 2)), whole = Math.abs(turn - quarter * Math.PI / 2) < 1e-9;
   camera.turn = whole ? (quarter & 3) * Math.PI / 2 : turn;
   /* Exact at the quarters, so that whole world units stay whole pixels. */
   camera.values.uTurn = whole ? [[1, 0], [0, 1], [-1, 0], [0, -1]][quarter & 3] : [Math.cos(turn), Math.sin(turn)];
+  redraw();
+}
+export function zoomCamera(zoom, tilt) {
+  const usual = tilt === MAP_TILT, down = tilt === Math.PI / 2;
+  Object.assign(camera, { zoom, tilt, sin: usual ? SIN_VIEW : Math.sin(tilt), cos: usual ? COS_VIEW : down ? 0 : Math.cos(tilt) });
+  redraw();
+}
+function redraw() {
+  camera.redrawn = camera.turn !== 0 || camera.zoom !== 1 || camera.tilt !== MAP_TILT;
+  camera.values.uView = [camera.zoom, camera.sin / SIN_VIEW, camera.cos / COS_VIEW, camera.redrawn ? 1 : 0];
+  camera.values.uLooks = [camera.zoom, camera.sin, camera.cos];
+}
+
+/* What make() returns with the map seen as OpenTTD shows it, as its pictures are made. */
+const MADE = { turn: 0, zoom: 1, tilt: Math.PI / 6, sin: 0.5, cos: Math.sqrt(3) / 2, redrawn: false, values: { ...camera.values } };
+export function asMade(make) {
+  const now = { ...camera };
+  Object.assign(camera, MADE);
+  try { return make(); } finally { Object.assign(camera, now); }
 }
 
 /* The world's way (x, y) along the ground as it is on the map before it is
@@ -44,11 +69,15 @@ export function isoUnder(u, v, z = 0) { return [(v + z - u / 2) / 2, (v + z + u 
  * v down. A direction goes the same way. */
 export function screenOf(x, y, z = 0) {
   const [c, s] = camera.values.uTurn, a = c * x - s * y, b = s * x + c * y;
-  return [(b - a) * 2, a + b - z];
+  const [zoom, flat, rise] = camera.values.uView;
+  return [(b - a) * 2 * zoom, ((a + b) * flat - z * rise) * zoom];
 }
 
 /* The world point [x, y], z up, that is seen at (u, v): screenOf()'s inverse. */
-export function groundUnder(u, v, z = 0) { return worldWay((v + z - u / 2) / 2, (v + z + u / 2) / 2); }
+export function groundUnder(u, v, z = 0) {
+  const [zoom, flat, rise] = camera.values.uView, across = u / zoom / 2, down = (v / zoom + z * rise) / flat;
+  return worldWay((down - across) / 2, (down + across) / 2);
+}
 
 /* How near the viewer world point (x, y) is, in world units: how far down the
  * screen its ground is. What is nearer covers what is not. */
@@ -80,7 +109,7 @@ export function seenDir(dir) { return (dir - Math.round(camera.turn / (Math.PI /
  * turned as it is seen. */
 export function seenTurn(turn) { return turn + camera.turn; }
 
-/* The 3D models are made as the map is seen: 30 degrees from above, right
+/* The 3D models are made as OpenTTD's map is seen: 30 degrees from above, right
  * and away from the viewer along the ground, in sprite pixels. So a model's
  * height shows as COS_VIEW of it, and its depth on the ground as SIN_VIEW. */
 export const MAP_TILT = Math.PI / 6, SIN_VIEW = 0.5, COS_VIEW = Math.sqrt(3) / 2;

@@ -23,7 +23,7 @@ import { canvasOf, picturedPose } from "../render/posepictures.js";
 import { FLAG_CONTRAILS, MODE_NIGHT, NIGHT_VEIL, SHOW_AIRCRAFT, SHOW_CALLS, isOn } from "../page/settings.js";
 import { TEXT_HEIGHT, TEXT_RISE } from "../extras/money.js";
 import { penOf } from "../render/pen.js";
-import { groundUnder, nearness, screenOf, seenDir, seenTurn } from "../world/camera.js";
+import { camera, groundUnder, nearness, screenOf, seenDir, seenTurn } from "../world/camera.js";
 import { wrap } from "../world/wrap.js";
 import { clamp, smoothstep } from "../world/clamp.js";
 
@@ -290,8 +290,8 @@ aircraftMethods.launchAircraft = function () {
   const geo = this.approachFor(corner);
   /* Back from that point until off screen: a world unit moves the
    * aircraft at least 2 screen pixels, past the screen's half diagonal
-   * and the sprite's size. */
-  const reach = (Math.sqrt(halfW * halfW + halfH * halfH) + 80) / 2;
+   * and the sprite's size, but no more than half round the map. */
+  const reach = Math.min((Math.sqrt(halfW * halfW + halfH * halfH) / camera.zoom + 80) / 2, this.period() / 2);
   const start = byNearness(geo, cx, cy).map((stack) => inboundStart(stack, cx, reach)).find((s) => hasRoom(s[3], this.aircraft) && this.aircraft.every((a) => a.phase !== "inbound" || a.stack.name !== s[3].name || a.x - s[0] >= TRAIL_GAP));
   if (!start) return;
   const x = start[0], y = start[1], ux = Math.cos(start[2]), uy = Math.sin(start[2]);
@@ -1186,7 +1186,7 @@ export function placePlane(a, x, y, z, part) {
     if (!shadow) z += w.up;
   }
   const off = seatOf(a.type, turn);
-  if (!shadow && atHangar(a)) {
+  if (!shadow && !camera.redrawn && atHangar(a)) {
     const [u, v] = screenOf(x - a.hangar[0], y - a.hangar[1]);
     pose.door = doorFrom(pose, u + off[0], v + off[1]);
   }
@@ -1320,9 +1320,9 @@ aircraftMethods.coneUniforms = function () {
     const v = AIRCRAFT_VIEWS[a.type][seenDir(a.dir)], o = this.originAt(a.x, a.y), ux = Math.cos(a.heading), uy = Math.sin(a.heading);
     const nose = screenOf(a.x + ux * NOSE_AHEAD, a.y + uy * NOSE_AHEAD, a.z), ahead = screenOf(ux, uy);
     /* The middle of its sprite, as aircraftSprite() places it, moved to the nose. */
-    const px = o[0] + (nose[0] + v[2] + v[0] / 2) * s, py = o[1] + (nose[1] + v[3] + v[1] / 2) * s;
+    const zoom = camera.zoom, px = o[0] + (nose[0] + (v[2] + v[0] / 2) * zoom) * s, py = o[1] + (nose[1] + (v[3] + v[1] / 2) * zoom) * s;
     const bx = -ahead[0], by = -ahead[1], n = Math.hypot(bx, by);
-    data.set([px, py, bx / n, by / n, strength, s, 0, 0], count * 8);
+    data.set([px, py, bx / n, by / n, strength, s * zoom, 0, 0], count * 8);
     count++;
   });
   return { data, count };
@@ -1529,7 +1529,7 @@ aircraftMethods.hitsAirport = function (px, py) {
 /* What the chart looks like on screen, for drawOverlay() to tell when to draw it again. */
 aircraftMethods.approachChartKey = function () {
   const c = this.approachChart && this.airportCorner();
-  return c ? this.originAt(c[0], c[1]).concat(c).join() : "";
+  return c ? this.originAt(c[0], c[1]).concat(c, camera.zoom).join() : "";
 };
 
 aircraftMethods.drawApproachChart = function () {

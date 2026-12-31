@@ -63,7 +63,7 @@ function gpuCloudKeys(gpu, mipmaps, shape, light) {
   });
   return {
     update (encoder, seconds) {
-      const sun = `${sunKey()} ${camera.turn}`;
+      const sun = `${sunKey()} ${camera.values.uTurn} ${camera.values.uView}`;
       if (sunFor !== sun) keys.forget();
       sunFor = sun;
       const { now, next, blend } = keys.at((seconds % CLOUD_SETUP.LOOP_SECONDS) / CLOUD_SETUP.LOOP_SECONDS, encoder);
@@ -165,14 +165,19 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases, unturn
     /* The light on the ground (SHADE_SHADER in shaders/land.js), drawn when the sun moves. */
     const shadeMap = gpuTexture(gpu, period / SHADE_CELL, period / SHADE_CELL, "rgba8unorm", "linear", "repeat");
     let shadeFor = null;
-    const atlasTextures = atlases.map((image) => {
+    const atlasOf = (image) => {
       const t = gpuTexture(gpu, image.width, image.height, "rgba8unorm", "nearest", "clamp");
       device.queue.copyExternalImageToTexture({ source: image }, { texture: t.texture }, [image.width, image.height]);
       return t;
-    });
-    const spriteBuffer = device.createBuffer({ size: sprites.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
-    device.queue.writeBuffer(spriteBuffer, 0, sprites);
-    const layers = [[0, groundEnd / SPRITE_FIELDS], [groundEnd / SPRITE_FIELDS, sprites.length / SPRITE_FIELDS]];
+    };
+    const atlasTextures = atlases.map(atlasOf);
+    const listOf = (list) => {
+      const buffer = device.createBuffer({ size: list.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+      device.queue.writeBuffer(buffer, 0, list);
+      return buffer;
+    };
+    let spriteBuffer = listOf(sprites);
+    let layers = [[0, groundEnd / SPRITE_FIELDS], [groundEnd / SPRITE_FIELDS, sprites.length / SPRITE_FIELDS]];
 
     /* The waves: per cascade, its starting spectrum, two targets the FFT
      * goes back and forth between, and the waves at two steps. */
@@ -238,6 +243,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases, unturn
       if (!laid.count) return;
       const buffer = instances(held.models || (held.models = {}), laid.data.length).buffer;
       device.queue.writeBuffer(buffer, 0, laid.data, 0, laid.count * MESH_INSTANCE_FIELDS);
+      mesh.give({});
       const pass = mesh.begin(encoder, [liveView], [CLEAR], liveDepth);
       pass.setBindGroup(0, mesh.bind({}));
       pass.setVertexBuffer(0, cornerBuffer);
@@ -334,7 +340,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases, unturn
       });
       const rows = sized("rows", w, h, "r8unorm", "nearest"), coast = sized("coast", w, h, "r8unorm", "nearest");
       coastRows.give(own).draw(encoder, [rows.target], [CLEAR], { uGround: g });
-      coastColumns.draw(encoder, [coast.target], [CLEAR], { uRows: rows });
+      coastColumns.give(values).draw(encoder, [coast.target], [CLEAR], { uRows: rows });
       const shaded = sized("shaded", w, h, "rgba8unorm", "nearest");
       if (shadeFor !== sunKey()) {
         shade.give(values).draw(encoder, [shadeMap.target], [BLACK], { uHeight: heightTex, uStands: standsTex });
@@ -348,7 +354,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases, unturn
     function drawGlow(encoder, { low, values }) {
       const rows = sized("glowRows", low.w, low.h, "rgba8unorm", "nearest"), glow = sized("glow", low.w, low.h, "rgba8unorm", "nearest");
       glowRows.give(values).draw(encoder, [rows.target], [CLEAR], { uGround: held.ground, uOrder: held.order });
-      glowColumns.draw(encoder, [glow.target], [CLEAR], { uGround: rows });
+      glowColumns.give(values).draw(encoder, [glow.target], [CLEAR], { uGround: rows });
     }
 
     /* What never changes. */
@@ -385,6 +391,19 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases, unturn
 
     const water = { canvas: ground.canvas, clouds: sky.canvas, planes: planes.canvas, lost: false };
     device.lost.then(() => { water.lost = true; });
+    /* As shader.show() in water.js. */
+    water.show = function (list, end, images) {
+      spriteBuffer.destroy();
+      spriteBuffer = listOf(list);
+      layers = [[0, end / SPRITE_FIELDS], [end / SPRITE_FIELDS, list.length / SPRITE_FIELDS]];
+      images.forEach((image, i) => {
+        if (image === atlases[i]) return;
+        atlasTextures[i].destroy();
+        atlasTextures[i] = atlasOf(image);
+      });
+      atlases = images;
+      drawnFor = null;
+    };
 
     /* As water.js's shader.render() and clouds.render() together, and the aircraft, `flying`. */
     water.render = function (frame, copies, reflection, vehicles, flying) {
@@ -518,6 +537,8 @@ gpuWaterMethods.attachGpuWater = function () {
     (glClouds || view.canvas).parentNode.insertBefore(gpuWater.clouds, (glClouds || view.canvas).nextSibling);
     gpuWater.clouds.parentNode.insertBefore(gpuWater.planes, gpuWater.clouds.nextSibling);
     view.gpuWater = gpuWater;
+    /* The map may have been zoomed while it was made. */
+    gpuWater.show(view.sprites, view.groundEnd, view.water.atlases);
     view.useGpuWater(hdrWanted());
     hdrAvailable();
     onHdrChange((on) => { view.useGpuWater(on); });

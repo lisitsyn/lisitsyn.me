@@ -134,7 +134,7 @@ test("arrivals to both stacks are strung out along one final, and land one at a 
 test("flights are launched with room for them: three to a stack at most, and never near one another in the air", () => {
   const view = {
     ...aircraftMethods, world: { airport: {} }, airportCorner: () => [1000, 2000, 24], approachFor: () => geo, canvas: { width: 2400, height: 1500 }, scale: 1,
-    cu: 0, cv: 4100, contrails: [], skyTime: 0, aircraft: [], updateMode() {}, dissolve() {}, passCall() {},
+    cu: 0, cv: 4100, contrails: [], skyTime: 0, aircraft: [], updateMode() {}, dissolve() {}, passCall() {}, period: () => 3056,
   };
   let flown = 0, most = 0;
   for (let step = 0; step < 900 * 30; step++) {

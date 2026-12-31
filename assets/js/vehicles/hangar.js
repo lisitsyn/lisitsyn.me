@@ -11,7 +11,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { MODELS, placer } from "./poses.js";
-import { COS_VIEW, SIN_VIEW, camera, groundOf, groundUnder, worldWay } from "../world/camera.js";
+import { COS_VIEW, camera, groundOf, groundUnder, worldWay } from "../world/camera.js";
 
 /* The hangar, in world units from its tile's north corner, heights in
  * sprite pixels (the "hangar" of world/airportmodels.js): its door is
@@ -33,7 +33,7 @@ function underArch(x, z, walls, shoulders, side, top) {
  * along (1, 1, 2): from past the door, out through the opening. SHOWS_GLSL
  * in render/shaders/meshes.js is the same. */
 export function inSight(x, y, z) {
-  if (camera.turn || y >= DOOR || x > OUTER[1]) return true;
+  if (camera.redrawn || y >= DOOR || x > OUTER[1]) return true;
   if (x < OUTER[0]) return y + OUTER[0] - x >= DOOR || z + 2 * (OUTER[0] - x) >= WALL_TOP;
   const t = DOOR - y;
   return y > BACK && x >= INNER[0] && x <= INNER[1] && underArch(x + t, z + 2 * t, INNER, SHOULDERS, OPEN_SIDE, OPEN_TOP);
@@ -42,7 +42,7 @@ export function inSight(x, y, z) {
 /* Whether the walls or the roof are on the map's sprite pixel (u, v) from
  * where the tile's north corner is, and not the opening. */
 export function onHangar(u, v) {
-  if (camera.turn) return false;
+  if (camera.redrawn) return false;
   const over = (y, ...arch) => underArch(y - u / 2, 2 * y - u / 2 - v, ...arch);
   if (over(DOOR, INNER, SHOULDERS, OPEN_SIDE, OPEN_TOP) && 2 * DOOR - u / 2 - v >= 0) return false;
   for (let y = BACK; y <= DOOR; y += 0.5) {
@@ -64,8 +64,8 @@ export function doorFrom(pose, u, v) {
 /* What a point of `pose`, `right`, `up` and `near`er the viewer from its origin
  * (placer()), is from the hangar's north corner. */
 export function fromHangar(pose, right, up, near) {
-  const away = up * SIN_VIEW - near * COS_VIEW, high = up * COS_VIEW + near * SIN_VIEW, door = pose.door;
-  const [x, y] = worldWay(...groundOf(right, away));
+  const { zoom, sin, cos } = camera, away = (up * sin - near * cos) / zoom, high = (up * cos + near * sin) / zoom, door = pose.door;
+  const [x, y] = worldWay(...groundOf(right / zoom, away));
   return [x - door[0], y - door[1], high * COS_VIEW - door[2]];
 }
 

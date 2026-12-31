@@ -25,7 +25,7 @@ test("software renderers are told from GPUs", () => {
 function view() {
   const removed = [], canvas = (name) => ({ remove() { removed.push(name); }, classList: { toggle() {}, contains: () => true }, style: {} });
   return {
-    ...waterMethods, ...gpuWaterMethods, removed, setRollAmount() {}, resize() {}, updateMode() {},
+    ...waterMethods, ...gpuWaterMethods, removed, setRollAmount() {}, resize() {}, dropZoom() {}, updateMode() {},
     water: { shader: { canvas: canvas("ground") }, clouds: { canvas: canvas("clouds") }, planes: { canvas: canvas("aircraft") } },
     gpuWater: { active: true, canvas: canvas("gpu ground"), clouds: canvas("gpu clouds"), planes: canvas("gpu aircraft") },
   };

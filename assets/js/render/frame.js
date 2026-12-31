@@ -77,7 +77,7 @@ export function frameOf({ width, height, origin, scale, seconds, sky, roll }) {
   const effects = effectsOn(), rooms = roomsLitNow();
   return {
     width, height, origin, scale, sky, roll, low, loop, cloudTime, seaSize, landSize, phase, rooms,
-    key: [width, height, scale, low.anchor[0], low.anchor[1], effects, sunKey(), camera.turn].join(),
+    key: [width, height, scale, low.anchor[0], low.anchor[1], effects, sunKey(), camera.values.uTurn, camera.values.uView].join(),
     values: {
       uSize: [width, height], uOrigin: origin, uScale: scale, uSeaScale: scale, uSeaSize: seaSize, uLowGrid: phase, uGroundGrid: low.grid, uGroundSize: [low.w, low.h],
       uEffects: effects, uLight: lightNow(), uSun: sunNow(), uRoomsLit: rooms,

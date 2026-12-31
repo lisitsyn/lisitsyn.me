@@ -142,7 +142,7 @@ function uploadPack(gl, pack, anew, meshes) {
  * is, for a long one at a slant (orderAt() in shaders/common.js). */
 const AHEAD = 2;
 function orderOf(v) {
-  if (!camera.turn) return tileOrder(v.tx, v.ty) + ORDER_BASE;
+  if (!camera.redrawn) return tileOrder(v.tx, v.ty) + ORDER_BASE;
   if (!Number.isFinite(v.depth)) return OVER_ALL;
   const turn = v.e.pose?.turn, lean = turn === undefined ? 0 : clamp(-Math.tan(turn) / 2, -MOST_ORDER_LEAN, MOST_ORDER_LEAN);
   return Math.round(v.depth) + AHEAD + ORDER_BASE + (turn === undefined ? 0 : 0.5 + lean / ORDER_LEANS);
@@ -441,7 +441,7 @@ async function makeWaterShader(world, period, sprites, groundEnd, atlases, untur
       ballsFor[i] = data;
     }
   }
-  const layers = [[0, groundEnd / SPRITE_FIELDS], [groundEnd / SPRITE_FIELDS, sprites.length / SPRITE_FIELDS]];
+  let layers = [[0, groundEnd / SPRITE_FIELDS], [groundEnd / SPRITE_FIELDS, sprites.length / SPRITE_FIELDS]];
   await nextTask();
   gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
   atlases.forEach((image, i) => {
@@ -581,7 +581,7 @@ async function makeWaterShader(world, period, sprites, groundEnd, atlases, untur
     coastRows.give(own);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindFramebuffer(gl.FRAMEBUFFER, coast.fb);
-    gl.useProgram(coastColumns);
+    coastColumns.give(values);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     bindTo(UNIT_COAST_ROWS, stands);
     if (shadeFor !== sunKey()) {
@@ -611,7 +611,7 @@ async function makeWaterShader(world, period, sprites, groundEnd, atlases, untur
     glowRows.give(values);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindFramebuffer(gl.FRAMEBUFFER, glow.fb);
-    gl.useProgram(glowColumns);
+    glowColumns.give(values);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     mark(gl, null);
   }
@@ -685,6 +685,20 @@ async function makeWaterShader(world, period, sprites, groundEnd, atlases, untur
   }
 
   const shader = { canvas, lost: false };
+  /* Draw the ground from `list`, whose own end at `end`, out of `images` from now on (zoom.js). */
+  shader.show = function (list, end, images) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, spriteBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, list, gl.STATIC_DRAW);
+    layers = [[0, end / SPRITE_FIELDS], [end / SPRITE_FIELDS, list.length / SPRITE_FIELDS]];
+    images.forEach((image, i) => {
+      if (image === atlases[i]) return;
+      gl.activeTexture(gl.TEXTURE0 + UNIT_ATLAS + i);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+    });
+    gl.activeTexture(gl.TEXTURE0 + UNIT_GROUND);
+    atlases = images;
+    drawnFor = null;
+  };
   canvas.addEventListener("webglcontextlost", (e) => {
     e.preventDefault();
     shader.lost = true;
@@ -905,6 +919,7 @@ waterMethods.attachWater = async function (atlas) {
   markVerges(atlases[ATLAS_RAIL], CROSSING_GROUND.concat(trackCells(this.world).map(([, cell]) => cell)));
   atlases[ATLAS_AIRPORT] = markAirportWindows(this.atlases[ATLAS_AIRPORT]);
   atlases[ATLAS_FACTORY] = markFactoryWindows(this.atlases[ATLAS_FACTORY]);
+  const base = atlases.slice();
   if (this.scenery) atlases.forEach((image, i) => { atlases[i] = this.scenery.atlas(i, image); });
   await nextTask();
   const shader = await makeWaterShader(this.world, this.period(), this.sprites, this.groundEnd, atlases, this.unturned);
@@ -930,7 +945,7 @@ waterMethods.attachWater = async function (atlas) {
     const below = clouds ? clouds.canvas : this.canvas;
     below.parentNode.insertBefore(planes.canvas, below.nextSibling);
   }
-  this.water = { shader, clouds, planes, marked, atlases, ms: 0 };
+  this.water = { shader, clouds, planes, marked, base, atlases, ms: 0 };
   /* Frees the ground canvas, which WebGL does without. */
   this.resize();
   this.updateMode();
@@ -951,6 +966,7 @@ waterMethods.dropWater = function (why) {
   if (water.clouds) water.clouds.canvas.remove();
   if (water.planes) water.planes.canvas.remove();
   this.water = null;
+  this.dropZoom();
   /* The roll's picture, which the GPU drew itself, for drawGround(). */
   this.setRollAmount(this.rollAmount || 0);
   this.resize();
@@ -1047,7 +1063,8 @@ waterMethods.drawWater = function (vehicles) {
 const REFLECT_BORDER = REFLECT_WOBBLE + REFLECT_BLUR + 2;
 waterMethods.reflectionLayer = function () {
   const w = Math.ceil(this.canvas.width / this.scale), h = Math.ceil(this.canvas.height / this.scale), b = REFLECT_BORDER;
-  const on = isOn(EFFECT_REFLECTIONS);
+  /* On a smaller map they are too small to tell. */
+  const on = isOn(EFFECT_REFLECTIONS) && camera.zoom === 1;
   /* The waterfront's buildings (waterfront.js), then the ships over them. */
   const buildings = on ? this.waterfrontReflectionSprites(w, h) : [];
   return {
@@ -1125,6 +1142,6 @@ waterMethods.cloudPushes = function () {
  * A circle that wide on the ground is 2 sqrt 2 times it across on
  * screen and sqrt 2 times it down, in sprite pixels. */
 waterMethods.nearScreen = function (x, y, z, reach) {
-  const [px, py] = this.canvasPoint(x, y, z), mx = 2.9 * reach * this.scale, my = 1.5 * reach * this.scale;
+  const [px, py] = this.canvasPoint(x, y, z), { zoom } = camera, mx = 2.9 * reach * zoom * this.scale, my = 1.5 * reach * zoom * camera.values.uView[1] * this.scale;
   return px > -mx && px < this.canvas.width + mx && py > -my && py < this.canvas.height + my;
 };

@@ -99,7 +99,7 @@ void main() {
   fragColor = texelFetch(uFlat, p, 0);
   if (!isWater(fragColor.rgb)) {
     vec3 w = landPoint(floor(gl_FragCoord.xy - uOrigin) + 0.5);
-    p.y = clamp(p.y + int(floor(landLift(w.xy) + 0.5)), 0, textureSize(uFlat, 0).y - 1);
+    p.y = clamp(p.y + int(floor(landLift(w.xy) * uView.x * uView.z + 0.5)), 0, textureSize(uFlat, 0).y - 1);
     fragColor = texelFetch(uFlat, p, 0);
     if (wayNumber(w.xy) > 0.5) {
       vec4 way = wayOver(w.xy, groundUnder(vec2(1.0, 0.0), 0.0), groundUnder(vec2(0.0, 1.0), 0.0));
@@ -299,7 +299,7 @@ vec2 treeWind(vec3 g) {
  * top than the trunk. */
 float treeSway(vec4 m, vec2 wind) {
   float sway = clamp(sin(6.2831853 * (uLoop * TREE_SWAYS + m.b)) * wind.x + wind.y, -TREE_LEAN, TREE_LEAN);
-  return floor(sway * pow(m.g, 1.5) * TREE_SWAY * uSeaScale + 0.5);
+  return floor(sway * pow(m.g, 1.5) * TREE_SWAY * uView.x * uSeaScale + 0.5);
 }
 ${GROUND_GLSL}
 vec4 treeAt(vec2 q) { return texture(uTrees, groundUV(q)); }
@@ -328,7 +328,7 @@ float contactShade(vec2 xy, vec3 g) {
     if (i == CONTACT_FIRST && !any) return 0.0;
     /* Every fifth point, round and round, so the first are spread out. */
     float k = float(i * 5 % CONTACT_POINTS) + 0.5, r = sqrt(k / float(CONTACT_POINTS)), a = 3.1415927 * fract(k * 0.618034);
-    vec4 o = texture(uOrder, groundUV(xy + floor(vec2(cos(a) * 1.3, -sin(a)) * r * CONTACT_REACH + 0.5) * uSeaScale));
+    vec4 o = texture(uOrder, groundUV(xy + floor(vec2(cos(a) * 1.3, -sin(a)) * r * CONTACT_REACH * uView.x + 0.5) * uSeaScale));
     float order = orderIn(o), ahead = (here - order) / 16.0, near = 1.1 - r;
     total += near;
     if (order < 0.5) continue;
@@ -580,7 +580,7 @@ void main() {
   }
   vec2 at = floor((q - uOrigin) / uSeaScale);
   bool low = abs(vMeta.x - STANDING) > 0.5;
-  if (low) c.rgb *= shadeAt(groundPoint(at + vec2(0.0, MIDDLE)).xy);
+  if (low) c.rgb *= shadeAt(groundPoint(at + vec2(0.0, MIDDLE * uView.x)).xy);
   vec3 shown = toDisplay(c.rgb * cloudShadow(groundUnder(at, 0.0)), uP3);
   shown = lightsOn() ? nightLit(shown, groundPoint(at), low, low) : graded(shown);
   fragColor = vec4(shown, 1.0);

@@ -53,7 +53,7 @@ float wornAt(ivec2 p) {
   ivec2 size = textureSize(uGround, 0);
   for (int k = 1; k <= 3; k++) {
     for (int i = 0; i < 8; i++) {
-      float a = (float(i) + 0.5 * float(k)) * 0.7853982, r = float(k) / 3.0 * WEAR_REACH;
+      float a = (float(i) + 0.5 * float(k)) * 0.7853982, r = float(k) / 3.0 * WEAR_REACH * uView.x;
       ivec2 q = p + ivec2(floor(vec2(cos(a) * 1.3, sin(a) * 0.8) * r + 0.5));
       if (q.x < 0 || q.y < 0 || q.x >= size.x || q.y >= size.y) continue;
       if (wears(q)) return 1.0 - float(k - 1) / 3.0;

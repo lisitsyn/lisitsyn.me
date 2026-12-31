@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CAMERA_GLSL } from "../assets/js/render/shaders/camera.js";
-import { COS_VIEW, MAP_TILT, SIN_VIEW, camera, eachTileBackToFront, groundOf, groundUnder, isoOf, isoUnder, nearness, onModel, screenOf, seenDir, seenTurn, tileOrder, turnCamera } from "../assets/js/world/camera.js";
+import { COS_VIEW, MAP_TILT, SIN_VIEW, camera, eachTileBackToFront, groundOf, groundUnder, isoOf, isoUnder, nearness, onModel, screenOf, seenDir, seenTurn, tileOrder, turnCamera, zoomCamera } from "../assets/js/world/camera.js";
 import { DIR_DELTA, farPoint } from "../assets/js/world/map.js";
 import { ON_GROUND, SPRITE_FIELDS, tileSprites } from "../assets/js/world/tiles.js";
 import { turnOf } from "../assets/js/vehicles/poses.js";
@@ -26,6 +26,12 @@ test("the models' right and away are the screen's, seen from 30 degrees up", () 
 });
 
 /* Run `check` with the map turned each of `turns`, and leave it unturned. */
+function zoomed(looks, check) {
+  looks.forEach(([zoom, tilt]) => {
+    zoomCamera(zoom, tilt);
+    try { check(zoom, tilt); } finally { zoomCamera(1, MAP_TILT); }
+  });
+}
 const QUARTERS = [0, 1, 2, 3].map((q) => q * Math.PI / 2);
 function turned(turns, check) {
   try {
@@ -114,17 +120,21 @@ test("the turned map has the unturned one's pictures, the ground's laid on their
 
 test("the shaders see the map the same way, however it is turned", () => {
   /* The GLSL as JS: its functions of one line or more, their vectors as objects. */
-  const uTurn = { x: 1, y: 0 }, vec2 = (x, y = x) => ({ x, y, times: (k) => vec2(x * k, y * k) });
-  const js = CAMERA_GLSL.replace(/^const float (\w+)/m, "const $1").replace(/^uniform.*$/m, "").replace(/^(?:vec2|vec3|float|bool) (\w+)\((.*?)\) \{/gm, (_, name, args) => `function ${name}(${args.replace(/(vec2|vec3|float) /g, "")}) {`)
-    .replace(/^ {2}vec2 /gm, "  const ").replace(/\(w\.xy\)/g, "(w)").replace(/\) \* 0\.5\)/g, ").times(0.5))");
-  const glsl = new Function("uTurn", "vec2", "vec3", `${js} return { screenOf, groundUnder, nearness, toViewer };`)(uTurn, vec2, (xy, z) => [xy.x, xy.y, z]);
-  turned([...QUARTERS, 0.7], () => {
+  const uTurn = { x: 1, y: 0 }, uView = {}, vec2 = (x, y = x) => ({ x, y, times: (k) => vec2(x * k, y * k) });
+  const js = CAMERA_GLSL.replace(/^const float (\w+)/m, "const $1").replace(/^uniform.*$/gm, "").replace(/^(?:vec2|vec3|float|bool) (\w+)\((.*?)\) \{/gm, (_, name, args) => `function ${name}(${args.replace(/(vec2|vec3|float) /g, "")}) {`)
+    .replace(/^ {2}(vec2|float) /gm, "  const ").replace(/\(w\.xy\)/g, "(w)").replace(/\) \* 0\.5\)/g, ").times(0.5))").replace(/\) \* uView\.x;/g, ").times(uView.x));").replace(/return vec2\((.*)\.times/g, "return (vec2($1.times");
+  const glsl = new Function("uTurn", "uView", "vec2", "vec3", "sqrt", "normalize", `${js} return { screenOf, groundUnder, nearness, toViewer, viewerUp };`)(uTurn, uView, vec2, (xy, z) => [xy.x, xy.y, z], Math.sqrt, (v) => v.map((c) => c / Math.hypot(...v)));
+  const seen = (check) => { turned([...QUARTERS, 0.7], () => { zoomed([[1, MAP_TILT], [0.5, 0.8], [0.1, Math.PI / 2]], check); }); };
+  seen(() => {
     [uTurn.x, uTurn.y] = camera.values.uTurn;
+    [uView.x, uView.y, uView.z, uView.w] = camera.values.uView;
     POINTS.forEach(([x, y, z]) => {
       const [u, v] = screenOf(x, y, z), at = glsl.screenOf({ x, y, z }), back = glsl.groundUnder({ x: u, y: v }, z);
       near([at.x, at.y, back.x, back.y, glsl.nearness({ x, y })], [u, v, x, y, nearness(x, y)], "in GLSL");
     });
     const viewer = glsl.toViewer();
+    assert.ok(Math.abs(viewer[2] - glsl.viewerUp()) < 1e-6);
+    if (camera.tilt === Math.PI / 2) assert.ok(Math.abs(viewer[2] - 1) < 1e-6, "straight up");
     assert.ok(screenOf(...viewer).every((c) => Math.abs(c) < 1e-6) && Math.abs(Math.hypot(...viewer) - 1) < 1e-6);
   });
 });

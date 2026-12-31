@@ -18,7 +18,7 @@ import { castBy, shadowOf } from "../vehicles/shadows.js";
 import { drawModel } from "../render/model.js";
 import { CAT_MODEL } from "./catmodel.js";
 import { copyOf, newCanvas, penOf, putPicture } from "../render/pen.js";
-import { MAP_TILT, screenOf } from "../world/camera.js";
+import { MAP_TILT, camera, screenOf } from "../world/camera.js";
 import { wrap } from "../world/wrap.js";
 
 export const catMethods = {};
@@ -171,9 +171,9 @@ catMethods.catRect = function () {
 /* The screen rectangle of the cat's sprite with its paws at world (x, y, z). */
 catMethods.catRectAt = function (x, y, z) {
   const img = this.catSprite, s = this.scale, o = this.originAt(this.cat.x, this.cat.y), [u, v] = screenOf(x, y, z);
-  const dx = o[0] + Math.round(u - img.width / 2) * s;
-  const dy = o[1] + Math.round(v - img.height + CAT_FOOT) * s;
-  return [dx, dy, img.width * s, img.height * s];
+  const zoom = camera.zoom, dx = o[0] + Math.round(u - img.width * zoom / 2) * s;
+  const dy = o[1] + Math.round(v - (img.height - CAT_FOOT) * zoom) * s;
+  return [dx, dy, img.width * zoom * s, img.height * zoom * s];
 };
 
 /* While the cat flies, its shadow on the ground as drawImage()'s

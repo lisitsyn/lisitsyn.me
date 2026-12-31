@@ -12,7 +12,7 @@ import { WIRE_EDGE, WIRE_FILL, WIRE_WHITE } from "./wire.js";
 import { MODELS, REFLECTION, SHADOW, TAIL_ROTOR, LEFT_LEG, WINDOWS } from "../../vehicles/poses.js";
 import { BACK, DOOR, INNER, OPEN_SIDE, OPEN_TOP, OUTER, SHOULDERS, WALL_TOP } from "../../vehicles/hangar.js";
 import { glsl, glslConsts, glslFloat } from "./source.js";
-import { COS_VIEW, SIN_VIEW } from "../../world/camera.js";
+import { COS_VIEW } from "../../world/camera.js";
 
 /* Every colour of every material's ramp, dark to light, one ramp after
  * another, each ramp once: [r, g, b] of 0 to 255; and where each starts. */
@@ -52,7 +52,7 @@ const FADED = 0.7;
 const RIM = 0.4;
 export const MESH_VERTEX_SHADER = glsl`#version 300 es
 precision highp float;
-${glslConsts({ COS_VIEW, SIN_VIEW, FADED, TAIL_ROTOR, LEFT_LEG })}
+${glslConsts({ COS_VIEW, FADED, TAIL_ROTOR, LEFT_LEG })}
 in vec3 aPoint;
 in vec3 aNormal;
 in vec3 aHub;
@@ -66,6 +66,8 @@ in vec4 aForm;
 in vec4 aLight;
 in vec4 aDoor;
 uniform vec2 uSize;
+/* camera.zoom, sin and cos. */
+uniform vec3 uLooks;
 flat out vec4 vShade;
 flat out vec4 vRamp;
 flat out vec3 vGlow;
@@ -87,7 +89,7 @@ vec3 posed(vec3 p) {
 }
 /* Right, up and towards the viewer. */
 vec3 seen(vec3 p) {
-  return vec3(p.x, p.y * SIN_VIEW + p.z * COS_VIEW, p.z * SIN_VIEW - p.y * COS_VIEW);
+  return vec3(p.x, p.y * uLooks.y + p.z * uLooks.z, p.z * uLooks.y - p.y * uLooks.z);
 }
 void main() {
   vEdge = aEdge;
@@ -111,7 +113,7 @@ void main() {
     p += aHub;
   }
   vec3 stands = posed(p * aForm.xyz);
-  vec3 at = seen(stands);
+  vec3 at = seen(stands) * uLooks.x;
   vHangar = vec4(-(stands.x + stands.y) / 4.0, (stands.x - stands.y) / 4.0, stands.z * COS_VIEW, aDoor.w) - vec4(aDoor.xyz, 0.0);
   vec3 facing = seen(posed(n / aForm.xyz));
   /* A reflection is as light as what it reflects. */

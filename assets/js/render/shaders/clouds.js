@@ -555,7 +555,7 @@ void main() {
   px += cone.xy;
   vec4 white = vec4(graded(vec3(1.0)), 1.0) * cone.z;
   vec2 at = (px - uOrigin) / uScale;
-  float dz = THICK / MARCH_STEPS, ds = dz / VIEWER_UP;
+  float dz = THICK / MARCH_STEPS, ds = dz / viewerUp();
   /* Start each pixel's march a random way into its first step, so the
    * steps do not show as bands. */
   float jitter = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);

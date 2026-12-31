@@ -13,8 +13,8 @@ import { World } from "../assets/js/world/world.js";
 export const range = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
 /* What a made-up view needs, beside its originAt(), to place points on its canvas. */
-const { canvasPoint, canvasPixel } = Viewport.prototype;
-export const PLACING = { canvasPoint, canvasPixel };
+const { canvasPoint, canvasPixel, everywhere } = Viewport.prototype;
+export const PLACING = { canvasPoint, canvasPixel, everywhere };
 
 /* A new map of `seed`, for a test that changes it or sails ships on it. */
 export const newWorld = (seed) => new World(seed, TOWN_DATA);

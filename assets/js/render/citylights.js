@@ -440,7 +440,7 @@ cityLightMethods.lampSprites = function () {
     const [px, py] = this.canvasPixel(b.u, b.v);
     if (px < -4 * s || py < -4 * s || px > W + 4 * s || py > H + 4 * s) return;
     const p = this.nearCamera(b.tx * 16 + 8, b.ty * 16 + 8), tx = Math.floor(p[0] / 16), ty = Math.floor(p[1] / 16);
-    out.push({ e: lightSprite([0, 0], px, py, s, b.colours), lit: true, tx, ty, depth: camera.turn ? nearness(...p) + b.near - nearness(b.tx * 16 + 8, b.ty * 16 + 8) : b.steady ? tileOrder(tx, ty) : Infinity });
+    out.push({ e: lightSprite([0, 0], px, py, s, b.colours), lit: true, tx, ty, depth: camera.redrawn ? nearness(...p) + b.near - nearness(b.tx * 16 + 8, b.ty * 16 + 8) : b.steady ? tileOrder(tx, ty) : Infinity });
   });
   return out;
 };

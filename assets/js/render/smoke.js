@@ -23,7 +23,7 @@ import { REFINERY_MOUTHS, REFINERY_TILE, refineryPart } from "../world/refinerie
 import { flamePuff, flameTip } from "./flares.js";
 import { cloudWindAt, skySeconds } from "./clouds.js";
 import { PUFF_FIELDS } from "./shaders/smoke.js";
-import { screenOf } from "../world/camera.js";
+import { camera, screenOf } from "../world/camera.js";
 import { spotOn } from "./stillcells.js";
 
 /* The kinds of plume, in seconds and sprite pixels: a puff `every` so
@@ -89,8 +89,8 @@ export function plume(mouth, seconds, wind, px, py, s, data, n) {
     /* Up, slowing; the wind takes hold as it leaves the mouth; and
      * wandering a little to its own side. */
     const up = rise * (1 - (1 - a) ** 2) * (0.85 + 0.3 * own), blown = age - 1.2 * (1 - Math.exp(-age / 1.2));
-    const [right, down] = screenOf(wind[0] * blown, wind[1] * blown, up), r = (from + (to - from) * Math.sqrt(a)) * (0.85 + 0.3 * own);
-    const x = side * (wide + 0.35 * r * a) + right, y = down;
+    const [right, down] = screenOf(wind[0] * blown, wind[1] * blown, up), r = (from + (to - from) * Math.sqrt(a)) * (0.85 + 0.3 * own) * camera.zoom;
+    const x = side * (wide * camera.zoom + 0.35 * r * a) + right, y = down;
     const seen = thick * Math.min(1, age / 0.5) * (1 - a);
     data.set([px + x * s, py + y * s, r * s, seen, white * (0.94 + 0.12 * own), own], n * PUFF_FIELDS);
     n++;
@@ -104,14 +104,15 @@ export function plume(mouth, seconds, wind, px, py, s, data, n) {
 smokeMethods.smokePuffs = function () {
   if (!this.water) return null;
   if (!this.mouths) this.mouths = smokingMouths(this.world);
-  const s = this.scale, reach = PLUME_REACH * s, seconds = this.water.ms / 1000, W = this.canvas.width, H = this.canvas.height;
+  const s = this.scale, reach = PLUME_REACH * camera.zoom * s, seconds = this.water.ms / 1000, W = this.canvas.width, H = this.canvas.height;
   const seen = [], flames = this.flamesInView();
   let most = flames.length;
   if (isOn(EFFECT_SMOKE)) this.mouths.forEach((m) => {
-    const [px, py] = this.canvasPixel(m.u, m.v);
-    if (px < -reach || py < -reach || px > W + reach || py > H + reach) return;
-    seen.push([m, px, py]);
-    most += Math.ceil(m.kind.life / m.kind.every);
+    this.everywhere(this.canvasPixel(m.u, m.v)).forEach(([px, py]) => {
+      if (px < -reach || py < -reach || px > W + reach || py > H + reach) return;
+      seen.push([m, px, py]);
+      most += Math.ceil(m.kind.life / m.kind.every);
+    });
   });
   if (!most) return null;
   if (!this.puffData || this.puffData.length < most * PUFF_FIELDS) this.puffData = new Float32Array(most * PUFF_FIELDS * 2);
@@ -119,7 +120,7 @@ smokeMethods.smokePuffs = function () {
   let count = 0;
   seen.sort((a, b) => a[2] - b[2]).forEach(([m, px, py]) => {
     const wind = windAt(m.x, m.y);
-    count = plume(m, seconds, wind, px + (m.kind === FLARE ? flameTip(wind) * s : 0), py, s, this.puffData, count);
+    count = plume(m, seconds, wind, px + (m.kind === FLARE ? flameTip(wind) * camera.zoom * s : 0), py, s, this.puffData, count);
   });
   flames.forEach(([f, px, py]) => { flamePuff(f, seconds, windAt(f.tx * 16 + 8, f.ty * 16 + 8), px, py, s, this.puffData, count++); });
   return { data: this.puffData, count };

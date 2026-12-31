@@ -35,7 +35,7 @@ export const FENCES_3D = {
 };
 
 /* The models, by type: each kind's variants, and last the bale. */
-const BALE = FENCE_KINDS * FENCE_VARIANTS;
+export const BALE = FENCE_KINDS * FENCE_VARIANTS;
 
 /* A tile's edge, in the models' pixels, and a level of height. */
 const EDGE = 32 * Math.SQRT2, LEVEL = 8 / Math.cos(MAP_TILT);
@@ -56,7 +56,8 @@ const turnOf = (view) => (view & 1 ? 1 : -1) * Math.PI / 4;
 
 /* The picture of a fence in its cell, FENCE_CELL, and of the bale, turned `view`
  * of BALE_TURNS halfway round, in BALE_CELL. */
-const baleTurn = (view) => (view + 0.5) * Math.PI / BALE_TURNS;
+export const baleTurn = (view) => (view + 0.5) * Math.PI / BALE_TURNS;
+export const baleFaces = () => FENCE_MODELS.models[BALE];
 const kept = new Map();
 export function fencePicture(type, view) {
   const key = type * FENCE_VIEWS + view;

@@ -15,7 +15,7 @@ import { HELICOPTER, SHADOW, endOf, facingOf, pixelOf, poseOf, poseSprite, seat,
 import { castBy, shadowOf } from "./shadows.js";
 import { clock } from "../page/browser.js";
 import { newCanvas, penOf } from "../render/pen.js";
-import { groundUnder, screenOf, seenTurn } from "../world/camera.js";
+import { camera, groundUnder, screenOf, seenTurn } from "../world/camera.js";
 
 export const helicopterMethods = {};
 
@@ -152,7 +152,8 @@ helicopterMethods.cruiseZ = function () {
  * CRUISE_HEIGHT pixels above its ground spot. */
 helicopterMethods.offScreenReach = function () {
   const halfW = this.canvas.width / this.scale / 2, halfH = this.canvas.height / this.scale / 2;
-  return Math.sqrt(halfW * halfW + halfH * halfH) / 2 + CRUISE_HEIGHT;
+  /* No more than half round the map. */
+  return Math.min(Math.sqrt(halfW * halfW + halfH * halfH) / camera.zoom / 2, this.period() / 2) + CRUISE_HEIGHT;
 };
 
 helicopterMethods.updateHelicopter = function (dt) {
@@ -242,7 +243,7 @@ helicopterMethods.helicopterSpriteList = function () {
   if (h.carrying) {
     const r = this.catRect(), s = this.scale, o = this.originAt(h.x, h.y);
     const top = o[1] + Math.round(screenOf(h.x, h.y, h.z)[1] * s), cat = this.catSpriteAt();
-    out.push({ e: [ropePixel(), 0, 0, 1, 1, Math.round(r[0] + r[2] / 2 - s / 2), top, s, r[1] + this.catHook * s - top], over: true });
+    out.push({ e: [ropePixel(), 0, 0, 1, 1, Math.round(r[0] + r[2] / 2 - s / 2), top, s, r[1] + this.catHook * camera.zoom * s - top], over: true });
     if (cat) out.push({ e: cat, over: true });
   }
   out.push({ e: this.helicopterSprite(h, h.x, h.y, h.z), over: true });
