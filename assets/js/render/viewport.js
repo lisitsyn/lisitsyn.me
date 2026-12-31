@@ -596,16 +596,13 @@ export class Viewport {
   }
 
   /* With the GPU drawing everything else, the page's canvas holds only the
-   * airport's approach chart (aircraft.js), which moves only with the
-   * camera, and the outline of the courier's landing spot (courier.js),
-   * which blinks: drawn again only when either changes, and otherwise left
-   * as it is. */
+   * outline of the courier's landing spot (courier.js), which blinks: drawn
+   * again only when that changes, and otherwise left as it is. */
   drawOverlay(now) {
-    const key = [this.canvas.width, this.canvas.height, this.scale, this.approachChartKey(), this.courierKey(now)].join();
+    const key = [this.canvas.width, this.canvas.height, this.scale, this.courierKey(now)].join();
     if (key === this.overlayKey) return;
     this.overlayKey = key;
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    this.drawApproachChart();
     this.drawCourierTarget(now);
   }
 
@@ -686,8 +683,8 @@ export class Viewport {
     t0 = profileNow();
     /* With the ground on the GPU (water.js, watergpu.js), the vehicles,
      * the Swiss roll, the shadows, the helicopter, the signs and the money
-     * text are drawn there too, and this canvas has only the factory's
-     * blueprint (drawOverlay()). */
+     * text are drawn there too, and this canvas has only the courier's
+     * landing spot (drawOverlay()). */
     /* The runway's lights, and at night the towns' lamps among the
      * vehicles, and the ships' and helicopter's lights over everything,
      * as bright as HDR goes; the refineries' flames by day too. */
@@ -709,9 +706,12 @@ export class Viewport {
     t0 = profileNow();
     if (onGpu) {
       this.drawOverlay(now);
+      this.placeApproachChart();
     } else {
       this.overlayKey = null;
-      this.drawApproachChart();
+      if (this.chartLayer) this.chartLayer.box.hidden = true;
+      const corner = this.approachChart && this.airportCorner();
+      if (corner) this.drawApproachChart(this.ctx, this.originAt(corner[0], corner[1]));
       this.drawCourierTarget(now);
       this.drawSprites(flying.shadows.concat(flying.over));
       if (isOn(MODE_NIGHT)) {

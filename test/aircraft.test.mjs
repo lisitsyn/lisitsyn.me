@@ -832,3 +832,30 @@ test("a departure far out in the sky breaks up into points with its shadow, goin
   for (let i = 0; i < 70; i++) view.updateAircraft(DT);
   assert.equal(view.dissolves.length + view.dissolvePixels(true).length + view.aircraftShadowSprites().length, 0, "all gone in the end");
 });
+
+test("the approach chart is drawn once, and only moved as the map scrolls", () => {
+  const canvas = { style: {}, setAttribute() {} }, box = { style: {}, setAttribute() {}, append() {} }, were = [globalThis.document, globalThis.window], drawn = [];
+  let from = [500, 300];
+  const view = {
+    ...aircraftMethods, world: { airport: {} }, scale: 2, approachChart: true, airportCorner: () => [1000, 2000, 24], approachFor: () => geo,
+    canvas: { parentNode: { insertBefore() {} } }, canvasPoint: () => from, requestFrame() {}, drawApproachChart: (ctx, o) => { drawn.push(o); },
+  };
+  const at = () => box.style.transform.match(/-?[\d.]+/g).map(Number);
+  canvas.getContext = () => ({ save() {}, restore() {}, drawImage() {} });
+  globalThis.document = { createElement: (kind) => kind === "div" ? box : canvas };
+  globalThis.window = { devicePixelRatio: 2 };
+  try {
+    view.placeApproachChart();
+    const [x, y] = at(), ratio = canvas.width / parseFloat(box.style.width);
+    from = [460, 330];
+    view.placeApproachChart();
+    assert.deepEqual(at(), [x - 40 / ratio, y + 30 / ratio]);
+    assert.equal(drawn.length, 1);
+    view.scale = 1;
+    view.placeApproachChart();
+    assert.equal(drawn.length, 2, "again at another size");
+    view.approachChart = false;
+    view.placeApproachChart();
+    assert.equal(box.hidden, true);
+  } finally { [globalThis.document, globalThis.window] = were; }
+});

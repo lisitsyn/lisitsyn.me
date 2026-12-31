@@ -15,6 +15,10 @@
  * is as slow. */
 export function penOf(canvas) { return canvas.getContext("2d", { willReadFrequently: true }); }
 
+/* The same, but on the graphics card, for a canvas seldom drawn on, not from one of
+ * the others, and with what is slow on the processor: blurs. */
+export function gpuPenOf(canvas) { return canvas.getContext("2d"); }
+
 /* An empty canvas w by h; and one with a copy of `image`, `height` high. */
 export function newCanvas(w, h) {
   const canvas = document.createElement("canvas");

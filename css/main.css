@@ -78,6 +78,10 @@ img { -webkit-user-drag: none; }
 #terrain.on-link { cursor: pointer; }
 /* The ground and the sea, drawn by WebGL under #terrain, which then has only what moves (see water.js). */
 #terrain-gl { position: fixed; top: 0; left: 0; width: 100%; height: 100%; display: block; z-index: 0; pointer-events: none; image-rendering: pixelated; }
+/* The approach chart (aircraft.js), over the ground and under the clouds, moved with the map. */
+#approach-chart { position: fixed; top: 0; left: 0; display: block; z-index: 0; pointer-events: none; will-change: transform; }
+#approach-chart canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+#approach-chart[hidden], #approach-chart canvas[hidden] { display: none; }
 #terrain-gl { opacity: 0; transition: opacity 0.8s ease-out; }
 #terrain-gl.ready { opacity: 1; }
 /* The clouds, over what moves on #terrain, drawn at low resolution and smoothed (see clouds.js). */

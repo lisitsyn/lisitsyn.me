@@ -22,7 +22,10 @@ import { steerAfter } from "./taxiing.js";
 import { canvasOf, picturedPose } from "../render/posepictures.js";
 import { FLAG_CONTRAILS, MODE_NIGHT, NIGHT_VEIL, SHOW_AIRCRAFT, SHOW_CALLS, isOn } from "../page/settings.js";
 import { TEXT_HEIGHT, TEXT_RISE } from "../extras/money.js";
-import { penOf } from "../render/pen.js";
+import { pixelRatio } from "../page/browser.js";
+import { hdrWanted, onHdrChange } from "../render/hdr.js";
+import { hdrChart } from "../render/hdrchart.js";
+import { gpuPenOf, penOf } from "../render/pen.js";
 import { camera, groundUnder, nearness, screenOf, seenDir, seenTurn } from "../world/camera.js";
 import { wrap } from "../world/wrap.js";
 import { clamp, smoothstep } from "../world/clamp.js";
@@ -1526,16 +1529,123 @@ aircraftMethods.hitsAirport = function (px, py) {
   return x >= 0 && y >= 0 && x < AIRPORT_EXTENT && y < AIRPORT_EXTENT;
 };
 
-/* What the chart looks like on screen, for drawOverlay() to tell when to draw it again. */
-aircraftMethods.approachChartKey = function () {
+/* What the approach chart of `geo` is drawn of, in world points: each stack's
+ * oval and the way in from it, the glide, its track on the ground, and where it
+ * starts, straight up from `down`. */
+function chartLines(geo) {
+  /* `way`, each point `height(left)` over the runway, `left` from its end. */
+  function flown(way, height) {
+    const n = Math.ceil(way.length / CHART_STEP);
+    return Array.from({ length: n + 1 }, (_, k) => {
+      const d = way.length * k / n, [x, y] = placeOn(way, d);
+      return [x, y, geo.ground + height(way.length - d)];
+    });
+  }
+  const stacks = geo.stacks.map(({ round, approach, ends, name }) => {
+    const oval = flown(round, () => STACK_LEVEL);
+    return { name, oval, way: flown(approach, (left) => Math.min(STACK_LEVEL, glideHeight(left))), middle: [ends[0][0] - HOLD_LEG / 2, ends[0][1], oval[0][2]] };
+  });
+  const glide = [], ground = [], down = [geo.tx + GLIDE_FROM, geo.ty, geo.ground], from = [down[0], down[1], geo.ground + STACK_LEVEL];
+  for (let d = GLIDE_FROM; d >= 0; d -= CHART_STEP) {
+    glide.push([geo.tx + d, geo.ty, geo.ground + Math.min(STACK_LEVEL, glideHeight(d))]);
+    ground.push([geo.tx + d, geo.ty, geo.ground]);
+  }
+  return { stacks, glide, ground, down, from };
+}
+
+/* Where the GPU draws the ground, the chart is on a canvas of its own over it,
+ * drawn once and then only moved with the map, as drawing it, or anything on a
+ * canvas as big as the screen, is slow in some browsers. Where the screen shows
+ * brighter than white, another over that shows it so (hdrchart.js). CHART_MARGIN sprite pixels
+ * round its lines are for its names. */
+const CHART_MARGIN = 60;
+
+/* A soft light round what is on `canvas`, under it, CHART_GLOW_REACH sprite pixels
+ * of `s` wide: a shadow of all of it at once, then of that, as thin lines cast
+ * a faint one. */
+const CHART_GLOW = "rgba(255, 255, 255, 0.6)", CHART_GLOW_REACH = 7;
+function addGlow(canvas, s) {
+  const ctx = gpuPenOf(canvas);
+  ctx.save();
+  ctx.globalCompositeOperation = "destination-over";
+  ctx.shadowColor = CHART_GLOW;
+  ctx.shadowBlur = CHART_GLOW_REACH * s;
+  ctx.shadowOffsetX = ctx.shadowOffsetY = 0;
+  for (let i = 0; i < 2; i++) ctx.drawImage(canvas, 0, 0);
+  ctx.restore();
+}
+
+/* The chart's layer, on the page over `below`: `box`, what is moved, with `canvas` in
+ * it, and `bright`, the canvas brighter than white, once there is one. `redraw`
+ * is called when the chart must be drawn again. */
+function chartLayer(below, redraw) {
+  const box = document.createElement("div"), canvas = document.createElement("canvas"), held = { box, canvas, bright: null, key: null, at: null };
+  function again() {
+    held.key = null;
+    redraw();
+  }
+  box.id = "approach-chart";
+  box.setAttribute("aria-hidden", "true");
+  box.append(canvas);
+  below.parentNode.insertBefore(box, below.nextSibling);
+  hdrChart().then((bright) => {
+    if (!bright) return;
+    held.bright = bright;
+    box.append(bright.canvas);
+    onHdrChange(again);
+    bright.lost.then(() => {
+      bright.canvas.remove();
+      held.bright = null;
+      again();
+    });
+    again();
+  });
+  return held;
+}
+
+aircraftMethods.placeApproachChart = function () {
   const c = this.approachChart && this.airportCorner();
-  return c ? this.originAt(c[0], c[1]).concat(c, camera.zoom).join() : "";
+  let held = this.chartLayer;
+  if (!c) {
+    if (held) held.box.hidden = true;
+    return;
+  }
+  if (!held) held = this.chartLayer = chartLayer(this.canvas, () => this.requestFrame());
+  const { box, canvas, bright } = held, s = this.scale, dpr = pixelRatio(), key = [c, s, dpr, camera.values.uView, camera.values.uTurn].join();
+  if (key !== held.key) {
+    const { stacks, glide, ground, down, from } = chartLines(this.approachFor(c)), seen = [...stacks.flatMap(({ oval, way }) => [...oval, ...way]), ...glide, ...ground, down, from].map((p) => screenOf(...p));
+    const [u, v] = screenOf(c[0], c[1]), [left, top, right, bottom] = [Math.min, Math.max].flatMap((of) => [0, 1].map((k) => seen.reduce((most, p) => of(most, p[k]), seen[0][k])));
+    /* From where the airport's corner is, in canvas pixels, whole ones. */
+    held.off = [left - u, top - v].map((d) => Math.floor((d - CHART_MARGIN) * s));
+    canvas.width = Math.ceil((right - left + 2 * CHART_MARGIN) * s);
+    canvas.height = Math.ceil((bottom - top + 2 * CHART_MARGIN) * s);
+    box.style.width = `${canvas.width / dpr}px`;
+    box.style.height = `${canvas.height / dpr}px`;
+    this.drawApproachChart(gpuPenOf(canvas), [-u * s - held.off[0], -v * s - held.off[1]], () => addGlow(canvas, s));
+    canvas.hidden = Boolean(bright && hdrWanted() && bright.show(canvas));
+    if (bright) bright.canvas.hidden = !canvas.hidden;
+    held.key = key;
+    /* Once its font is there, again with that. */
+    const font = `${CHART_TEXT}px ${CHART_FONT}`;
+    if (document.fonts && !document.fonts.check(font)) {
+      document.fonts.load(font).then((faces) => {
+        if (faces.length) held.key = null;
+        this.requestFrame();
+      }, () => {});
+    }
+  }
+  const corner = this.canvasPoint(c[0], c[1], 0), at = held.off.map((d, k) => (Math.round(corner[k]) + d) / dpr).join("px, ");
+  if (at !== held.at) box.style.transform = `translate(${at}px)`;
+  held.at = at;
+  box.hidden = false;
 };
 
-aircraftMethods.drawApproachChart = function () {
+/* Draw it on `ctx`, the map's origin at canvas pixel `o`; glow(), if given, is called
+ * once its lines are drawn, before its names, which have none. */
+aircraftMethods.drawApproachChart = function (ctx, o, glow) {
   const c = this.approachChart && this.airportCorner();
   if (!c) return;
-  const geo = this.approachFor(c), ctx = this.ctx, s = this.scale, o = this.originAt(c[0], c[1]);
+  const s = this.scale, { stacks, glide, ground, down, from } = chartLines(this.approachFor(c));
   function at(p) { const [u, v] = screenOf(p[0], p[1], p[2]); return [o[0] + u * s, o[1] + v * s]; }
   function line(points, colour, dash) {
     ctx.strokeStyle = colour;
@@ -1558,9 +1668,9 @@ aircraftMethods.drawApproachChart = function () {
     ctx.lineTo(q[0] - dx + dy, q[1] - dy - dx);
     ctx.stroke();
   }
-  function label(p, text, below) {
+  function label(p, text) {
     const q = at(p);
-    ctx.fillText(text, Math.round(q[0]), Math.round(q[1] + (below ? 1 : -1) * CHART_TEXT * s));
+    ctx.fillText(text, Math.round(q[0]), Math.round(q[1] - CHART_TEXT * s));
   }
   function marker(p) {
     const q = at(p), r = 2.5 * s;
@@ -1582,33 +1692,20 @@ aircraftMethods.drawApproachChart = function () {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillStyle = CHART_LINE;
-  /* `way` as world points, each `height(left)` over the runway, `left` from its end. */
-  function flown(way, height) {
-    const n = Math.ceil(way.length / CHART_STEP);
-    return Array.from({ length: n + 1 }, (_, k) => {
-      const d = way.length * k / n, [x, y] = placeOn(way, d);
-      return [x, y, geo.ground + height(way.length - d)];
-    });
-  }
-  geo.stacks.forEach(({ round, approach, ends, name }) => {
-    const oval = flown(round, () => STACK_LEVEL), way = flown(approach, (left) => Math.min(STACK_LEVEL, glideHeight(left)));
+  stacks.forEach(({ oval, way }) => {
     line(oval, CHART_LINE, []);
     line(way, CHART_FAINT, [2 * s, 2 * s]);
     [[oval, 0.4], [oval, 0.9], [way, 0.2], [way, 0.45]].forEach(([points, part]) => { const k = Math.round(part * (points.length - 1)); chevron(points[k - 1], points[k]); });
     marker(oval[0]);
-    label([ends[0][0] - HOLD_LEG / 2, ends[0][1], oval[0][2]], name, false);
   });
-  const glide = [], ground = [], down = [geo.tx + GLIDE_FROM, geo.ty, geo.ground], from = [down[0], down[1], geo.ground + STACK_LEVEL];
-  for (let d = GLIDE_FROM; d >= 0; d -= CHART_STEP) {
-    glide.push([geo.tx + d, geo.ty, geo.ground + Math.min(STACK_LEVEL, glideHeight(d))]);
-    ground.push([geo.tx + d, geo.ty, geo.ground]);
-  }
   line(ground, CHART_FAINT, [2 * s, 2 * s]);
   line([from, down], CHART_FAINT, [s, 2 * s]);
   line(glide, CHART_LINE, []);
   marker(from);
-  label(from, GLIDE_NAME, false);
   const half = Math.floor(glide.length / 2);
   chevron(glide[half - 1], glide[half]);
+  if (glow) glow();
+  stacks.forEach(({ name, middle }) => { label(middle, name); });
+  label(from, GLIDE_NAME);
   ctx.restore();
 };
