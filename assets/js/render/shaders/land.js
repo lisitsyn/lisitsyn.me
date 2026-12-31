@@ -24,7 +24,7 @@ import { ORDER_BASE } from "./sprites.js";
 import { LAND_STEPS } from "../../world/land.js";
 import { glsl, glslConsts, glslFloat } from "./source.js";
 import { CROP_ALPHA, GRASS_GLSL, GRASS_MOTION_GLSL, HILL_GLSL, LAND_GLSL, MARK_B, MARK_R, PLAIN } from "./grass.js";
-import { GLOW, GROUND_GLSL, MARK_TEST, NOISE_GLSL, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_MARK, STANDING, STANDING_MARK, TEXT_MARK } from "./common.js";
+import { GLOW, GROUND_GLSL, MARK_TEST, NOISE_GLSL, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_MARK, STANDING, STANDING_MARK, TEXT_MARK, ORDER_GLSL } from "./common.js";
 import { CAMERA_GLSL } from "./camera.js";
 
 /* The ground's alpha where it is grass, for the composite shader to
@@ -102,7 +102,7 @@ void main() {
     p.y = clamp(p.y + int(floor(landLift(w.xy) + 0.5)), 0, textureSize(uFlat, 0).y - 1);
     fragColor = texelFetch(uFlat, p, 0);
     if (wayNumber(w.xy) > 0.5) {
-      vec4 way = wayOver(w.xy, vec2(-0.25, 0.25), vec2(0.5));
+      vec4 way = wayOver(w.xy, groundUnder(vec2(1.0, 0.0), 0.0), groundUnder(vec2(0.0, 1.0), 0.0));
       if (way.a > 0.0) fragColor = vec4(way.rgb, fieldAt(w.xy) ? CROP_ALPHA : 1.0);
       else if (fragColor.r != VERGE.r || fragColor.b != VERGE.b) fragColor = vec4(VERGE, 1.0);
     }
@@ -170,6 +170,7 @@ ${glslConsts({ SHADE_CELL })}
 uniform sampler2D uHeight;
 uniform float uPeriod;
 out vec4 fragColor;
+${CAMERA_GLSL}
 ${HEIGHT_GLSL}
 ${SUN_GLSL}
 void main() {
@@ -226,11 +227,12 @@ void shadeGround() {
    * WINDOW_ALPHA, or the night would light it as a window. */
   else if (abs(fragColor.a - WINDOW_ALPHA) < WINDOW_CLEAR) fragColor.a = WINDOW_ALPHA + (fragColor.a < WINDOW_ALPHA ? -WINDOW_CLEAR : WINDOW_CLEAR);
 }
+${ORDER_GLSL}
 void main() {
   shadeGround();
   if (isWater(fragColor.rgb)) return;
   vec4 stands = texelFetch(uOrder, ivec2(gl_FragCoord.xy), 0);
-  float order = floor(stands.r * 255.0 + 0.5) * 256.0 + floor(stands.g * 255.0 + 0.5);
+  float order = orderIn(stands);
   vec2 at = floor((gl_FragCoord.xy - uOrigin) / uScale) + 0.5;
   /* The lit windows are told by their colours (windowLight()), at night. */
   if (uSun.w > 0.0 || fragColor.a != WINDOW_ALPHA) fragColor.rgb *= order > 0.5 ? standingLight(at, order) : shadeAt(landPoint(at).xy);
@@ -306,6 +308,7 @@ ${HEADLIGHT_GLSL}
 /* The order the sprite pass drew sprite pixel xy's sprite in: 0 for the
  * ground's own sprites, more for trees and buildings standing on it. */
 uniform sampler2D uOrder;
+${ORDER_GLSL}
 bool standing(vec2 xy) {
   vec4 o = texture(uOrder, groundUV(xy));
   return o.r > 0.5 / 255.0 || o.g > 0.5 / 255.0;
@@ -314,22 +317,23 @@ bool standing(vec2 xy) {
  * hides, 0 to 1: the share of the points up the screen from it, and to
  * its sides, that something stands at, the nearer counting the more. Only
  * what stands on its tile or just behind counts: the order it was drawn
- * in is its tile's x + y, which a wall's or a trunk's foot is about 1
- * on from, so the ground behind a roof or beside a tower's top, further
+ * in is its tile's (tileOrder() in world/camera.js), which a wall's or a trunk's foot is about 1
+ * tile on from, so the ground behind a roof or beside a tower's top, further
  * back, is not shaded. */
 float contactShade(vec2 xy, vec3 g) {
-  float here = (g.x + g.y) / 16.0 + float(ORDER_BASE), sum = 0.0, total = 0.0;
+  /* A turned map's order is that of the wall itself. */
+  float here = nearness(g.xy) + float(ORDER_BASE) + (isTurned() ? 14.0 : 0.0), sum = 0.0, total = 0.0;
   bool any = false;
   for (int i = 0; i < CONTACT_POINTS; i++) {
     if (i == CONTACT_FIRST && !any) return 0.0;
     /* Every fifth point, round and round, so the first are spread out. */
     float k = float(i * 5 % CONTACT_POINTS) + 0.5, r = sqrt(k / float(CONTACT_POINTS)), a = 3.1415927 * fract(k * 0.618034);
     vec4 o = texture(uOrder, groundUV(xy + floor(vec2(cos(a) * 1.3, -sin(a)) * r * CONTACT_REACH + 0.5) * uSeaScale));
-    float order = floor(o.r * 255.0 + 0.5) * 256.0 + floor(o.g * 255.0 + 0.5), near = 1.1 - r;
+    float order = orderIn(o), ahead = (here - order) / 16.0, near = 1.1 - r;
     total += near;
     if (order < 0.5) continue;
     any = true;
-    sum += near * smoothstep(0.5, 1.0, here - order) * (1.0 - smoothstep(2.2, 2.8, here - order));
+    sum += near * smoothstep(0.5, 1.0, ahead) * (1.0 - smoothstep(2.2, 2.8, ahead));
   }
   return min(sum / total * 1.4, 1.0);
 }
@@ -556,6 +560,7 @@ ${SHADE_GLSL}
 ${GRADE_GLSL}
 ${HEADLIGHT_GLSL}
 ${NIGHT_LIT_GLSL}
+${ORDER_GLSL}
 void main() {
   ivec2 p = ivec2(vFrom.xy + floor(vAt * vFrom.zw / vTo.zw));
   vec4 c = abs(vMeta.x - 1.0) < 0.5 ? texelFetch(uRail, p, 0) : texelFetch(uVehicles, p, 0);
@@ -566,7 +571,7 @@ void main() {
   vec2 land = floor((xy - uLowGrid) / uSeaScale) + 1.0;
   vec2 q = uLowGrid + (land - 0.5) * uSeaScale;
   vec4 o = texture(uOrder, groundUV(q));
-  if (floor(o.r * 255.0 + 0.5) * 256.0 + floor(o.g * 255.0 + 0.5) > vMeta.y) discard;
+  if (orderIn(o) > orderAt(vMeta.y, (vAt.x - vTo.z * 0.5) / uSeaScale)) discard;
   vec4 layer = texelFetch(uVehicleLayer, ivec2(land), 0);
   if (abs(layer.a - ROLL_MARK) < 0.1 && vMeta.y < uRollOrder) discard;
   if (abs(vMeta.x - GLOW) < 0.5) {

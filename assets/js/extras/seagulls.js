@@ -20,7 +20,7 @@ import { castBy, shadowOf } from "../vehicles/shadows.js";
 import { drawModel } from "../render/model.js";
 import { GULL_MODEL } from "./gullmodel.js";
 import { newCanvas, penOf } from "../render/pen.js";
-import { MAP_TILT, screenOf } from "../world/camera.js";
+import { MAP_TILT, screenOf, seenTurn } from "../world/camera.js";
 import { wrap } from "../world/wrap.js";
 import { clamp } from "../world/clamp.js";
 
@@ -306,7 +306,7 @@ gullMethods.gullCallPoint = function (k) {
 /* Gull k's cell of the sheet, [column, row]. Its heading turns from the
  * map's x to its y axis, which is to its left. */
 export function gullCell(k) {
-  const col = wrap(Math.round(k.heading / (2 * Math.PI) * GULL_HEADINGS), GULL_HEADINGS);
+  const col = wrap(Math.round(seenTurn(k.heading) / (2 * Math.PI) * GULL_HEADINGS), GULL_HEADINGS);
   if (k.state === GULL_FLAPPING) return [col, Math.floor(k.time / FLAP_TIME * FLAPS) % FLAPS];
   return [col, k.state === GULL_HANGING || Math.abs(k.turning) < LEANS_AT ? GLIDE_ROW : k.turning > 0 ? LEFT_ROW : RIGHT_ROW];
 }

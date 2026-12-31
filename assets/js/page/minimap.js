@@ -14,7 +14,7 @@
  */
 import { GROUND_SEA, GROUND_SHORE } from "../world/map.js";
 import { MINIMAP_COLOURS } from "./minimapdata.js";
-import { groundUnder, screenOf } from "../world/camera.js";
+import { groundUnder, isoOf, isoUnder, screenOf } from "../world/camera.js";
 import { wrap } from "../world/wrap.js";
 
 /* Canvas pixels to a map pixel, so the town names are sharp. */
@@ -39,7 +39,7 @@ export function minimapSize(n) {
   return [4 * n, 2 * n - 1];
 }
 export function tileCentre(x, y, n) {
-  const [u, v] = screenOf(x, y);
+  const [u, v] = isoOf(x, y);
   return [u + 2 * n, v];
 }
 
@@ -51,7 +51,7 @@ export function tileCentre(x, y, n) {
  * of the map nearest the area's middle. A tile's middle is 16 screen
  * pixels below its north corner, at v = 16 (x + y). */
 export function cameraAt(px, py, area) {
-  const [x, y] = groundUnder(px - 2 * area.n, py + 1);
+  const [x, y] = isoUnder(px - 2 * area.n, py + 1);
   return screenOf((x + area.ox) * 16, (y + area.oy) * 16);
 }
 export function pixelAt(u, v, area) {
@@ -61,7 +61,7 @@ export function pixelAt(u, v, area) {
 /* Map pixel of world point (wx, wy), as pixelAt(). */
 function pointPixel(wx, wy, area) {
   const lx = near(wx / 16 - area.ox, area), ly = near(wy / 16 - area.oy, area);
-  const [u, v] = screenOf(lx, ly);
+  const [u, v] = isoOf(lx, ly);
   return [u + 2 * area.n, v - 1];
 }
 
@@ -79,8 +79,15 @@ export function minimapArea(world) {
 
 /* `area` moved, n the same, to have the camera (cu, cv) in its middle. */
 export function areaAround(cu, cv, area) {
-  const wx = (cv - cu / 2) / 2, wy = (cv + cu / 2) / 2, size = area.size;
+  const [wx, wy] = groundUnder(cu, cv), size = area.size;
   return { ox: wrap(Math.round(wx / 16 - area.n / 2), size), oy: wrap(Math.round(wy / 16 - area.n / 2), size), n: area.n, size };
+}
+
+/* How wide and high a view w by h map pixels is on the small map, which does
+ * not turn with it. */
+export function viewOn(w, h) {
+  const corners = [[w, h], [w, -h]].map((c) => isoOf(...groundUnder(...c)));
+  return [0, 1].map((k) => Math.max(...corners.map((c) => Math.abs(c[k]))));
 }
 
 /* The four colours tile (x, y) of `world` is drawn in, left to right, as
@@ -193,7 +200,7 @@ export function attachMinimap(win, button, view, open) {
       ctx.fillText(name, at[0] * s, at[1] * s + TOWN_PADDING * css);
     });
     /* DrawMapIndicators(): the screen's corners. */
-    const w = view.canvas.width / view.scale / 16, h = view.canvas.height / view.scale / 16;
+    const [w, h] = viewOn(view.canvas.width / view.scale / 16, view.canvas.height / view.scale / 16);
     const l = mid[0] - w / 2, r = mid[0] + w / 2, top = mid[1] - h / 2, bottom = mid[1] + h / 2;
     ctx.fillStyle = C.indicator;
     [[l, top, 1, 1], [r, top, -1, 1], [l, bottom, 1, -1], [r, bottom, -1, -1]].forEach((c) => {

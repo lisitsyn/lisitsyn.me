@@ -11,11 +11,11 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_STOPS, DIAG, GROUND_ROCKS, GROUND_SEA, GROUND_SHORE, SLOPE_E, SLOPE_FLAT, SLOPE_N, SLOPE_S, SLOPE_W, atlasSprite } from "./map.js";
+import { ATLAS_STOPS, DIAG, GROUND_ROCKS, GROUND_SEA, GROUND_SHORE, SLOPE_E, SLOPE_FLAT, SLOPE_N, SLOPE_S, SLOPE_W, tileSprite } from "./map.js";
 import { makeRandom } from "./random.js";
 import { ROAD_DIRS, ROAD_X, ROAD_Y } from "./towns.js";
 import { NO_TREE } from "./trees.js";
-import { screenOf } from "./camera.js";
+import { isoOf } from "./camera.js";
 
 export const portMethods = {};
 
@@ -46,7 +46,7 @@ export const DOCK_SLOPES = [SLOPE_S | SLOPE_W, SLOPE_N | SLOPE_W, SLOPE_N | SLOP
  * world units in from each corner of its tile, its deck PIER_DECK up. */
 const CRANE_TIP = [8, -1, 38];
 export const CRANE_TIPS = Object.fromEntries([1, -1].map((side, i) => {
-  const [x, y, z] = CRANE_TIP, [, , , , left, top] = DOCK_CELLS[4 + i], [u, v] = screenOf(x, y, z);
+  const [x, y, z] = CRANE_TIP, [, , , , left, top] = DOCK_CELLS[4 + i], [u, v] = isoOf(x, y, z);
   return [4 + i, [side * u + 1 - left, v - top]];
 }));
 export const PIER_DECK = 8, LAMP_INSET = 2;
@@ -379,5 +379,5 @@ portMethods.dockPart = function (x, y) {
 /* The dock's building or pier on tile (x, y), as parent sprites. */
 portMethods.dockSprites = function (x, y, z) {
   const k = this.dockPart(x, y);
-  return k < 0 ? [] : [atlasSprite(ATLAS_STOPS, DOCK_CELLS[k], x * 16, y * 16, z * 8)];
+  return k < 0 ? [] : [tileSprite(ATLAS_STOPS, DOCK_CELLS[k], x, y, z * 8)];
 };

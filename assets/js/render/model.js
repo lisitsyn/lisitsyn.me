@@ -43,7 +43,8 @@ export function modelRadius(set, type) {
 /* Draw model `type` of `set` (TRAINS or AIRCRAFT) into `out`, an ImageData
  * or the like, `zoom` pixels to a sprite pixel, transparent around it. Its
  * front points right on screen when `turn` is 0 and away from the viewer
- * at a quarter turn, in radians; `tilt` is how high the viewer looks from,
+ * at a quarter turn, in radians (with `out.near`, how near each pixel of it is
+ * goes there); `tilt` is how high the viewer looks from,
  * 0 being level with it, and less, from below. The point it turns about
  * is at pixel (cx, cy). Where the set has `leaves`, the leaf shader
  * (leaves.js) draws the faces of the materials that has, by type. */
@@ -113,7 +114,7 @@ export const NOTHING = [];
  * `leafAt`, if given, says what leaf is at a point of the face (leafShader()),
  * and the face is seen from behind too, through the gaps in what is nearer. */
 export function painter(out, light, cx, cy, zoom, shows = null) {
-  const { width, height, data } = out, near = new Float32Array(width * height).fill(-Infinity), bright = Math.hypot(...light);
+  const { width, height, data } = out, near = (out.near || new Float32Array(width * height)).fill(-Infinity), bright = Math.hypot(...light);
   return (p, material, flat = null, normals = null, leafAt = null) => {
     if (wireframe) leafAt = null;
     if (leafAt && facing(p[0], p[1], p[2])[2] < 0) {

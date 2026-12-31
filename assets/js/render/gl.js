@@ -12,6 +12,7 @@
  */
 import { VERTEX_SHADER } from "./shaders/screen.js";
 import { showsP3 } from "../page/browser.js";
+import { camera } from "../world/camera.js";
 
 function compile(gl, type, source) {
   const shader = gl.createShader(type);
@@ -60,7 +61,8 @@ function uniformSetter(gl, at, type) {
 
 /* Program p, once linked, or null, with p.give(values, own): use it, and
  * set each of its uniforms that `own`, or else `values`, has by its name.
- * Names it does not use are ignored, and what neither has stays as it was. */
+ * Names it does not use are ignored, and what neither has stays as it was,
+ * but for how the map is turned (world/camera.js), which all are given. */
 function finishProgram(gl, p) {
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return null;
   const uniforms = Array.from({ length: gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) }, (_, i) => {
@@ -70,7 +72,7 @@ function finishProgram(gl, p) {
   p.give = (values, own = {}) => {
     gl.useProgram(p);
     uniforms.forEach(([name, set]) => {
-      const v = own[name] ?? values[name];
+      const v = own[name] ?? values[name] ?? camera.values[name];
       if (v !== undefined) set(v);
     });
     return p;

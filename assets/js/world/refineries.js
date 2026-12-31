@@ -20,7 +20,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { DIAG, GROUND_SEA, GROUND_SHORE, atlasSprite, tileHash } from "./map.js";
+import { DIAG, GROUND_SEA, GROUND_SHORE, tileHash, tileSprite } from "./map.js";
 import { DOCK_SLOPES } from "./ports.js";
 import { Survey, buildSite, byCost, makeLayout, nearestTown, siteEntrance } from "./sites.js";
 
@@ -40,6 +40,8 @@ const CELL_H = 112, COLOURS = 3, GROUND = 1420, OFFICE = 2095;
  * tank, the distillation column with its flare, the plant, its pipes, and
  * the office. */
 const BUILDINGS = [[2080, 1, 1], [2083, 3, 3], [2086, 4, 4], [2089, 2, 0], [2092, 0, 0], [OFFICE, 3, 1]];
+/* The office's tile less 18. */
+export const REFINERY_OFFICE_PART = BUILDINGS.findIndex(([id]) => id === OFFICE);
 /* The offices' cells in the atlas, in every colour, as [x, y, w, h]: they
  * have windows. */
 export const REFINERY_OFFICES = Array.from({ length: COLOURS }, (_, i) => {
@@ -174,20 +176,20 @@ refineryMethods.refineryDig = function (x0, y0, { width, height }, survey) {
 
 /* Sprite `id` of the refineries' rows in colour `colour`, for the sprite
  * lists (see factorySprite() in factories.js). */
-function refinerySprite(atlas, id, colour, wx, wy, z) {
+function refinerySprite(atlas, id, colour, x, y, z, dx, dy) {
   const [sx, ...rest] = REFINERY_SPRITES[id];
-  return atlasSprite(atlas, [sx, REFINERY_ROW + colour * CELL_H, ...rest], wx, wy, z * 8);
+  return tileSprite(atlas, [sx, REFINERY_ROW + colour * CELL_H, ...rest], x, y, z * 8, dx, dy);
 }
 
 /* A refinery tile's concrete. */
 export function refineryGroundSprite(atlas, x, y, z) {
-  return refinerySprite(atlas, GROUND, 0, x * 16, y * 16, z);
+  return refinerySprite(atlas, GROUND, 0, x, y, z);
 }
 
 /* The building on refinery tile (x, y), factoryTile `k`. */
 export function refineryBuildingSprite(atlas, k, x, y, z) {
   const b = BUILDINGS[refineryPart(k)];
-  return refinerySprite(atlas, b[0], Math.floor((k - REFINERY_TILE) / REFINERY_TILES), x * 16 + b[1], y * 16 + b[2], z);
+  return refinerySprite(atlas, b[0], Math.floor((k - REFINERY_TILE) / REFINERY_TILES), x, y, z, b[1], b[2]);
 }
 
 /* Which of the refinery's tiles 18 to 23 factoryTile `k` is, 0 to 5; -1

@@ -30,6 +30,7 @@ import { LIVE_SIZE, MESH_FIELDS, MESH_INSTANCE_FIELDS, MESH_NAMES, RAMPS, meshVe
 import { MESH_ATTRIBUTES, MESH_INSTANCE_ATTRIBUTES, MESH_SHADER, MESH_VERTEX_SHADER } from "./shaders/meshes.js";
 import { GROUND_TEXEL, cityGlow, groundTexels } from "./citylights.js";
 import { showsP3 } from "../page/browser.js";
+import { camera } from "../world/camera.js";
 
 export const gpuWaterMethods = {};
 
@@ -62,8 +63,9 @@ function gpuCloudKeys(gpu, mipmaps, shape, light) {
   });
   return {
     update (encoder, seconds) {
-      if (sunFor !== sunKey()) keys.forget();
-      sunFor = sunKey();
+      const sun = `${sunKey()} ${camera.turn}`;
+      if (sunFor !== sun) keys.forget();
+      sunFor = sun;
       const { now, next, blend } = keys.at((seconds % CLOUD_SETUP.LOOP_SECONDS) / CLOUD_SETUP.LOOP_SECONDS, encoder);
       return { now: slots[now], next: slots[next], blend };
     },
@@ -73,7 +75,7 @@ function gpuCloudKeys(gpu, mipmaps, shape, light) {
 /* The WebGPU renderer, resolving to null where it cannot be made. Like
  * makeWaterShader() in water.js, it draws from `sprites` (ending their
  * ground layer at groundEnd) out of `atlases`. */
-function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
+function makeGpuWater(device, world, period, sprites, groundEnd, atlases, unturned) {
   const p3 = showsP3();
   const ground = hdrCanvas(device, p3, true), sky = hdrCanvas(device, p3, false), planes = hdrCanvas(device, p3, false);
   if (!ground || !sky || !planes) return Promise.resolve(null);
@@ -158,7 +160,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
     device.queue.writeTexture({ texture: landTex.texture }, world.land, { bytesPerRow: n * LAND_STEPS * LAND_FIELDS }, [n * LAND_STEPS, n * LAND_STEPS]);
     const ways = WATER_SETUP.waysTexture(world), waysTex = gpuTexture(gpu, ways.width, ways.height, "rgba8unorm", "nearest", "clamp");
     device.queue.writeTexture({ texture: waysTex.texture }, ways.data, { bytesPerRow: ways.width * 4 }, [ways.width, ways.height]);
-    const stands = standsOf(world, sprites, groundEnd), standsTex = gpuTexture(gpu, stands.n, stands.n, "r8unorm", "linear", "repeat");
+    const stands = standsOf(world, unturned.sprites, unturned.groundEnd), standsTex = gpuTexture(gpu, stands.n, stands.n, "r8unorm", "linear", "repeat");
     device.queue.writeTexture({ texture: standsTex.texture }, stands.data, { bytesPerRow: stands.n }, [stands.n, stands.n]);
     /* The light on the ground (SHADE_SHADER in shaders/land.js), drawn when the sun moves. */
     const shadeMap = gpuTexture(gpu, period / SHADE_CELL, period / SHADE_CELL, "rgba8unorm", "linear", "repeat");
@@ -323,7 +325,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
         if (layer[1] <= layer[0]) return;
         const pass = i ? sprite.begin(encoder, [g.target, trees.target, order.target], null) : sprite.begin(encoder, [flat.target, trees.target, flatOrder.target], [BLACK, CLEAR, CLEAR]);
         copies.forEach((o) => {
-          sprite.give({ uOrigin: low.at(o), uDepthBase: o[2] * n });
+          sprite.give({ uOrigin: low.at(o), uDepthBase: Math.round(o[2] * n * 16) });
           pass.setBindGroup(0, sprite.bind(textures));
           pass.setVertexBuffer(0, spriteBuffer, layer[0] * SPRITE_FIELDS * 4);
           pass.draw(6, layer[1] - layer[0]);
@@ -505,7 +507,7 @@ gpuWaterMethods.attachGpuWater = function () {
   if (!water) return;
   hdrDevice().then((device) => {
     if (!device) return null;
-    return makeGpuWater(device, view.world, view.period(), view.sprites, view.groundEnd, water.atlases);
+    return makeGpuWater(device, view.world, view.period(), view.sprites, view.groundEnd, water.atlases, view.unturned);
   }).then((gpuWater) => {
     if (!gpuWater || !view.water) return;
     gpuWater.canvas.id = "terrain-gpu";

@@ -16,6 +16,7 @@ import { makeTexture, program, programs, useDisplayP3 } from "./gl.js";
 import { mipLevels } from "./gpu.js";
 import { mark } from "./profile.js";
 import { sunKey, sunNow } from "../page/daylight.js";
+import { camera } from "../world/camera.js";
 import { twoSteps } from "./keyframes.js";
 import { CLOUDS_GLSL, CLOUD_LOOP_SECONDS, CLOUD_TEXELS, WIND_MODES } from "./shaders/clouds.js";
 
@@ -111,8 +112,9 @@ export function cloudKeys(gl, unit) {
   const keys = twoSteps(CLOUD_KEYS, make);
   return {
     update (seconds) {
-      if (sunFor !== sunKey()) keys.forget();
-      sunFor = sunKey();
+      const sun = `${sunKey()} ${camera.turn}`;
+      if (sunFor !== sun) keys.forget();
+      sunFor = sun;
       const { now, next, blend } = keys.at((seconds % CLOUD_LOOP_SECONDS) / CLOUD_LOOP_SECONDS);
       const active = gl.getParameter(gl.ACTIVE_TEXTURE);
       [now, next].forEach((slot, i) => {

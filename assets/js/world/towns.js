@@ -9,12 +9,12 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_TOWN, GROUND_ROCKS, GROUND_SEA, GROUND_SHORE, MAP_LOG, SLOPE_E, SLOPE_FLAT, SLOPE_N, SLOPE_S, SLOPE_STEEP, SLOPE_W, atlasSprite, tileHash, tileHashPick } from "./map.js";
+import { ATLAS_TOWN, GROUND_ROCKS, GROUND_SEA, GROUND_SHORE, MAP_LOG, SLOPE_E, SLOPE_FLAT, SLOPE_N, SLOPE_S, SLOPE_STEEP, SLOPE_W, tileHash, tileHashPick, farPoint, tileSprite } from "./map.js";
 import { Heap } from "./heap.js";
 import { makeRandom } from "./random.js";
-import { screenOf } from "./camera.js";
 import { wrap } from "./wrap.js";
 import { clamp } from "./clamp.js";
+import { ON_GROUND } from "./tiles.js";
 
 export const townMethods = {};
 
@@ -194,8 +194,8 @@ townMethods.isQuay = function (x, y) {
  * order it is drawn in, the ground's (cropSprites() in fields.js). */
 townMethods.quaySprites = function (x, y, z) {
   if (!this.isQuay(x, y)) return [];
-  const s = this.town.sprites[this.houseTile(x, y)[0]], [u, v] = screenOf(x * 16, y * 16, (z + 1) * 8);
-  return [[ATLAS_TOWN, s[0], s[1], s[2], s[3], u + s[4], v + s[5], -1]];
+  const s = this.town.sprites[this.houseTile(x, y)[0]], [u, v] = farPoint(x, y, (z + 1) * 8);
+  return [[ATLAS_TOWN, s[0], s[1], s[2], s[3], u + s[4], v + s[5], ON_GROUND]];
 };
 
 /* Fewer dead ends: each road that ends, nearest first, is carried on to
@@ -821,8 +821,7 @@ townMethods.houseSprites = function (x, y, z) {
   if (this.isQuay(x, y)) z += 1;
   const tile = this.houseTile(x, y);
   if (tile[1] < 0) return [];
-  const s = this.town.sprites[tile[1]], wx = x * 16 + tile[2], wy = y * 16 + tile[3];
-  return [atlasSprite(ATLAS_TOWN, s, wx, wy, z * 8)];
+  return [tileSprite(ATLAS_TOWN, this.town.sprites[tile[1]], x, y, z * 8, tile[2], tile[3])];
 };
 
 /* The ways a truck can leave a road tile: road bits that lead to a road

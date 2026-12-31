@@ -12,13 +12,13 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_TERRAIN, CELL_H, CELL_W, GROUND_GRASS, GROUND_ROUGH, SLOPE_FLAT, SLOPE_STEEP, SLOPE_TO_SPRITE, SPRITE_H, SPRITE_Y, atlasSprite } from "./map.js";
+import { ATLAS_TERRAIN, CELL_H, CELL_W, GROUND_GRASS, GROUND_ROUGH, SLOPE_FLAT, SLOPE_STEEP, SLOPE_TO_SPRITE, SPRITE_H, SPRITE_Y, atlasSprite, farPoint } from "./map.js";
 import { tilePoint } from "./drape.js";
 import { NO_TREE } from "./trees.js";
 import { makeRandom } from "./random.js";
 import { copyOf } from "../render/pen.js";
-import { screenOf } from "./camera.js";
 import { clamp } from "./clamp.js";
+import { ON_GROUND } from "./tiles.js";
 
 export const fieldMethods = {};
 
@@ -172,13 +172,19 @@ fieldMethods.fieldGroundSprite = function (x, y, slope, u, v) {
 };
 
 /* The crop standing on a tile, over the foot of the fence behind it. Last,
- * the order it is drawn in, for tileSprites(): -1, the ground's, so it is lit
+ * the order it is drawn in, for tileSprites(): ON_GROUND, the ground's, so it is lit
  * and shaded as the ground is. */
 fieldMethods.cropSprites = function (x, y, slope, z) {
   const f = this.field[x + y * this.size], { stage, tall } = f ? CROPS[this.fields[f - 1].crop] : {};
   if (!tall) return [];
-  const col = SLOPE_TO_SPRITE[slope], [u, v] = screenOf(x * 16, y * 16, z * 8);
-  return [[ATLAS_TERRAIN, col * CELL_W, FIELD_TOP + stage * CELL_H, CELL_W, SPRITE_H[col] + RAISE, u - 31, v + SPRITE_Y[col] - RAISE, -1]];
+  const col = SLOPE_TO_SPRITE[slope], [u, v] = farPoint(x, y, z * 8);
+  return [[ATLAS_TERRAIN, col * CELL_W, FIELD_TOP + stage * CELL_H, CELL_W, SPRITE_H[col] + RAISE, u - 31, v + SPRITE_Y[col] - RAISE, ON_GROUND]];
+};
+
+/* How high the crop on a tile stands, in pixels. */
+fieldMethods.cropHeight = function (x, y) {
+  const f = this.field[x + y * this.size];
+  return f ? CROPS[this.fields[f - 1].crop].tall || 0 : 0;
 };
 
 /* The bales on a tile, one or two in most, clear of its edges and of each
@@ -207,7 +213,7 @@ fieldMethods.fenceSprites = function (x, y) {
     const { fence } = this.fields[(a && b ? Math.min(a, b) : a || b) - 1], foot = this.height[t + size + 1];
     const row = (t * 7 + side * 5 + (t >> 5)) % GATE_EVERY === 0 ? GATES[fence] : fence;
     const view = side + (top > foot ? FENCE_FALLS : top < foot ? FENCE_RISES : FENCE_LEVEL), variant = (x * 5 + y * 3 + side) % FENCE_VARIANTS, [w, h, cx, cy] = FENCE_CELL;
-    out.push(atlasSprite(ATLAS_TERRAIN, [(variant * FENCE_VIEWS + view) * w, FENCE_TOP + row * h, w, h, (side ? 16 : -16) - cx, 24 - cy], x * 16, y * 16, foot * 8));
+    out.push(atlasSprite(ATLAS_TERRAIN, [(variant * FENCE_VIEWS + view) * w, FENCE_TOP + row * h, w, h, -cx, -cy], x * 16 + (side ? 8 : 16), y * 16 + (side ? 16 : 8), foot * 8));
   });
   return out;
 };

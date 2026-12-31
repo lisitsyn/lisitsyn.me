@@ -23,8 +23,9 @@ import { FLAME_FOOT, FLAME_LENGTH, FLAME_MARK, PUFF_FIELDS } from "./shaders/smo
 import { speck } from "./texels.js";
 import { REFINERY_FLAME, REFINERY_FLARE_PART, REFINERY_PIPE, refineryPart } from "../world/refineries.js";
 import { newCanvas, penOf, putPicture } from "./pen.js";
-import { screenOf } from "../world/camera.js";
+import { screenOf, tileOrder } from "../world/camera.js";
 import { clamp } from "../world/clamp.js";
+import { spotOn } from "./stillcells.js";
 
 export const flareMethods = {};
 
@@ -119,7 +120,8 @@ export function flares(world) {
   for (let t = 0; world.factoryTile && t < size * size; t++) {
     if (refineryPart(world.factoryTile[t]) !== REFINERY_FLARE_PART) continue;
     const x = t % size, y = (t - x) / size, [e] = world.factorySprites(x, y, world.tileHeight(x, y));
-    out.push({ u: e[5] - BORDER, v: e[6], tx: x, ty: y, phase: (x * 11 + y * 5) % FRAMES });
+    const pipe = spotOn(e, REFINERY_PIPE);
+    out.push({ u: pipe.u - REFINERY_PIPE[0] - BORDER, v: pipe.v - REFINERY_PIPE[1], tx: x, ty: y, phase: (x * 11 + y * 5) % FRAMES });
   }
   return out;
 }
@@ -135,7 +137,7 @@ flareMethods.flareSprites = function () {
     const [px, py] = this.canvasPixel(f.u, f.v);
     if (px + w * s < 0 || py + h * s < 0 || px > this.canvas.width || py > this.canvas.height) return;
     const p = this.nearCamera(f.tx * 16 + 8, f.ty * 16 + 8), tx = Math.floor(p[0] / 16), ty = Math.floor(p[1] / 16);
-    out.push({ e: [this.flameSheet, (step + f.phase) % FRAMES * w, 0, w, h, px, py, w * s, h * s], lit: true, tx, ty, depth: (tx + ty) * 16 });
+    out.push({ e: [this.flameSheet, (step + f.phase) % FRAMES * w, 0, w, h, px, py, w * s, h * s], lit: true, tx, ty, depth: tileOrder(tx, ty) });
   });
   return out;
 };

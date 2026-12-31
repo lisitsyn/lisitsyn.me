@@ -10,6 +10,7 @@
  */
 import { ATLAS_TERRAIN, CELL_H, CELL_W, GROUND_ROCKS, ROW_ROCKS, atlasSprite } from "./map.js";
 import { makeRandom } from "./random.js";
+import { nearness } from "./camera.js";
 
 export const rockMethods = {};
 
@@ -41,13 +42,14 @@ rockMethods.rocksOn = function (x, y) {
     const rock = { x: place(), y: place(), kind: BIG + rnd.range(ROCK_KINDS - BIG), turn: rnd.range(ROCK_TURNS) };
     if (out.every((o) => Math.hypot(o.x - rock.x, o.y - rock.y) >= ROOM[o.kind] + ROOM[rock.kind])) out.push(rock);
   }
-  return out.map((rock) => ({ ...rock, x: x * 16 + rock.x, y: y * 16 + rock.y })).sort((a, b) => a.x + a.y - b.x - b.y);
+  return out.map((rock) => ({ ...rock, x: x * 16 + rock.x, y: y * 16 + rock.y })).sort((a, b) => nearness(a.x, a.y) - nearness(b.x, b.y));
 };
 
 /* Their sprites (atlasSprite() in map.js), whole pixels from the map origin. */
 rockMethods.rockSprites = function (x, y) {
   return this.rocksOn(x, y).map((rock) => {
     const [w, h, left, top] = ROCK_CELL, e = atlasSprite(ATLAS_TERRAIN, [(rock.kind * ROCK_TURNS + rock.turn) * w, ROW_ROCKS * CELL_H, w, h, left, top], rock.x, rock.y, this.pixelZ(rock.x, rock.y));
-    return [...e.slice(0, 5), Math.round(e[5]), Math.round(e[6])];
+    [e[5], e[6]] = [Math.round(e[5]), Math.round(e[6])];
+    return e;
   });
 };

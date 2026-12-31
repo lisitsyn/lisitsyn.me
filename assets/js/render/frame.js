@@ -18,6 +18,7 @@ import { cloudDrift, skySeconds } from "./clouds.js";
 import { grassWind } from "./grass.js";
 import { ORDER_BASE } from "./shaders/sprites.js";
 import { LOOP_SECONDS } from "./shaders/waves.js";
+import { camera } from "../world/camera.js";
 
 /* The ground's size and grid (see GROUND_GLSL) for a canvas w by h with
  * the map's origin at `origin`, at scale `scale`; its anchor, the sprite
@@ -76,7 +77,7 @@ export function frameOf({ width, height, origin, scale, seconds, sky, roll }) {
   const effects = effectsOn(), rooms = roomsLitNow();
   return {
     width, height, origin, scale, sky, roll, low, loop, cloudTime, seaSize, landSize, phase, rooms,
-    key: [width, height, scale, low.anchor[0], low.anchor[1], effects, sunKey()].join(),
+    key: [width, height, scale, low.anchor[0], low.anchor[1], effects, sunKey(), camera.turn].join(),
     values: {
       uSize: [width, height], uOrigin: origin, uScale: scale, uSeaScale: scale, uSeaSize: seaSize, uLowGrid: phase, uGroundGrid: low.grid, uGroundSize: [low.w, low.h],
       uEffects: effects, uLight: lightNow(), uSun: sunNow(), uRoomsLit: rooms,

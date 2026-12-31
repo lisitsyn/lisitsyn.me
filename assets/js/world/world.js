@@ -9,7 +9,8 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_TERRAIN, ATLAS_TOWN, CELL_H, CELL_W, DIAG, FLOOD_FROM, GROUND_ROCKS, GROUND_ROUGH, GROUND_SEA, GROUND_SHORE, MAP_HEIGHT_LIMIT, MAP_SIZE, MAX_HEIGHT_LEVEL, ROUGH_FLAT, ROW_GRASS, ROW_ROUGH, ROW_WATER, SLOPE_E, SLOPE_FLAT, SLOPE_N, SLOPE_S, SLOPE_STEEP, SLOPE_TO_SPRITE, SLOPE_W, SMOOTHNESS, SPRITE_H, SPRITE_Y, WORLD_SIZE, ISLAND_ORIGIN, scaleBySize, tileHash } from "./map.js";
+import { ATLAS_TERRAIN, ATLAS_TOWN, CELL_H, CELL_W, DIAG, FLOOD_FROM, GROUND_ROCKS, GROUND_ROUGH, GROUND_SEA, GROUND_SHORE, ISLAND_ORIGIN, MAP_HEIGHT_LIMIT, MAP_SIZE, MAX_HEIGHT_LEVEL, ROUGH_FLAT, ROW_GRASS, ROW_ROUGH, ROW_WATER, SLOPE_E, SLOPE_FLAT, SLOPE_N, SLOPE_S, SLOPE_STEEP, SLOPE_TO_SPRITE, SLOPE_W, SMOOTHNESS, SPRITE_H, SPRITE_Y, WORLD_SIZE, scaleBySize, tileHash, farPoint, tileSprite } from "./map.js";
+import { ON_GROUND } from "./tiles.js";
 import { airportMethods } from "./airport.js";
 import { factoryMethods } from "./factories.js";
 import { powerMethods } from "./power.js";
@@ -30,7 +31,6 @@ import { makeRandom } from "./random.js";
 import { H2I, I2H, adjustWaterLevel, coastLines, generateHeightMap, sineTransform, smoothCoasts, smoothSlopes } from "./tgp.js";
 import { ROAD_FLAT_OFFSET, ROAD_SLOPE_OFFSET, townMethods } from "./towns.js";
 import { treeMethods } from "./trees.js";
-import { screenOf } from "./camera.js";
 import { clamp } from "./clamp.js";
 
 /* How far around a tile startTile() looks for land, and how much of it
@@ -277,7 +277,7 @@ export class World {
    * railGroundSprite(), for the airport airportGroundSprite(), for
    * factories factoryGroundSprite() and for bay stops stopGroundSprite(). */
   groundSprite(x, y, slope, z) {
-    let t = x + y * this.size, [u, v] = screenOf(x * 16, y * 16, z * 8), s;
+    let t = x + y * this.size, [u, v] = farPoint(x, y, z * 8), s;
     const rail = this.railGroundSprite(x, y, slope, u, v);
     if (rail) return rail;
     const airport = this.airportGroundSprite(x, y, z);
@@ -293,8 +293,12 @@ export class World {
     }
     if (this.house[t] >= 0) {
       /* A quay's foundation (DrawFoundation()), its house's ground over it (quaySprites()). */
-      if (this.isQuay(x, y)) s = this.town.sprites[this.town.foundations[slope]];
-      else s = this.town.sprites[this.houseTile(x, y)[0]];
+      if (this.isQuay(x, y)) {
+        const e = tileSprite(ATLAS_TOWN, this.town.sprites[this.town.foundations[slope]], x, y, z * 8);
+        e.push(ON_GROUND);
+        return Object.defineProperty(e, "lies", { value: true });
+      }
+      s = this.town.sprites[this.houseTile(x, y)[0]];
       return [ATLAS_TOWN, s[0], s[1], s[2], s[3], u + s[4], v + s[5]];
     }
     const field = this.fieldGroundSprite(x, y, slope, u, v);

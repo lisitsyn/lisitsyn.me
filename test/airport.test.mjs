@@ -43,7 +43,7 @@ test("the whole airport stays in its window whichever way it is turned", () => {
 });
 
 test("a press finds the airport's buildings, but not its ground or fences", () => {
-  const view = Object.assign(Object.create(airportViewMethods), { scale: 2, airportCorner: () => [320, 160, 8], originAt: () => [700, 100] });
+  const view = Object.assign(Object.create(airportViewMethods), { scale: 2, airportCorner: () => [320, 160, 8], originAtScreen: () => [700, 100] });
   const at = (x, y, z) => [700 + ((160 + y - 320 - x) * 2) * 2, 100 + (320 + x + 160 + y - 8 - z) * 2];
   assert.ok(view.hitsAirportBuilding(...at(87, 55.8, 25)), "the tower's shaft");
   assert.ok(view.hitsAirportBuilding(...at(91.6, 55, 9)), "the tower's foot");

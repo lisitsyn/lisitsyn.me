@@ -21,7 +21,7 @@ import { vehicleLit } from "../page/daylight.js";
 import { VEHICLE_FIELDS } from "../render/shaders/vehicles.js";
 import { swellHeight } from "../render/swell.js";
 import { followWake, wakeInstances, wakeSpans } from "./wakes.js";
-import { screenOf } from "../world/camera.js";
+import { nearness, screenOf, seenTurn } from "../world/camera.js";
 import { wrap } from "../world/wrap.js";
 
 export const shipMethods = {};
@@ -850,7 +850,7 @@ function hail(view, dt, period) {
 /* Ship k sounds its horn: "TOOT" rises from it, where it can be read. */
 shipMethods.toot = function (k) {
   if (!isOn(SHOW_SHIPS) || !isOn(SHOW_CALLS)) return;
-  const turn = facingOf(k), off = seatOf(k.type, turn), top = placer(poseOf("ship", k.type, turn))(HORNS[k.type]);
+  const turn = seenTurn(facingOf(k)), off = seatOf(k.type, turn), top = placer(poseOf("ship", k.type, turn))(HORNS[k.type]);
   /* The horn, in screen pixels from the map origin at 1x. */
   const at = screenOf(k.x, k.y), u = at[0] + off[0] + top[0], v = at[1] + off[1] - top[1];
   if (this.textPointShows([u, v])) this.addTextAt([u, v - TEXT_HEIGHT], "TOOT", SIGN_TEXT, -1);
@@ -882,7 +882,7 @@ shipMethods.rideOf = function (k) {
 /* A ship as poseSprite() has it, or null off screen. */
 shipMethods.shipSprite = function (k) {
   if (k.dir < 0 || !mayShow(this, k.x, k.y, 0)) return null;
-  const turn = facingOf(k), ride = this.rideOf(k);
+  const turn = seenTurn(facingOf(k)), ride = this.rideOf(k);
   return poseSprite(this, k, poseOf("ship", k.type, turn, ride), seatOf(k.type, turn), k.x, k.y, ride.z);
 };
 
@@ -893,7 +893,7 @@ shipMethods.shipOn = function (px, py) {
   if (!isOn(SHOW_SHIPS)) return null;
   let front = null;
   this.ships.forEach((k) => {
-    if (front && front.x + front.y >= k.x + k.y) return;
+    if (front && nearness(front.x, front.y) >= nearness(k.x, k.y)) return;
     const e = this.shipSprite(k);
     if (e && onPose(e, px, py, SHIP_SLOP)) front = k;
   });
@@ -958,7 +958,7 @@ shipMethods.shipWakes = function () {
   wakes.forEach((spans, i) => {
     if (!spans.length) return;
     /* Where shipSprite() has the ship. */
-    const k = this.ships[i], at = this.originAt(k.x, k.y), off = seatOf(k.type, facingOf(k)), ox = at[0] / s + off[0], oy = at[1] / s + off[1];
+    const k = this.ships[i], at = this.originAt(k.x, k.y), off = seatOf(k.type, seenTurn(facingOf(k))), ox = at[0] / s + off[0], oy = at[1] / s + off[1];
     count = wakeInstances(spans, (p) => { const [u, v] = screenOf(p[0], p[1]); return [ox + u, oy + v]; }, w, h, wakeData, count);
   });
   return count ? { data: wakeData, count } : null;
@@ -972,7 +972,7 @@ shipMethods.shipReflectionSprites = function (w, h) {
   const out = [], s = this.scale;
   this.ships.forEach((k) => {
     if (k.dir < 0) return;
-    const turn = facingOf(k), pose = poseOf("ship", k.type, turn, { ...this.rideOf(k), part: REFLECTION }), off = seatOf(k.type, turn), at = this.originAt(k.x, k.y);
+    const turn = seenTurn(facingOf(k)), pose = poseOf("ship", k.type, turn, { ...this.rideOf(k), part: REFLECTION }), off = seatOf(k.type, turn), at = this.originAt(k.x, k.y);
     /* Where shipSprite() has the ship, to the sprite pixel. */
     const [u, v] = screenOf(k.x, k.y), x = Math.floor(at[0] / s + u + off[0]) + pose.box[0], y = Math.floor(at[1] / s + v + off[1]) + pose.box[1];
     if (x + pose.box[2] < 0 || x > w || y + pose.box[3] < 0 || y > h) return;

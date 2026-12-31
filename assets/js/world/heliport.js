@@ -11,7 +11,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_AIRPORT, SLOPE_FLAT, atlasSprite } from "./map.js";
+import { ATLAS_AIRPORT, SLOPE_FLAT, tileSprite } from "./map.js";
 import { screenOf } from "./camera.js";
 
 export const heliportMethods = {};
@@ -79,5 +79,5 @@ heliportMethods.isHeliport = function (t) {
 
 /* The tower on tile (x, y), its ground at height level z, as parent sprites. */
 heliportMethods.heliportSprites = function (x, y, z) {
-  return this.isHeliport(x + y * this.size) ? [atlasSprite(ATLAS_AIRPORT, HELIPORT_SPRITE, x * 16, y * 16, z * 8)] : [];
+  return this.isHeliport(x + y * this.size) ? [tileSprite(ATLAS_AIRPORT, HELIPORT_SPRITE, x, y, z * 8)] : [];
 };

@@ -20,10 +20,11 @@ import { mirroredDockPicture } from "./docks.js";
 import { QUAY_CELLS, mirroredQuayPicture, quayWaterline } from "./houses.js";
 import { WINDOW_FIRST } from "./shaders/citylights.js";
 import { REFLECT_GLASS, REFLECT_GLOW_ALPHA, REFLECT_IDS, REFLECT_TONES } from "./shaders/common.js";
-import { NIGHT_SHIFT_LIT } from "./shaders/sprites.js";
+import { NIGHT_SHIFT_LIT, TURNED } from "./shaders/sprites.js";
 import { reflectedWorksPicture, worksGlassRows } from "./works.js";
 import { copyOf, newCanvas, penOf } from "./pen.js";
 import { clamp } from "../world/clamp.js";
+import { worldWay } from "../world/camera.js";
 
 /* A building's reflection: each column of its sprite mirrored about its
  * lowest pixel, where it stands, squashed to REFLECT_STRETCH of its
@@ -160,6 +161,26 @@ export function quayReflections(atlas) {
   return modelReflections(atlas, QUAY_CELLS, mirroredQuayPicture, quayWaterline);
 }
 
+/* On a turned map, the reflections of all that stands by the water, by atlas,
+ * as buildingReflections(), by the "x y" of their unturned cells: each its
+ * picture there (turned.js), its columns mirrored. */
+function turnedReflections(view) {
+  const cells = {}, w = view.world;
+  const add = (e) => {
+    const seen = view.scenery.seen(e);
+    if (seen?.picture) (cells[e[0]] = cells[e[0]] || {})[`${e[1]} ${e[2]}`] = seen.e.slice(1, 5);
+  };
+  view.waterfrontHouses().forEach(({ x, y }) => {
+    const [slope, z] = w.slope(x, y);
+    if (w.isQuay(x, y)) add(w.groundSprite(x, y, slope, z));
+    w.houseSprites(x, y, z).forEach(add);
+  });
+  view.waterfrontDocks().forEach(([x, y]) => { w.dockSprites(x, y, w.slope(x, y)[1]).forEach(add); });
+  (w.rigs || []).forEach((r) => { rigTiles(r).forEach(([x, y]) => { w.rigSprites(x, y).forEach(add); }); });
+  return Object.fromEntries(Object.entries(cells).map(([i, sprites]) => (
+    [i, mirrorSprites(view.scenery.atlas(Number(i), view.atlases[i], true), sprites, (id, data, wide, h, d, nd, tall) => { mirrorColumns(data, marksOf(data, wide), wide, h, d, nd, tall); })])));
+}
+
 /* How tall a reflection cell is for a sprite h pixels tall. */
 function reflectedHeight(h) {
   return h + Math.ceil(h * REFLECT_STRETCH) + 1;
@@ -168,10 +189,10 @@ function reflectedHeight(h) {
 export const waterfrontMethods = {};
 
 /* Whether open sea is right in front of tile (x, y) of world w, where its
- * reflection falls, down the screen: on the tile at +x, +y or both. */
+ * reflection falls, down the screen: on one of the three tiles nearer the viewer. */
 export function facesWater(w, x, y) {
   return [[1, 0], [0, 1], [1, 1]].some((d) => {
-    const tx = x + d[0], ty = y + d[1];
+    const [dx, dy] = worldWay(...d).map(Math.round), tx = x + dx, ty = y + dy;
     return w.isInner(tx, ty) && w.ground[tx + ty * w.size] === GROUND_SEA;
   });
 }
@@ -215,15 +236,21 @@ waterfrontMethods.waterfrontReflectionSprites = function (w, h) {
   if (!this.quayMirror) this.quayMirror = quayReflections(this.atlases[ATLAS_TOWN]);
   if (!this.dockMirror) this.dockMirror = dockReflections(this.atlases[ATLAS_STOPS]);
   if (!this.rigMirror) this.rigMirror = rigReflections(this.atlases[ATLAS_FACTORY]);
+  if (this.scenery && !this.turnedMirrors) this.turnedMirrors = turnedReflections(this);
   const night = isOn(MODE_NIGHT), out = [];
   /* Sprite e (sprite `sprite` of `mirror`), standing `base` above the water, mirrored. */
   function mirrored(e, sprite, base, mirror = this.buildingMirror) {
+    if (this.scenery && e) {
+      mirror = this.turnedMirrors[e[0]];
+      sprite = `${e[1]} ${e[2]}`;
+      e = this.scenery.seen(e)?.e;
+    }
     const c = mirror.cells[sprite], sheet = night ? mirror.night : mirror.sheet;
     if (!c || !e) return;
     const o = this.originAtScreen(e[5], e[6]);
     const x = Math.floor(o[0] / s + e[5]), y = Math.floor(o[1] / s + e[6] + 2 * base);
     if (x + c[2] < 0 || x > w || y + c[3] < 0 || y > h) return;
-    out.push([sheet, c[0], c[1], c[2], c[3], x, y, mirror === this.rigMirror ? NIGHT_SHIFT_LIT : 0, e[5], e[6]]);
+    out.push([sheet, c[0], c[1], c[2], c[3], x, y, mirror === this.rigMirror || e[0] % TURNED === ATLAS_FACTORY ? NIGHT_SHIFT_LIT : 0, e[5], e[6]]);
   }
   this.waterfrontHouses().forEach((p) => {
     const sz = world.slope(p.x, p.y);

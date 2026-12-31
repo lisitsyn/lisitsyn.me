@@ -13,7 +13,7 @@ import { PART_SHIFT } from "../world/airport.js";
 import { ATLAS_TOWN } from "../world/map.js";
 import { drawModel } from "./model.js";
 import { copyOf, newCanvas, penOf, putPicture } from "./pen.js";
-import { MAP_TILT, groundUnder } from "../world/camera.js";
+import { MAP_TILT, groundUnder, nearness, worldWay } from "../world/camera.js";
 import { wrap } from "../world/wrap.js";
 
 /* A picture w by h of `faces`, a model of `set` (as drawModel() takes it),
@@ -85,9 +85,14 @@ const HOUSE_REACH = 9;
 export function houseCovers(view, px, py, x, y) {
   const w = view.world;
   for (let j = -HOUSE_REACH; j <= HOUSE_REACH; j++) {
-    for (let i = Math.max(-HOUSE_REACH, 1 - j); i <= HOUSE_REACH; i++) {
-      if (!w.isInner(x + i, y + j)) continue;
+    for (let i = -HOUSE_REACH; i <= HOUSE_REACH; i++) {
+      if (nearness(i, j) < 0.5 || !w.isInner(x + i, y + j)) continue;
       for (const e of w.houseSprites(x + i, y + j, w.slope(x + i, y + j)[1])) {
+        const seen = view.scenery?.seen(e);
+        if (view.scenery) {
+          if (seen && shownAt(view, e, seen.picture, px, py)) return true;
+          continue;
+        }
         const [col, row] = pixelOn(view, e, px, py);
         if (col >= 0 && row >= 0 && col < e[3] && row < e[4] && drawnAt(view.atlases[ATLAS_TOWN], e[1] + col, e[2] + row)) return true;
       }
@@ -108,16 +113,23 @@ export function standingAt(view, px, py, reach, spritesOf, pictureOf) {
   const [x0, y0] = groundUnder(u, v).map((c) => Math.floor(c / 16));
   for (let depth = reach * 2; depth >= -1; depth--) {
     for (let i = Math.ceil(depth / 2) - 2; i <= Math.floor(depth / 2) + 2; i++) {
-      const x = wrap(x0 + i, n), y = wrap(y0 + depth - i, n);
+      const [dx, dy] = worldWay(i, depth - i).map(Math.round), x = wrap(x0 + dx, n), y = wrap(y0 + dy, n);
       if (!w.isInner(x, y)) continue;
-      const e = spritesOf(w, x, y, ...w.slope(x, y)).reverse().find((s) => {
-        const [col, row] = pixelOn(view, s, px, py);
-        return col >= 0 && row >= 0 && col < s[3] && row < s[4] && pictureOf(s).data[(row * s[3] + col) * 4 + 3];
-      });
+      const e = spritesOf(w, x, y, ...w.slope(x, y)).reverse().find((s) => shownAt(view, s, pictureOf(s), px, py));
       if (e) return houseCovers(view, px, py, x, y) ? null : e;
     }
   }
   return null;
+}
+
+/* Whether sprite e's picture, `picture`, or on a turned map the one it has
+ * there (turned.js), shows something at canvas pixel (px, py). */
+export function shownAt(view, e, picture, px, py) {
+  const seen = view.scenery?.seen(e);
+  if (seen === null) return false;
+  if (seen) e = seen.e;
+  const { data, width, height } = seen?.picture || picture, [col, row] = pixelOn(view, e, px, py);
+  return col >= 0 && row >= 0 && col < width && row < height && data[(row * width + col) * 4 + 3] > 0;
 }
 
 /* The pixel of sprite `e` (atlasSprite() in world/map.js) at canvas pixel (px, py). */

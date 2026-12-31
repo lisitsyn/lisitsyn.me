@@ -51,6 +51,7 @@ export function fenceFaces(type, view) {
 
 /* Which way a fence runs: the one on the tile's left towards the viewer, to
  * the right, and the one on its right away. */
+export const fenceTurn = (view) => turnOf(view);
 const turnOf = (view) => (view & 1 ? 1 : -1) * Math.PI / 4;
 
 /* The picture of a fence in its cell, FENCE_CELL, and of the bale, turned `view`

@@ -12,7 +12,7 @@
 import { HELIPORT_PAD, HELIPORT_SPRITE } from "../world/heliport.js";
 import { HOUSE_MODELS } from "./housemodels.js";
 import { houseFaces } from "./houses.js";
-import { houseCovers, movedFaces, pixelOn, stillPicture, withPictures } from "./still.js";
+import { houseCovers, movedFaces, shownAt, stillPicture, withPictures } from "./still.js";
 
 export const heliportViewMethods = {};
 
@@ -36,7 +36,7 @@ export const HELIPORT = {
 heliportViewMethods.heliportAt = function (px, py) {
   const w = this.world, h = w.heliport;
   if (!h) return null;
-  const [e] = w.heliportSprites(h.x, h.y, w.slope(h.x, h.y)[1]), [i, j] = pixelOn(this, e, px, py);
-  if (i < 0 || j < 0 || i >= e[3] || j >= e[4] || !heliportPicture().data[(j * e[3] + i) * 4 + 3]) return null;
+  const [e] = w.heliportSprites(h.x, h.y, w.slope(h.x, h.y)[1]);
+  if (!shownAt(this, e, heliportPicture(), px, py)) return null;
   return houseCovers(this, px, py, h.x, h.y) ? null : { kind: "heliport", type: 0 };
 };

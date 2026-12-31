@@ -42,7 +42,7 @@ import { sunKey } from "../page/daylight.js";
 import { nextTask } from "../page/tasks.js";
 import { standsOf } from "./stands.js";
 import { SHADE_CELL } from "./shaders/sun.js";
-import { GLOW, MARK, MARK_TEST, OVER_ALL, SHADOW, SHADOW_SOFT, STANDING } from "./shaders/common.js";
+import { GLOW, MARK, MARK_TEST, MOST_ORDER_LEAN, ORDER_LEANS, OVER_ALL, SHADOW, SHADOW_SOFT, STANDING } from "./shaders/common.js";
 import { CASCADES, FFT_SHADER, SPECTRUM_SHADER, WAVE_STEPS, initialSpectra } from "./shaders/waves.js";
 import { REFLECT_BLUR, REFLECT_WOBBLE, SEA_SHADER } from "./shaders/sea.js";
 import { GLOW_COLUMNS_SHADER, GLOW_ROWS_SHADER } from "./shaders/citylights.js";
@@ -53,7 +53,8 @@ import { PUFF_FIELDS, PUFF_SHADER, PUFF_VERTEX_SHADER } from "./shaders/smoke.js
 import { WAKE_SHADER, WAKE_VERTEX_SHADER } from "./shaders/wakes.js";
 import { pixelRatio } from "../page/browser.js";
 import { copyOf, penOf } from "./pen.js";
-import { groundUnder, screenOf } from "../world/camera.js";
+import { camera, groundUnder, nearness, screenOf, tileOrder } from "../world/camera.js";
+import { clamp } from "../world/clamp.js";
 
 export const waterMethods = {};
 
@@ -135,6 +136,18 @@ function uploadPack(gl, pack, anew, meshes) {
   meshes.draw(pack.top, pack.laid);
 }
 
+/* The order vehicle `v` is drawn in among what stands on the tiles: its
+ * tile's; or, on a turned map, how near its middle is, AHEAD more, as it is
+ * some way across, and in the fraction how much nearer each pixel to the right
+ * is, for a long one at a slant (orderAt() in shaders/common.js). */
+const AHEAD = 2;
+function orderOf(v) {
+  if (!camera.turn) return tileOrder(v.tx, v.ty) + ORDER_BASE;
+  if (!Number.isFinite(v.depth)) return OVER_ALL;
+  const turn = v.e.pose?.turn, lean = turn === undefined ? 0 : clamp(-Math.tan(turn) / 2, -MOST_ORDER_LEAN, MOST_ORDER_LEAN);
+  return Math.round(v.depth) + AHEAD + ORDER_BASE + (turn === undefined ? 0 : 0.5 + lean / ORDER_LEANS);
+}
+
 /* `vehicles` as instances for VEHICLE_SHADER into `data`: their places in
  * `pack` or the rail atlas, and on the land's layer, whose pixel i covers
  * canvas pixels from phase + (i - 1) * scale (see COMPOSITE_SHADER).
@@ -153,7 +166,7 @@ function vehicleInstances(pack, vehicles, rail, phase, scale, data) {
     const soft = v.shadow ? Math.round(e.cast.soft) : 0;
     const kind = v.glow || v.lit ? GLOW : v.shadow ? SHADOW + soft * SHADOW_SOFT : onRail ? 1 : v.standing || v.over ? STANDING : 0;
     data.set([e[1], sy, e[3], e[4], (e[5] - phase[0]) / scale + 1 - soft, (e[6] - phase[1]) / scale + 1 - soft, e[7] / scale + 2 * soft, e[8] / scale + 2 * soft,
-      kind, v.shadow ? OVER_ALL + e.cast.shade : v.glow || v.over ? OVER_ALL : v.tx + v.ty + ORDER_BASE], n * VEHICLE_FIELDS);
+      kind, v.shadow ? OVER_ALL + e.cast.shade : v.glow || v.over ? OVER_ALL : orderOf(v)], n * VEHICLE_FIELDS);
     n++;
   });
   return { count: n, split: split < 0 ? n : split, roll: split >= 0 };
@@ -236,7 +249,7 @@ function smoothInstances(pack, vehicles, rail, data) {
   vehicles.forEach((v, n) => {
     const e = v.e, onRail = e[0] === rail, sy = e[2] + (onRail ? 0 : rowOf(pack, e[0]));
     const kind = v.glow || v.lit ? GLOW : onRail ? 1 : v.standing || v.over ? STANDING : 0;
-    data.set([e[1], sy, e[3], e[4], e[5], e[6], e[7], e[8], kind, v.glow || v.over ? OVER_ALL : v.tx + v.ty + ORDER_BASE], n * VEHICLE_FIELDS);
+    data.set([e[1], sy, e[3], e[4], e[5], e[6], e[7], e[8], kind, v.glow || v.over ? OVER_ALL : orderOf(v)], n * VEHICLE_FIELDS);
   });
   return vehicles.length;
 }
@@ -286,11 +299,12 @@ const UNIT_ORDER = UNIT_LAND + 1, UNIT_VEHICLES = UNIT_ORDER + 1, UNIT_VEHICLE_L
  * without WebGL 2 on a GPU (drawsInSoftware()) or float render targets
  * (EXT_color_buffer_float). The
  * ground is drawn from `sprites` (tileSprites() in world/tiles.js), the
- * ground sprites ending at groundEnd, out of `atlases`. Its context can
+ * ground sprites ending at groundEnd, out of `atlases`; `unturned` is that
+ * list of the unturned map (standsOf()). Its context can
  * be lost at any time (the GPU is reset, or the browser reclaims it),
  * after which shader.lost is true. A promise of it, as it is made a task at
  * a time (nextTask()). */
-async function makeWaterShader(world, period, sprites, groundEnd, atlases) {
+async function makeWaterShader(world, period, sprites, groundEnd, atlases, unturned) {
   const canvas = document.createElement("canvas");
   const gl = canvas.getContext && canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: false });
   if (!gl || drawsInSoftware(gl) || !gl.getExtension("EXT_color_buffer_float")) return null;
@@ -340,7 +354,7 @@ async function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   /* And how high what stands on it is, too. */
   await nextTask();
   makeTexture(gl, UNIT_FFT, gl.LINEAR, gl.REPEAT);
-  const stands = gl.getParameter(gl.TEXTURE_BINDING_2D), standing = standsOf(world, sprites, groundEnd);
+  const stands = gl.getParameter(gl.TEXTURE_BINDING_2D), standing = standsOf(world, unturned.sprites, unturned.groundEnd);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, standing.n, standing.n, 0, gl.RED, gl.UNSIGNED_BYTE, standing.data);
   /* And the light on it (SHADE_SHADER), drawn when the sun moves. */
   makeTexture(gl, UNIT_FFT, gl.LINEAR, gl.REPEAT);
@@ -555,7 +569,7 @@ async function makeWaterShader(world, period, sprites, groundEnd, atlases) {
       gl.vertexAttribIPointer(3, 1, gl.INT, stride, bytes + 28);
       copies.forEach((o) => {
         const at = low.at(o);
-        sprite.give({ uOrigin: at, uDepthBase: o[2] * (world.size - 1) });
+        sprite.give({ uOrigin: at, uDepthBase: Math.round(o[2] * (world.size - 1) * 16) });
         gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, layer[1] - layer[0]);
       });
     });
@@ -891,8 +905,9 @@ waterMethods.attachWater = async function (atlas) {
   markVerges(atlases[ATLAS_RAIL], CROSSING_GROUND.concat(trackCells(this.world).map(([, cell]) => cell)));
   atlases[ATLAS_AIRPORT] = markAirportWindows(this.atlases[ATLAS_AIRPORT]);
   atlases[ATLAS_FACTORY] = markFactoryWindows(this.atlases[ATLAS_FACTORY]);
+  if (this.scenery) atlases.forEach((image, i) => { atlases[i] = this.scenery.atlas(i, image); });
   await nextTask();
-  const shader = await makeWaterShader(this.world, this.period(), this.sprites, this.groundEnd, atlases);
+  const shader = await makeWaterShader(this.world, this.period(), this.sprites, this.groundEnd, atlases, this.unturned);
   if (!shader) return;
   shader.canvas.id = "terrain-gl";
   shader.canvas.setAttribute("aria-hidden", "true");
@@ -975,11 +990,11 @@ waterMethods.drawWater = function (vehicles) {
   /* With ?profile=1, each part's JavaScript is timed (see profile.js). */
   let t0 = profileNow();
   /* The ground reaches beyond the canvas (see lowGround()), and so do the
-   * copies drawn into it: their origins, and how many maps along x + y
-   * they are, for the order of their tiles (see the sprite shader). */
+   * copies drawn into it: their origins, and how many maps nearer the
+   * viewer they are, for the order of their tiles (see the sprite shader). */
   const copies = this.copiesInView((2 * GROUND_MARGIN + 2) * this.scale).map((c) => {
     const o = this.copyOrigin(c[0], c[1]);
-    return [o[0], o[1], c[0] + c[1]];
+    return [o[0], o[1], nearness(...c)];
   });
   const sky = {
     trails: this.contrailUniforms ? this.contrailUniforms() : null, pushes: this.cloudPushes(),
@@ -1053,7 +1068,7 @@ waterMethods.pushClouds = function (clientX, clientY) {
   if (!water || !water.clouds || !isOn(FLAG_CLOUD_PUSH)) return;
   const dpr = pixelRatio(), o = this.origin(), now = water.ms / 1000;
   const u = (clientX * dpr - o[0]) / this.scale, v = (clientY * dpr - o[1]) / this.scale;
-  const x = (v + CLOUD_MIDDLE - u / 2) / 2, y = (v + CLOUD_MIDDLE + u / 2) / 2;
+  const [x, y] = groundUnder(u, v, CLOUD_MIDDLE);
   water.holding = [clientX, clientY];
   const pushes = water.pushes || (water.pushes = []);
   function near(p) { return Math.hypot(p.x - x, p.y - y) < 16; }

@@ -23,7 +23,7 @@ import { canvasOf, picturedPose } from "../render/posepictures.js";
 import { FLAG_CONTRAILS, MODE_NIGHT, NIGHT_VEIL, SHOW_AIRCRAFT, SHOW_CALLS, isOn } from "../page/settings.js";
 import { TEXT_HEIGHT, TEXT_RISE } from "../extras/money.js";
 import { penOf } from "../render/pen.js";
-import { groundUnder, screenOf } from "../world/camera.js";
+import { groundUnder, nearness, screenOf, seenDir, seenTurn } from "../world/camera.js";
 import { wrap } from "../world/wrap.js";
 import { clamp, smoothstep } from "../world/clamp.js";
 
@@ -1174,7 +1174,7 @@ aircraftMethods.aircraftSprite = function (a, x, y, z, fine, part) {
  * and where: { pose, off, x, y, z }, as poseSprite() takes them. By the
  * hangar it knows where its door is, for what of it shows (hangar.js). */
 export function placePlane(a, x, y, z, part) {
-  const w = a.sway, shadow = part === SHADOW, turn = (a.facing ?? turnOfPlane(a)) + (w ? w.turn : 0);
+  const w = a.sway, shadow = part === SHADOW, turn = seenTurn((a.facing ?? turnOfPlane(a)) + (w ? w.turn : 0));
   const pose = poseOf("aircraft", a.type, turn, shadow ? { part } : { pitch: (a.pitch ?? 0) + (w ? w.pitch : 0), roll: (a.bank ?? 0) + (w ? w.roll : 0) });
   if (a.off) {
     x += a.off[0];
@@ -1187,8 +1187,8 @@ export function placePlane(a, x, y, z, part) {
   }
   const off = seatOf(a.type, turn);
   if (!shadow && atHangar(a)) {
-    const u = x - a.hangar[0], v = y - a.hangar[1];
-    pose.door = doorFrom(pose, (v - u) * 2 + off[0], u + v + off[1]);
+    const [u, v] = screenOf(x - a.hangar[0], y - a.hangar[1]);
+    pose.door = doorFrom(pose, u + off[0], v + off[1]);
   }
   return { pose, off, x, y, z };
 }
@@ -1317,7 +1317,7 @@ aircraftMethods.coneUniforms = function () {
   this.aircraft.forEach((a) => {
     const strength = machCone(a, this.skyTime || 0);
     if (!strength || count >= MAX_CONES) return;
-    const v = AIRCRAFT_VIEWS[a.type][a.dir], o = this.originAt(a.x, a.y), ux = Math.cos(a.heading), uy = Math.sin(a.heading);
+    const v = AIRCRAFT_VIEWS[a.type][seenDir(a.dir)], o = this.originAt(a.x, a.y), ux = Math.cos(a.heading), uy = Math.sin(a.heading);
     const nose = screenOf(a.x + ux * NOSE_AHEAD, a.y + uy * NOSE_AHEAD, a.z), ahead = screenOf(ux, uy);
     /* The middle of its sprite, as aircraftSprite() places it, moved to the nose. */
     const px = o[0] + (nose[0] + v[2] + v[0] / 2) * s, py = o[1] + (nose[1] + v[3] + v[1] / 2) * s;
@@ -1346,10 +1346,10 @@ aircraftMethods.landingSprites = function () {
      * it, as bright as lamps (lit). In the air no headlights reach it
      * (standing). */
     const flying = a.z > a.ground;
-    out.push({ e, tx, ty, depth: p[0] + p[1], aircraft: !flying, standing: flying });
+    out.push({ e, tx, ty, depth: nearness(...p), aircraft: !flying, standing: flying });
     const cabin = this.cabinWindows(a, e);
-    if (cabin) out.push({ e: cabin, lit: true, windows: true, tx, ty, depth: p[0] + p[1] });
-    this.wingtipLights(a, e).forEach((l) => { out.push({ e: l, lit: true, tx, ty, depth: p[0] + p[1] }); });
+    if (cabin) out.push({ e: cabin, lit: true, windows: true, tx, ty, depth: nearness(...p) });
+    this.wingtipLights(a, e).forEach((l) => { out.push({ e: l, lit: true, tx, ty, depth: nearness(...p) }); });
   });
   return out.concat(this.dissolveSprites());
 };
@@ -1522,8 +1522,7 @@ aircraftMethods.hitsAirport = function (px, py) {
   const c = this.airportCorner();
   if (!c) return false;
   const s = this.scale, o = this.originAt(c[0], c[1]);
-  const u = (px - o[0]) / (2 * s), v = (py - o[1]) / s + c[2];
-  const x = (v - u) / 2 - c[0], y = (v + u) / 2 - c[1];
+  const [wx, wy] = groundUnder((px - o[0]) / s, (py - o[1]) / s, c[2]), x = wx - c[0], y = wy - c[1];
   return x >= 0 && y >= 0 && x < AIRPORT_EXTENT && y < AIRPORT_EXTENT;
 };
 

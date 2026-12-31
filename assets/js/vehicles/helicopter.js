@@ -15,7 +15,7 @@ import { HELICOPTER, SHADOW, endOf, facingOf, pixelOf, poseOf, poseSprite, seat,
 import { castBy, shadowOf } from "./shadows.js";
 import { clock } from "../page/browser.js";
 import { newCanvas, penOf } from "../render/pen.js";
-import { groundUnder, screenOf } from "../world/camera.js";
+import { groundUnder, screenOf, seenTurn } from "../world/camera.js";
 
 export const helicopterMethods = {};
 
@@ -211,7 +211,7 @@ helicopterMethods.updateHelicopter = function (dt) {
 /* Helicopter h at world (x, y, z), or its shadow (`part`), flat on the
  * ground, as poseSprite() has it; null off screen. */
 helicopterMethods.helicopterSprite = function (h, x, y, z, part) {
-  const turn = facingOf(h), spin = h.time * ROTOR_SPEED % (2 * Math.PI);
+  const turn = seenTurn(facingOf(h)), spin = h.time * ROTOR_SPEED % (2 * Math.PI);
   const pose = poseOf("aircraft", HELICOPTER, turn, part === SHADOW ? { spin, part } : { spin, pitch: h.pitch, roll: h.bank });
   return poseSprite(this, h, pose, seatOf(HELICOPTER, turn), x, y, z);
 };

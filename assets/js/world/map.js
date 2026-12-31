@@ -9,7 +9,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { screenOf } from "./camera.js";
+import { isoOf, screenOf } from "./camera.js";
 /* Map and generator settings: a 128x128 temperate island, generated as
  * OpenTTD would a map that size, with "Hilly" terrain, "Smooth"
  * smoothness and "Medium" sea level, which leaves a lake now and then;
@@ -101,7 +101,25 @@ export function directionOf(dx, dy) {
  * lists: its bounding box at world point (wx, wy), z up. */
 export function atlasSprite(atlas, cell, wx, wy, z) {
   const [u, v] = screenOf(wx, wy, z);
-  return [atlas, cell[0], cell[1], cell[2], cell[3], u + cell[4], v + cell[5]];
+  return placed([atlas, cell[0], cell[1], cell[2], cell[3], u + cell[4], v + cell[5]], wx, wy, z);
+}
+
+/* Sprite e, standing at world point (wx, wy, z), which it keeps, as e.stands, for
+ * drawing it from another side. */
+export function placed(e, wx, wy, z) { return Object.defineProperty(e, "stands", { value: [wx, wy, z] }); }
+
+/* The same for a picture of what stands on tile (x, y), z up, its bounding
+ * box (dx, dy) from the tile's corner that is furthest from the viewer in it. */
+export function tileSprite(atlas, cell, x, y, z, dx = 0, dy = 0) {
+  const [u, v] = farPoint(x, y, z), [du, dv] = isoOf(dx, dy);
+  return placed([atlas, cell[0], cell[1], cell[2], cell[3], u + du + cell[4], v + dv + cell[5]], x * 16 + dx, y * 16 + dy, z);
+}
+
+/* Where that corner is on the screen, as its picture has the tile, about its
+ * middle, however the map is turned; in whole pixels. */
+export function farPoint(x, y, z) {
+  const [u, v] = screenOf(x * 16 + 8, y * 16 + 8, z);
+  return [Math.round(u), Math.round(v - 16)];
 }
 
 /* The direction (N..NW) of a step by its signs, -1 to 1 each; -1 for none. */

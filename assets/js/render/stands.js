@@ -22,7 +22,7 @@ import { HOUSE_OF_SPRITE, houseFaces } from "./houses.js";
 import { stationPart } from "./stations.js";
 import { TREES, TREE_ROWS, typeOf } from "./treepictures.js";
 import { WORKS_CELLS, worksFaces } from "./works.js";
-import { COS_VIEW, groundOf, groundUnder } from "../world/camera.js";
+import { COS_VIEW, groundOf, isoUnder } from "../world/camera.js";
 import { wrap } from "../world/wrap.js";
 
 /* A texel is STANDS_CELL world units across, and a level of it one of
@@ -92,7 +92,7 @@ export function stampSteps() {
 }
 
 /* The heights over the ground of all that stands on `world`, whose sprites
- * are `sprites` (tileSprites()) from index `from`: { data, n }, n by n, a
+ * are `sprites` (tileSprites(), of the unturned map) from index `from`: { data, n }, n by n, a
  * byte each, from the map's north corner. */
 export function standsOf(world, sprites, from) {
   const n = (world.size - 1) * 16 / STANDS_CELL, data = new Uint8Array(n * n), cells = stampsByCell();
@@ -104,7 +104,7 @@ export function standsOf(world, sprites, from) {
     /* Where on the ground it stands: down the line of sight, as landPoint() in shaders/grass.js. */
     let x = 0, y = 0, z = 0;
     for (let k = 0; k < 6; k++) {
-      [x, y] = groundUnder(u, v, z);
+      [x, y] = isoUnder(u, v, z);
       z = world.pixelZ(x + 0.01, y + 0.01);
     }
     const x0 = Math.round(x / STANDS_CELL) + stamp.x, y0 = Math.round(y / STANDS_CELL) + stamp.y;

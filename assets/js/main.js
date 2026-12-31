@@ -66,7 +66,9 @@ import { withStationModels, withStopModels } from "./render/stations.js";
 import { treeCanvas } from "./render/trees.js";
 import { WORKS_CELLS, withWorksModels } from "./render/works.js";
 import { Viewport } from "./render/viewport.js";
+import { turnCamera } from "./world/camera.js";
 import { earlyWorld } from "./world/early.js";
+import { tileSprites } from "./world/tiles.js";
 import { terrainAtlas } from "./world/fields.js";
 import { goTo, pageQuery, pixelRatio, prefersReducedMotion, windowHeight } from "./page/browser.js";
 
@@ -327,6 +329,13 @@ async function start() {
     const trees = await treeCanvas(isOn(MODE_WIREFRAME) ? null : early.trees);
     const [, rail] = await eachInTurn([() => withFields(land, world, grass), () => withPosts(withSignalModels(withStationModels(railAtlas(grass, world))))]);
     await nextTask();
+    /* ?turn=54 turns the map that many degrees to the left under
+     * the viewer. It is made unturned, its sprites too, for what stands where (Viewport). */
+    const turned = drawsWithGpu() && !software && /[?&]turn=(-?\d+(?:\.\d+)?)(&|$)/.exec(pageQuery());
+    if (turned && turned[1] % 360) {
+      world.tiles = world.tiles || tileSprites(world);
+      turnCamera(turned[1] * Math.PI / 180);
+    }
     /* In ATLAS_* order. */
     const view = new Viewport(canvas, world, [land, trees, town, rail, airport, roll, works, stops], pause);
     view.onShown = loadTag;

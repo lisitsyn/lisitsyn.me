@@ -12,13 +12,14 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { FACTORY_LAYOUTS, factoryMethods } from "../world/factories.js";
-import { RIG_THIRDS } from "../world/oilrigs.js";
+import { RIG_THIRDS, rigTiles } from "../world/oilrigs.js";
 import { POWER_LAYOUTS, POWER_TILE } from "../world/power.js";
 import { REFINERY_LAYOUTS, REFINERY_TILE, REFINERY_TILES } from "../world/refineries.js";
 import { INDUSTRY_MODELS } from "./industrymodels.js";
-import { mirroredFrom, mirroredPicture, movedFaces, stillPicture } from "./still.js";
+import { mirroredFrom, mirroredPicture, movedFaces, shownAt, stillPicture } from "./still.js";
 import { penOf } from "./pen.js";
-import { onModel, screenOf } from "../world/camera.js";
+import { isoOf, onModel, tileOrder } from "../world/camera.js";
+import { ATLAS_FACTORY, tileSprite } from "../world/map.js";
 
 export const worksViewMethods = {};
 
@@ -138,8 +139,7 @@ WORKS.rig = {
 };
 
 /* The works in this.world, each as { kind, type, parts }: its parts as {
- * works, u, v, depth }, one of WORKS_CELLS, its picture's top left in screen
- * pixels from the map origin at 1x, and its tile's x + y. */
+ * works, e, depth }, one of WORKS_CELLS, its sprite and its tile's order. */
 function worksOf(world) {
   const cells = new Map(WORKS_CELLS.filter((c) => c.k >= 0).map((c) => [c.k, c])), out = [];
   const add = (kind, sites) => (sites || []).forEach((s) => {
@@ -147,8 +147,8 @@ function worksOf(world) {
     out.push({
       kind, type: s.layout + colour * layouts.length,
       parts: layouts[s.layout].flatMap(([dx, dy, mark]) => {
-        const works = cells.get(mark + step * colour), x = s.x + dx, y = s.y + dy, [u, v] = screenOf(x * 16, y * 16, world.tileHeight(x, y) * 8);
-        return works ? [{ works, u: u + works.cell[4], v: v + works.cell[5], depth: x + y }] : [];
+        const works = cells.get(mark + step * colour), x = s.x + dx, y = s.y + dy, e = tileSprite(ATLAS_FACTORY, works?.cell || [], x, y, world.tileHeight(x, y) * 8);
+        return works ? [{ works, e, depth: tileOrder(x, y) }] : [];
       }),
     });
   });
@@ -156,8 +156,11 @@ function worksOf(world) {
   add("power", world.powerStations);
   add("refinery", world.refineries);
   (world.rigs || []).forEach((r) => {
-    const thirds = WORKS_CELLS.filter((c) => c.part === "rig"), [u, v] = screenOf(r.x * 16, r.y * 16);
-    out.push({ kind: "rig", type: 0, parts: thirds.map((works, i) => ({ works, u: u + works.cell[4], v: v + works.cell[5], depth: r.x + r.y + 1 + i })) });
+    const thirds = WORKS_CELLS.filter((c) => c.part === "rig"), tiles = rigTiles(r);
+    out.push({ kind: "rig", type: 0, parts: thirds.map((works, i) => {
+      const [x, y] = tiles[i], [du, dv] = isoOf((x - r.x) * 16, (y - r.y) * 16), [sx, sy, w, h, left, top] = works.cell;
+      return { works, e: tileSprite(ATLAS_FACTORY, [sx, sy, w, h, left - du, top - dv], x, y, 0), depth: tileOrder(x, y) };
+    }) });
   });
   return out;
 }
@@ -168,11 +171,9 @@ worksViewMethods.worksAt = function (px, py) {
   if (!this.worksThere) this.worksThere = worksOf(this.world);
   let best = null;
   this.worksThere.forEach(({ kind, type, parts }) => {
-    parts.forEach(({ works, u, v, depth }) => {
-      const o = this.originAtScreen(u, v), [, , w, h] = works.cell;
-      const i = Math.floor((px - o[0]) / this.scale - u), j = Math.floor((py - o[1]) / this.scale - v);
-      if (i < 0 || j < 0 || i >= w || j >= h || (best && best.depth >= depth)) return;
-      if (pictureOf(works).data[(j * w + i) * 4 + 3]) best = { kind, type, depth };
+    parts.forEach(({ works, e, depth }) => {
+      if (best && best.depth >= depth) return;
+      if (shownAt(this, e, pictureOf(works), px, py)) best = { kind, type, depth };
     });
   });
   return best && { kind: best.kind, type: best.type };

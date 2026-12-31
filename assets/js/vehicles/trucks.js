@@ -24,6 +24,7 @@ import { gateAhead, isYard, parkOn, spurEnd, spurStation, startParking, startTur
 import { facingOf, mayShow, placer, poseOf, poseSprite, seat, steepness, turnOf, wayOf } from "./poses.js";
 import { spriteIn, spriteRect } from "./sprites.js";
 import { clamp } from "../world/clamp.js";
+import { nearness, seenTurn } from "../world/camera.js";
 
 export const truckMethods = {};
 
@@ -620,7 +621,7 @@ truckMethods.updateTrucks = function (dt) {
 truckMethods.truckSprite = function (k) {
   const w = this.world, [x, y] = bodyOf(k), z = w.pixelZ(x, y);
   if (!mayShow(this, x, y, z)) return null;
-  const turn = facingOf(k), way = wayOf(turn), axle = axleOf(k), ax = way[0] * axle, ay = way[1] * axle;
+  const facing = facingOf(k), turn = seenTurn(facing), way = wayOf(facing), axle = axleOf(k), ax = way[0] * axle, ay = way[1] * axle;
   const slope = steepness(w.pixelZ(x + ax, y + ay) - w.pixelZ(x - ax, y - ay), 2 * axle);
   const model = roadModel(k), pose = poseOf(model.kind, model.type, turn, { pitch: clamp(slope, -STEEPEST, STEEPEST) });
   return poseSprite(this, k, pose, seatOf(k.type, turn).map((v) => v * ROAD_SIZE), x, y, z, ROAD_SIZE);
@@ -642,7 +643,7 @@ truckMethods.roadSprites = function () {
 const RIDER_SLOP = 3;
 truckMethods.riderAt = function (px, py) {
   if (!isOn(SHOW_ROAD_VEHICLES)) return null;
-  return this.riders().sort((a, b) => b.x + b.y - a.x - a.y).find((r) => {
+  return this.riders().sort((a, b) => nearness(b.x, b.y) - nearness(a.x, a.y)).find((r) => {
     const e = this.riderSprite(r);
     return e && onPose(e, px, py, RIDER_SLOP);
   }) || null;
@@ -655,7 +656,7 @@ truckMethods.truckAt = function (px, py) {
   if (!isOn(SHOW_ROAD_VEHICLES)) return null;
   let front = null;
   this.trucks.forEach((k) => {
-    if (k.type === CYCLISTS || (front && front.x + front.y >= k.x + k.y)) return;
+    if (k.type === CYCLISTS || (front && nearness(front.x, front.y) >= nearness(k.x, k.y))) return;
     const e = this.truckSprite(k);
     if (e && onPose(e, px, py, TRUCK_SLOP)) front = k;
   });
@@ -720,10 +721,10 @@ truckMethods.tailLights = function () {
     lamps.forEach((lamp) => {
       const at = place(lamp), x = e[5] + (at[0] - left) * s * size, y = e[6] + (-at[1] - top) * s * size;
       const lit = lampSprite(Math.round(x - across * s / 2), Math.round(y - across * s / 2), s * across / LAMP_SIZE, colour);
-      out.push({ e: lit, lit: true, tail: true, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: p[0] + p[1] });
+      out.push({ e: lit, lit: true, tail: true, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: nearness(...p) });
     });
   };
-  const away = (k) => Math.sin(facingOf(k)) >= TAIL_SEEN;
+  const away = (k) => Math.sin(seenTurn(facingOf(k))) >= TAIL_SEEN;
   this.trucks.forEach((k, i) => {
     if (!vehicleLit(i) && !k.braking) return;
     if (k.type === CYCLISTS) ridersOf(k, motionOf(k)).filter(away).forEach((r) => { add(r, this.riderSprite(r), 1, [CYCLE_LAMP], CYCLE_LAMP_SIZE); });

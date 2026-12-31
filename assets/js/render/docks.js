@@ -13,13 +13,14 @@
 import { DIAG } from "../world/map.js";
 import { DOCK_CELLS, docksOf } from "../world/ports.js";
 import { DOCK_MODELS } from "./dockmodels.js";
-import { houseCovers, mirroredPicture, movedFaces, pixelOn, stillPicture, withPictures } from "./still.js";
+import { houseCovers, mirroredPicture, movedFaces, shownAt, stillPicture, withPictures } from "./still.js";
 import { onModel } from "../world/camera.js";
 
 export const dockViewMethods = {};
 
 /* The parts, in the order of DOCK_CELLS. */
 const PARTS = ["shore0", "shore1", "shore2", "shore3", "pierX", "pierY"];
+export const dockFaces = (k) => facesOf(PARTS[k]);
 const facesOf = (part) => DOCK_MODELS.models[DOCK_MODELS.types.indexOf(part)];
 
 /* The picture of part `k` (dockPart() in ports.js), drawn once. */
@@ -56,9 +57,7 @@ dockViewMethods.dockAt = function (px, py) {
   const hit = docksOf(w).find((p) => [[p.x, p.y], p.pier].some(([x, y]) => {
     const [e] = w.dockSprites(x, y, w.slope(x, y)[1]);
     if (!e) return false;
-    const [i, j] = pixelOn(this, e, px, py);
-    if (i < 0 || j < 0 || i >= e[3] || j >= e[4] || !dockPicture(w.dockPart(x, y)).data[(j * e[3] + i) * 4 + 3]) return false;
-    return !houseCovers(this, px, py, x, y);
+    return shownAt(this, e, dockPicture(w.dockPart(x, y)), px, py) && !houseCovers(this, px, py, x, y);
   }));
   return hit ? { kind: "dock", type: hit.d } : null;
 };

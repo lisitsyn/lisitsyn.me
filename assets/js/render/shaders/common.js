@@ -107,6 +107,19 @@ export const ROLL_MARK = 0.5, ROLL_VIVIDNESS = 1.3, ROLL_GLOW = 0.45;
  * SHADOW for each sprite pixel, and how dark they are, as much over OVER_ALL
  * (vehicleInstances() in water.js). */
 export const GLOW = 2, OVER_ALL = 65535, TEXT_MARK = 0.75, SHADOW = 3, SHADOW_MARK = 0.25, SHADOW_SOFT = 0.05;
+/* How much nearer the viewer a vehicle is for each sprite pixel to the right,
+ * MOST_ORDER_LEAN at most, is the fraction of its order, over ORDER_LEANS and
+ * from a half; none for a whole one. */
+export const MOST_ORDER_LEAN = 1.5, ORDER_LEANS = 4;
+/* GLSL: the order of a vehicle, `order` in its instance, `across` sprite pixels
+ * right of its middle; and that what stands somewhere was drawn in, `o` being
+ * uOrder there. */
+export const ORDER_GLSL = `float orderAt(float order, float across) {
+  float lean = fract(order);
+  return floor(order) + (lean > 0.0 ? (lean - 0.5) * ${ORDER_LEANS}.0 * across : 0.0);
+}
+float orderIn(vec4 o) { return floor(o.r * 255.0 + 0.5) * 256.0 + floor(o.g * 255.0 + 0.5); }
+`;
 /* What stands tall or flies rather than runs on the ground (the cat,
  * and what goes over everything: the helicopter, low aircraft, signs)
  * is STANDING in its instances and alpha STANDING_MARK in the layer, so

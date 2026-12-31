@@ -12,7 +12,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_FACTORY, atlasSprite, tileHashPick } from "./map.js";
+import { ATLAS_FACTORY, tileHashPick, tileSprite } from "./map.js";
 import { Survey, buildSite, byCost, levelling, makeLayout, siteEntrance } from "./sites.js";
 import { POWER_TILE, powerBuildingSprite, powerGroundSprite } from "./power.js";
 import { REFINERY_TILE, refineryBuildingSprite, refineryGroundSprite } from "./refineries.js";
@@ -144,9 +144,9 @@ factoryMethods.isFactory = function (t) {
   return this.factoryTile !== undefined && this.factoryTile[t] >= 0;
 };
 
-function factorySprite(id, colour, wx, wy, z) {
+function factorySprite(id, colour, x, y, z) {
   const [sx, ...rest] = FACTORY_SPRITES[id];
-  return atlasSprite(ATLAS_FACTORY, [sx, colour * CELL_H, ...rest], wx, wy, z * 8);
+  return tileSprite(ATLAS_FACTORY, [sx, colour * CELL_H, ...rest], x, y, z * 8);
 }
 
 /* A factory tile's concrete, or a power station's bare ground (power.js), or
@@ -155,7 +155,7 @@ factoryMethods.factoryGroundSprite = function (x, y, z) {
   const k = this.factoryTile ? this.factoryTile[x + y * this.size] : -1;
   if (k >= REFINERY_TILE) return refineryGroundSprite(ATLAS_FACTORY, x, y, z);
   if (k >= POWER_TILE) return powerGroundSprite(ATLAS_FACTORY, x, y, z);
-  return k < 0 ? null : factorySprite(YARD, 0, x * 16, y * 16, z);
+  return k < 0 ? null : factorySprite(YARD, 0, x, y, z);
 };
 
 /* The building standing on a factory tile, or the store on tile 42; or
@@ -164,5 +164,5 @@ factoryMethods.factorySprites = function (x, y, z) {
   const k = this.factoryTile ? this.factoryTile[x + y * this.size] : -1;
   if (k >= REFINERY_TILE) return [refineryBuildingSprite(ATLAS_FACTORY, k, x, y, z)];
   if (k >= POWER_TILE) return [powerBuildingSprite(ATLAS_FACTORY, k - POWER_TILE, x, y, z)];
-  return k < 0 ? [] : [factorySprite(k % 4 === 3 ? STORE : BUILDING + k % 4, k >> 2, x * 16, y * 16, z)];
+  return k < 0 ? [] : [factorySprite(k % 4 === 3 ? STORE : BUILDING + k % 4, k >> 2, x, y, z)];
 };

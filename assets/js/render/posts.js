@@ -16,7 +16,7 @@ import { spriteIn } from "../vehicles/sprites.js";
 import { streetLamps, trackLamps } from "./citylights.js";
 import { STATION_MODELS } from "./stationmodels.js";
 import { houseCovers, stillPicture, withPictures } from "./still.js";
-import { screenOf } from "../world/camera.js";
+import { screenOf, seenTurn } from "../world/camera.js";
 
 export const postViewMethods = {};
 
@@ -46,9 +46,12 @@ export function postsOf(w) {
   return lamps.concat(crossings);
 }
 
+/* The kind a post is seen as: a crossing's along X is one along Y a quarter turn on. */
+function seenKind(kind) { return kind === LAMP_POST ? kind : CROSSING_POST + (kind - CROSSING_POST + Math.round(seenTurn(0) / (Math.PI / 2)) & 1); }
+
 /* A post's sprite, as signalSprite() in vehicles/trains.js. */
 postViewMethods.postSprite = function (post) {
-  const s = this.scale, o = this.originAt(post.x, post.y), [x, y, w, h, left, top] = POST_CELLS[post.kind], [u, v] = screenOf(post.x, post.y, post.z);
+  const s = this.scale, o = this.originAt(post.x, post.y), [x, y, w, h, left, top] = POST_CELLS[seenKind(post.kind)], [u, v] = screenOf(post.x, post.y, post.z);
   return spriteIn(this, this.atlases[ATLAS_RAIL], x, y, w, h, [o[0] + (Math.round(u) + left) * s, o[1] + (Math.round(v) + top) * s, w * s, h * s]);
 };
 

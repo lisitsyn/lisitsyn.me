@@ -18,7 +18,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { GROUND_SEA, atlasSprite, tileHash } from "./map.js";
+import { GROUND_SEA, tileHash, tileSprite } from "./map.js";
 import { Survey, buildSite, byCost, levelling, makeLayout, nearestTown, siteEntrance } from "./sites.js";
 import { clamp } from "./clamp.js";
 
@@ -118,20 +118,20 @@ powerMethods.buildPowerStation = function (site) {
 };
 
 /* Sprite `id` of the power station row, for the sprite lists (see
- * factorySprite() in factories.js), its bounding box at world point
- * (wx, wy) at height level z. */
-export function powerSprite(atlas, id, wx, wy, z) {
+ * factorySprite() in factories.js), its bounding box (dx, dy) from
+ * tile (x, y)'s corner, at height level z. */
+export function powerSprite(atlas, id, x, y, z, dx, dy) {
   const [sx, ...rest] = POWER_SPRITES[id];
-  return atlasSprite(atlas, [sx, POWER_ROW, ...rest], wx, wy, z * 8);
+  return tileSprite(atlas, [sx, POWER_ROW, ...rest], x, y, z * 8, dx, dy);
 }
 
 /* A power station tile's bare ground. */
 export function powerGroundSprite(atlas, x, y, z) {
-  return powerSprite(atlas, GROUND, x * 16, y * 16, z);
+  return powerSprite(atlas, GROUND, x, y, z);
 }
 
 /* The building on power station tile `tile` (0 to 3, tiles 7 to 10). */
 export function powerBuildingSprite(atlas, tile, x, y, z) {
   const b = POWER_BUILDINGS[tile];
-  return powerSprite(atlas, b[0], x * 16 + b[1], y * 16 + b[2], z);
+  return powerSprite(atlas, b[0], x, y, z, b[1], b[2]);
 }

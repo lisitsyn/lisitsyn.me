@@ -12,11 +12,11 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_ROLL } from "../world/map.js";
+import { ATLAS_ROLL, atlasSprite } from "../world/map.js";
 import { makeRandom } from "../world/random.js";
 import { prefersReducedMotion } from "../page/browser.js";
 import { newCanvas, penOf } from "../render/pen.js";
-import { screenOf } from "../world/camera.js";
+import { camera, nearness, screenOf, tileOrder } from "../world/camera.js";
 import { clamp, smoothstep } from "../world/clamp.js";
 
 export const ROLL_URL = "https://tapkee.lisitsyn.me";
@@ -115,11 +115,11 @@ function jet(v) {
 
 /* The points unrolled by `amount`, upright or reflected in the water,
  * far ones first, as { p, w }: the point and where it is. The camera
- * looks along (-1, -1, -2): nearer points have larger x + y + 2z. */
+ * looks along (-1, -1, -2): nearer points have larger nearness() + 2z. */
 function backToFront(reflected, amount) {
   return POINTS.map((p) => {
     const w = placed(p, amount), z = reflected ? -w[2] : w[2];
-    return { p, w, depth: w[0] + w[1] + 2 * z };
+    return { p, w, depth: nearness(w[0], w[1]) + 2 * z };
   }).sort((a, c) => a.depth - c.depth);
 }
 
@@ -228,8 +228,7 @@ rollWorldMethods.isRoll = function (x, y) {
 rollWorldMethods.rollSprites = function (x, y) {
   const r = this.roll;
   if (!r || x !== r.x || y !== r.y) return [];
-  const [u, v] = screenOf(r.x * 16, r.y * 16);
-  return [[ATLAS_ROLL, 0, 0, UPRIGHT[2], UPRIGHT[3], u + UPRIGHT[0], v + UPRIGHT[1]]];
+  return [atlasSprite(ATLAS_ROLL, [0, 0, UPRIGHT[2], UPRIGHT[3], UPRIGHT[0], UPRIGHT[1]], r.x * 16, r.y * 16, 0)];
 };
 
 /* --- In the view ----------------------------------------------------- */
@@ -244,7 +243,7 @@ rollViewMethods.rollOrigin = function () {
  * reflection is in view, as { base, upright, reflected, count, tile }:
  * its middle at the water in sprite pixels from the canvas's corner;
  * its balls upright and reflected (see ballInstances()), the same
- * arrays until it moves; how many; and x + y of the tile it is drawn
+ * arrays until it moves; how many; and the order of the tile it is drawn
  * with (see rollSprites()), at the copy of the map nearest the camera.
  * Or null. */
 rollViewMethods.rollBalls = function () {
@@ -254,13 +253,13 @@ rollViewMethods.rollBalls = function () {
   if (o[0] + (UPRIGHT[0] + UPRIGHT[2]) * s < 0 || o[0] + UPRIGHT[0] * s > W) return null;
   if (o[1] + (REFLECTED[1] + REFLECTED[3]) * s < 0 || o[1] + UPRIGHT[1] * s > H) return null;
   let amount = this.rollAmount || 0, balls = this.rollBallCache;
-  if (!balls || balls.amount !== amount) {
-    balls = this.rollBallCache = { amount, upright: ballInstances(false, amount), reflected: ballInstances(true, amount) };
+  if (!balls || balls.amount !== amount || balls.turn !== camera.turn) {
+    balls = this.rollBallCache = { amount, turn: camera.turn, upright: ballInstances(false, amount), reflected: ballInstances(true, amount) };
   }
   const p = this.nearCamera(r.x * 16, r.y * 16);
   return {
     base: [Math.floor(o[0] / s), Math.floor(o[1] / s)], upright: balls.upright, reflected: balls.reflected,
-    count: POINTS.length, tile: Math.floor(p[0] / 16) + Math.floor(p[1] / 16),
+    count: POINTS.length, tile: camera.turn ? Math.round(nearness(...p)) + 16 : tileOrder(Math.floor(p[0] / 16), Math.floor(p[1] / 16)),
   };
 };
 
@@ -270,7 +269,7 @@ rollViewMethods.rollEntry = function () {
   const r = this.world.roll;
   if (!r || !this.water) return null;
   const p = this.nearCamera(r.x * 16, r.y * 16);
-  return { roll: true, depth: p[0] + p[1] };
+  return { roll: true, depth: nearness(...p) };
 };
 
 /* Is canvas pixel (px, py) on or around the roll or its reflection? */

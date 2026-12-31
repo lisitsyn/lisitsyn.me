@@ -77,8 +77,8 @@ const WAKE_WHITE = 0.8, CHURN_WHITE = 0.55, CHURN_PALE = 0.5, CHURN_CALM = 0.7;
  * morning and the evening. */
 const GLITTER_SWING = 0.55;
 
-/* The sea shader. World x and y run down-right and down-left on screen, z up; the camera
- * looks along (-1, -1, -2), as screen y = x + y - z, about 55 degrees
+/* The sea shader. World x and y run down-left and down-right on the unturned
+ * screen, z up; the camera then looks along (-1, -1, -2), as screen y = x + y - z, about 55 degrees
  * down, as from an aircraft. Light is in linear units, tone-mapped and
  * turned into sRGB at the end.
  *
@@ -268,7 +268,7 @@ void main() {
     float off = tilesAt(level);
     if (off > SHELTER.x) for (int i = 0; i < 3; i++) {
       lift = swellAt(w, off);
-      w = level + lift.x * 0.5;
+      w = level + groundUnder(vec2(0.0), lift.x);
     }
   }
   vec2 uv = w / uPeriod;
@@ -299,7 +299,7 @@ void main() {
    * footprint (computed, as the early return above leaves the GPU's
    * own derivatives undefined), dying down in the shallows, where
    * waves feel the bottom and turn to run in to the shore instead. */
-  vec2 dx = vec2(-0.25, 0.25) * uSeaScale / (uScale * uPeriod), dy = vec2(0.5, 0.5) * uSeaScale / (uScale * uPeriod);
+  vec2 dx = groundUnder(vec2(1.0, 0.0), 0.0) * uSeaScale / (uScale * uPeriod), dy = groundUnder(vec2(0.0, 1.0), 0.0) * uSeaScale / (uScale * uPeriod);
   vec2 slope = vec2(0.0);
 /* Each cascade's waves at the last step and the next (see
  * WAVE_STEPS), blended by how far between them this frame is. */
@@ -357,7 +357,8 @@ ${cascadeSlopes()}
   float sunny = (cloudShadow(w) - CLOUD_SHADE) / (1.0 - CLOUD_SHADE);
   vec3 sun = skySun(GLITTER_SWING);
   vec3 light = SKY_LIGHT + SUN_LIGHT * MOON.z * sunny;
-  float cosView = max(dot(n, TO_VIEWER), 0.05);
+  vec3 viewer = toViewer();
+  float cosView = max(dot(n, viewer), 0.05);
   /* Up out of the water: the seabed, with light focused on it by the
    * ripples, seen through twice the depth of water, and deep water's
    * own colour. */
@@ -367,7 +368,7 @@ ${cascadeSlopes()}
   below = mix(below, light / PI * BUBBLES, CHURN_PALE * wake.z * (0.85 + 0.3 * r1.x));
   below *= max(1.0 + CREST_LIGHT * lift.x - FACE_LIGHT * dot(lift.yz, normalize(sun.xy)), 0.3) * (1.0 - fresnel(cosView));
   /* The sky reflected. */
-  vec3 r = reflect(-TO_VIEWER, n);
+  vec3 r = reflect(-viewer, n);
   vec3 sky = mix(SKY_HORIZON, SKY_ZENITH, sqrt(clamp(r.z, 0.0, 1.0)));
   /* Clouds overhead, reflected, in front of the sky. */
   vec4 cloud = cloudSeen(w, r, SUN_LIGHT, SKY_LIGHT);
@@ -375,7 +376,7 @@ ${cascadeSlopes()}
   /* The clouds' extra gloss (CLOUD_GLOSS) follows Fresnel's law too:
    * facets tilted away from the eye, seen at a lower angle, reflect
    * more, and those facing it less, as much as flat water on average. */
-  vec3 c = below + sky * fresnel(cosView) + cloud.rgb * CLOUD_GLOSS * fresnel(cosView) / fresnel(TO_VIEWER.z);
+  vec3 c = below + sky * fresnel(cosView) + cloud.rgb * CLOUD_GLOSS * fresnel(cosView) / fresnel(VIEWER_UP);
   /* Ships reflected, in front of the sky: their reflections (one pixel
    * per sprite pixel, alpha premultiplied, see reflectionLayer()) are
    * looked up where the waves tilt the view, so they waver and break,
@@ -402,11 +403,11 @@ ${cascadeSlopes()}
   /* The sun reflected by the facets too small to draw: Cox and Munk's
    * distribution of their slopes about the wave drawn, in the wind's
    * frame, gives how many face it just so. */
-  vec3 mirror = normalize(sun + TO_VIEWER);
+  vec3 mirror = normalize(sun + viewer);
   vec2 d = -mirror.xy / mirror.z - slope;
   vec2 dw = vec2(dot(d, WIND), dot(d, vec2(-WIND.y, WIND.x)));
   float facets = exp(-0.5 * (dw.x * dw.x / SIGMA_UP2 + dw.y * dw.y / SIGMA_CROSS2)) / (2.0 * PI * sqrt(SIGMA_UP2 * SIGMA_CROSS2));
-  c += SUN_LIGHT * sunny * (1.0 - calm) * fresnel(dot(mirror, TO_VIEWER)) * facets / (4.0 * TO_VIEWER.z * pow(mirror.z, 4.0));
+  c += SUN_LIGHT * sunny * (1.0 - calm) * fresnel(dot(mirror, viewer)) * facets / (4.0 * VIEWER_UP * pow(mirror.z, 4.0));
   /* Foam. Surf comes in lines that keep to the coast, sharp in front
    * and trailing foam behind;
    * out at sea a few crests break into whitecaps. */

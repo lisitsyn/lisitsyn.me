@@ -16,6 +16,7 @@ import { MODE_WIREFRAME, isOn } from "../page/settings.js";
 import { program } from "./gl.js";
 import { MODELS } from "../vehicles/poses.js";
 import { MESH_ATTRIBUTES, MESH_INSTANCE_ATTRIBUTES, MESH_SHADER, MESH_VERTEX_SHADER, RAMP_COLOURS, rampStart } from "./shaders/meshes.js";
+import { camera } from "../world/camera.js";
 
 /* The cells' texture, LIVE_SIZE across and down: room for every vehicle
  * there is at once. */
@@ -132,7 +133,7 @@ export function layOutPoses(held, sprites) {
     if (last && last[0] === pose.model) last[2]++;
     else held.draws.push([pose.model, i, 1]);
     held.data.set([cell[0] - pose.box[0], cell[1] - pose.box[1], pose.turn, pose.pitch, pose.roll, pose.spin, ...pose.form, pose.part,
-      ...model.light.map((v) => v / bright), model.reach[1][2], ...(pose.door || NO_DOOR), pose.door ? 1 : 0], i * MESH_INSTANCE_FIELDS);
+      ...model.light.map((v) => v / bright), model.reach[1][2], ...(pose.door || NO_DOOR), pose.door && !camera.turn ? 1 : 0], i * MESH_INSTANCE_FIELDS);
   });
   return held;
 }

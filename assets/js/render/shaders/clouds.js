@@ -60,15 +60,17 @@ const PERIOD = (WORLD_SIZE - 1) * 16;
  * screen; and light from the sun, dimmed by thin cloud, and from a grey sky. */
 const MOON = [-0.2307, -0.7305, 0.6428];
 export const LIGHT_GLSL = glslConsts({ MOON, SUN_LIGHT: [0.8, 0.77, 0.7], SKY_LIGHT: [0.5, 0.54, 0.58] });
-/* GLSL, after uSun (SUN_GLSL in sun.js) and MOON: the way to the sun that
+/* GLSL, after uSun (SUN_GLSL in sun.js), CAMERA_GLSL and MOON: the way to the sun that
  * lights the clouds and the sea. The map looks north, with the sun behind the
  * viewer, where it would light the clouds flat and none of its glitter on the
  * sea would come back. So it is taken to be as high, and as far to the right
  * or the left, times swing, but beyond the scene. As it sets the moon takes over. */
 export const SKY_SUN_GLSL = `vec3 skySun(float swing) {
-  float right = (uSun.y - uSun.x) * 0.7071068 * swing, away = sqrt(max(1.0 - right * right, 0.0));
+  vec2 seen = seenWay(uSun.xy);
+  float right = (seen.y - seen.x) * 0.7071068 * swing, away = sqrt(max(1.0 - right * right, 0.0));
   vec3 sun = normalize(vec3(vec2(-right - away, right - away) * 0.7071068, uSun.z * ${STEEP}));
-  return normalize(mix(MOON, sun, uSun.w));
+  sun = normalize(mix(MOON, sun, uSun.w));
+  return vec3(worldWay(sun.xy), sun.z);
 }`;
 /* How dark cloud shadow is, against sunlight: what the sky alone lights. */
 export const CLOUD_SHADE = 0.5;
@@ -252,6 +254,7 @@ uniform sampler2D uShape;
 uniform vec4 uSun;
 out vec4 fragColor;
 ${THICKNESS_GLSL}
+${CAMERA_GLSL}
 ${SKY_SUN_GLSL}
 void main() {
   vec2 uv = gl_FragCoord.xy / CLOUD_TEXELS;
@@ -552,17 +555,18 @@ void main() {
   px += cone.xy;
   vec4 white = vec4(graded(vec3(1.0)), 1.0) * cone.z;
   vec2 at = (px - uOrigin) / uScale;
-  float dz = THICK / MARCH_STEPS, ds = dz / TO_VIEWER.z;
+  float dz = THICK / MARCH_STEPS, ds = dz / VIEWER_UP;
   /* Start each pixel's march a random way into its first step, so the
    * steps do not show as bands. */
   float jitter = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
   float through = 1.0;
   vec3 light = vec3(0.0);
   vec3 sun = skySun(1.0);
-  float cosTheta = dot(-sun, TO_VIEWER);
+  vec3 viewer = toViewer();
+  float cosTheta = dot(-sun, viewer);
   /* Contrails first: they are higher than the clouds, so in front. Thin,
    * so the sun reaches all of them. */
-  float trail = trailDepth(vec3(groundUnder(at, 0.0), 0.0), TO_VIEWER);
+  float trail = trailDepth(vec3(groundUnder(at, 0.0), 0.0), viewer);
   vec3 trailLight = vec3(0.0);
   if (trail > 0.001) {
     float powder = 1.0 - exp(-2.0 * trail);

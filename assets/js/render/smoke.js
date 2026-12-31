@@ -24,6 +24,7 @@ import { flamePuff, flameTip } from "./flares.js";
 import { cloudWindAt, skySeconds } from "./clouds.js";
 import { PUFF_FIELDS } from "./shaders/smoke.js";
 import { screenOf } from "../world/camera.js";
+import { spotOn } from "./stillcells.js";
 
 /* The kinds of plume, in seconds and sprite pixels: a puff `every` so
  * often, living `life`; from radius `from` to `to`; rising `rise` in all,
@@ -56,7 +57,8 @@ export function smokingMouths(world) {
     if (k < 0) continue;
     const x = t % size, y = (t - x) / size, z = world.tileHeight(x, y);
     const add = (e, spot, kind, i) => {
-      out.push({ u: e[5] + spot[0] + 0.5, v: e[6] + spot[1] + 0.5, x: x * 16 + 8, y: y * 16 + 8, seed: t * 3 + i, kind });
+      const { u, v } = spotOn(e, [spot[0] + 0.5, spot[1] + 0.5]);
+      out.push({ u, v, x: x * 16 + 8, y: y * 16 + 8, seed: t * 3 + i, kind });
     };
     if (k >= REFINERY_TILE) {
       const mouth = REFINERY_MOUTHS[refineryPart(k)];

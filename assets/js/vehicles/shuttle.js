@@ -18,6 +18,7 @@ import { SHADOW } from "./poses.js";
 import { castBy, shadowOf } from "./shadows.js";
 import { CLIMB_SPEED, CRUISE_HEIGHT, FLY_SPEED, leanHelicopter } from "./helicopter.js";
 import { directionOf } from "../world/map.js";
+import { nearness } from "../world/camera.js";
 
 export const shuttleMethods = {};
 
@@ -135,7 +136,7 @@ shuttleMethods.shuttleSprites = function () {
   if (k.phase !== "wait" && shadow) out.shadows.push({ e: shadow, shadow: true });
   const low = k.phase !== "fly" && k.pads.some((p) => p[0] === k.x && p[1] === k.y && k.z - p[2] < PAD_LOW);
   const p = this.nearCamera(k.x, k.y), e = this.helicopterSprite(k, k.x, k.y, k.z);
-  if (e && low) out.among.push({ e, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: p[0] + p[1], standing: true });
+  if (e && low) out.among.push({ e, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: nearness(...p), standing: true });
   else if (e) out.over.push({ e, over: true });
   return out;
 };

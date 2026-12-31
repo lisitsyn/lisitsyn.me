@@ -13,6 +13,7 @@
 import { noteProblem } from "../page/problems.js";
 import { translate } from "./glsl.js";
 import { MIP_SHADER } from "./shaders/mipmaps.js";
+import { camera } from "../world/camera.js";
 
 /* Uniforms for every draw go into one ring buffer, UNIFORM_RING bytes,
  * each draw's at the next UNIFORM_ALIGN bytes. A frame uses a few tens of
@@ -128,7 +129,7 @@ function makeProgram(gpu, info, pipeline, bindLayout) {
    * yes or no. */
   p.give = function (values, own = {}) {
     uniforms.forEach(([name, view, at, n]) => {
-      const v = own[name] ?? values[name];
+      const v = own[name] ?? values[name] ?? camera.values[name];
       if (v === undefined) return;
       if (typeof v !== "object") view[at] = +v;
       else for (let k = 0; k < v.length && k < n; k++) view[at + k] = +v[k];

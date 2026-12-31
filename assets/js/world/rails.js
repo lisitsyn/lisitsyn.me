@@ -10,10 +10,10 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_RAIL, SLOPE_FLAT, atlasSprite } from "./map.js";
+import { ATLAS_RAIL, SLOPE_FLAT, tileSprite } from "./map.js";
 import { Heap } from "./heap.js";
 import { ROAD_DIRS } from "./towns.js";
-import { screenOf } from "./camera.js";
+import { screenOf, seenTurn } from "./camera.js";
 
 export const railMethods = {};
 
@@ -108,6 +108,10 @@ export const SIGNAL_CELLS = {"128":[128,192,10,28,-5,-24],"129":[192,192,10,28,-
 /* DrawSingleSignal(): SPR_SIGNALS_BASE - 16 + SignalType::PathOneWay * 16
  * + 64, then the SignalOffsets image * 2, + 1 when green. */
 export const SIGNAL_PATH_ONEWAY = 128;
+/* The way each SignalOffsets image looks, in eighths of a turn from the right
+ * of the screen; and the image of one that looks so on the map as it is seen. */
+export const SIGNAL_FACING = [5, 1, 3, 7, 0, 4, 6, 2];
+function seenLook(look) { return SIGNAL_FACING.indexOf((SIGNAL_FACING[look] + Math.round(seenTurn(0) / (Math.PI / 4))) & 7); }
 /* DrawSignals() with _signal_along_trackdir: for a signal on a piece for
  * trains leaving by an edge, its SignalOffsets image and its index into
  * SignalPositions, by piece and then exit edge (NW, SW, SE, NE). */
@@ -701,7 +705,7 @@ railMethods.signalSprite = function (signal, green) {
   const look = SIGNAL_OF_PIECE[signal.piece][signal.edge], pos = SIGNAL_POSITIONS[look[1]];
   const tx = signal.tile % this.size, ty = (signal.tile - tx) / this.size;
   const wx = tx * 16 + pos[0], wy = ty * 16 + pos[1], z = this.pixelZ(wx, wy);
-  const s = SIGNAL_CELLS[SIGNAL_PATH_ONEWAY + look[0] * 2 + (green ? 1 : 0)], [u, v] = screenOf(wx, wy, z);
+  const s = SIGNAL_CELLS[SIGNAL_PATH_ONEWAY + seenLook(look[0]) * 2 + (green ? 1 : 0)], [u, v] = screenOf(wx, wy, z);
   return [ATLAS_RAIL, s[0], s[1], s[2], s[3], u + s[4], v + s[5]];
 };
 
@@ -713,7 +717,7 @@ railMethods.railGroundSprite = function (x, y, slope, u, v) {
   return this.trackGroundSprite(x, y, slope, u, v);
 };
 
-const stationSprite = (x, y, z, id) => atlasSprite(ATLAS_RAIL, STATION_CELLS[id], x * 16, y * 16, z * 8);
+const stationSprite = (x, y, z, id) => tileSprite(ATLAS_RAIL, STATION_CELLS[id], x, y, z * 8);
 
 /* The platform and building behind the track of a station tile. */
 railMethods.stationRearSprites = function (x, y, z) {

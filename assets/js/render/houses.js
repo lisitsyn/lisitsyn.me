@@ -13,8 +13,8 @@
 import { TOWN_DATA } from "../world/towndata.js";
 import { HOUSE_MODELS } from "./housemodels.js";
 import { PARK_IDS, parkPicture } from "./parks.js";
-import { mirroredPicture, movedFaces, pixelOn, stillPicture, withPictures } from "./still.js";
-import { onModel } from "../world/camera.js";
+import { mirroredPicture, movedFaces, shownAt, stillPicture, withPictures } from "./still.js";
+import { onModel, tileOrder } from "../world/camera.js";
 
 export const houseViewMethods = {};
 
@@ -51,7 +51,7 @@ export function housePicture(id) {
  * or as the sea mirrors it, `squash` of its height, in its cell made `tall`. */
 const SLOPE_OF_QUAY = Object.fromEntries(Object.entries(TOWN_DATA.foundations).map(([slope, id]) => [id, slope]));
 export const QUAY_CELLS = Object.fromEntries(Object.keys(SLOPE_OF_QUAY).map((id) => [id, TOWN_DATA.sprites[id]]));
-const quayFaces = (id) => houseFaces(`quay ${SLOPE_OF_QUAY[id]}`);
+export const quayFaces = (id) => houseFaces(`quay ${SLOPE_OF_QUAY[id]}`);
 export const quayPicture = (id) => stillPicture(HOUSE_MODELS, quayFaces(id), ...QUAY_CELLS[id].slice(2));
 export function mirroredQuayPicture(id, tall, squash) {
   const [, , w, , left, top] = QUAY_CELLS[id];
@@ -93,9 +93,7 @@ houseViewMethods.houseAt = function (px, py) {
   const w = this.world;
   if (!w.houseParts) w.houseParts = partsOf(w);
   for (const { id, e } of w.houseParts) {
-    const [i, j] = pixelOn(this, e, px, py);
-    if (i < 0 || j < 0 || i >= e[3] || j >= e[4]) continue;
-    if (housePicture(id).data[(j * e[3] + i) * 4 + 3]) return PARK_IDS.includes(id) ? { kind: "park", type: PARK_IDS.indexOf(id) } : { kind: "house", type: HOUSE_IDS.indexOf(id) };
+    if (shownAt(this, e, housePicture(id), px, py)) return PARK_IDS.includes(id) ? { kind: "park", type: PARK_IDS.indexOf(id) } : { kind: "house", type: HOUSE_IDS.indexOf(id) };
   }
   return null;
 };
@@ -105,7 +103,7 @@ function partsOf(w) {
   const out = [];
   for (let t = 0; t < w.size * w.size; t++) {
     const x = t % w.size, y = (t - x) / w.size, id = w.house[t] < 0 ? -1 : w.houseTile(x, y)[1];
-    if (HOUSE_OF_SPRITE[id] || PARK_IDS.includes(id)) w.houseSprites(x, y, w.slope(x, y)[1]).forEach((e) => { out.push({ id, e, depth: x + y }); });
+    if (HOUSE_OF_SPRITE[id] || PARK_IDS.includes(id)) w.houseSprites(x, y, w.slope(x, y)[1]).forEach((e) => { out.push({ id, e, depth: tileOrder(x, y) }); });
   }
   return out.sort((a, b) => b.depth - a.depth);
 }

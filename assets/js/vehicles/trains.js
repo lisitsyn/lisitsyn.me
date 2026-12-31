@@ -19,6 +19,7 @@ import { lightSprite } from "./lights.js";
 import { WINDOWS, mayShow, partOf, poseOf, poseSprite, seat, steepness, turnOf } from "./poses.js";
 import { spriteIn } from "./sprites.js";
 import { clamp } from "../world/clamp.js";
+import { nearness, seenTurn } from "../world/camera.js";
 
 export const trainMethods = {};
 
@@ -310,7 +311,7 @@ trainMethods.trainLights = function () {
       const p = this.nearCamera(l[0][0], l[0][1]), z = w.pixelZ(p[0], p[1]) + l[1];
       const [px, py] = this.canvasPoint(p[0], p[1], z).map(Math.round);
       if (px < -4 * s || py < -4 * s || px > W + 4 * s || py > H + 4 * s) return;
-      out.push({ e: lightSprite([0, 0], px, py, s, l[2]), lit: true, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: p[0] + p[1] });
+      out.push({ e: lightSprite([0, 0], px, py, s, l[2]), lit: true, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: nearness(...p) });
     });
   });
   return out;
@@ -327,7 +328,7 @@ trainMethods.trainWindows = function () {
       const e = k.type === PASSENGER ? this.carSprite(k) : null;
       if (!e) return;
       const p = this.nearCamera(k.x, k.y);
-      out.push({ e: partOf(e, WINDOWS), lit: true, windows: true, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: p[0] + p[1] });
+      out.push({ e: partOf(e, WINDOWS), lit: true, windows: true, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: nearness(...p) });
     });
   });
   return out;
@@ -376,7 +377,7 @@ trainMethods.carAt = function (px, py) {
 trainMethods.carSprite = function (k) {
   const w = this.world, z = w.pixelZ(k.x, k.y);
   if (!mayShow(this, k.x, k.y, z)) return null;
-  const turn = turnOf(k.way), bx = k.way[0] * BOGIE, by = k.way[1] * BOGIE;
+  const turn = seenTurn(turnOf(k.way)), bx = k.way[0] * BOGIE, by = k.way[1] * BOGIE;
   const pitch = steepness(w.pixelZ(k.x + bx, k.y + by) - w.pixelZ(k.x - bx, k.y - by), 2 * BOGIE);
   return poseSprite(this, k, poseOf("train", k.type, turn, { pitch }), seatOf(k.type, turn), k.x, k.y, z);
 };

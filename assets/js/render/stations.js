@@ -15,8 +15,8 @@
 import { PLATFORM_LENGTH, STATION_CELLS } from "../world/rails.js";
 import { BUS_THROUGH, STOP_CELLS } from "../world/stops.js";
 import { STATION_MODELS } from "./stationmodels.js";
-import { houseCovers, movedFaces, pixelOn, stillPicture, withPictures } from "./still.js";
-import { groundOf, onModel } from "../world/camera.js";
+import { houseCovers, movedFaces, shownAt, stillPicture, withPictures } from "./still.js";
+import { groundOf, onModel, tileOrder } from "../world/camera.js";
 
 export const stationViewMethods = {};
 
@@ -105,9 +105,9 @@ stationViewMethods.stationAt = function (px, py) {
   if (!w.stationParts) w.stationParts = partsOf(w);
   let best = null;
   w.stationParts.forEach(({ id, e, x, y, kind, type }) => {
-    const [i, j] = pixelOn(this, e, px, py), depth = x + y;
-    if (i < 0 || j < 0 || i >= e[3] || j >= e[4] || (best && best.depth > depth)) return;
-    if (stationPicture(id).data[(j * e[3] + i) * 4 + 3]) best = { kind, type, x, y, depth };
+    const depth = tileOrder(x, y);
+    if (best && best.depth > depth) return;
+    if (shownAt(this, e, stationPicture(id), px, py)) best = { kind, type, x, y, depth };
   });
   return best && !houseCovers(this, px, py, best.x, best.y) ? { kind: best.kind, type: best.type } : null;
 };

@@ -31,7 +31,7 @@ const FOOT_SHADE = 0.4, FOOT_REACH = 14, FOOT_LOW = 8, FOOT_TALL = 18;
  * (SHADE_GLSL): it is too soft to need more. */
 export const SHADE_CELL = 4;
 
-/* GLSL, after a uPeriod uniform and heightAt() (HEIGHT_GLSL in land.js):
+/* GLSL, after a uPeriod uniform, CAMERA_GLSL and heightAt() (HEIGHT_GLSL in land.js):
  * sunAndSky(p), what each channel of the colour at the point p of the
  * ground is multiplied by; and standingLight(at, order), the same for what
  * stands there, drawn in `order`, that sprite pixel `at` shows, at
@@ -64,17 +64,20 @@ float skyOn(vec3 p) {
 vec3 sunAndSky(vec3 p) {
   return mix(vec3(1.0), mix(SHADE, vec3(1.0), uSun.w > 0.0 ? sunOn(p) : 1.0), uSun.w) * skyOn(p);
 }
+/* The point that sprite pixel at shows, so near the viewer. */
+vec3 standingAt(vec2 at, float near) { return vec3(worldWay(vec2(near * 0.5 - at.x * 0.25, near * 0.5 + at.x * 0.25)), near - at.y); }
 /* Looked for along the line of sight over its tile, from the viewer's side. */
 vec3 standingPoint(vec2 at, float order) {
-  float nearest = 16.0 * (order - ${ORDER_BASE}.0 + 2.0);
+  float nearest = order - ${ORDER_BASE}.0 + 32.0;
+  /* On a turned map the order says how near it is. */
+  if (isTurned()) return standingAt(at, nearest - 32.0);
   vec3 p = vec3(0.0);
   for (int i = 0; i < 30; i++) {
     float sum = nearest - 1.5 * float(i);
-    p = vec3(sum * 0.5 - at.x * 0.25, sum * 0.5 + at.x * 0.25, sum - at.y);
+    p = standingAt(at, sum);
     if (topAt(p.xy) >= p.z) return p;
   }
-  float sum = nearest - 16.0;
-  return vec3(sum * 0.5 - at.x * 0.25, sum * 0.5 + at.x * 0.25, sum - at.y);
+  return standingAt(at, nearest - 16.0);
 }
 /* As sunAndSky(), of what stands there: a wall is lit from a little before it,
  * where it falls away to (a roof hardly does), so one turned from the sun is

@@ -40,9 +40,10 @@ import { POWER_BEACONS, POWER_TILE, powerBuildingSprite } from "../world/power.j
 import { REFINERY_BEACONS, REFINERY_LAMPS, REFINERY_OFFICES, REFINERY_TILE, refineryPart } from "../world/refineries.js";
 import { WINDOW_FIRST, WINDOW_IDS } from "./shaders/citylights.js";
 import { copyOf } from "./pen.js";
-import { screenOf } from "../world/camera.js";
+import { camera, nearness, screenOf, tileOrder } from "../world/camera.js";
 import { wrap } from "../world/wrap.js";
 import { smoothstep } from "../world/clamp.js";
+import { spotOn } from "./stillcells.js";
 
 /* OpenGFX palette entries 128-133: window glass. */
 export const WINDOW_COLOURS = [[36, 40, 68], [48, 52, 84], [64, 64, 100], [80, 80, 116], [100, 100, 136], [132, 132, 164]];
@@ -410,7 +411,7 @@ cityLightMethods.lampSprites = function () {
   function light(x, y, z, colours, flush) {
     const at = place(x, y, z);
     if (!at) return;
-    out.push({ e: lightSprite([0, 0], at[0], at[1], s, colours), lit: true, flush: !!flush, tx: Math.floor(x / 16), ty: Math.floor(y / 16), depth: x + y + ON_POST });
+    out.push({ e: lightSprite([0, 0], at[0], at[1], s, colours), lit: true, flush: !!flush, tx: Math.floor(x / 16), ty: Math.floor(y / 16), depth: nearness(x, y) + ON_POST });
   }
   const corner = this.airportCorner && this.airportCorner();
   if (corner) {
@@ -422,7 +423,7 @@ cityLightMethods.lampSprites = function () {
     const colour = crossingColour(l, closed, seconds);
     if (!colour) return;
     const p = this.nearCamera(l.x, l.y), at = place(p[0], p[1], l.z);
-    if (at) out.push({ e: lampSprite(at[0], at[1], s, colour), lit: true, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: p[0] + p[1] + ON_POST });
+    if (at) out.push({ e: lampSprite(at[0], at[1], s, colour), lit: true, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: nearness(...p) + ON_POST });
   });
   if (!night) return out;
   if (isOn(FLAG_LAMPS)) this.lamps.forEach((l) => {
@@ -439,17 +440,17 @@ cityLightMethods.lampSprites = function () {
     const [px, py] = this.canvasPixel(b.u, b.v);
     if (px < -4 * s || py < -4 * s || px > W + 4 * s || py > H + 4 * s) return;
     const p = this.nearCamera(b.tx * 16 + 8, b.ty * 16 + 8), tx = Math.floor(p[0] / 16), ty = Math.floor(p[1] / 16);
-    out.push({ e: lightSprite([0, 0], px, py, s, b.colours), lit: true, tx, ty, depth: b.steady ? (tx + ty) * 16 : Infinity });
+    out.push({ e: lightSprite([0, 0], px, py, s, b.colours), lit: true, tx, ty, depth: camera.turn ? nearness(...p) + b.near - nearness(b.tx * 16 + 8, b.ty * 16 + 8) : b.steady ? tileOrder(tx, ty) : Infinity });
   });
   return out;
 };
 
 /* Where the docks' cranes' beacons are (CRANE_TIPS in ports.js), as
  * powerBeacons() has the power stations'. */
-function craneBeacons(world) {
+export function craneBeacons(world) {
   return docksOf(world).map(({ pier: [x, y] }) => {
     const e = world.dockSprites(x, y, 0)[0], spot = CRANE_TIPS[world.dockPart(x, y)];
-    return { u: e[5] + spot[0], v: e[6] + spot[1], tx: x, ty: y, phase: ((x * 11 + y * 5) % 10) / 10 };
+    return { ...spotOn(e, spot), tx: x, ty: y, phase: ((x * 11 + y * 5) % 10) / 10 };
   });
 }
 
@@ -464,7 +465,7 @@ export function rigLights(world) {
     rigTiles(r).forEach(([x, y]) => { cells[world.rigSpriteId(x, y)] = { e: world.rigSprites(x, y)[0], tx: x, ty: y }; });
     function add([id, x, y], more) {
       const { e, tx, ty } = cells[id];
-      out.push({ u: e[5] + x, v: e[6] + y, tx, ty, ...more });
+      out.push({ ...spotOn(e, [x, y]), tx, ty, ...more });
     }
     add(RIG_BEACON, { phase });
     RIG_HELIDECK.forEach((spot) => { add(spot, { steady: true, colours: NAV_GREEN }); });
@@ -483,7 +484,7 @@ export function refineryLights(world) {
     if (k < REFINERY_TILE) continue;
     const x = t % size, y = (t - x) / size, [e] = world.factorySprites(x, y, world.tileHeight(x, y));
     function add(spots, more) {
-      (spots[part] || []).forEach((spot) => { out.push({ u: e[5] + spot[0], v: e[6] + spot[1], tx: x, ty: y, ...more }); });
+      (spots[part] || []).forEach((spot) => { out.push({ ...spotOn(e, spot), tx: x, ty: y, ...more }); });
     }
     add(REFINERY_BEACONS, { phase: ((x * 7 + y * 13) % 10) / 10 });
     add(REFINERY_LAMPS, { steady: true, colours: LAMP_COLOURS });
@@ -496,7 +497,7 @@ export function heliportLights(world) {
   const h = world.heliport;
   if (!h) return [];
   const [e] = world.heliportSprites(h.x, h.y, world.tileHeight(h.x, h.y));
-  return HELIPORT_LIGHTS.map(([x, y]) => ({ u: e[5] + x, v: e[6] + y, tx: h.x, ty: h.y, steady: true, colours: NAV_GREEN }));
+  return HELIPORT_LIGHTS.map(([x, y]) => ({ ...spotOn(e, [x, y]), tx: h.x, ty: h.y, steady: true, colours: NAV_GREEN }));
 }
 
 /* Whether light `k` of a flame shows now: out FLAME_OUT of the time, for
@@ -514,7 +515,7 @@ export function factoryBeacons(world) {
     const k = world.factoryTile[t];
     if (k < 0 || k >= POWER_TILE || k % 4) continue;
     const x = t % size, y = (t - x) / size, [e] = world.factorySprites(x, y, world.tileHeight(x, y)), phase = ((x * 3 + y * 7) % 10) / 10;
-    FACTORY_CHIMNEYS.forEach((spot) => { out.push({ u: e[5] + spot[0], v: e[6] + spot[1], tx: x, ty: y, phase }); });
+    FACTORY_CHIMNEYS.forEach((spot) => { out.push({ ...spotOn(e, spot), tx: x, ty: y, phase }); });
   }
   return out;
 }
@@ -522,13 +523,13 @@ export function factoryBeacons(world) {
 /* Where the power stations' beacons are (POWER_BEACONS in power.js), as
  * { u, v, tx, ty, phase }: screen pixels from the map origin at 1x, the
  * tile, and when each blinks. */
-function powerBeacons(world) {
+export function powerBeacons(world) {
   const out = [], size = world.size;
   for (let t = 0; world.factoryTile && t < size * size; t++) {
     const k = world.factoryTile[t] - POWER_TILE, spot = POWER_BEACONS[k];
     if (k < 0 || !spot) continue;
     const x = t % size, y = (t - x) / size, e = powerBuildingSprite(ATLAS_FACTORY, k, x, y, world.tileHeight(x, y));
-    out.push({ u: e[5] + spot[0], v: e[6] + spot[1], tx: x, ty: y, phase: ((x * 7 + y * 13) % 10) / 10 });
+    out.push({ ...spotOn(e, spot), tx: x, ty: y, phase: ((x * 7 + y * 13) % 10) / 10 });
   }
   return out;
 }

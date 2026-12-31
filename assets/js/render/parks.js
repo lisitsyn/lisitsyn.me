@@ -41,6 +41,7 @@ const set = {
   light: TREE_MODELS.light, materials: [...HOUSE_MODELS.materials, ...TREE_MODELS.materials], names: [...HOUSE_MODELS.names, ...TREE_MODELS.names],
 };
 const smooth = [HILL, ...TREE_MODELS.names.flatMap((name, k) => (name.startsWith("Leaf") ? [k + FIRST] : []))];
+export const parkModel = (id) => ({ set: { ...set, smooth }, faces: parkFaces(id), leaves: parkLeaves(id) });
 export const parkPicture = (id) => stillPicture({ ...set, smooth, leaves: [parkLeaves(id)] }, parkFaces(id), ...TOWN_DATA.sprites[id].slice(2));
 
 /* Each park on its lawn, about its middle, as drawModel() takes them. */

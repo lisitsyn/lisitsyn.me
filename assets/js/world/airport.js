@@ -12,8 +12,9 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { AIRPORT_MODELS } from "./airportmodels.js";
-import { ATLAS_AIRPORT, atlasSprite } from "./map.js";
+import { ATLAS_AIRPORT, tileSprite } from "./map.js";
 import { Survey, buildSite, byCost, levelling, makeLayout, nearestTown } from "./sites.js";
+import { ON_GROUND } from "./tiles.js";
 
 export const airportMethods = {};
 
@@ -227,7 +228,7 @@ airportMethods.isApproach = function (t) {
   return this.airportTile !== undefined && this.airportTile[t] === APPROACH_TILE;
 };
 
-function partSprite(p, x, y, z) { return atlasSprite(ATLAS_AIRPORT, PART_CELLS[p[2]], x * 16 + p[0], y * 16 + p[1], z * 8); }
+function partSprite(p, x, y, z) { return tileSprite(ATLAS_AIRPORT, PART_CELLS[p[2]], x, y, z * 8, p[0], p[1]); }
 
 function tileGfx(w, x, y) {
   const k = w.airportTile ? w.airportTile[x + y * w.size] : -1;
@@ -244,14 +245,18 @@ airportMethods.airportGround = function (x, y) {
 /* An airport tile's ground sprite, or null for grass (and off the airport). */
 airportMethods.airportGroundSprite = function (x, y, z) {
   const gfx = tileGfx(this, x, y);
-  return gfx && gfx.ground !== GRASS ? atlasSprite(ATLAS_AIRPORT, GROUND_SPRITES[gfx.ground], x * 16, y * 16, z * 8) : null;
+  return gfx && gfx.ground !== GRASS ? tileSprite(ATLAS_AIRPORT, GROUND_SPRITES[gfx.ground], x, y, z * 8) : null;
 };
 
 /* The fences drawn on an airport tile's ground. */
 airportMethods.airportFlatSprites = function (x, y, z) {
   const gfx = tileGfx(this, x, y);
   if (!gfx || !gfx.flat) return [];
-  return gfx.flat.map((p) => [...partSprite(p, x, y, z), -1]);
+  return gfx.flat.map((p) => {
+    const e = partSprite(p, x, y, z);
+    e.push(ON_GROUND);
+    return e;
+  });
 };
 
 /* The buildings, fences and masts (3D models' pictures) standing on an airport tile. */

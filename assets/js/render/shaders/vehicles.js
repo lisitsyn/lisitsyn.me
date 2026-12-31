@@ -11,7 +11,7 @@
 import { BALL_LIGHT, BALL_RADIUS } from "../../extras/swissroll.js";
 import { EFFECTS_GLSL, GRADE_GLSL, P3_GLSL } from "./screen.js";
 import { glsl, glslConsts, glslFloat } from "./source.js";
-import { GLOW, GROUND_GLSL, REFLECT_GLASS, REFLECT_GLOW_ALPHA, REFLECT_IDS, REFLECT_TONES, ROLL_MARK, SHADOW, SHADOW_MARK, SHADOW_SOFT, STANDING, STANDING_MARK, TEXT_MARK } from "./common.js";
+import { GLOW, GROUND_GLSL, REFLECT_GLASS, REFLECT_GLOW_ALPHA, REFLECT_IDS, REFLECT_TONES, ROLL_MARK, SHADOW, SHADOW_MARK, SHADOW_SOFT, STANDING, STANDING_MARK, TEXT_MARK, ORDER_GLSL } from "./common.js";
 import { WINDOW_LIGHT_GLSL, WINDOW_ROOM_GLSL } from "./citylights.js";
 
 /* The vehicles, signals and cat (see vehicleSprites() in viewport.js),
@@ -81,6 +81,7 @@ flat in vec2 vMeta;
 in vec2 vAt;
 out vec4 fragColor;
 ${GROUND_GLSL}
+${ORDER_GLSL}
 /* How much of the light the shadow whose sprite is in the middle of its
  * rectangle, 'soft' pixels in from its edges, takes here: the share of the
  * points round this one that are under it. */
@@ -107,7 +108,7 @@ void main() {
   vec4 c = abs(vMeta.x - 1.0) < 0.5 ? texelFetch(uRail, p, 0) : texelFetch(uVehicles, p, 0);
   if (c.a < 0.5) discard;
   vec4 o = texture(uOrder, groundUV(uLowGrid + (floor(gl_FragCoord.xy) - 0.5) * uSeaScale));
-  if (floor(o.r * 255.0 + 0.5) * 256.0 + floor(o.g * 255.0 + 0.5) > vMeta.y) discard;
+  if (orderIn(o) > orderAt(vMeta.y, vAt.x - vTo.z * 0.5)) discard;
   fragColor = vec4(c.rgb, abs(vMeta.x - GLOW) < 0.5 ? TEXT_MARK
     : abs(vMeta.x - STANDING) < 0.5 ? STANDING_MARK : 1.0);
 }`;
@@ -223,6 +224,7 @@ flat in vec2 vMiddle;
 flat in vec4 vTint;
 out vec4 fragColor;
 ${GROUND_GLSL}
+${ORDER_GLSL}
 void main() {
   vec2 d = (gl_FragCoord.xy - vMiddle) / BALL_RADIUS;
   float rr = dot(d, d);
@@ -234,6 +236,6 @@ void main() {
     return;
   }
   vec4 o = texture(uOrder, groundUV(uLowGrid + (floor(gl_FragCoord.xy) - 0.5) * uSeaScale));
-  if (floor(o.r * 255.0 + 0.5) * 256.0 + floor(o.g * 255.0 + 0.5) > uRollOrder) discard;
+  if (orderIn(o) > uRollOrder) discard;
   fragColor = vec4(c, ROLL_MARK);
 }`;

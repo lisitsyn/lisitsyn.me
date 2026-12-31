@@ -9,9 +9,9 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_TREES, GROUND_GRASS, GROUND_ROCKS, GROUND_ROUGH, GROUND_SEA, GROUND_SHORE, SLOPE_E, SLOPE_N, SLOPE_S, SLOPE_W } from "./map.js";
+import { ATLAS_TREES, GROUND_GRASS, GROUND_ROCKS, GROUND_ROUGH, GROUND_SEA, GROUND_SHORE, SLOPE_E, SLOPE_N, SLOPE_S, SLOPE_W, placed } from "./map.js";
 import { DEAD, TILE_TREES, growForest, stageOf } from "./forest.js";
-import { screenOf } from "./camera.js";
+import { nearness, screenOf } from "./camera.js";
 
 export const treeMethods = {};
 
@@ -80,8 +80,8 @@ treeMethods.treeSprites = function (x, y) {
   const t = x + y * this.size, count = this.treeCount[t];
   if (!count) return [];
   const list = Array.from(this.trees.subarray(t * TILE_TREES, t * TILE_TREES + count), (p) => ({ x: p & 15, y: p >> 4 & 15, kind: p >> 8 & 31, growth: p >> 13 }));
-  return list.sort((a, b) => a.x + a.y - b.x - b.y).map((e) => {
+  return list.sort((a, b) => nearness(a.x, a.y) - nearness(b.x, b.y)).map((e) => {
     const [w, h, left, top] = TREE_CELL, wx = x * 16 + e.x, wy = y * 16 + e.y, pz = Math.round(this.pixelZ(wx, wy)), turn = (x * 5 + y * 3 + e.x + e.y * 2) % TREE_TURNS, [u, v] = screenOf(wx, wy, pz);
-    return [ATLAS_TREES, (turn * TREE_STAGES + greenGrowth(e.kind, e.growth)) * w, e.kind * h, w, h, u + left, v + top];
+    return placed([ATLAS_TREES, (turn * TREE_STAGES + greenGrowth(e.kind, e.growth)) * w, e.kind * h, w, h, u + left, v + top], wx, wy, pz);
   });
 };

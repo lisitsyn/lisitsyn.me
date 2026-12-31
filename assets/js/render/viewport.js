@@ -46,11 +46,12 @@ import { waterMethods } from "./water.js";
 import { gpuWaterMethods } from "./watergpu.js";
 import { clock, isPageHidden, pixelRatio, windowHeight, windowWidth } from "../page/browser.js";
 import { penOf } from "./pen.js";
-import { groundUnder, screenOf } from "../world/camera.js";
+import { camera, groundUnder, nearness, screenOf } from "../world/camera.js";
 import { wrap } from "../world/wrap.js";
+import { turnedScenery } from "./turned.js";
 
 /* Sprite entries: atlas, sx, sy, w, h, left, top, and for a tree or
- * building the x + y of the tile it is drawn with, which decides what
+ * building the order of the tile it is drawn with (tileOrder()), which decides what
  * it hides (see vehicleSprites()), or -1 for the ground. */
 /* While anything is busy (see frameMs()) the map draws every TICK_MS,
  * 60 times a second, so vehicles move in small, even steps. */
@@ -135,8 +136,11 @@ export class Viewport {
     this.water = null;
     this.pause.onChange(() => { this.updateMode(); });
     document.addEventListener("visibilitychange", () => { this.updateMode(); });
-    /* sprites, groundEnd, bounds, parentStart and parentEnd (world/tiles.js). */
-    Object.assign(this, world.tiles || tileSprites(world));
+    /* sprites, groundEnd, bounds, parentStart and parentEnd (world/tiles.js),
+     * as the camera is turned; and as they are unturned. */
+    this.unturned = world.tiles || tileSprites(world);
+    this.scenery = camera.turn ? turnedScenery(atlases) : null;
+    Object.assign(this, this.scenery ? tileSprites(world, (e) => this.scenery.seen(e)) : this.unturned);
     this.findMerchants();
   }
 
@@ -318,7 +322,7 @@ export class Viewport {
         if (x + b[2] * s >= -p && x <= W && y + b[3] * s >= -p && y <= H) out.push([k, m]);
       }
     }
-    return out.sort((a, b) => a[0] + a[1] - b[0] - b[1]);
+    return out.sort((a, b) => nearness(...a) - nearness(...b));
   }
 
   /* How far, in canvas pixels, the ground drawn for map origin `from` has
@@ -390,7 +394,7 @@ export class Viewport {
    * arguments (see truckSprite() in trucks.js), and the tile it is on, at
    * its copy of the map nearest the camera. OpenTTD sorts vehicles in among
    * the parent sprites (ViewportSortParentSprites()): trees and buildings
-   * on tiles nearer the viewer, with a bigger x + y, cover them. Where the
+   * on tiles nearer the viewer cover them. Where the
    * GPU draws the ground it draws these too (see VEHICLE_SHADER in
    * water.js); else drawVehicles() does. Aircraft go among them below the
    * clouds (landingSprites() in aircraft.js). */
@@ -418,7 +422,7 @@ export class Viewport {
       if (!e) return;
       if (!still.includes(v[1])) moving = true;
       const p = this.nearCamera(v[0].x, v[0].y);
-      out.push({ e, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: p[0] + p[1], standing: v[1] === this.catSpriteAt });
+      out.push({ e, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: nearness(...p), standing: v[1] === this.catSpriteAt });
     });
     /* Aircraft landing at the airport (aircraft.js). */
     this.landingSprites().forEach((v) => {
@@ -429,7 +433,7 @@ export class Viewport {
     const shuttle = this.shuttleSprites();
     out.push(...shuttle.among);
     this.movingInView = moving || this.shuttleMoving(shuttle);
-    /* By how near the viewer each is, x + y in world units, not by tile:
+    /* By how near the viewer each is (nearness()), not by tile:
      * two wagons either side of a tile's edge would sort the wrong way
      * round, and swap as the train rolls. */
     return out.sort((a, b) => a.depth - b.depth);
