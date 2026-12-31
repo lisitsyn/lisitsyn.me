@@ -117,7 +117,7 @@ const STACK_LEVEL = 112, STACK_STEP = 28;    // world units above the runway
 /* At most STACK_MOST aircraft are in a stack or on their way to it, those on
  * the airway at least TRAIL_GAP world units behind one another; round it, one
  * within SPACING of the next ahead slows to SPACING_SPEED, and one goes
- * down, or up, only with none below, or above, within CLEAR_OF of it. One that
+ * down, or up, only to two levels from any below, or above, within CLEAR_OF of it. One that
  * goes around comes back to it at MISSED_LEVEL, under the others. */
 const STACK_MOST = 3, TRAIL_GAP = 300, SPACING = 130, SPACING_SPEED = 40, CLEAR_OF = 90, MISSED_LEVEL = 56;
 const FINAL = 180, INTERCEPT = Math.PI / 6, CLOSING = 80, SLOPE = 0.8;
@@ -183,19 +183,19 @@ const MAX_ARRIVALS = 6;
 const EXIT_SPEED = 12;
 const LANDING_PATH = [[30, 87, EXIT_SPEED, 15], [27, 84, EXIT_SPEED, "15a"], [27, 80, EXIT_SPEED, "15b"], [36, 71, 16, 17], [44, 63, 16, 7], [80, 27, 16, 6], [85, 22, 16, 1], [85, 3, 8, 0]];
 /* From the centre (7) to each terminal's stand and away again, as
- * _airport_fta_city goes: terminal 1 (2) and back by the centre;
- * terminal 2 (3) by the taxiway (6); then on along LANDING_PATH from
- * position `rejoin`. Each way turns a corner of its own ("2a", "3a")
+ * _airport_fta_city goes: terminal 1 (2) and straight back to beside the centre;
+ * terminal 2 (3) by the taxiway (6) and straight on to the hangar's way in; then on along LANDING_PATH from
+ * position `rejoin`. Each way in turns a corner of its own ("2a", "3a")
  * where OpenTTD's goes straight, so every stretch is on one of the eight
  * Directions. Terminal 3 (4), in the airport's north corner behind
  * terminal 2's taxiway, is left unused: too far out of the way. At its stand an aircraft stops, turns to face the terminal
  * (Direction SW or SE, as there), and stands for GATE_TIME seconds. One
  * aircraft to a terminal: it holds it until it rejoins, so no two
  * aircraft ever meet head on, on a way in and out of a terminal. */
-const TAXI_SPEED = 16, SW = 5, SE = 3;
+const TAXI_SPEED = 16, CORNER_SPEED = 9, SW = 5, SE = 3;
 const GATE_PATHS = [
-  { to: [[44, 59, "2a"]], stand: [26, 41, SW, 2], away: [[44, 59, "2a"], [44, 63, 7]], rejoin: 6 },
-  { to: [[80, 27, 6], [75, 22, "3a"]], stand: [56, 22, SE, 3], away: [[75, 22, "3a"], [80, 27, 6]], rejoin: 1 },
+  { to: [[44, 59, "2a"]], stand: [26, 41, SW, 2], away: [[46, 61, 7]], rejoin: 6 },
+  { to: [[80, 27, 6], [75, 22, "3a"]], stand: [56, 22, SE, 3], away: [[75, 22, "3a"]], rejoin: 1 },
 ];
 /* The hangar (0) takes any number of aircraft; every other position one
  * at a time: an aircraft goes on to the next only once no other is at it
@@ -217,10 +217,10 @@ const BRAKE_SHORT = 32;
 function blockOf(node) { return node in BLOCK ? BLOCK[node] : node; }
 const GATE_TIME = [8, 14];
 const HANGAR_TILE = [5, 0];
-const TURN_TIME = 0.4;
+const TURN_TIME = 0.5, ROLLED_STEPS = 2;
 /* At the runway's start a departure stands LINE_UP_TIME, turning round as
  * it is drawn (taxiing.js). */
-const STOP_TIME = 0.6, LINE_UP_TIME = 2.4, CREEP = 2;
+const STOP_TIME = 0.6, LINE_UP_TIME = 2.4, CREEP = 0.5;
 /* Departures: DEPART_SHARE of the aircraft that stand at terminal 1
  * (DEPART_GATE) take off again rather than go to the hangar; not from
  * terminal 2, whose way out to the centre is the hangar's way in, so they
@@ -505,14 +505,14 @@ export function runwayLeft(b, all) {
 /* How long an aircraft at (x, y), rolling at v facing Direction dir, takes
  * along `route` (flyLanding()) to where y is below `row`, off the runway:
  * each stretch's speed squared changing evenly to what its end asks
- * for, turning standing where it is more than a Direction step off, and
+ * for, turning standing where it is more than ROLLED_STEPS off, and
  * standing where it stops; plus wait(q) before going on to each point q. */
 function offRunway(x, y, v, dir, route, row, wait) {
   let t = 0;
   for (let i = 0; i < route.length && y >= row; i++) {
     const q = route[i], len = Math.hypot(q.x - x, q.y - y), d = len > 0 ? directionOf(q.x - x, q.y - y) : dir;
     t += wait(q);
-    if (dirSteps(dir, d) > 1) {
+    if (dirSteps(dir, d) > ROLLED_STEPS) {
       t += dirSteps(dir, d) * TURN_TIME;
       v = 0;
     }
@@ -620,9 +620,13 @@ function flyToStack(a, dt) {
 function flyStack(a, dt, all) {
   const { round, approach, name } = a.stack, others = all.filter((b) => b !== a && b.phase === "stack" && b.stack.name === name), below = others.filter((b) => b.place < a.place).length;
   a.level = STACK_LEVEL + STACK_STEP * below;
-  const way = Math.sign(a.level - (a.z - a.ground));
-  const inTheWay = (b) => b !== a && (b.phase === "stack" || b.phase === "approach") && (b.z - a.z) * way > 0 && Math.hypot(b.x - a.x, b.y - a.y) < CLEAR_OF;
-  if (all.some(inTheWay)) a.level = a.z - a.ground;
+  const now = a.z - a.ground, way = Math.sign(a.level - now);
+  for (const b of all) {
+    if (b === a || (b.phase !== "stack" && b.phase !== "approach") || (b.z - a.z) * way <= 0 || Math.hypot(b.x - a.x, b.y - a.y) >= CLEAR_OF) continue;
+    /* As far as two levels short of it, but not back. */
+    const upTo = b.z - a.ground - way * 2 * STACK_STEP;
+    a.level = way > 0 ? Math.max(now, Math.min(a.level, upTo)) : Math.min(now, Math.max(a.level, upTo));
+  }
   a.close = others.some((b) => wrap(b.round - a.round, round.length) < SPACING);
   a.round += a.v * dt;
   if (a.round >= round.length) {
@@ -724,7 +728,7 @@ export function landingRoute(g, gate, depart) {
   function taxi(p) { return at(p, TAXI_SPEED, p[2]); }
   const land = LANDING_PATH.map((p) => at(p, p[2], p[3]));
   function upTo(node) { return land.findIndex((q) => q.node === node); }
-  if (gate === null || gate === undefined) return holdShort(land);
+  if (gate === null || gate === undefined) return slowAtCorners(holdShort(land));
   const way = GATE_PATHS[gate], stand = at(way.stand, 0, way.stand[3]);
   stand.face = way.stand[2];
   stand.hold = randomBetween(GATE_TIME);
@@ -748,6 +752,15 @@ export function landingRoute(g, gate, depart) {
     const after = route.indexOf(stand);
     route.forEach((q, i) => { if (i > after && q.node === CENTRE) q.thenFree = HOLDING_POINT; });
     route.push({ x: g.ax + TAKEOFF_END[0], y: g.ay + TAKEOFF_END[1], v: LIFTOFF_SPEED, node: TAKEOFF_END[2], takeoff: true });
+  }
+  return slowAtCorners(route);
+}
+
+/* `route`, slowed to CORNER_SPEED at its corners of 90 degrees and more. */
+function slowAtCorners(route) {
+  for (let i = 1; i < route.length - 1; i++) {
+    const [a, b, c] = [route[i - 1], route[i], route[i + 1]];
+    if ((b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y) < 1e-6) b.v = Math.min(b.v, CORNER_SPEED);
   }
   return route;
 }
@@ -919,6 +932,7 @@ export function flyLanding(a, dt, all) {
       a.at = null;
     }
     if (p.takeoff) {
+      a.stood = false;
       takeoffRoll(a, left);
       break;
     }
@@ -931,14 +945,15 @@ export function flyLanding(a, dt, all) {
         a.len = dist;
       }
     }
-    /* Facing more than a Direction step off the way: turn standing, so it
-     * never rolls sideways, then set off from a standstill. */
+    /* Facing too far off the way, or where it stopped: turn standing, so
+     * it never rolls sideways, then set off from a standstill. */
     if (dist > 0 && !face(a, directionOf(dx, dy))) {
       steer(a, directionOf(dx, dy), left);
       a.v = 0;
       a.from = undefined;
       break;
     }
+    if (dist > 0) a.stood = false;
     if (a.from === undefined) {
       a.from = a.v;
       a.len = dist;
@@ -965,7 +980,10 @@ export function flyLanding(a, dt, all) {
     /* Back on the way to the hangar: the terminal is free again. */
     if (p.release) a.gate = null;
     if (dist > 0) steer(a, directionOf(dx, dy), 0);
-    if (p.v === 0) a.hold = p.hold || STOP_TIME;
+    if (p.v === 0) {
+      a.hold = p.hold || STOP_TIME;
+      a.stood = true;
+    }
     if (p.face !== undefined) a.face = p.face;
   }
   /* Off the ground: climbing out. */
@@ -980,12 +998,13 @@ function dirSteps(a, b) {
   return Math.min(d, 8 - d);
 }
 
-/* Whether a landed aircraft faces Direction `to`, turned the one step
- * round onto it at once if it was one off, as at a corner of its way,
- * where it turns as it rolls on. Every stretch of its way is on one of
- * the eight Directions (GATE_PATHS), so it never moves sideways. */
+/* Whether a landed aircraft faces Direction `to`, turned onto it at once if
+ * it was ROLLED_STEPS off at most, as at a corner of its way, where it turns
+ * as it rolls on (taxiing.js), unless it stopped there. Every stretch of its
+ * way is on one of the eight Directions (GATE_PATHS), so it never moves
+ * sideways. */
 function face(a, to) {
-  if (dirSteps(a.dir, to) === 1) {
+  if (!a.stood && dirSteps(a.dir, to) <= ROLLED_STEPS) {
     a.dir = to;
     a.turn = 0;
   }
@@ -1013,7 +1032,7 @@ export function lean(a, from, dt) {
   if (dt <= 0) return;
   const before = a.facing ?? turnOfPlane(a), flown = Math.hypot(a.x - from[0], a.y - from[1]);
   if (!a.route) a.facing = easeTurn(before, turnOfPlane(a), AIR_TURN * dt);
-  steerAfter(a, flown, dt);
+  steerAfter(a, dt);
   const bank = a.route ? 0 : -BANK * turnBetween(before, a.facing) / dt, up = a.z - from[2];
   let pitch = 0;
   if (!a.route && up > 0 && flown) pitch = PITCH * steepness(up, flown);

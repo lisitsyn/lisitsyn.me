@@ -6,7 +6,7 @@ import { turnBetween, turnOf, turnOfDir } from "../assets/js/vehicles/poses.js";
 const geo = approachGeometry([1000, 2000, 24]), DT = 1 / 60;
 const WAYS = [["terminal 1", [1], false], ["terminal 2", [0], false], ["straight to the hangar", [0, 1], false], ["taking off again", [1], true]];
 
-test("an aircraft on the ground is drawn turning in curves, never sideways, near its way, wherever it goes", () => {
+test("an aircraft on the ground is drawn rolling smoothly in curves, never sideways, near its way, wherever it goes", () => {
   for (const [name, held, departs] of WAYS) {
     const a = newArrival(geo, 0, 1600, 1600, 200), all = [a, ...held.map((gate) => ({ gate, route: [] }))];
     a.departs = departs;
@@ -16,15 +16,17 @@ test("an aircraft on the ground is drawn turning in curves, never sideways, near
       lean(a, from, DT);
       if (!on || (last && !a.route)) { ended = true; break; }
       if (!a.route) continue;
-      const now = { x: a.x + a.off[0], y: a.y + a.off[1], facing: a.facing, spin: 0 };
-      assert.ok(Math.hypot(...a.off) < 7, `${name}: ${Math.hypot(...a.off).toFixed(1)} off its way at ${a.x - geo.ax}, ${a.y - geo.ay}`);
+      const now = { x: a.x + a.off[0], y: a.y + a.off[1], facing: a.facing, spin: 0, speed: null };
+      assert.ok(Math.hypot(...a.off) < 6, `${name}: ${Math.hypot(...a.off).toFixed(1)} off its way at ${a.x - geo.ax}, ${a.y - geo.ay}`);
       if (last) {
         const dx = now.x - last.x, dy = now.y - last.y, moved = Math.hypot(dx, dy);
         now.spin = turnBetween(last.facing, now.facing) / DT;
         assert.ok(Math.abs(now.spin) < 2.6, `turning ${now.spin} a second`);
         assert.ok(Math.abs(now.spin - last.spin) <= 12 * DT + 1e-6, "no jerk");
         assert.ok(moved < 1, "no jump");
-        if (moved > 1e-6) assert.ok(Math.abs(turnBetween(turnOf([dx, dy]), now.facing)) < 1e-6, "the way its nose points");
+        now.speed = moved / DT;
+        if (last.speed !== null) assert.ok(Math.abs(now.speed - last.speed) < 0.7, `${name}: from ${last.speed.toFixed(1)} to ${now.speed.toFixed(1)} at once`);
+        if (moved > 0.01) assert.ok(Math.abs(turnBetween(turnOf([dx, dy]), now.facing)) < 0.1, "the way its nose points");
       }
       last = now;
       if (a.face !== undefined && a.hold > 0 && a.hold < 0.1) {

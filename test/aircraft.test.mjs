@@ -220,7 +220,7 @@ test("the glide meets the runway smoothly", () => {
   assert.ok(glideHeight(1) < 0.01, "flat at touchdown");
 });
 
-test("a landed aircraft brakes, taxis no faster than taxi speed and turns a Direction step at a time", () => {
+test("a landed aircraft brakes, taxis no faster than taxi speed and turns 90 degrees at most at once", () => {
   const a = newArrival(geo, 0, 1600, 1600, 200);
   let maxV = 0, dirs = [];
   fly([a], () => {
@@ -230,7 +230,7 @@ test("a landed aircraft brakes, taxis no faster than taxi speed and turns a Dire
     if (dirs[dirs.length - 1] !== a.dir) dirs.push(a.dir);
   });
   assert.ok(maxV <= 16 + 1e-9);
-  for (let i = 1; i < dirs.length; i++) assert.equal(Math.min((dirs[i] - dirs[i - 1] + 8) % 8, (dirs[i - 1] - dirs[i] + 8) % 8), 1);
+  for (let i = 1; i < dirs.length; i++) assert.ok(Math.min((dirs[i] - dirs[i - 1] + 8) % 8, (dirs[i - 1] - dirs[i] + 8) % 8) <= 2);
   assert.deepEqual([a.x, a.y], [1085, 2003], "into the hangar");
 });
 
@@ -280,8 +280,8 @@ test("one aircraft to a terminal: it takes a free one, never the north corner's,
   const way = (route) => route.map((p) => [Math.round(p.x - geo.ax), Math.round(p.y - geo.ay)]);
   const off = [[30, 87], [27, 84], [27, 80], [36, 71], [44, 63]];
   assert.deepEqual(way(b.route), [...off, [66, 41], [80, 27], [85, 22], [85, 3]], "straight to the hangar");
-  assert.deepEqual(way(landingRoute(geo, 1)), [...off, [66, 41], [80, 27], [75, 22], [56, 22], [75, 22], [80, 27], [85, 22], [85, 3]], "by terminal 2's taxiway");
-  assert.deepEqual(way(landingRoute(geo, 0)), [...off, [44, 59], [26, 41], [44, 59], [44, 63], [66, 41], [80, 27], [85, 22], [85, 3]], "by terminal 1");
+  assert.deepEqual(way(landingRoute(geo, 1)), [...off, [66, 41], [80, 27], [75, 22], [56, 22], [75, 22], [85, 22], [85, 3]], "by terminal 2's taxiway");
+  assert.deepEqual(way(landingRoute(geo, 0)), [...off, [44, 59], [26, 41], [46, 61], [66, 41], [80, 27], [85, 22], [85, 3]], "by terminal 1");
 });
 
 test("on the ground an aircraft only ever moves the way it faces, by any terminal or none, to the hangar or the runway", () => {
