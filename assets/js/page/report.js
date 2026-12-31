@@ -18,6 +18,7 @@ import { problems } from "./problems.js";
 import { MODE_NIGHT, effectsOn, isOn, settingsList } from "./settings.js";
 import { hdrWanted } from "../render/hdr.js";
 import { GROUND_GRASS, GROUND_ROCKS, GROUND_ROUGH, GROUND_SEA, GROUND_SHORE } from "../world/map.js";
+import { groundUnder } from "../world/camera.js";
 
 const DIRECTIONS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"], ROAD_WAYS = ["NW", "SW", "SE", "NE"];
 const GROUNDS = { [GROUND_GRASS]: "grass", [GROUND_ROUGH]: "rough", [GROUND_ROCKS]: "rocks", [GROUND_SEA]: "sea", [GROUND_SHORE]: "shore" };
@@ -31,13 +32,12 @@ const places = (list) => (list?.length ? list.map(at).join(" ") : "none");
 const round = (v, digits = 1) => (Number.isFinite(v) ? v.toFixed(digits) : String(v));
 
 /* The world point [x, y], on the map itself, shown at canvas pixel (px, py)
- * of `view`: the inverse of RemapCoords() on ground of that height. */
+ * of `view`: on ground of the height it has there. */
 export function groundAt(view, px, py) {
   const o = view.origin(), u = (px - o[0]) / view.scale, v = (py - o[1]) / view.scale, P = view.period();
   let x = 0, y = 0, z = 0;
   for (let i = 0; i < 12; i++) {
-    x = (v + z - u / 2) / 2;
-    y = (v + z + u / 2) / 2;
+    [x, y] = groundUnder(u, v, z);
     z = view.world.pixelZ(x, y);
   }
   return [x - Math.floor(x / P) * P, y - Math.floor(y / P) * P];

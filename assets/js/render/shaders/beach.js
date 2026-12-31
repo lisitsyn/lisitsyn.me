@@ -93,7 +93,7 @@ bool isSand(vec3 c) {
   return b.r == MARK_R && b.b == MARK_B && b.g >= MARK_G && b.g < ${glslFloat(MARK_G + SAND_COLOURS.length)};
 }
 vec4 beach(vec3 g, bool grassy, vec2 at, float d, float period) {
-  vec2 p = vec2(at.y - at.x / 2.0, at.y + at.x / 2.0) / (2.0 * period);
+  vec2 p = groundUnder(at, 0.0) / period;
   /* How wide the beach is: a slow noise over about five tiles and two,
    * so broad sands give way to narrow strips and back. */
   float broad = smoothstep(-0.45, 0.45, 0.65 * grassNoise(p * ${glslFloat(mapCells(25))}, ${glslFloat(mapCells(25))}) + 0.35 * grassNoise(p * ${glslFloat(mapCells(63))}, ${glslFloat(mapCells(63))}));

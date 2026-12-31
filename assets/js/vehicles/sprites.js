@@ -8,6 +8,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
+import { screenOf } from "../world/camera.js";
 
 /* Where a sprite with view v ([w, h, xoffs, yoffs]) at world point
  * (x, y, z) goes on viewport `view`, as [x, y, w, h], at the copy of the
@@ -15,8 +16,8 @@
  * pixel, not the sprite pixel, so it glides (SMOOTH_VEHICLE_SHADER in
  * render/shaders/land.js). */
 export function spriteRect(view, k, v, x, y, z) {
-  const s = view.scale, o = view.originAt(k.x, k.y);
-  return [o[0] + Math.round(((y - x) * 2 + v[2]) * s), o[1] + Math.round((x + y - z + v[3]) * s), v[0] * s, v[1] * s];
+  const s = view.scale, o = view.originAt(k.x, k.y), [across, down] = screenOf(x, y, z);
+  return [o[0] + Math.round((across + v[2]) * s), o[1] + Math.round((down + v[3]) * s), v[0] * s, v[1] * s];
 }
 
 /* The w by h pixels of `image` from (sx, sy), in rectangle r of the

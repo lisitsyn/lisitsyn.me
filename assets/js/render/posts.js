@@ -16,6 +16,7 @@ import { spriteIn } from "../vehicles/sprites.js";
 import { streetLamps, trackLamps } from "./citylights.js";
 import { STATION_MODELS } from "./stationmodels.js";
 import { houseCovers, stillPicture, withPictures } from "./still.js";
+import { screenOf } from "../world/camera.js";
 
 export const postViewMethods = {};
 
@@ -47,8 +48,8 @@ export function postsOf(w) {
 
 /* A post's sprite, as signalSprite() in vehicles/trains.js. */
 postViewMethods.postSprite = function (post) {
-  const s = this.scale, o = this.originAt(post.x, post.y), [x, y, w, h, left, top] = POST_CELLS[post.kind];
-  return spriteIn(this, this.atlases[ATLAS_RAIL], x, y, w, h, [o[0] + (Math.round((post.y - post.x) * 2) + left) * s, o[1] + (Math.round(post.x + post.y - post.z) + top) * s, w * s, h * s]);
+  const s = this.scale, o = this.originAt(post.x, post.y), [x, y, w, h, left, top] = POST_CELLS[post.kind], [u, v] = screenOf(post.x, post.y, post.z);
+  return spriteIn(this, this.atlases[ATLAS_RAIL], x, y, w, h, [o[0] + (Math.round(u) + left) * s, o[1] + (Math.round(v) + top) * s, w * s, h * s]);
 };
 
 /* The posts, as drawModel() takes them, and their names. */

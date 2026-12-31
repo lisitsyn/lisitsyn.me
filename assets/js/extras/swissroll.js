@@ -16,6 +16,7 @@ import { ATLAS_ROLL } from "../world/map.js";
 import { makeRandom } from "../world/random.js";
 import { prefersReducedMotion } from "../page/browser.js";
 import { penOf } from "../render/pen.js";
+import { screenOf } from "../world/camera.js";
 
 export const ROLL_URL = "https://tapkee.lisitsyn.me";
 
@@ -84,9 +85,9 @@ function placed(p, amount) {
   return [0, 1, 2].map((c) => p.roll[c] + (p.flat[c] - p.roll[c]) * k);
 }
 
-/* Screen position of world point [x, y, z] in sprite pixels (RemapCoords()),
+/* Screen position of world point [x, y, z] in sprite pixels,
  * with z negated when reflected in the water. */
-function project(q, reflected) { return [(q[1] - q[0]) * 2, q[0] + q[1] - (reflected ? -q[2] : q[2])]; }
+function project(q, reflected) { return screenOf(q[0], q[1], reflected ? -q[2] : q[2]); }
 
 /* The picture's rectangle [left, top, w, h] in sprite pixels from the
  * roll's middle at the water, upright or reflected, holding it however
@@ -230,7 +231,7 @@ rollWorldMethods.isRoll = function (x, y) {
 rollWorldMethods.rollSprites = function (x, y) {
   const r = this.roll;
   if (!r || x !== r.x || y !== r.y) return [];
-  const u = (r.y - r.x) * 32, v = (r.x + r.y) * 16;
+  const [u, v] = screenOf(r.x * 16, r.y * 16);
   return [[ATLAS_ROLL, 0, 0, UPRIGHT[2], UPRIGHT[3], u + UPRIGHT[0], v + UPRIGHT[1]]];
 };
 
@@ -239,8 +240,8 @@ rollWorldMethods.rollSprites = function (x, y) {
 /* The roll's middle at the water on screen, in canvas pixels, at the copy
  * of the map nearest the camera. */
 rollViewMethods.rollOrigin = function () {
-  const r = this.world.roll, wx = r.x * 16, wy = r.y * 16, o = this.originAt(wx, wy), s = this.scale;
-  return [o[0] + (wy - wx) * 2 * s, o[1] + (wx + wy) * s];
+  const r = this.world.roll, wx = r.x * 16, wy = r.y * 16, o = this.originAt(wx, wy), s = this.scale, [u, v] = screenOf(wx, wy);
+  return [o[0] + u * s, o[1] + v * s];
 };
 
 /* The roll for the GPU to draw (BALL_SHADER in water.js), if it or its

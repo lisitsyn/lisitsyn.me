@@ -19,6 +19,7 @@ import { loadBalance, saveBalance } from "../page/balance.js";
 import { TEXT_HEIGHT, TEXT_INCOME } from "./money.js";
 import { randomBetween } from "../vehicles/aircraft.js";
 import { pixelRatio } from "../page/browser.js";
+import { screenOf } from "../world/camera.js";
 
 export const courierMethods = {};
 
@@ -100,8 +101,8 @@ courierMethods.newCourierOrder = function () {
 courierMethods.courierLanded = function () {
   const c = this.courier, o = c && c.order;
   if (!o || this.catGap(o.spot) > DELIVERY_REACH) return;
-  const k = this.cat, z = this.world.pixelZ(k.x, k.y);
-  this.addTextAt([(k.y - k.x) * 2, k.x + k.y - z - this.catHeight() - TEXT_HEIGHT - 2], `+$${o.reward.toLocaleString("en-GB")}`, TEXT_INCOME, -1);
+  const k = this.cat, [u, v] = screenOf(k.x, k.y, this.world.pixelZ(k.x, k.y));
+  this.addTextAt([u, v - this.catHeight() - TEXT_HEIGHT - 2], `+$${o.reward.toLocaleString("en-GB")}`, TEXT_INCOME, -1);
   c.earned += o.reward;
   saveBalance(c.earned);
   c.order = null;
@@ -119,7 +120,7 @@ courierMethods.courierTarget = function () {
   const o = this.courier && this.courier.order;
   if (!o || !this.piloting()) return null;
   const p = o.spot, z = this.world.pixelZ(p[0], p[1]), s = this.scale, origin = this.originAt(p[0], p[1]);
-  function at(dx, dy) { return [origin[0] + ((p[1] + dy) - (p[0] + dx)) * 2 * s, origin[1] + (p[0] + dx + p[1] + dy - z) * s]; }
+  function at(dx, dy) { const [u, v] = screenOf(p[0] + dx, p[1] + dy, z); return [origin[0] + u * s, origin[1] + v * s]; }
   return { middle: at(0, 0), corners: [at(-16, -16), at(16, -16), at(16, 16), at(-16, 16)] };
 };
 

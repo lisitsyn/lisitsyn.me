@@ -40,6 +40,7 @@ import { POWER_BEACONS, POWER_TILE, powerBuildingSprite } from "../world/power.j
 import { REFINERY_BEACONS, REFINERY_LAMPS, REFINERY_OFFICES, REFINERY_TILE, refineryPart } from "../world/refineries.js";
 import { WINDOW_FIRST, WINDOW_IDS } from "./shaders/citylights.js";
 import { penOf } from "./pen.js";
+import { screenOf } from "../world/camera.js";
 
 /* OpenGFX palette entries 128-133: window glass. */
 export const WINDOW_COLOURS = [[36, 40, 68], [48, 52, 84], [64, 64, 100], [80, 80, 116], [100, 100, 136], [132, 132, 164]];
@@ -406,7 +407,7 @@ cityLightMethods.lampSprites = function () {
   const out = [], s = this.scale, W = this.canvas.width, H = this.canvas.height, o0 = this.origin();
   /* At world point (x, y, z) at the copy of the map nearest the camera. */
   function place(x, y, z) {
-    const px = o0[0] + Math.round((y - x) * 2) * s, py = o0[1] + Math.round(x + y - z) * s;
+    const [u, v] = screenOf(x, y, z), px = o0[0] + Math.round(u) * s, py = o0[1] + Math.round(v) * s;
     return px < -4 * s || py < -4 * s || px > W + 4 * s || py > H + 4 * s ? null : [px, py];
   }
   function light(x, y, z, colours, flush) {

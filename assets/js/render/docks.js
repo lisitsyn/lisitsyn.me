@@ -14,6 +14,7 @@ import { DIAG } from "../world/map.js";
 import { DOCK_CELLS, docksOf } from "../world/ports.js";
 import { DOCK_MODELS } from "./dockmodels.js";
 import { houseCovers, mirroredPicture, movedFaces, pixelOn, stillPicture, withPictures } from "./still.js";
+import { onModel } from "../world/camera.js";
 
 export const dockViewMethods = {};
 
@@ -43,7 +44,7 @@ export const DOCKS = {
   ...DOCK_MODELS, middle: 10,
   models: DIAG.map(([dx, dy], d) => {
     const mx = 8 + dx * 8, my = 8 + dy * 8;
-    const at = (part, x, y) => movedFaces(facesOf(part), 2 * (y - my - x + mx), -2 * (x - mx + y - my));
+    const at = (part, x, y) => movedFaces(facesOf(part), ...onModel(x - mx, y - my));
     return [...at(`bed${d}`, 0, 0), ...at(PARTS[d], 0, 0), ...at(PARTS[4 + (d & 1)], dx * 16, dy * 16)];
   }),
 };

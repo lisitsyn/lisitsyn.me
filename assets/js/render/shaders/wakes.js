@@ -18,6 +18,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { glslConsts, glsl } from "./source.js";
+import { CAMERA_GLSL } from "./camera.js";
 
 /* The V's edge, as `off` per `behind`: Kelvin's angle. */
 export const WAKE_SPREAD = Math.tan(Math.asin(1 / 3));
@@ -50,6 +51,7 @@ in vec2 aMeta;
 uniform vec2 uSize;
 out vec4 vPlace;
 out vec2 vWay;
+${CAMERA_GLSL}
 void main() {
   int v = gl_VertexID;
   float side = v == 1 || v == 2 || v == 4 ? 1.0 : -1.0, back = v == 2 || v == 4 || v == 5 ? 1.0 : 0.0;
@@ -57,7 +59,7 @@ void main() {
   float strong = mix(aMeta.x, aMeta.y, back), churned = aMeta.x + aMeta.y < 0.0 ? 1.0 : 0.0;
   float wide = mix(WAKE_SPREAD * EDGE * end.w + EDGE_MORE, CHURN_WIDTH + CHURN_WIDENS * end.w, churned);
   vec2 way = vec2(cos(end.z), sin(end.z)), off = vec2(-way.y, way.x) * side * wide;
-  vec2 at = end.xy + vec2((off.y - off.x) * 2.0, off.x + off.y);
+  vec2 at = end.xy + screenOf(vec3(off, 0.0));
   gl_Position = vec4(at / uSize * 2.0 - 1.0, 0.0, 1.0);
   vPlace = vec4(end.w, side * wide, abs(strong), churned * side);
   vWay = way;

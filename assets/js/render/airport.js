@@ -13,10 +13,10 @@ import { drawModel } from "./model.js";
 import { ATLAS_HEIGHT, ATLAS_WIDE, PART_CELLS, PART_SHIFT, airportPlan } from "../world/airport.js";
 import { AIRPORT_MODELS } from "../world/airportmodels.js";
 import { penOf } from "./pen.js";
+import { MAP_TILT, onModel, screenOf } from "../world/camera.js";
 
 export const airportViewMethods = {};
 
-const MAP_TILT = Math.PI / 6;
 /* The airport's middle, world units from its north corner, and how high
  * above the ground it turns about, in sprite pixels. */
 const CENTRE = 48, MIDDLE = 14;
@@ -51,7 +51,7 @@ export function airportAtlas() {
 function wholeAirport() {
   const { types, models } = AIRPORT_MODELS;
   return [["field", 0, 0], ...airportPlan()].flatMap(([part, x, y]) => {
-    const dx = 2 * (y - x), dy = 4 * CENTRE - 2 * (x + y);
+    const [dx, away] = onModel(x, y), dy = 4 * CENTRE + away;
     return models[types.indexOf(part)].map((face) => face.map((v, i) => i === 0 ? v : i % 3 === 1 ? v + dx : i % 3 === 2 ? v + dy : v));
   });
 }
@@ -65,8 +65,8 @@ airportViewMethods.hitsAirportBuilding = function (px, py) {
   const s = this.scale, o = this.originAt(c[0], c[1]);
   return airportPlan().some(([part, x, y]) => {
     if (part.startsWith("fence")) return false;
-    const [, , w, h, left, top] = PART_CELLS[part], wx = c[0] + x, wy = c[1] + y;
-    const i = Math.floor((px - o[0]) / s - (wy - wx) * 2 - left), j = Math.floor((py - o[1]) / s - (wx + wy - c[2]) - top);
+    const [, , w, h, left, top] = PART_CELLS[part], [u, v] = screenOf(c[0] + x, c[1] + y, c[2]);
+    const i = Math.floor((px - o[0]) / s - u - left), j = Math.floor((py - o[1]) / s - v - top);
     return i >= 0 && j >= 0 && i < w && j < h && partPicture(part).data[(j * w + i) * 4 + 3] > 0;
   });
 };

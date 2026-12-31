@@ -78,7 +78,7 @@ uint grassHash(uvec2 v) {
 /* A key for the sprite pixel at, the same on every copy of the map: the
  * copies are 4 periods apart in both. */
 uvec2 grassKey(vec2 at, float period) {
-  return uvec2(mod(vec2(2.0 * at.y - at.x, 2.0 * at.y + at.x), 4.0 * period));
+  return uvec2(mod(4.0 * groundUnder(at, 0.0), 4.0 * period));
 }
 float grassRandom(uvec2 key, uint salt) {
   return float(grassHash(key + uvec2(salt, salt * 7u)) & 65535u) / 65536.0;
@@ -209,14 +209,14 @@ vec3 hillFace(vec2 w) {
 vec3 landAt(vec2 w) { return texture(uLand, w / uPeriod + 0.5 / vec2(textureSize(uLand, 0))).rgb * 255.0 - LAND_LEVEL; }
 float landLift(vec2 w) { return landAt(w).r / LAND_LIFT; }
 vec2 landSlope(vec2 w) { return landAt(w).gb / LAND_SLOPE; }
-/* Along the line of sight (screen v = x + y - z, u = 2 (y - x)) from where
+/* Along the line of sight from where
  * it meets height 0 until it meets the land: the land rises less than a
  * unit a unit, so each step brings it closer. */
 vec3 landPoint(vec2 at) {
-  vec3 p = vec3(vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5, 0.0);
+  vec3 p = vec3(groundUnder(at, 0.0), 0.0);
   for (int i = 0; i < 8; i++) {
     p.z = hillFace(p.xy).x + landLift(p.xy);
-    p.xy = vec2(at.y + p.z - at.x * 0.5, at.y + p.z + at.x * 0.5) * 0.5;
+    p.xy = groundUnder(at, p.z);
   }
   return p;
 }
@@ -317,7 +317,7 @@ float grassRipples(vec2 w, float z, float period, out float lean) {
     float there = (1.0 - smoothstep(front - 4.2, front, r)) * smoothstep(tail, tail + 4.2, r) * exp(-r / RIPPLE_REACH) * max(1.0 - p.w / PUSH_LIFE, 0.0);
     float phase = 6.2831853 * (r - front) / RIPPLE_LENGTH;
     shade += there * (0.35 * sin(phase) + 0.2 * cos(phase) * dot(d.xy / max(length(d.xy), 1e-3), vec2(${SUN_XY.map(glslFloat).join(", ")})));
-    lean += there * sin(phase) * (d.y - d.x) / max(length(d.xy) * 1.4142136, 1e-3);
+    lean += there * sin(phase) * 0.5 * screenOf(vec3(d.xy, 0.0)).x / max(length(d.xy) * 1.4142136, 1e-3);
   }
   return shade;
 }

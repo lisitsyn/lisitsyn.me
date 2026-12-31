@@ -18,6 +18,7 @@ import { castBy, shadowOf } from "../vehicles/shadows.js";
 import { drawModel } from "../render/model.js";
 import { CAT_MODEL } from "./catmodel.js";
 import { penOf } from "../render/pen.js";
+import { MAP_TILT, screenOf } from "../world/camera.js";
 
 export const catMethods = {};
 
@@ -28,7 +29,7 @@ export const CAT_URL = "https://apps.apple.com/gb/app/butler-cat-management-syst
  * edge. It takes about 2x2 tiles, like the Swiss roll (swissroll.js), and
  * sits where four free tiles meet. */
 export const CAT_VIEW = [74, 107, 45, 92];
-const CAT_FOOT = 4, CAT_TURN = -1.92, MAP_TILT = Math.PI / 6;
+const CAT_FOOT = 4, CAT_TURN = -1.92;
 /* Its fur, as leafShader() has it (render/leaves.js): tufts, close by one
  * another, thinning out only at its outline. */
 const TUFT = 2.4, FUR_COVER = 1.6, FUR_DEPTH = 0.42;
@@ -133,7 +134,7 @@ catMethods.catSpots = function () {
       if (!freeTile(w, x, y, h) || !freeTile(w, x + 1, y, h) || !freeTile(w, x, y + 1, h) || !freeTile(w, x + 1, y + 1, h)) continue;
       /* The copy of the corner nearest the camera. */
       const p = this.nearCamera(x * 16 + 16, y * 16 + 16), wx = p[0], wy = p[1];
-      const px = o[0] + (wy - wx) * 2 * this.scale, py = o[1] + (wx + wy - w.pixelZ(wx, wy)) * this.scale;
+      const [u, v] = screenOf(wx, wy, w.pixelZ(wx, wy)), px = o[0] + u * s, py = o[1] + v * s;
       if (px - sprite.width * s < 0 || px + sprite.width * s > this.canvas.width) continue;
       if (py - sprite.height * s < top || py > bottom) continue;
       free.push([Math.abs(px - midX) + Math.abs(py - midY), wx, wy]);
@@ -176,9 +177,9 @@ catMethods.catRect = function () {
 
 /* The screen rectangle of the cat's sprite with its paws at world (x, y, z). */
 catMethods.catRectAt = function (x, y, z) {
-  const img = this.catSprite, s = this.scale, o = this.originAt(this.cat.x, this.cat.y);
-  const dx = o[0] + Math.round((y - x) * 2 - img.width / 2) * s;
-  const dy = o[1] + Math.round(x + y - z - img.height + CAT_FOOT) * s;
+  const img = this.catSprite, s = this.scale, o = this.originAt(this.cat.x, this.cat.y), [u, v] = screenOf(x, y, z);
+  const dx = o[0] + Math.round(u - img.width / 2) * s;
+  const dy = o[1] + Math.round(v - img.height + CAT_FOOT) * s;
   return [dx, dy, img.width * s, img.height * s];
 };
 

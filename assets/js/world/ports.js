@@ -15,6 +15,7 @@ import { ATLAS_STOPS, DIAG, GROUND_ROCKS, GROUND_SEA, GROUND_SHORE, SLOPE_E, SLO
 import { makeRandom } from "./random.js";
 import { ROAD_DIRS, ROAD_X, ROAD_Y } from "./towns.js";
 import { NO_TREE } from "./trees.js";
+import { screenOf } from "./camera.js";
 
 export const portMethods = {};
 
@@ -45,8 +46,8 @@ export const DOCK_SLOPES = [SLOPE_S | SLOPE_W, SLOPE_N | SLOPE_W, SLOPE_N | SLOP
  * world units in from each corner of its tile, its deck PIER_DECK up. */
 const CRANE_TIP = [8, -1, 38];
 export const CRANE_TIPS = Object.fromEntries([1, -1].map((side, i) => {
-  const [x, y, z] = CRANE_TIP, [, , , , left, top] = DOCK_CELLS[4 + i];
-  return [4 + i, [side * (y - x) * 2 + 1 - left, x + y - z - top]];
+  const [x, y, z] = CRANE_TIP, [, , , , left, top] = DOCK_CELLS[4 + i], [u, v] = screenOf(x, y, z);
+  return [4 + i, [side * u + 1 - left, v - top]];
 }));
 export const PIER_DECK = 8, LAMP_INSET = 2;
 

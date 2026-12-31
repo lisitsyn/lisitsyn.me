@@ -9,9 +9,10 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { WIRE_EDGE, WIRE_FILL, WIRE_WHITE } from "./wire.js";
-import { COS_VIEW, MODELS, REFLECTION, SHADOW, SIN_VIEW, TAIL_ROTOR, LEFT_LEG, WINDOWS } from "../../vehicles/poses.js";
+import { MODELS, REFLECTION, SHADOW, TAIL_ROTOR, LEFT_LEG, WINDOWS } from "../../vehicles/poses.js";
 import { BACK, DOOR, INNER, OPEN_SIDE, OPEN_TOP, OUTER, SHOULDERS, WALL_TOP } from "../../vehicles/hangar.js";
 import { glsl, glslConsts, glslFloat } from "./source.js";
+import { COS_VIEW, SIN_VIEW } from "../../world/camera.js";
 
 /* Every colour of every material's ramp, dark to light, one ramp after
  * another, each ramp once: [r, g, b] of 0 to 255; and where each starts. */

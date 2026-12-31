@@ -20,6 +20,7 @@ import { GROUND_GLSL, MARK, MARK_TEST, NOISE_GLSL, RIPPLE_OCTAVES } from "./comm
 import { WIRE_GLSL } from "./wire.js";
 import { DEPTH_TILES, SHELTER, SWELL } from "../swell.js";
 import { CASCADES, DRAWN_SLOPE_VARIANCE, METRES_PER_TILE, WIND_ANGLE, unresolvedSlopes } from "./waves.js";
+import { CAMERA_GLSL } from "./camera.js";
 
 /* How much the sea's tones above SEA_PIVOT are stretched toward white
  * (see the sea shader's end). */
@@ -132,7 +133,6 @@ const float SIGMA_UP2 = ${glslFloat(slopes[0])};
 const float SIGMA_CROSS2 = ${glslFloat(slopes[1])};
 /* Seabed slope: metres deeper per metre out from the shore. */
 const float SHELF = 0.025;
-const vec3 VIEW = vec3(0.4082483, 0.4082483, 0.8164966);
 /* The sun 40 degrees up, behind the scene and a little to the left on
  * screen, near where the OpenGFX sprites are lit from, so the waves
  * glitter as the sea does from an aircraft flying toward the sun;
@@ -232,6 +232,7 @@ vec3 swellAt(vec2 w, float tiles) {
   return sum * smoothstep(SHELTER.x, SHELTER.y, tiles);
 }
 float tilesAt(vec2 w) { return texture(uDepth, w / uPeriod).r * DEPTH_TILES; }
+${CAMERA_GLSL}
 ${GROUND_GLSL}
 ${MARK_TEST}
 ${NOISE_GLSL}
@@ -255,10 +256,9 @@ void main() {
     fragColor = vec4(0.0);
     return;
   }
-  /* The world point on the sea (height 0) under this pixel: the inverse
-   * of RemapCoords(). */
+  /* The world point on the sea (height 0) under this pixel. */
   vec2 p = (at - uOrigin) / uScale;
-  vec2 w = vec2(p.y - p.x * 0.5, p.y + p.x * 0.5) * 0.5;
+  vec2 w = groundUnder(p, 0.0);
   /* Then along the line of sight to where the surface is, up on the
    * swell: what is seen moves up the screen with it. */
   vec3 lift = vec3(0.0);
@@ -355,7 +355,7 @@ ${cascadeSlopes()}
   /* In a cloud's shadow, the sun's share of it goes. */
   float sunny = (cloudShadow(w) - CLOUD_SHADE) / (1.0 - CLOUD_SHADE);
   vec3 light = SKY_LIGHT + SUN_LIGHT * SUN.z * sunny;
-  float cosView = max(dot(n, VIEW), 0.05);
+  float cosView = max(dot(n, TO_VIEWER), 0.05);
   /* Up out of the water: the seabed, with light focused on it by the
    * ripples, seen through twice the depth of water, and deep water's
    * own colour. */
@@ -365,7 +365,7 @@ ${cascadeSlopes()}
   below = mix(below, light / PI * BUBBLES, CHURN_PALE * wake.z * (0.85 + 0.3 * r1.x));
   below *= max(1.0 + CREST_LIGHT * lift.x - FACE_LIGHT * dot(lift.yz, normalize(SUN.xy)), 0.3) * (1.0 - fresnel(cosView));
   /* The sky reflected. */
-  vec3 r = reflect(-VIEW, n);
+  vec3 r = reflect(-TO_VIEWER, n);
   vec3 sky = mix(SKY_HORIZON, SKY_ZENITH, sqrt(clamp(r.z, 0.0, 1.0)));
   /* Clouds overhead, reflected, in front of the sky. */
   vec4 cloud = cloudSeen(w, r, SUN_LIGHT, SKY_LIGHT);
@@ -373,7 +373,7 @@ ${cascadeSlopes()}
   /* The clouds' extra gloss (CLOUD_GLOSS) follows Fresnel's law too:
    * facets tilted away from the eye, seen at a lower angle, reflect
    * more, and those facing it less, as much as flat water on average. */
-  vec3 c = below + sky * fresnel(cosView) + cloud.rgb * CLOUD_GLOSS * fresnel(cosView) / fresnel(VIEW.z);
+  vec3 c = below + sky * fresnel(cosView) + cloud.rgb * CLOUD_GLOSS * fresnel(cosView) / fresnel(TO_VIEWER.z);
   /* Ships reflected, in front of the sky: their reflections (one pixel
    * per sprite pixel, alpha premultiplied, see reflectionLayer()) are
    * looked up where the waves tilt the view, so they waver and break,
@@ -384,7 +384,7 @@ ${cascadeSlopes()}
   if (uReflectOn && effect(EFFECT_REFLECTIONS)) {
     vec2 p = at / uSeaScale - uReflectRect.xy + vec2(0.0, lift.x);
     float far = reflectedFar(p), blur = REFLECT_BLUR * far;
-    p += vec2(2.0 * (slope.y - slope.x), slope.x + slope.y) * REFLECT_WOBBLE * mix(REFLECT_STILL, 1.0, far);
+    p += screenOf(vec3(slope.xy, 0.0)) * REFLECT_WOBBLE * mix(REFLECT_STILL, 1.0, far);
     p = mix(floor(p) + 0.5, p, min(3.0 * far, 1.0));
     vec2 a = vec2(blur, blur), b = vec2(blur, -blur), u = vec2(0.7 * blur, 0.0), v = vec2(0.0, 0.7 * blur);
     vec4 ship = (reflectedAt(p + a) + reflectedAt(p - a) + reflectedAt(p + b) + reflectedAt(p - b)
@@ -400,11 +400,11 @@ ${cascadeSlopes()}
   /* The sun reflected by the facets too small to draw: Cox and Munk's
    * distribution of their slopes about the wave drawn, in the wind's
    * frame, gives how many face it just so. */
-  vec3 mirror = normalize(SUN + VIEW);
+  vec3 mirror = normalize(SUN + TO_VIEWER);
   vec2 d = -mirror.xy / mirror.z - slope;
   vec2 dw = vec2(dot(d, WIND), dot(d, vec2(-WIND.y, WIND.x)));
   float facets = exp(-0.5 * (dw.x * dw.x / SIGMA_UP2 + dw.y * dw.y / SIGMA_CROSS2)) / (2.0 * PI * sqrt(SIGMA_UP2 * SIGMA_CROSS2));
-  c += SUN_LIGHT * sunny * (1.0 - calm) * fresnel(dot(mirror, VIEW)) * facets / (4.0 * VIEW.z * pow(mirror.z, 4.0));
+  c += SUN_LIGHT * sunny * (1.0 - calm) * fresnel(dot(mirror, TO_VIEWER)) * facets / (4.0 * TO_VIEWER.z * pow(mirror.z, 4.0));
   /* Foam. Surf comes in lines that keep to the coast, sharp in front
    * and trailing foam behind;
    * out at sea a few crests break into whitecaps. */

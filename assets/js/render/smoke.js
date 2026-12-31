@@ -23,6 +23,7 @@ import { REFINERY_MOUTHS, REFINERY_TILE, refineryPart } from "../world/refinerie
 import { flamePuff, flameTip } from "./flares.js";
 import { cloudWindAt, skySeconds } from "./clouds.js";
 import { PUFF_FIELDS } from "./shaders/smoke.js";
+import { screenOf } from "../world/camera.js";
 
 /* The kinds of plume, in seconds and sprite pixels: a puff `every` so
  * often, living `life`; from radius `from` to `to`; rising `rise` in all,
@@ -84,11 +85,10 @@ export function plume(mouth, seconds, wind, px, py, s, data, n) {
     /* Its number, for what is its own; whole and small, for random(). */
     const puff = (newest - j) % 8191, side = random(puff, mouth.seed % 997) * 2 - 1, own = random(mouth.seed % 991, puff);
     /* Up, slowing; the wind takes hold as it leaves the mouth; and
-     * wandering a little to its own side. Across the screen as
-     * RemapCoords() turns the world. */
+     * wandering a little to its own side. */
     const up = rise * (1 - (1 - a) ** 2) * (0.85 + 0.3 * own), blown = age - 1.2 * (1 - Math.exp(-age / 1.2));
-    const wx = wind[0] * blown, wy = wind[1] * blown, r = (from + (to - from) * Math.sqrt(a)) * (0.85 + 0.3 * own);
-    const x = side * (wide + 0.35 * r * a) + 2 * (wy - wx), y = wx + wy - up;
+    const [right, down] = screenOf(wind[0] * blown, wind[1] * blown, up), r = (from + (to - from) * Math.sqrt(a)) * (0.85 + 0.3 * own);
+    const x = side * (wide + 0.35 * r * a) + right, y = down;
     const seen = thick * Math.min(1, age / 0.5) * (1 - a);
     data.set([px + x * s, py + y * s, r * s, seen, white * (0.94 + 0.12 * own), own], n * PUFF_FIELDS);
     n++;

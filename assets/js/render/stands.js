@@ -22,12 +22,12 @@ import { HOUSE_OF_SPRITE, houseFaces } from "./houses.js";
 import { stationPart } from "./stations.js";
 import { TREES, TREE_ROWS, typeOf } from "./treepictures.js";
 import { WORKS_CELLS, worksFaces } from "./works.js";
+import { COS_VIEW, groundOf, groundUnder } from "../world/camera.js";
 
 /* A texel is STANDS_CELL world units across, and a level of it one of
- * height, up to 255. RISE is how many of those a model's sprite pixel up is
- * (MAP_TILT in still.js). */
+ * height, up to 255. A model's sprite pixel
+ * up is COS_VIEW of those. */
 export const STANDS_CELL = 2;
-const RISE = Math.cos(Math.PI / 6);
 
 /* `faces`, a model's, from above, as { x, y, w, h, high }: high[j * w + i]
  * the height of the highest over the texel (x + i, y + j) from its origin,
@@ -35,7 +35,7 @@ const RISE = Math.cos(Math.PI / 6);
 export function stampOf(faces) {
   const shapes = faces.map((face) => {
     const points = [];
-    for (let i = 1; i < face.length; i += 3) points.push([(-face[i + 1] - face[i]) / 4 / STANDS_CELL, (face[i] - face[i + 1]) / 4 / STANDS_CELL, face[i + 2] * RISE]);
+    for (let i = 1; i < face.length; i += 3) points.push([...groundOf(face[i], face[i + 1]).map((c) => c / STANDS_CELL), face[i + 2] * COS_VIEW]);
     return points;
   });
   const all = shapes.flat(), low = [0, 1].map((k) => Math.floor(Math.min(...all.map((p) => p[k])))), top = [0, 1].map((k) => Math.ceil(Math.max(...all.map((p) => p[k]))));
@@ -88,8 +88,7 @@ export function standsOf(world, sprites, from) {
     /* Where on the ground it stands: down the line of sight, as landPoint() in shaders/grass.js. */
     let x = 0, y = 0, z = 0;
     for (let k = 0; k < 6; k++) {
-      x = (v + z - u / 2) / 2;
-      y = (v + z + u / 2) / 2;
+      [x, y] = groundUnder(u, v, z);
       z = world.pixelZ(x + 0.01, y + 0.01);
     }
     const x0 = Math.round(x / STANDS_CELL) + stamp.x, y0 = Math.round(y / STANDS_CELL) + stamp.y;

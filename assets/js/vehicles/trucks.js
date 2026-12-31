@@ -23,6 +23,7 @@ import { Nearby } from "./nearby.js";
 import { gateAhead, isYard, parkOn, spurEnd, spurStation, startParking, startTurningBack } from "./parking.js";
 import { facingOf, mayShow, placer, poseOf, poseSprite, seat, steepness, turnOf, wayOf } from "./poses.js";
 import { spriteIn, spriteRect } from "./sprites.js";
+import { screenOf } from "../world/camera.js";
 
 export const truckMethods = {};
 
@@ -684,7 +685,7 @@ truckMethods.headlightUniforms = function () {
   let data = this.headlightData || (this.headlightData = new Float32Array(MAX_HEADLIGHTS * 4)), n = 0;
   const c = this.canvas, s = this.scale, m = HEADLIGHT_MARGIN * s, o = this.origin(), near = [];
   lights.forEach((l) => {
-    const p = this.nearCamera(l[0], l[1]), px = o[0] + (p[1] - p[0]) * 2 * s, py = o[1] + (p[0] + p[1] - this.world.pixelZ(p[0], p[1])) * s;
+    const p = this.nearCamera(l[0], l[1]), [u, v] = screenOf(p[0], p[1], this.world.pixelZ(p[0], p[1])), px = o[0] + u * s, py = o[1] + v * s;
     /* How far off the screen it is, in canvas pixels: 0 on it. */
     const off = Math.max(0, -px, px - c.width, -py, py - c.height);
     if (off <= m) near.push({ p, l, off });

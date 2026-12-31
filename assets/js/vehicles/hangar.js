@@ -10,7 +10,8 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { COS_VIEW, MODELS, SIN_VIEW, placer } from "./poses.js";
+import { MODELS, placer } from "./poses.js";
+import { COS_VIEW, SIN_VIEW, groundOf, groundUnder } from "../world/camera.js";
 
 /* The hangar, in world units from its tile's north corner, heights in
  * sprite pixels (the "hangar" of world/airportmodels.js): its door is
@@ -55,14 +56,16 @@ export function onHangar(u, v) {
  * as high as its wheels reach down. */
 export function doorFrom(pose, u, v) {
   const up = -MODELS[pose.model].reach[0][2] * COS_VIEW;
-  return [-(v + up - u / 2) / 2, -(v + up + u / 2) / 2, -up];
+  const [x, y] = groundUnder(u, v, up);
+  return [-x, -y, -up];
 }
 
 /* What a point of `pose`, `right`, `up` and `near`er the viewer from its origin
  * (placer()), is from the hangar's north corner. */
 export function fromHangar(pose, right, up, near) {
   const away = up * SIN_VIEW - near * COS_VIEW, high = up * COS_VIEW + near * SIN_VIEW, door = pose.door;
-  return [-(right + away) / 4 - door[0], (right - away) / 4 - door[1], high * COS_VIEW - door[2]];
+  const [x, y] = groundOf(right, away);
+  return [x - door[0], y - door[1], high * COS_VIEW - door[2]];
 }
 
 /* Whether any of the aircraft of `pose` would be in the hangar's walls. */

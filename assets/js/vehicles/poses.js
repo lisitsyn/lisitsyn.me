@@ -17,12 +17,10 @@ import { ROAD_VEHICLES } from "./roadmodels.js";
 import { SHIPS } from "./shipmodels.js";
 import { TRAINS } from "./trainmodels.js";
 import { DIR_DELTA } from "../world/map.js";
+import { COS_VIEW, SIN_VIEW, onModel, screenOf } from "../world/camera.js";
 
-/* The map is seen from 30 degrees up: a model's height shows as COS_VIEW
- * of it, and its depth on the ground as SIN_VIEW. */
-export const SIN_VIEW = 0.5, COS_VIEW = Math.sqrt(3) / 2;
 /* A world unit along the ground is GROUND model units long, and one of
- * height RISE high (RemapCoords()). */
+ * height RISE high (onModel() in world/camera.js). */
 const GROUND = 2 * Math.SQRT2, RISE = 1 / COS_VIEW;
 
 /* What of a model is drawn: all of it; its shadow, flat on the ground, in
@@ -121,9 +119,10 @@ for (const kind in SETS) {
 
 /* How far a vehicle going `way`, a world vector, is turned on screen: 0
  * going right, a quarter turn going up. World x runs down to the left and
- * y down to the right (RemapCoords()). */
+ * y down to the right (onModel()). */
 export function turnOf(way) {
-  return Math.atan2(-(way[0] + way[1]), way[1] - way[0]);
+  const [right, away] = onModel(way[0], way[1]);
+  return Math.atan2(away, right);
 }
 
 /* The world's unit vector that way: turnOf()'s inverse. */
@@ -253,7 +252,7 @@ export const LIVE = { live: true };
  * sprite pixels, further than any model but an aircraft's goes from it. */
 export const MOST_REACH = 64;
 export function mayShow(view, k, x, y, z) {
-  const s = view.scale, o = view.originAt(k.x, k.y), px = o[0] + (y - x) * 2 * s, py = o[1] + (x + y - z) * s, far = MOST_REACH * s;
+  const s = view.scale, o = view.originAt(k.x, k.y), [u, v] = screenOf(x, y, z), px = o[0] + u * s, py = o[1] + v * s, far = MOST_REACH * s;
   return px > -far && px < view.canvas.width + far && py > -far && py < view.canvas.height + far;
 }
 
@@ -263,7 +262,7 @@ export function mayShow(view, k, x, y, z) {
  * screen. To the screen pixel (spriteRect() in sprites.js), or, `whole`,
  * the sprite pixel. */
 export function poseSprite(view, k, pose, off, x, y, z, size = 1, whole = false) {
-  const s = view.scale, o = view.originAt(k.x, k.y), u = (y - x) * 2 + off[0], v = x + y - z + off[1];
+  const s = view.scale, o = view.originAt(k.x, k.y), at = screenOf(x, y, z), u = at[0] + off[0], v = at[1] + off[1];
   const px = o[0] + (whole ? Math.round(u) * s : Math.round(u * s)), py = o[1] + (whole ? Math.round(v) * s : Math.round(v * s));
   const [left, top, w, h] = pose.box, r = [px + left * s * size, py + top * s * size, w * s * size, h * s * size];
   if (r[0] + r[2] < 0 || r[0] > view.canvas.width || r[1] + r[3] < 0 || r[1] > view.canvas.height) return null;

@@ -18,6 +18,7 @@ import { vehicleLit } from "../page/daylight.js";
 import { lightSprite } from "./lights.js";
 import { WINDOWS, mayShow, partOf, poseOf, poseSprite, seat, steepness, turnOf } from "./poses.js";
 import { spriteIn } from "./sprites.js";
+import { screenOf } from "../world/camera.js";
 
 export const trainMethods = {};
 
@@ -314,7 +315,7 @@ trainMethods.trainLights = function () {
     const cars = train.cars;
     [[carEnd(cars[0], 1), HEAD_LAMP, HEADLAMP], [carEnd(cars[cars.length - 1], -1), TAIL_LAMP, TAIL_RED]].forEach((l) => {
       const p = this.nearCamera(l[0][0], l[0][1]), z = w.pixelZ(p[0], p[1]) + l[1];
-      const px = o[0] + Math.round((p[1] - p[0]) * 2 * s), py = o[1] + Math.round((p[0] + p[1] - z) * s);
+      const [u, v] = screenOf(p[0], p[1], z), px = o[0] + Math.round(u * s), py = o[1] + Math.round(v * s);
       if (px < -4 * s || py < -4 * s || px > W + 4 * s || py > H + 4 * s) return;
       out.push({ e: lightSprite([0, 0], px, py, s, l[2]), lit: true, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: p[0] + p[1] });
     });

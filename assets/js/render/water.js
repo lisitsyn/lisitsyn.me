@@ -51,6 +51,7 @@ import { PUFF_FIELDS, PUFF_SHADER, PUFF_VERTEX_SHADER } from "./shaders/smoke.js
 import { WAKE_SHADER, WAKE_VERTEX_SHADER } from "./shaders/wakes.js";
 import { pixelRatio } from "../page/browser.js";
 import { penOf } from "./pen.js";
+import { groundUnder, screenOf } from "../world/camera.js";
 
 export const waterMethods = {};
 
@@ -1282,11 +1283,10 @@ waterMethods.cloudPushes = function () {
   const placed = (water.pushes || []).filter((p) => now - p.last < PUSH_LIFE).map((p) => {
     /* Carried on by the wind where it is (cloudWindAt()), on the sky's clock. */
     const wind = cloudWindAt(p.x, p.y, skySeconds(now), period), gone = skySeconds(now - p.last), at = this.nearCamera(p.x + wind[0] * gone, p.y + wind[1] * gone);
-    let cx = at[0] - CLOUD_MIDDLE / 2, cy = at[1] - CLOUD_MIDDLE / 2, cz = 0;
+    let [u, v] = screenOf(at[0], at[1], CLOUD_MIDDLE), [cx, cy] = groundUnder(u, v), cz = 0;
     for (let k = 0; k < 5; k++) {
       cz = w.pixelZ(cx, cy);
-      cx = at[0] + (cz - CLOUD_MIDDLE) * 0.5;
-      cy = at[1] + (cz - CLOUD_MIDDLE) * 0.5;
+      [cx, cy] = groundUnder(u, v, cz);
     }
     return { p, at, ground: [cx, cy, cz] };
   }).filter((e) => this.nearScreen(e.at[0], e.at[1], CLOUD_MIDDLE, PUSH_REACH) || this.nearScreen(e.ground[0], e.ground[1], e.ground[2], PUSH_REACH));
@@ -1307,6 +1307,6 @@ waterMethods.cloudPushes = function () {
  * screen and sqrt 2 times it down, in sprite pixels. */
 waterMethods.nearScreen = function (x, y, z, reach) {
   const o = this.origin(), s = this.scale;
-  const px = o[0] + (y - x) * 2 * s, py = o[1] + (x + y - z) * s, mx = 2.9 * reach * s, my = 1.5 * reach * s;
+  const [u, v] = screenOf(x, y, z), px = o[0] + u * s, py = o[1] + v * s, mx = 2.9 * reach * s, my = 1.5 * reach * s;
   return px > -mx && px < this.canvas.width + mx && py > -my && py < this.canvas.height + my;
 };

@@ -14,6 +14,7 @@
  */
 import { GROUND_SEA, GROUND_SHORE } from "../world/map.js";
 import { MINIMAP_COLOURS } from "./minimapdata.js";
+import { groundUnder, screenOf } from "../world/camera.js";
 
 /* Canvas pixels to a map pixel, so the town names are sharp. */
 const PIXEL = 2;
@@ -37,28 +38,30 @@ export function minimapSize(n) {
   return [4 * n, 2 * n - 1];
 }
 export function tileCentre(x, y, n) {
-  return [2 * (y - x) + 2 * n, x + y];
+  const [u, v] = screenOf(x, y);
+  return [u + 2 * n, v];
 }
 
 /* The small map shows `area` (minimapArea()): n tiles a side from tile
  * (ox, oy), on a map `size` tiles a side that repeats (or not, without
- * it). The camera's (cu, cv) in OpenTTD screen pixels at 1x (RemapCoords(),
+ * it). The camera's (cu, cv) in OpenTTD screen pixels at 1x (screenOf(),
  * as in viewport.js) that puts map pixel (px, py) in the middle of the
  * view, and the other way round, with the point at height 0; on the copy
  * of the map nearest the area's middle. A tile's middle is 16 screen
  * pixels below its north corner, at v = 16 (x + y). */
 export function cameraAt(px, py, area) {
-  const d = (px - 2 * area.n) / 2, wx = ((py + 1 - d) / 2 + area.ox) * 16, wy = ((py + 1 + d) / 2 + area.oy) * 16;
-  return [2 * (wy - wx), wx + wy];
+  const [x, y] = groundUnder(px - 2 * area.n, py + 1);
+  return screenOf((x + area.ox) * 16, (y + area.oy) * 16);
 }
 export function pixelAt(u, v, area) {
-  return pointPixel((v - u / 2) / 2, (v + u / 2) / 2, area);
+  return pointPixel(...groundUnder(u, v), area);
 }
 
 /* Map pixel of world point (wx, wy), as pixelAt(). */
 function pointPixel(wx, wy, area) {
   const lx = near(wx / 16 - area.ox, area), ly = near(wy / 16 - area.oy, area);
-  return [2 * (ly - lx) + 2 * area.n, lx + ly - 1];
+  const [u, v] = screenOf(lx, ly);
+  return [u + 2 * area.n, v - 1];
 }
 
 /* Tiles t from the area's corner, on the copy of the map nearest its middle. */
@@ -218,7 +221,7 @@ export function attachMinimap(win, button, view, open) {
     const px = (e.clientX - r.left) / r.width * size[0], py = (e.clientY - r.top) / r.height * size[1];
     const cam = cameraAt(px, py, area), w = view.world, k = area.size;
     /* Up by the ground's height there, so that ground is in the middle. */
-    let tx = Math.floor((cam[1] - cam[0] / 2) / 32), ty = Math.floor((cam[1] + cam[0] / 2) / 32);
+    let [tx, ty] = groundUnder(...cam).map((c) => Math.floor(c / 16));
     tx = ((tx % k) + k) % k;
     ty = ((ty % k) + k) % k;
     view.cu = cam[0];

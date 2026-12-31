@@ -25,6 +25,7 @@ import { LAND_STEPS } from "../../world/land.js";
 import { glsl, glslConsts, glslFloat } from "./source.js";
 import { CROP_ALPHA, GRASS_GLSL, GRASS_MOTION_GLSL, HILL_GLSL, LAND_GLSL, MARK_B, MARK_R, PLAIN } from "./grass.js";
 import { GLOW, GROUND_GLSL, MARK_TEST, NOISE_GLSL, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_MARK, STANDING, STANDING_MARK, TEXT_MARK } from "./common.js";
+import { CAMERA_GLSL } from "./camera.js";
 
 /* The ground's alpha where it is grass, for the composite shader to
  * move it in the wind. */
@@ -89,6 +90,7 @@ layout(location = 0) out vec4 fragColor;
 layout(location = 1) out vec4 treeMask;
 layout(location = 2) out vec4 order;
 ${MARK_TEST}
+${CAMERA_GLSL}
 ${LAND_GLSL}
 ${WAYS_GLSL}
 const vec3 VERGE = vec3(${[MARK_R, PLAIN + 1, MARK_B].map((v) => glslFloat(v / 255)).join(", ")});
@@ -128,14 +130,14 @@ float heightAt(vec2 w) {
 `;
 const GROUND_POINT_GLSL = `uniform sampler2D uHeight;
 ${HEIGHT_GLSL}/* The world point on the ground under sprite pixel 'at': along the
- * line of sight (screen v = x + y - z, u = 2 (y - x)) from where it
+ * line of sight from where it
  * meets height 0 until it meets the ground. Slopes rise at most half a
  * unit a unit, so each step at least halves the error. */
 vec3 groundPoint(vec2 at) {
-  vec3 p = vec3(vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5, 0.0);
+  vec3 p = vec3(groundUnder(at, 0.0), 0.0);
   for (int i = 0; i < 5; i++) {
     p.z = heightAt(p.xy);
-    p.xy = vec2(at.y + p.z - at.x * 0.5, at.y + p.z + at.x * 0.5) * 0.5;
+    p.xy = groundUnder(at, p.z);
   }
   return p;
 }
@@ -187,6 +189,7 @@ uniform float uPeriod;
 out vec4 fragColor;
 ${EFFECTS_GLSL}
 ${MARK_TEST}
+${CAMERA_GLSL}
 ${GRASS_GLSL}
 ${LAND_GLSL}
 ${HEIGHT_GLSL}
@@ -263,6 +266,7 @@ uniform vec2 uCloudDrift;
 uniform bool uP3;
 out vec4 fragColor;
 ${MARK_TEST}
+${CAMERA_GLSL}
 ${P3_GLSL}
 ${NOISE_GLSL}
 ${EFFECTS_GLSL}
@@ -280,7 +284,7 @@ uniform sampler2D uTrees;
  * pixels it looks at. */
 vec2 treeWind(vec3 g) {
   float gust = grassGust(g.xy, uLoop, uPeriod);
-  vec2 wind = vec2(0.45 + 0.8 * gust, 0.6 * gust * sign(uGrassWind.y - uGrassWind.x + 1e-3));
+  vec2 wind = vec2(0.45 + 0.8 * gust, 0.6 * gust * sign(screenOf(vec3(uGrassWind.xy, 0.0)).x + 2e-3));
   if (uPushCount > 0) {
     float lean;
     grassRipples(g.xy, g.z, uPeriod, lean);
@@ -355,12 +359,12 @@ void main() {
   /* At night, and at dusk with headlights on, it and the land are under the moon and the lamps here,
    * marked TEXT_MARK so UPSCALE_SHADER leaves them as they are. */
   if (vehicle.a > 0.9) {
-    vec3 shown = toDisplay(vehicle.rgb * cloudShadow(vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5), uP3);
+    vec3 shown = toDisplay(vehicle.rgb * cloudShadow(groundUnder(at, 0.0)), uP3);
     fragColor = lightsOn() ? vec4(nightLit(shown, groundPoint(at), abs(vehicle.a - STANDING_MARK) > 0.02, abs(vehicle.a - STANDING_MARK) > 0.02), TEXT_MARK) : vec4(shown, 1.0);
     return;
   }
   if (abs(vehicle.a - ROLL_MARK) < 0.1) {
-    vec3 shown = toDisplay(vehicle.rgb * cloudShadow(vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5), uP3);
+    vec3 shown = toDisplay(vehicle.rgb * cloudShadow(groundUnder(at, 0.0)), uP3);
     if (uHdrBoost > 0.0) {
       vec3 l = p3Linear(shown);
       float y = dot(l, vec3(0.2289746, 0.6917385, 0.0792869));
@@ -421,7 +425,7 @@ void main() {
     fragColor = vec4(dim, 0.0, 0.0, 0.0);
     return;
   }
-  vec2 w = vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5;
+  vec2 w = groundUnder(at, 0.0);
   vec2 uv = w / uPeriod;
   vec3 c = ground.rgb;
   if (ground.a < 0.995) { if (effect(EFFECT_WAVES)) c = swash(c, at, ground.a * BEACH_REACH, uv, surfAt(0.0, uv), uPeriod); }
@@ -541,6 +545,7 @@ flat in vec4 vTo;
 flat in vec2 vMeta;
 in vec2 vAt;
 out vec4 fragColor;
+${CAMERA_GLSL}
 ${P3_GLSL}
 ${NOISE_GLSL}
 ${EFFECTS_GLSL}
@@ -571,7 +576,7 @@ void main() {
   vec2 at = floor((q - uOrigin) / uSeaScale);
   bool low = abs(vMeta.x - STANDING) > 0.5;
   if (low) c.rgb *= shadeAt(groundPoint(at + vec2(0.0, MIDDLE)).xy);
-  vec3 shown = toDisplay(c.rgb * cloudShadow(vec2(at.y - at.x * 0.5, at.y + at.x * 0.5) * 0.5), uP3);
+  vec3 shown = toDisplay(c.rgb * cloudShadow(groundUnder(at, 0.0)), uP3);
   shown = lightsOn() ? nightLit(shown, groundPoint(at), low, low) : graded(shown);
   fragColor = vec4(shown, 1.0);
 }`;

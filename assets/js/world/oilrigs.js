@@ -14,6 +14,7 @@
 import { ATLAS_FACTORY, atlasSprite } from "./map.js";
 import { docksOf } from "./ports.js";
 import { makeRandom } from "./random.js";
+import { screenOf } from "./camera.js";
 
 export const oilRigMethods = {};
 
@@ -36,7 +37,8 @@ const LAYOUT = [[0, 0, 0], [0, 1, 0], [0, 2, 0], [1, 0, 2096], [1, 1, 2097], [1,
  * a 3D model (render/works.js). */
 export const RIG_THIRDS = LAYOUT.filter((p) => p[2]).map(([dx, dy, id]) => {
   const [x, y, w, h, left, top] = RIG_SPRITES[id];
-  return [x, y, w, h, (dy - dx) * 32 + left, (dx + dy) * 16 + top];
+  const [u, v] = screenOf(dx * 16, dy * 16);
+  return [x, y, w, h, u + left, v + top];
 });
 
 /* Lights at night, in pixels of the rig's sprites, as [sprite, x, y]:
@@ -173,7 +175,7 @@ export function rigTiles(r) {
 /* The row of sprite `id`, a key of RIG_SPRITES, where the sea is at its
  * column `col` (see RIG_FOOT). */
 export function rigWaterline(id, col) {
-  const [dx, dy] = LAYOUT.find((p) => p[2] === Number(id)), s = RIG_SPRITES[id];
-  const across = (dy - dx) * 32 + s[4] + col, top = (dx + dy) * 16 + s[5];
+  const [dx, dy] = LAYOUT.find((p) => p[2] === Number(id)), s = RIG_SPRITES[id], [u, v] = screenOf(dx * 16, dy * 16);
+  const across = u + s[4] + col, top = v + s[5];
   return RIG_FOOT - Math.ceil(Math.min(Math.abs(across), RIG_HALF) / 2) - top;
 }

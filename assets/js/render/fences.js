@@ -14,13 +14,14 @@ import { FENCE_MODELS } from "./fencemodels.js";
 import { drawModel } from "./model.js";
 import { standingAt } from "./still.js";
 import { penOf } from "./pen.js";
+import { MAP_TILT } from "../world/camera.js";
 
 export const fenceViewMethods = {};
 
 /* Leaves and stones, as leafShader() has them (leaves.js): a hedge's leaves
  * with gaps that show its dark inside, some of them dry or, on a hawthorn,
  * in blossom; a wall's stones and a bale's straw without. */
-const LEAF = 1.5, LEAF_COVER = 1.5, LEAF_DEPTH = 0.8, DRY = 0.07, BLOSSOM = 0.06, STONE = 2.1, STONE_DEPTH = 0.9, STRAW = 1.1, STRAW_DEPTH = 0.45, BRICKS = 0.9, BRICKS_DEPTH = 0.4, MAP_TILT = Math.PI / 6;
+const LEAF = 1.5, LEAF_COVER = 1.5, LEAF_DEPTH = 0.8, DRY = 0.07, BLOSSOM = 0.06, STONE = 2.1, STONE_DEPTH = 0.9, STRAW = 1.1, STRAW_DEPTH = 0.45, BRICKS = 0.9, BRICKS_DEPTH = 0.4;
 const material = (name) => FENCE_MODELS.names.indexOf(name), inkOf = (name) => FENCE_MODELS.materials[material(name)];
 export const FENCE_NAMES = FENCE_MODELS.models.map((_, type) => FENCE_MODELS.types[Math.floor(type / FENCE_VARIANTS)]);
 export const FENCES_3D = {

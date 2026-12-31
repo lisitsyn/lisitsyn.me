@@ -13,6 +13,7 @@ import { EFFECT_CLOUDS, EFFECT_SHADOWS, FLAG_CITY_GLOW, MODE_NIGHT } from "../..
 import { WORLD_SIZE, mapCells } from "../../world/map.js";
 import { EFFECTS_GLSL, GRADE_GLSL, P3_GLSL } from "./screen.js";
 import { glsl, glslConsts, glslFloat } from "./source.js";
+import { CAMERA_GLSL } from "./camera.js";
 
 /* The clouds' shape: noise over the map and over time, whose cells are
  * fractions of the map and of CLOUD_LOOP_SECONDS, warped so the edges
@@ -277,14 +278,14 @@ ${THICKNESS_GLSL}
 /* How far the pushes have moved what is over world point w at height z,
  * and how much of it they have cleared (see MAX_PUSHES). A push is
  * centred under the finger: at CLOUD_MIDDLE, and, higher or lower,
- * along the line of sight from there (screen v = x + y - z). */
+ * along the line of sight from there. */
 vec2 pushAt(vec2 w, float z, out float clear) {
   vec2 moved = vec2(0.0);
   clear = 0.0;
   for (int k = 0; k < MAX_PUSHES; k++) {
     if (k >= uPushCount) break;
     vec4 p = uPushes[k];
-    vec2 d = w - p.xy - (z - CLOUD_MIDDLE) * 0.5;
+    vec2 d = w - p.xy - groundUnder(vec2(0.0), z - CLOUD_MIDDLE);
     float r = length(d), size = PUSH_RADIUS + PUSH_SPREAD * sqrt(p.z);
     /* Fading as e^(-t / PUSH_RECOVER), rescaled to be exactly 0 at
      * PUSH_LIFE, when the push is dropped, so nothing jumps then. */
@@ -490,8 +491,8 @@ const float BASE = CLOUD_BASE, THICK = CLOUD_THICKNESS;
 const float SIGMA = CLOUD_SIGMA;
 ${EFFECTS_GLSL}
 ${GRADE_GLSL}
+${CAMERA_GLSL}
 ${CLOUD_GLSL}
-const vec3 VIEW = vec3(0.4082483, 0.4082483, 0.8164966);
 /* Henyey and Greenstein's phase function, g from -1 (back) to 1. */
 float henyeyGreenstein(float c, float g) {
   float d = 1.0 + g * g - 2.0 * g * c;
@@ -515,11 +516,6 @@ float sunScatter(float depth, float cosTheta) {
   }
   return scattered;
 }
-/* The world point at height z that screen point (u, v), in sprite
- * pixels from the map origin, shows: screen v = x + y - z. */
-vec2 under(vec2 at, float z) {
-  return vec2(at.y + z - at.x * 0.5, at.y + z + at.x * 0.5) * 0.5;
-}
 /* The cloud at world point w, height share h (0 at the base, 1 at the
  * top of the layer): its density, 0 to 1, how high its column reaches
  * (as a share), and the sunlight on its top (cloudAt()). */
@@ -541,16 +537,16 @@ void main() {
   px += cone.xy;
   vec4 white = vec4(graded(vec3(1.0)), 1.0) * cone.z;
   vec2 at = (px - uOrigin) / uScale;
-  float dz = THICK / MARCH_STEPS, ds = dz / VIEW.z;
+  float dz = THICK / MARCH_STEPS, ds = dz / TO_VIEWER.z;
   /* Start each pixel's march a random way into its first step, so the
    * steps do not show as bands. */
   float jitter = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
   float through = 1.0;
   vec3 light = vec3(0.0);
-  float cosTheta = dot(-SUN, VIEW);
+  float cosTheta = dot(-SUN, TO_VIEWER);
   /* Contrails first: they are higher than the clouds, so in front. Thin,
    * so the sun reaches all of them. */
-  float trail = trailDepth(vec3(under(at, 0.0), 0.0), VIEW);
+  float trail = trailDepth(vec3(groundUnder(at, 0.0), 0.0), TO_VIEWER);
   vec3 trailLight = vec3(0.0);
   if (trail > 0.001) {
     float powder = 1.0 - exp(-2.0 * trail);
@@ -563,14 +559,14 @@ void main() {
   for (int k = 0; k < ${MARCH_STEPS}; k++) {
     float z = BASE + THICK - (float(k) + jitter) * dz;
     float h = (z - BASE) / THICK;
-    vec3 c = cloud(under(at, z), h);
+    vec3 c = cloud(groundUnder(at, z), h);
     if (c.x <= 0.001) continue;
     float sigma = c.x * SIGMA;
     /* Sunlight here: through the cloud a short way toward the sun, three
      * samples along it, so bulges facing the sun are lit and the folds
      * behind them shaded (as the light march of Schneider, 2015), and,
      * beyond, through the clouds as worked out for this one's top. */
-    vec2 w = under(at, z);
+    vec2 w = groundUnder(at, z);
     float depth = -0.5 * log(max(c.z, 1e-4));
     float last = 0.0;
     for (int l = 0; l < 3; l++) {
@@ -601,7 +597,7 @@ void main() {
   vec3 shown = toDisplay(toSrgb(c), uP3);
   float cloudAlpha = alpha - (trail > 0.001 ? 1.0 - exp(-trail) : 0.0);
   vec3 cloudOnly = cloudAlpha > 0.002 ? toDisplay(toSrgb(1.0 - exp(-(light - trailLight) / cloudAlpha * 1.4)), uP3) : shown;
-  vec3 glow = effect(MODE_NIGHT) && effect(FLAG_CITY_GLOW) ? CITY_GLOW * texture(uCityGlow, (under(at, BASE) + 8.0) / uPeriod).r * smoothstep(0.0, 0.8, cloudAlpha) : vec3(0.0);
+  vec3 glow = effect(MODE_NIGHT) && effect(FLAG_CITY_GLOW) ? CITY_GLOW * texture(uCityGlow, (groundUnder(at, BASE) + 8.0) / uPeriod).r * smoothstep(0.0, 0.8, cloudAlpha) : vec3(0.0);
   fragColor = vec4((graded(mix(shown, hdrBoostAs(shown, cloudOnly), smoothstep(0.6, 0.95, alpha))) + glow) * alpha, alpha) * (1.0 - cone.z) + white;
 }`;
 

@@ -14,6 +14,7 @@ import { DEAD, GROWN } from "../world/forest.js";
 import { TREE_CELL, TREE_STAGES, TREE_TURNS, greenGrowth } from "../world/trees.js";
 import { drawModel } from "./model.js";
 import { TREE_MODELS } from "./treemodels.js";
+import { MAP_TILT } from "../world/camera.js";
 
 const { names, trees } = TREE_MODELS, BROWN = names.indexOf("Leaf brown");
 const isLeaf = names.map((name) => name.startsWith("Leaf"));
@@ -69,7 +70,7 @@ export const TREE_NAMES = ofEach((kind, stage) => `${stage < GROWN ? "Young " : 
 /* The picture of a tree, turned `turn` of TREE_TURNS. Its foot is a little
  * nearer the viewer than the point it stands at, as the sprites' was. In
  * `cell`, as TREE_CELL. */
-const MAP_TILT = Math.PI / 6, FOOT = 4;
+const FOOT = 4;
 export function treePicture(kind, stage, turn, cell = TREE_CELL) {
   const [w, h, left, top] = cell, out = { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) };
   drawModel(out, { ...TREES, middle: 0 }, typeOf(kind, stage), turn * 2 * Math.PI / TREE_TURNS, MAP_TILT, 1, -left, FOOT - top);

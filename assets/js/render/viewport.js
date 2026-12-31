@@ -46,6 +46,7 @@ import { waterMethods } from "./water.js";
 import { gpuWaterMethods } from "./watergpu.js";
 import { clock, isPageHidden, pixelRatio, windowHeight, windowWidth } from "../page/browser.js";
 import { penOf } from "./pen.js";
+import { groundUnder, screenOf } from "../world/camera.js";
 
 /* Sprite entries: atlas, sx, sy, w, h, left, top, and for a tree or
  * building the x + y of the tile it is drawn with, which decides what
@@ -181,10 +182,9 @@ export class Viewport {
     return (this.world.size - 1) * 16;
   }
 
-  /* The world point under the middle of the screen, at height 0: the
-   * inverse of RemapCoords(). */
+  /* The world point under the middle of the screen, at height 0. */
   cameraPoint() {
-    return [(this.cv - this.cu / 2) / 2, (this.cv + this.cu / 2) / 2];
+    return groundUnder(this.cu, this.cv);
   }
 
   /* Keep the camera over the map itself rather than one of its copies. */
@@ -192,8 +192,7 @@ export class Viewport {
     const P = this.period(), c = this.cameraPoint();
     const x = c[0] - Math.floor(c[0] / P) * P, y = c[1] - Math.floor(c[1] / P) * P;
     if (x === c[0] && y === c[1]) return;
-    this.cu = (y - x) * 2;
-    this.cv = x + y;
+    [this.cu, this.cv] = screenOf(x, y);
   }
 
   /* The copy of world point (wx, wy) nearest the camera, as the number of
@@ -211,8 +210,8 @@ export class Viewport {
 
   /* The origin of copy [k, m] of the map, in canvas pixels. */
   copyOrigin(k, m) {
-    const P = this.period(), s = this.scale, o = this.origin();
-    return [o[0] + (m - k) * 2 * P * s, o[1] + (k + m) * P * s];
+    const P = this.period(), s = this.scale, o = this.origin(), [u, v] = screenOf(k * P, m * P);
+    return [o[0] + u * s, o[1] + v * s];
   }
 
   /* The origin to draw world point (wx, wy) from, so it shows at its copy
@@ -226,16 +225,15 @@ export class Viewport {
   /* originAt() for a point given in screen pixels from the map origin at 1x,
    * taken at height 0. */
   originAtScreen(u, v) {
-    return this.originAt((v - u / 2) / 2, (v + u / 2) / 2);
+    return this.originAt(...groundUnder(u, v));
   }
 
   /* Put the start tile midway between the window and the status bar, so the
    * town is not hidden behind it (on phones the window fills the top). */
   /* Make tile start the start tile and put the camera centre on it, in
-   * OpenTTD screen pixels at 1x zoom (RemapCoords()). */
+   * OpenTTD screen pixels at 1x zoom (screenOf()). */
   centreOn(start) {
-    this.cu = (start[1] - start[0]) * 32;
-    this.cv = (start[0] + start[1]) * 16 - this.world.tileHeight(start[0], start[1]) * 8;
+    [this.cu, this.cv] = screenOf(start[0] * 16, start[1] * 16, this.world.tileHeight(start[0], start[1]) * 8);
     this.start = start;
   }
 
@@ -244,7 +242,7 @@ export class Viewport {
     const y = (topCss * dpr + Math.min(bottomCss * dpr, H)) / 2;
     if (topCss * dpr > H * 0.8) return;
     const st = this.start;
-    const v = (st[0] + st[1]) * 16 - this.world.tileHeight(st[0], st[1]) * 8;
+    const [, v] = screenOf(st[0] * 16, st[1] * 16, this.world.tileHeight(st[0], st[1]) * 8);
     this.cv = v - (y - H / 2) / this.scale;
     this.wrap();
     this.invalidate();
@@ -316,8 +314,8 @@ export class Viewport {
    * camera jumps back a period when it leaves the map (wrap()). */
   groundShift(from, to) {
     const P = this.period() * this.scale, dx = to[0] - from[0], dy = to[1] - from[1];
-    const m = Math.round((dy / P + dx / (2 * P)) / 2), k = Math.round((dy / P - dx / (2 * P)) / 2);
-    return [dx - (m - k) * 2 * P, dy - (m + k) * P];
+    const [u, v] = screenOf(...groundUnder(dx, dy).map((c) => Math.round(c / P) * P));
+    return [dx - u, dy - v];
   }
 
   /* Bring the ground up to date with the camera: moved as far as the

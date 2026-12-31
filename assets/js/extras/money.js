@@ -13,6 +13,7 @@
 import { SHOW_MONEY, isOn } from "../page/settings.js";
 import { pixelRatio } from "../page/browser.js";
 import { penOf } from "../render/pen.js";
+import { screenOf } from "../world/camera.js";
 export const moneyMethods = {};
 
 /* Every second a pair of ShowCostOrIncomeAnimation()-style texts rise
@@ -137,8 +138,7 @@ moneyMethods.findMerchants = function () {
  * ShowCostOrIncomeAnimation() places its text. */
 moneyMethods.tileTextPoint = function (t) {
   const w = this.world, x = t % w.size, y = (t - x) / w.size;
-  const wx = x * 16 + 8, wy = y * 16 + 8;
-  return [(wy - wx) * 2, wx + wy - w.tileHeight(x, y) * 8];
+  return screenOf(x * 16 + 8, y * 16 + 8, w.tileHeight(x, y) * 8);
 };
 
 /* Whether text rising from screen pixel p (from the map origin) is seen
@@ -183,8 +183,8 @@ moneyMethods.addTextAt = function (p, text, colour, tile) {
 /* The cat, just set down by the helicopter (helicopter.js), says so above
  * its head, in the green of income. */
 moneyMethods.showMeow = function () {
-  const k = this.cat, z = this.world.pixelZ(k.x, k.y);
-  this.addTextAt([(k.y - k.x) * 2, k.x + k.y - z - this.catHeight()], "MEOW", TEXT_INCOME, -1);
+  const k = this.cat, [u, v] = screenOf(k.x, k.y, this.world.pixelZ(k.x, k.y));
+  this.addTextAt([u, v - this.catHeight()], "MEOW", TEXT_INCOME, -1);
 };
 
 moneyMethods.showMoney = function () {

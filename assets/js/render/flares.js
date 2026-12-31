@@ -23,6 +23,7 @@ import { FLAME_FOOT, FLAME_LENGTH, FLAME_MARK, PUFF_FIELDS } from "./shaders/smo
 import { speck } from "./texels.js";
 import { REFINERY_FLAME, REFINERY_FLARE_PART, REFINERY_PIPE, refineryPart } from "../world/refineries.js";
 import { penOf } from "./pen.js";
+import { screenOf } from "../world/camera.js";
 
 export const flareMethods = {};
 
@@ -37,7 +38,7 @@ const FLAME_REACH = FLAME_HEIGHT / FLAME_LENGTH;
 
 /* How far a flame leans in `wind`, to the right, in its lengths. */
 function leanIn(wind) {
-  return Math.max(-MOST_LEAN, Math.min(MOST_LEAN, 2 * (wind[1] - wind[0]) * FLAME_BLOWN / FLAME_HEIGHT));
+  return Math.max(-MOST_LEAN, Math.min(MOST_LEAN, screenOf(...wind)[0] * FLAME_BLOWN / FLAME_HEIGHT));
 }
 
 /* How far right of its foot a flame's smoke starts, in sprite pixels: over most of it. */

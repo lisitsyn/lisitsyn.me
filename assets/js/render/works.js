@@ -18,6 +18,7 @@ import { REFINERY_LAYOUTS, REFINERY_TILE, REFINERY_TILES } from "../world/refine
 import { INDUSTRY_MODELS } from "./industrymodels.js";
 import { mirroredFrom, mirroredPicture, movedFaces, stillPicture } from "./still.js";
 import { penOf } from "./pen.js";
+import { onModel, screenOf } from "../world/camera.js";
 
 export const worksViewMethods = {};
 
@@ -111,7 +112,7 @@ function wholeWorks({ layouts, step }, type) {
   const mx = (Math.min(...tiles.map((t) => t[0])) + Math.max(...tiles.map((t) => t[0])) + 1) * 8;
   const my = (Math.min(...tiles.map((t) => t[1])) + Math.max(...tiles.map((t) => t[1])) + 1) * 8;
   return tiles.flatMap(([x, y, k]) => {
-    const wx = x * 16 - mx, wy = y * 16 - my, dx = 2 * (wy - wx), dy = -2 * (wx + wy);
+    const [dx, dy] = onModel(x * 16 - mx, y * 16 - my);
     return slab(dx, dy).concat(worksFaces(...worksPart(k + step * colour), dx, dy));
   });
 }
@@ -146,8 +147,8 @@ function worksOf(world) {
     out.push({
       kind, type: s.layout + colour * layouts.length,
       parts: layouts[s.layout].flatMap(([dx, dy, mark]) => {
-        const works = cells.get(mark + step * colour), x = s.x + dx, y = s.y + dy;
-        return works ? [{ works, u: (y - x) * 32 + works.cell[4], v: (x + y) * 16 - world.tileHeight(x, y) * 8 + works.cell[5], depth: x + y }] : [];
+        const works = cells.get(mark + step * colour), x = s.x + dx, y = s.y + dy, [u, v] = screenOf(x * 16, y * 16, world.tileHeight(x, y) * 8);
+        return works ? [{ works, u: u + works.cell[4], v: v + works.cell[5], depth: x + y }] : [];
       }),
     });
   });
@@ -155,8 +156,8 @@ function worksOf(world) {
   add("power", world.powerStations);
   add("refinery", world.refineries);
   (world.rigs || []).forEach((r) => {
-    const thirds = WORKS_CELLS.filter((c) => c.part === "rig");
-    out.push({ kind: "rig", type: 0, parts: thirds.map((works, i) => ({ works, u: (r.y - r.x) * 32 + works.cell[4], v: (r.x + r.y) * 16 + works.cell[5], depth: r.x + r.y + 1 + i })) });
+    const thirds = WORKS_CELLS.filter((c) => c.part === "rig"), [u, v] = screenOf(r.x * 16, r.y * 16);
+    out.push({ kind: "rig", type: 0, parts: thirds.map((works, i) => ({ works, u: u + works.cell[4], v: v + works.cell[5], depth: r.x + r.y + 1 + i })) });
   });
   return out;
 }

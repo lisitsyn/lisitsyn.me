@@ -15,6 +15,7 @@ import { HOUSE_MODELS } from "./housemodels.js";
 import { movedFaces, stillPicture } from "./still.js";
 import { treeFaces, treeLeaves } from "./treepictures.js";
 import { TREE_MODELS } from "./treemodels.js";
+import { onModel } from "../world/camera.js";
 
 /* The parks by the number of their sprite: the model of the ground, and the
  * trees on it: each its kind, stage of growth (world/forest.js) and world point. */
@@ -30,7 +31,7 @@ const groundFaces = (name) => HOUSE_MODELS.models[HOUSE_MODELS.types.indexOf(nam
 function parkFaces(id) {
   const [ground, trees] = PARKS_OF_SPRITE[id];
   return [...groundFaces(ground), ...trees.flatMap(([kind, stage, x, y]) => (
-    movedFaces(treeFaces(kind, stage), 2 * (y - x), -2 * (x + y)).map(([material, ...at]) => [material + FIRST, ...at])))];
+    movedFaces(treeFaces(kind, stage), ...onModel(x, y)).map(([material, ...at]) => [material + FIRST, ...at])))];
 }
 const parkLeaves = (id) => Object.assign({}, ...PARKS_OF_SPRITE[id][1].map(([kind, stage]) => (
   Object.fromEntries(Object.entries(treeLeaves(kind, stage)).map(([material, leaves]) => [Number(material) + FIRST, leaves])))));

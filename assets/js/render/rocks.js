@@ -14,12 +14,13 @@ import { drawModel } from "./model.js";
 import { ROCK_MODELS } from "./rockmodels.js";
 import { standingAt } from "./still.js";
 import { penOf } from "./pen.js";
+import { MAP_TILT } from "../world/camera.js";
 
 export const rockViewMethods = {};
 
 /* The grain of the stone, drawn as leaves are (leafShader() in leaves.js):
  * specks GRAIN wide, all over it, LICHEN of them grown over. */
-const GRAIN = 1.7, GRAIN_DEPTH = 0.5, LICHEN = 0.13, MAP_TILT = Math.PI / 6;
+const GRAIN = 1.7, GRAIN_DEPTH = 0.5, LICHEN = 0.13;
 const stone = ROCK_MODELS.names.indexOf("Stone"), lichen = ROCK_MODELS.materials[ROCK_MODELS.names.indexOf("Lichen")];
 export const ROCKS = { ...ROCK_MODELS, leaves: ROCK_MODELS.models.map(() => ({ [stone]: { size: GRAIN, mixed: [[lichen, LICHEN]], depth: GRAIN_DEPTH, solid: true } })) };
 export const ROCK_NAMES = ROCK_MODELS.types;

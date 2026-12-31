@@ -30,6 +30,7 @@ import { makeRandom } from "./random.js";
 import { H2I, I2H, adjustWaterLevel, coastLines, generateHeightMap, sineTransform, smoothCoasts, smoothSlopes } from "./tgp.js";
 import { ROAD_FLAT_OFFSET, ROAD_SLOPE_OFFSET, townMethods } from "./towns.js";
 import { treeMethods } from "./trees.js";
+import { screenOf } from "./camera.js";
 
 /* How far around a tile startTile() looks for land, and how much of it
  * must be. */
@@ -275,7 +276,7 @@ export class World {
    * railGroundSprite(), for the airport airportGroundSprite(), for
    * factories factoryGroundSprite() and for bay stops stopGroundSprite(). */
   groundSprite(x, y, slope, z) {
-    let t = x + y * this.size, u = (y - x) * 32, v = (x + y) * 16 - z * 8, s;
+    let t = x + y * this.size, [u, v] = screenOf(x * 16, y * 16, z * 8), s;
     const rail = this.railGroundSprite(x, y, slope, u, v);
     if (rail) return rail;
     const airport = this.airportGroundSprite(x, y, z);

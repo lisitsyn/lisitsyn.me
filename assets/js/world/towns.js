@@ -12,6 +12,7 @@
 import { ATLAS_TOWN, GROUND_ROCKS, GROUND_SEA, GROUND_SHORE, MAP_LOG, SLOPE_E, SLOPE_FLAT, SLOPE_N, SLOPE_S, SLOPE_STEEP, SLOPE_W, atlasSprite, tileHash, tileHashPick } from "./map.js";
 import { Heap } from "./heap.js";
 import { makeRandom } from "./random.js";
+import { screenOf } from "./camera.js";
 
 export const townMethods = {};
 
@@ -191,7 +192,7 @@ townMethods.isQuay = function (x, y) {
  * order it is drawn in, the ground's (cropSprites() in fields.js). */
 townMethods.quaySprites = function (x, y, z) {
   if (!this.isQuay(x, y)) return [];
-  const s = this.town.sprites[this.houseTile(x, y)[0]], u = (y - x) * 32, v = (x + y) * 16 - (z + 1) * 8;
+  const s = this.town.sprites[this.houseTile(x, y)[0]], [u, v] = screenOf(x * 16, y * 16, (z + 1) * 8);
   return [[ATLAS_TOWN, s[0], s[1], s[2], s[3], u + s[4], v + s[5], -1]];
 };
 

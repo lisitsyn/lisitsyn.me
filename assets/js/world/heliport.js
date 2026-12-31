@@ -12,6 +12,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { ATLAS_AIRPORT, SLOPE_FLAT, atlasSprite } from "./map.js";
+import { screenOf } from "./camera.js";
 
 export const heliportMethods = {};
 
@@ -60,7 +61,7 @@ heliportMethods.heliportSite = function (x, y) {
   if (!this.isClear(x, y)) return false;
   const house = this.town.houses[this.house[x + y * this.size]], [slope, z] = this.slope(x, y);
   if (!house || house.church || house.country || house.mansion || slope !== SLOPE_FLAT || this.besideWater(x, y)) return false;
-  const wx = x * 16 + HELIPORT_PAD[0], wy = y * 16 + HELIPORT_PAD[1], u = (wy - wx) * 2, v = wx + wy - z * 8 - HELIPORT_PAD[2];
+  const [u, v] = screenOf(x * 16 + HELIPORT_PAD[0], y * 16 + HELIPORT_PAD[1], z * 8 + HELIPORT_PAD[2]);
   for (let j = 0; j <= PAD_COVER; j++) {
     for (let i = 0; i <= PAD_COVER; i++) {
       if ((!i && !j) || !this.isInner(x + i, y + j)) continue;

@@ -14,6 +14,7 @@ import { TOWN_DATA } from "../world/towndata.js";
 import { HOUSE_MODELS } from "./housemodels.js";
 import { PARK_IDS, parkPicture } from "./parks.js";
 import { mirroredPicture, movedFaces, pixelOn, stillPicture, withPictures } from "./still.js";
+import { onModel } from "../world/camera.js";
 
 export const houseViewMethods = {};
 
@@ -76,7 +77,7 @@ const PAVED = 58, PAVED_LOTS = new Set(["TALL_OFFICE_BLOCK_1", "OFFICE_BLOCK_1",
 const wholes = HOUSE_IDS.map((id) => {
   const { name, tiles } = TOWN_DATA.houses.find((house) => house.tiles.some((tile) => tile[1] === id));
   const [ground, , dx, dy] = tiles.find((tile) => tile[1] === id), [model, colour] = HOUSE_OF_SPRITE[id];
-  const faces = movedFaces(houseFaces(model, colour), 2 * (dy - dx), -2 * (dx + dy));
+  const faces = movedFaces(houseFaces(model, colour), ...onModel(dx, dy));
   const lot = houseFaces(ground === PAVED || PAVED_LOTS.has(name) ? "square" : "garden");
   const top = Math.max(...faces.map((face) => Math.max(...face.filter((_, i) => i && i % 3 === 0))));
   const centred = movedFaces([...lot, ...faces], 0, 32).map((face) => face.map((v, i) => (i && i % 3 === 0 ? v - top / 2 : v)));

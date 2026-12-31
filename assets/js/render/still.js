@@ -13,8 +13,7 @@ import { PART_SHIFT } from "../world/airport.js";
 import { ATLAS_TOWN } from "../world/map.js";
 import { drawModel } from "./model.js";
 import { penOf } from "./pen.js";
-
-const MAP_TILT = Math.PI / 6;
+import { MAP_TILT, groundUnder } from "../world/camera.js";
 
 /* A picture w by h of `faces`, a model of `set` (as drawModel() takes it),
  * its top left (left, top) screen pixels from the model's origin, as {
@@ -113,7 +112,7 @@ export function standingAt(view, px, py, reach, spritesOf, pictureOf) {
   /* The tile there, were it at sea level: what is drawn there stands on it
    * or, being tall or high up, nearer the viewer. */
   const w = view.world, n = w.size - 1, u = (px - view.canvas.width / 2) / view.scale + view.cu, v = (py - view.canvas.height / 2) / view.scale + view.cv;
-  const x0 = Math.floor((v - u / 2) / 32), y0 = Math.floor((v + u / 2) / 32);
+  const [x0, y0] = groundUnder(u, v).map((c) => Math.floor(c / 16));
   for (let depth = reach * 2; depth >= -1; depth--) {
     for (let i = Math.ceil(depth / 2) - 2; i <= Math.floor(depth / 2) + 2; i++) {
       const x = ((x0 + i) % n + n) % n, y = ((y0 + depth - i) % n + n) % n;

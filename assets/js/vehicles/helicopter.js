@@ -15,6 +15,7 @@ import { HELICOPTER, SHADOW, endOf, facingOf, pixelOf, poseOf, poseSprite, seat,
 import { castBy, shadowOf } from "./shadows.js";
 import { clock } from "../page/browser.js";
 import { penOf } from "../render/pen.js";
+import { groundUnder, screenOf } from "../world/camera.js";
 
 export const helicopterMethods = {};
 
@@ -251,7 +252,7 @@ helicopterMethods.helicopterSpriteList = function () {
   if (catShadow) out.push({ e: catShadow, shadow: true });
   if (h.carrying) {
     const r = this.catRect(), s = this.scale, o = this.originAt(h.x, h.y);
-    const top = o[1] + Math.round((h.x + h.y - h.z) * s), cat = this.catSpriteAt();
+    const top = o[1] + Math.round(screenOf(h.x, h.y, h.z)[1] * s), cat = this.catSpriteAt();
     out.push({ e: [ropePixel(), 0, 0, 1, 1, Math.round(r[0] + r[2] / 2 - s / 2), top, s, r[1] + this.catHook * s - top], over: true });
     if (cat) out.push({ e: cat, over: true });
   }
@@ -260,10 +261,9 @@ helicopterMethods.helicopterSpriteList = function () {
 };
 
 /* The world direction, of length 1, that moves a point the way screen
- * vector (sx, sy) points, screen y running down: the inverse of
- * RemapCoords() (u = 2 (y - x), v = x + y). [0, 0] for no movement. */
+ * vector (sx, sy) points, screen y running down: [0, 0] for no movement. */
 export function screenToWorld(sx, sy) {
-  const wx = (sy - sx / 2) / 2, wy = (sy + sx / 2) / 2, len = Math.hypot(wx, wy);
+  const [wx, wy] = groundUnder(sx, sy), len = Math.hypot(wx, wy);
   return len ? [wx / len, wy / len] : [0, 0];
 }
 
@@ -370,7 +370,7 @@ helicopterMethods.followHelicopter = function (dt) {
   const h = this.helicopter;
   /* Glide the camera's centre onto the helicopter's screen point. */
   const near = this.nearCamera(h.x, h.y), k = 1 - Math.exp(-CAMERA_FOLLOW * dt);
-  const du = (near[1] - near[0]) * 2 - this.cu, dv = near[0] + near[1] - h.z - this.cv;
+  const [u, v] = screenOf(near[0], near[1], h.z), du = u - this.cu, dv = v - this.cv;
   if (Math.abs(du) + Math.abs(dv) > 0.01) {
     this.cu += du * k;
     this.cv += dv * k;

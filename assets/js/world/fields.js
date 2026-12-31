@@ -17,6 +17,7 @@ import { tilePoint } from "./drape.js";
 import { NO_TREE } from "./trees.js";
 import { makeRandom } from "./random.js";
 import { penOf } from "../render/pen.js";
+import { screenOf } from "./camera.js";
 
 export const fieldMethods = {};
 
@@ -175,8 +176,8 @@ fieldMethods.fieldGroundSprite = function (x, y, slope, u, v) {
 fieldMethods.cropSprites = function (x, y, slope, z) {
   const f = this.field[x + y * this.size], { stage, tall } = f ? CROPS[this.fields[f - 1].crop] : {};
   if (!tall) return [];
-  const col = SLOPE_TO_SPRITE[slope];
-  return [[ATLAS_TERRAIN, col * CELL_W, FIELD_TOP + stage * CELL_H, CELL_W, SPRITE_H[col] + RAISE, (y - x) * 32 - 31, (x + y) * 16 - z * 8 + SPRITE_Y[col] - RAISE, -1]];
+  const col = SLOPE_TO_SPRITE[slope], [u, v] = screenOf(x * 16, y * 16, z * 8);
+  return [[ATLAS_TERRAIN, col * CELL_W, FIELD_TOP + stage * CELL_H, CELL_W, SPRITE_H[col] + RAISE, u - 31, v + SPRITE_Y[col] - RAISE, -1]];
 };
 
 /* The bales on a tile, one or two in most, clear of its edges and of each

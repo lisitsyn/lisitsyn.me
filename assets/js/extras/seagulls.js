@@ -20,6 +20,7 @@ import { castBy, shadowOf } from "../vehicles/shadows.js";
 import { drawModel } from "../render/model.js";
 import { GULL_MODEL } from "./gullmodel.js";
 import { penOf } from "../render/pen.js";
+import { MAP_TILT, screenOf } from "../world/camera.js";
 
 export const gullMethods = {};
 
@@ -125,7 +126,7 @@ export const GULLS = { ...GULL_MODEL, models: [gullFaces(WINGS[GLIDE_ROW])] };
  * RGBA. As its wings are thinner than a pixel, it is drawn FINE times as big,
  * and a pixel is in it where COVERED of its FINE x FINE are, their colours
  * mixed. */
-const FINE = 3, COVERED = 3, MAP_TILT = Math.PI / 6, BIG = GULL_CELL * FINE;
+const FINE = 3, COVERED = 3, BIG = GULL_CELL * FINE;
 const posed = WINGS.map(gullFaces), big = { width: BIG, height: BIG, data: new Uint8ClampedArray(BIG * BIG * 4) };
 /* How far the model is turned to fly along `heading`. */
 export const gullTurn = (heading) => turnOf([Math.cos(heading), Math.sin(heading)]);
@@ -298,7 +299,8 @@ gullMethods.callFrom = function (flock, dt) {
 /* The screen pixel (from the map origin) a call from gull k rises from:
  * just over it. */
 gullMethods.gullCallPoint = function (k) {
-  return [(k.y - k.x) * 2, k.x + k.y - k.z - (GULL_CELL >> 1) - TEXT_HEIGHT];
+  const [u, v] = screenOf(k.x, k.y, k.z);
+  return [u, v - (GULL_CELL >> 1) - TEXT_HEIGHT];
 };
 
 /* Gull k's cell of the sheet, [column, row]. Its heading turns from the

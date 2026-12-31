@@ -16,6 +16,7 @@ import { PLATFORM_LENGTH, STATION_CELLS } from "../world/rails.js";
 import { BUS_THROUGH, STOP_CELLS } from "../world/stops.js";
 import { STATION_MODELS } from "./stationmodels.js";
 import { houseCovers, movedFaces, pixelOn, stillPicture, withPictures } from "./still.js";
+import { groundOf, onModel } from "../world/camera.js";
 
 export const stationViewMethods = {};
 
@@ -51,8 +52,8 @@ function reshaped(faces, to, mirrors) {
   return faces.map(([material, ...at]) => {
     const corners = [];
     for (let i = 0; i < at.length; i += 3) {
-      const [x, y] = to((-at[i + 1] - at[i]) / 4, (at[i] - at[i + 1]) / 4);
-      corners.push([2 * (y - x), -2 * (x + y), at[i + 2]]);
+      const [x, y] = to(...groundOf(at[i], at[i + 1]));
+      corners.push([...onModel(x, y), at[i + 2]]);
     }
     return [material, ...(mirrors ? corners.reverse() : corners).flat()];
   });
@@ -80,7 +81,7 @@ export const withStationModels = (image) => withParts(image, STATION_CELLS);
 const turned = (faces, n) => n ? turned(reshaped(faces, (x, y) => [y, 16 - x], false), n - 1) : faces;
 const ground = (name, alongY) => reshaped(modelOf(name), (x, y) => alongY ? [y, x] : [x, y], alongY);
 /* Faces on tile (x, y), about the point (mx, my) in world units. */
-const placed = (faces, x, y, mx, my) => movedFaces(faces, 2 * (y * 16 - my - x * 16 + mx), -2 * (x * 16 - mx + y * 16 - my));
+const placed = (faces, x, y, mx, my) => movedFaces(faces, ...onModel(x * 16 - mx, y * 16 - my));
 
 /* The whole stations by kind, as drawModel() takes them: the bus and truck
  * stations by the way out of them (ROAD_DIRS in towns.js), as stopTile has

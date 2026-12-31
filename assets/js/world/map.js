@@ -9,6 +9,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
+import { screenOf } from "./camera.js";
 /* Map and generator settings: a 128x128 temperate island, generated as
  * OpenTTD would a map that size, with "Hilly" terrain, "Smooth"
  * smoothness and "Medium" sea level, which leaves a lake now and then;
@@ -89,7 +90,8 @@ export function tileHashPick(x, y, n) {
 /* The cell [x, y, w, h, xoffs, yoffs] of atlas `atlas`, for the sprite
  * lists: its bounding box at world point (wx, wy), z up. */
 export function atlasSprite(atlas, cell, wx, wy, z) {
-  return [atlas, cell[0], cell[1], cell[2], cell[3], (wy - wx) * 2 + cell[4], wx + wy - z + cell[5]];
+  const [u, v] = screenOf(wx, wy, z);
+  return [atlas, cell[0], cell[1], cell[2], cell[3], u + cell[4], v + cell[5]];
 }
 
 /* The direction (N..NW) of a step by its signs, -1 to 1 each; -1 for none. */

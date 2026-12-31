@@ -24,6 +24,7 @@ import { canvasOf, picturedPose } from "../render/posepictures.js";
 import { FLAG_CONTRAILS, MODE_NIGHT, NIGHT_VEIL, SHOW_AIRCRAFT, SHOW_CALLS, isOn } from "../page/settings.js";
 import { TEXT_HEIGHT, TEXT_RISE } from "../extras/money.js";
 import { penOf } from "../render/pen.js";
+import { groundUnder, screenOf } from "../world/camera.js";
 
 export const aircraftMethods = {};
 
@@ -316,8 +317,8 @@ aircraftMethods.launchAircraft = function () {
   const z = FLIGHT_ALTITUDE + Math.random() * 60;
   const halfW = this.canvas.width / this.scale / 2, halfH = this.canvas.height / this.scale / 2;
   const su = this.cu + (Math.random() - 0.5) * halfW, sv = this.cv + (Math.random() - 0.5) * halfH;
-  /* Inverse of RemapCoords() at height z, at the airport's copy. */
-  const cx = (sv + z - su / 2) / 2, cy = (sv + z + su / 2) / 2;
+  /* What is under it at height z, at the airport's copy. */
+  const [cx, cy] = groundUnder(su, sv, z);
   const geo = this.approachFor(corner), side = SIDE;
   /* Back from that point until off screen: a world unit moves the
    * aircraft at least 2 screen pixels, past the screen's half diagonal
@@ -1388,7 +1389,7 @@ aircraftMethods.updateAircraft = function (dt) {
 aircraftMethods.passCall = function (a, dt) {
   const c = a.call, s = this.scale, o = this.originAt(a.x, a.y);
   c.age += dt;
-  const u = (a.y - a.x) * 2, v = a.x + a.y - a.z - CALL_RISE - TEXT_HEIGHT;
+  const [u, feet] = screenOf(a.x, a.y, a.z), v = feet - CALL_RISE - TEXT_HEIGHT;
   const px = o[0] + u * s, py = o[1] + v * s;
   const side = CALL_MARGIN * s, top = (TEXT_RISE + TEXT_HEIGHT) * s;
   if (isOn(SHOW_AIRCRAFT) && isOn(SHOW_CALLS) && px >= side && py >= top && px < this.canvas.width - side && py < this.canvas.height - side) {
@@ -1580,10 +1581,10 @@ aircraftMethods.coneUniforms = function () {
     const strength = machCone(a, this.skyTime || 0);
     if (!strength || count >= MAX_CONES) return;
     const v = AIRCRAFT_VIEWS[a.type][a.dir], o = this.originAt(a.x, a.y), ux = Math.cos(a.heading), uy = Math.sin(a.heading);
-    const nx = a.x + ux * NOSE_AHEAD, ny = a.y + uy * NOSE_AHEAD;
+    const nose = screenOf(a.x + ux * NOSE_AHEAD, a.y + uy * NOSE_AHEAD, a.z), ahead = screenOf(ux, uy);
     /* The middle of its sprite, as aircraftSprite() places it, moved to the nose. */
-    const px = o[0] + ((ny - nx) * 2 + v[2] + v[0] / 2) * s, py = o[1] + (nx + ny - a.z + v[3] + v[1] / 2) * s;
-    const bx = -(uy - ux) * 2, by = -(ux + uy), n = Math.hypot(bx, by);
+    const px = o[0] + (nose[0] + v[2] + v[0] / 2) * s, py = o[1] + (nose[1] + v[3] + v[1] / 2) * s;
+    const bx = -ahead[0], by = -ahead[1], n = Math.hypot(bx, by);
     data.set([px, py, bx / n, by / n, strength, s, 0, 0], count * 8);
     count++;
   });
@@ -1705,8 +1706,7 @@ aircraftMethods.dissolvePixels = function (high, shadow) {
 /* Whether point p of a vanishing aircraft has flown behind the hangar's
  * walls, now `at` pixel of `pose`: on them, and not in front from the start. */
 function behindWall(pose, p, at) {
-  const [x, y, z] = pose.door;
-  const on = (px, py) => onHangar(pose.box[0] + px + 0.5 - (y - x) * 2, pose.box[1] + py + 0.5 - (x + y - z));
+  const [u, v] = screenOf(...pose.door), on = (px, py) => onHangar(pose.box[0] + px + 0.5 - u, pose.box[1] + py + 0.5 - v);
   return on(at[0], at[1]) && !on(p.x, p.y);
 }
 
@@ -1809,7 +1809,7 @@ aircraftMethods.drawApproachChart = function () {
   if (!c) return;
   const geo = this.approachFor(c), ctx = this.ctx, s = this.scale, o = this.originAt(c[0], c[1]);
   const top = geo.ground + SEQUENCE_LEVEL, mz = geo.ground + Math.min(SEQUENCE_LEVEL, glideHeight(MERGE));
-  function at(p) { return [o[0] + (p[1] - p[0]) * 2 * s, o[1] + (p[0] + p[1] - p[2]) * s]; }
+  function at(p) { const [u, v] = screenOf(p[0], p[1], p[2]); return [o[0] + u * s, o[1] + v * s]; }
   function line(points, colour, dash) {
     ctx.strokeStyle = colour;
     ctx.setLineDash(dash);

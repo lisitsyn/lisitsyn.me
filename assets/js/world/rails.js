@@ -13,6 +13,7 @@
 import { ATLAS_RAIL, SLOPE_FLAT, atlasSprite } from "./map.js";
 import { Heap } from "./heap.js";
 import { ROAD_DIRS } from "./towns.js";
+import { screenOf } from "./camera.js";
 
 export const railMethods = {};
 
@@ -700,8 +701,8 @@ railMethods.signalSprite = function (signal, green) {
   const look = SIGNAL_OF_PIECE[signal.piece][signal.edge], pos = SIGNAL_POSITIONS[look[1]];
   const tx = signal.tile % this.size, ty = (signal.tile - tx) / this.size;
   const wx = tx * 16 + pos[0], wy = ty * 16 + pos[1], z = this.pixelZ(wx, wy);
-  const s = SIGNAL_CELLS[SIGNAL_PATH_ONEWAY + look[0] * 2 + (green ? 1 : 0)];
-  return [ATLAS_RAIL, s[0], s[1], s[2], s[3], (wy - wx) * 2 + s[4], wx + wy - z + s[5]];
+  const s = SIGNAL_CELLS[SIGNAL_PATH_ONEWAY + look[0] * 2 + (green ? 1 : 0)], [u, v] = screenOf(wx, wy, z);
+  return [ATLAS_RAIL, s[0], s[1], s[2], s[3], u + s[4], v + s[5]];
 };
 
 /* The ground sprite of a rail tile (see World.groundSprite), or null. */

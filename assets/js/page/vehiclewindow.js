@@ -31,6 +31,7 @@ import { CYCLIST_MODELS } from "../vehicles/cyclistmodels.js";
 import { ROAD_VEHICLES } from "../vehicles/roadmodels.js";
 import { SHIPS } from "../vehicles/shipmodels.js";
 import { TRAINS } from "../vehicles/trainmodels.js";
+import { MAP_TILT } from "../world/camera.js";
 
 /* By kind of vehicle, and for the airport, the heliport, the works, docks, stations, signals, posts, parks, trees, rocks, fences, seagulls and the towns' buildings: the
  * models, and by type (the rows of their sprites) the names OpenTTD gives them, or one for
@@ -72,7 +73,6 @@ const KINDS = {
 };
 const ROOM = 3;                      // canvas pixels left free around a model
 const MAX_ZOOM = { train: 2, road: 2, car: 3, cyclist: 4, ship: 2.5, aircraft: 2.5, airport: 1, dock: 2, busstation: 2.5, truckstation: 2.5, busstop: 2.5, house: 2.5, signal: 2.5, post: 2.5, park: 2.5, tree: 2.5, rock: 2.5, fence: 2.5, gull: 5, heliport: 2.5, railstation: 2, factory: 2, power: 2, refinery: 2, rig: 2 };
-const MAP_TILT = Math.PI / 6;        // how high the map is seen from
 const MAX_TILT = Math.PI / 2;        // straight down
 const DRAG_TURN = 0.012;             // radians to a CSS pixel dragged
 const KEY_TURN = Math.PI / 16;
