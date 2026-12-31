@@ -15,6 +15,7 @@
  */
 import { gpuContext, gpuProgram, gpuTexture } from "./gpu.js";
 import { HDR_BOOST, HDR_FORMAT, hdrCanvas, hdrDevice, hdrWanted, onHdrChange } from "./hdr.js";
+import { newCanvas, penOf } from "./pen.js";
 import { PORTRAIT_SHADER } from "./shaders/portrait.js";
 import { showsP3 } from "../page/browser.js";
 
@@ -40,6 +41,15 @@ export function attachHdrPortrait(img) {
   }).catch(() => { /* the <img> stays */ });
 }
 
+/* The colours of `img`, w by h, four bytes a pixel. Read through a 2D canvas,
+ * as copyExternalImageToTexture() has given a cached <img> wrong: darker, and
+ * its green for its blue. */
+function pixelsOf(img, w, h) {
+  const pen = penOf(newCanvas(w, h));
+  pen.drawImage(img, 0, 0);
+  return pen.getImageData(0, 0, w, h).data;
+}
+
 /* The portrait drawn onto a canvas next to `img`, hidden, as
  * { canvas, device }; null where it cannot be. */
 function drawPortrait(device, img) {
@@ -57,7 +67,7 @@ function drawPortrait(device, img) {
     canvas.setAttribute("role", "img");
     canvas.setAttribute("aria-label", img.alt);
     const texture = gpuTexture(gpu, w, h, "rgba8unorm", "nearest", "clamp");
-    device.queue.copyExternalImageToTexture({ source: img }, { texture: texture.texture }, [w, h]);
+    device.queue.writeTexture({ texture: texture.texture }, pixelsOf(img, w, h), { bytesPerRow: w * 4 }, [w, h]);
     program.give({ uP3: p3, uHdrBoost: HDR_BOOST });
     const encoder = device.createCommandEncoder();
     program.draw(encoder, [target.ctx.getCurrentTexture().createView()], [[0, 0, 0, 1]], { uPortrait: texture });
