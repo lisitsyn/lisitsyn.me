@@ -9,12 +9,12 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { DIR_DELTA } from "../world/map.js";
+import { DIR_DELTA, directionOf } from "../world/map.js";
 import { lightSprite } from "./lights.js";
 import { HELICOPTER, SHADOW, endOf, facingOf, pixelOf, poseOf, poseSprite, seat, turnBetween, turnOf, easeTurn } from "./poses.js";
 import { castBy, shadowOf } from "./shadows.js";
 import { clock } from "../page/browser.js";
-import { penOf } from "../render/pen.js";
+import { newCanvas, penOf } from "../render/pen.js";
 import { groundUnder, screenOf } from "../world/camera.js";
 
 export const helicopterMethods = {};
@@ -60,16 +60,6 @@ const HIT_SLOP = 8;
 const PICKUP_REACH = 12;
 const REARM_REACH = 32;
 const DROP_REACH = 64;
-
-/* The Direction (N..NW) closest to world movement (dx, dy). */
-export function directionOf(dx, dy) {
-  let best = 0, bestDot = -Infinity;
-  DIR_DELTA.forEach((d, i) => {
-    const dot = (d[0] * dx + d[1] * dy) / Math.sqrt(d[0] * d[0] + d[1] * d[1]);
-    if (dot > bestDot) { bestDot = dot; best = i; }
-  });
-  return best;
-}
 
 /* Turn helicopter h and lean it as it is drawn, after it flew from
  * (x, y) for dt seconds. */
@@ -230,8 +220,7 @@ helicopterMethods.helicopterSprite = function (h, x, y, z, part) {
 let rope = null;
 function ropePixel() {
   if (!rope) {
-    rope = document.createElement("canvas");
-    rope.width = rope.height = 1;
+    rope = newCanvas(1, 1);
     const ctx = penOf(rope);
     ctx.fillStyle = "#101010";
     ctx.fillRect(0, 0, 1, 1);

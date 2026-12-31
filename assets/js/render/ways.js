@@ -22,7 +22,8 @@ import { trackCells } from "../world/track.js";
 import { cellOf, sheetFor } from "./cells.js";
 import { drawFields, groundOf, groundPicture } from "./grounds.js";
 import { DASH, GRAIN, GRAINS, KERB, KERB_FADE, POINT, SLABS, TARMAC, TARMAC_WORN, TILE, WAY_TEXELS, covered, grainAt, grey, mixed } from "./texels.js";
-import { penOf } from "./pen.js";
+import { newCanvas, penOf } from "./pen.js";
+import { wrap } from "../world/wrap.js";
 
 const MIDDLE = TILE / 2;
 
@@ -114,7 +115,7 @@ export function wayPicture({ bits = 0, paved = false, curves = [], grain = 0 }) 
       const x = (i + 0.5) * POINT, y = (j + 0.5) * POINT, noise = grainAt(grain, i, j);
       let c = null, on = false;
       if (bits) {
-        const [off, along, aside] = roadAt(bits, x, y), rough = (noise - 0.5) * GRAIN, step = ((along % DASH_EVERY) + DASH_EVERY) % DASH_EVERY;
+        const [off, along, aside] = roadAt(bits, x, y), rough = (noise - 0.5) * GRAIN, step = wrap(along, DASH_EVERY);
         on = off < 0;
         const tarmac = TARMAC + TARMAC_WORN * Math.min(Math.max(-off, 0), ROAD_HALF) + rough;
         if (on) c = grey(tarmac);
@@ -265,10 +266,7 @@ export function drawWay(d, w, h, picture, slope, top, lit = true) {
 /* The grass of the terrain's atlas for a tile of `slope`, a function (slope)
  * to a copy of its pixels, CELL_W by CELL_H. */
 export function grassOf(terrain) {
-  const c = document.createElement("canvas");
-  c.width = terrain.width;
-  c.height = CELL_H;
-  const ctx = penOf(c);
+  const ctx = penOf(newCanvas(terrain.width, CELL_H));
   ctx.drawImage(terrain, 0, -ROW_GRASS * CELL_H);
   const row = ctx.getImageData(0, 0, terrain.width, CELL_H);
   return (slope) => cellOf(row, [SLOPE_TO_SPRITE[slope] * CELL_W, 0, CELL_W, CELL_H]);

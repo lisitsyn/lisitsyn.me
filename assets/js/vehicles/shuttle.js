@@ -16,7 +16,8 @@ import { RIG_PAD } from "../world/oilrigs.js";
 import { onPose } from "./lights.js";
 import { SHADOW } from "./poses.js";
 import { castBy, shadowOf } from "./shadows.js";
-import { CLIMB_SPEED, CRUISE_HEIGHT, FLY_SPEED, directionOf, leanHelicopter } from "./helicopter.js";
+import { CLIMB_SPEED, CRUISE_HEIGHT, FLY_SPEED, leanHelicopter } from "./helicopter.js";
+import { directionOf } from "../world/map.js";
 
 export const shuttleMethods = {};
 

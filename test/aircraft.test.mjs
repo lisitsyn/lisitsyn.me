@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CLOUD_MIDDLE } from "../assets/js/render/shaders/clouds.js";
-import { directionOf } from "../assets/js/vehicles/helicopter.js";
+import { directionOf } from "../assets/js/world/map.js";
 import { DIR_DELTA } from "../assets/js/world/map.js";
 import { poseOf } from "../assets/js/vehicles/poses.js";
 import { AIRCRAFT_VIEW_BOXES, aircraftMethods, approachGeometry, crossesHold, cruiseSpeed, departureTrail, dissolveAt, dissolvePoints, flyArrival, flyLanding, glideHeight, holdExit, holdingFix, holdTrack, inboundStart, landingRoute, likelyClear, machCone, newArrival, runwayLeft, sequencePath, sunlit, takeoffClear, toTouchdown, turnInLanes } from "../assets/js/vehicles/aircraft.js";

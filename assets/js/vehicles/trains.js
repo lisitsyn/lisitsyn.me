@@ -10,15 +10,14 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { ATLAS_RAIL, directionBySigns } from "../world/map.js";
-import { PLATFORM_LENGTH, TRACK_LEFT, TRACK_LOWER, TRACK_RIGHT, TRACK_UPPER, TRACK_X, TRACK_Y } from "../world/rails.js";
+import { ATLAS_RAIL, directionOf } from "../world/map.js";
+import { ALL_PIECES, PLATFORM_LENGTH, TRACK_LEFT, TRACK_LOWER, TRACK_RIGHT, TRACK_UPPER } from "../world/rails.js";
 import { CURVE_STEPS } from "../world/track.js";
 import { FLAG_VEHICLE_LIGHTS, SHOW_TRAINS, isOn } from "../page/settings.js";
 import { vehicleLit } from "../page/daylight.js";
 import { lightSprite } from "./lights.js";
 import { WINDOWS, mayShow, partOf, poseOf, poseSprite, seat, steepness, turnOf } from "./poses.js";
 import { spriteIn } from "./sprites.js";
-import { screenOf } from "../world/camera.js";
 
 export const trainMethods = {};
 
@@ -69,15 +68,8 @@ const BUFFER_GAP = 4;                // world units left before the buffers
 const TRAIN_SPEED = 32;              // world units per second, two tiles
 const TRAIN_ACCELERATION = 12;       // world units per second squared
 const STATION_WAIT = [3, 6];         // seconds at a platform
-const ALL_PIECES = [TRACK_X, TRACK_Y, TRACK_UPPER, TRACK_LOWER, TRACK_LEFT, TRACK_RIGHT];
 const TRACK_HORZ = TRACK_UPPER | TRACK_LOWER, TRACK_VERT = TRACK_LEFT | TRACK_RIGHT;
 const PLATFORM_PIECES = PLATFORM_LENGTH; // a trip's first pieces are its platform
-
-/* The Direction (N..NW) nearest a world movement's. */
-function directionOf(dx, dy) {
-  const a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * Math.PI / 4;
-  return Math.max(directionBySigns(Math.round(Math.cos(a)), Math.round(Math.sin(a))), 0);
-}
 
 /* A line's route with the distance along it to each point, and to where
  * each piece of track (CURVE_STEPS points) starts and the last ends. */
@@ -309,13 +301,13 @@ function carEnd(k, side) {
  * what is nearer the viewer). */
 trainMethods.trainLights = function () {
   if (!this.trains || !isOn(SHOW_TRAINS) || !isOn(FLAG_VEHICLE_LIGHTS)) return [];
-  const out = [], s = this.scale, o = this.origin(), w = this.world, W = this.canvas.width, H = this.canvas.height;
+  const out = [], s = this.scale, w = this.world, W = this.canvas.width, H = this.canvas.height;
   this.trains.forEach((train, i) => {
     if (!vehicleLit(i)) return;
     const cars = train.cars;
     [[carEnd(cars[0], 1), HEAD_LAMP, HEADLAMP], [carEnd(cars[cars.length - 1], -1), TAIL_LAMP, TAIL_RED]].forEach((l) => {
       const p = this.nearCamera(l[0][0], l[0][1]), z = w.pixelZ(p[0], p[1]) + l[1];
-      const [u, v] = screenOf(p[0], p[1], z), px = o[0] + Math.round(u * s), py = o[1] + Math.round(v * s);
+      const [px, py] = this.canvasPoint(p[0], p[1], z).map(Math.round);
       if (px < -4 * s || py < -4 * s || px > W + 4 * s || py > H + 4 * s) return;
       out.push({ e: lightSprite([0, 0], px, py, s, l[2]), lit: true, tx: Math.floor(p[0] / 16), ty: Math.floor(p[1] / 16), depth: p[0] + p[1] });
     });
@@ -382,7 +374,7 @@ trainMethods.carAt = function (px, py) {
  * bogie to the other, as poseSprite() has it, or null when it is off screen. */
 trainMethods.carSprite = function (k) {
   const w = this.world, z = w.pixelZ(k.x, k.y);
-  if (!mayShow(this, k, k.x, k.y, z)) return null;
+  if (!mayShow(this, k.x, k.y, z)) return null;
   const turn = turnOf(k.way), bx = k.way[0] * BOGIE, by = k.way[1] * BOGIE;
   const pitch = steepness(w.pixelZ(k.x + bx, k.y + by) - w.pixelZ(k.x - bx, k.y - by), 2 * BOGIE);
   return poseSprite(this, k, poseOf("train", k.type, turn, { pitch }), seatOf(k.type, turn), k.x, k.y, z);

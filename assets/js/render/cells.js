@@ -8,12 +8,11 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { penOf } from "./pen.js";
+import { newCanvas, penOf } from "./pen.js";
+
 /* An empty atlas, a canvas, with room for `cells`, [x, y, w, h] each. */
 export function sheetFor(cells) {
-  const c = document.createElement("canvas");
-  [c.width, c.height] = cells.reduce(([wide, high], [x, y, w, h]) => [Math.max(wide, x + w), Math.max(high, y + h)], [1, 1]);
-  return c;
+  return newCanvas(...cells.reduce(([wide, high], [x, y, w, h]) => [Math.max(wide, x + w), Math.max(high, y + h)], [1, 1]));
 }
 
 /* The pixels of cell [x, y, w, h] of image, { data, width }, RGBA. */

@@ -50,8 +50,9 @@ import { AIRCRAFT_SHADER, BALL_FIELDS, BALL_SHADER, BALL_VERTEX_SHADER, PLANE_VE
 import { PUFF_FIELDS, PUFF_SHADER, PUFF_VERTEX_SHADER } from "./shaders/smoke.js";
 import { WAKE_SHADER, WAKE_VERTEX_SHADER } from "./shaders/wakes.js";
 import { pixelRatio } from "../page/browser.js";
-import { penOf } from "./pen.js";
+import { copyOf, penOf } from "./pen.js";
 import { groundUnder, screenOf } from "../world/camera.js";
+import { wrap } from "../world/wrap.js";
 
 export const waterMethods = {};
 
@@ -67,11 +68,7 @@ const STILL_WATER = [34, 52, 58];
 function recolouredAtlas(atlas, colour) {
   const w = atlas.width, top = ROW_WATER * CELL_H, key = {};
   WATER_COLOURS.forEach((c) => { key[(c[0] << 16) | (c[1] << 8) | c[2]] = true; });
-  const c = document.createElement("canvas");
-  c.width = w;
-  c.height = atlas.height;
-  const ctx = penOf(c);
-  ctx.drawImage(atlas, 0, 0);
+  const c = copyOf(atlas), ctx = penOf(c);
   const img = ctx.getImageData(0, top, w, CELL_H), d = img.data;
   for (let p = 0; p < d.length; p += 4) {
     if (!key[(d[p] << 16) | (d[p + 1] << 8) | d[p + 2]] || d[p + 3] === 0) continue;
@@ -923,7 +920,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     gl.viewport(0, 0, canvas.width, canvas.height);
     /* The land at one pixel per sprite pixel (see COMPOSITE_SHADER), then
      * the canvas from it and the sea. */
-    const phase = [((origin[0] % scale) + scale) % scale, ((origin[1] % scale) + scale) % scale];
+    const phase = [wrap(origin[0], scale), wrap(origin[1], scale)];
     const landW = Math.ceil(canvas.width / scale) + 2, landH = Math.ceil(canvas.height / scale) + 2;
     const land = fullTarget(landHeld, UNIT_LAND, landW, landH);
     mark(gl, "vehicles");
@@ -1306,7 +1303,6 @@ waterMethods.cloudPushes = function () {
  * A circle that wide on the ground is 2 sqrt 2 times it across on
  * screen and sqrt 2 times it down, in sprite pixels. */
 waterMethods.nearScreen = function (x, y, z, reach) {
-  const o = this.origin(), s = this.scale;
-  const [u, v] = screenOf(x, y, z), px = o[0] + u * s, py = o[1] + v * s, mx = 2.9 * reach * s, my = 1.5 * reach * s;
+  const [px, py] = this.canvasPoint(x, y, z), mx = 2.9 * reach * this.scale, my = 1.5 * reach * this.scale;
   return px > -mx && px < this.canvas.width + mx && py > -my && py < this.canvas.height + my;
 };

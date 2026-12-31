@@ -5,7 +5,7 @@ import { flamePuff, flareMethods, flares } from "../assets/js/render/flares.js";
 import { FLAME_FOOT, PUFF_FIELDS } from "../assets/js/render/shaders/smoke.js";
 import { plume, smokeMethods, smokingMouths } from "../assets/js/render/smoke.js";
 import { REFINERY_TILE, refineryPart } from "../assets/js/world/refineries.js";
-import { worldOf } from "./helpers.mjs";
+import { PLACING, worldOf } from "./helpers.mjs";
 
 const world = worldOf(3), mouths = smokingMouths(world), STILL = [0, 0];
 
@@ -61,7 +61,7 @@ test("a plume moves smoothly from frame to frame, and leans the way the wind blo
 test("only plumes in view are drawn, and none with smoke turned off or no GPU", () => {
   const m = mouths[0], view = {
     ...smokeMethods, flamesInView: () => [], world, scale: 2, canvas: { width: 800, height: 600 }, water: { ms: 60000 },
-    period: () => (world.size - 1) * 16, originAtScreen: () => [400 - m.u * 2, 300 - m.v * 2],
+    period: () => (world.size - 1) * 16, ...PLACING, originAtScreen: () => [400 - m.u * 2, 300 - m.v * 2],
   };
   const all = view.smokePuffs();
   assert.ok(all.count > 0 && all.data.length >= all.count * PUFF_FIELDS);
@@ -76,7 +76,7 @@ test("only plumes in view are drawn, and none with smoke turned off or no GPU", 
 test("every refinery's flame burns on its pipe, over the smoke, leaning with the wind, with the smoke turned off too", () => {
   const seen = flares(world), f = seen[0], view = {
     ...smokeMethods, ...flareMethods, world, scale: 2, canvas: { width: 800, height: 600 }, water: { ms: 60000 },
-    period: () => (world.size - 1) * 16, originAtScreen: () => [400 - f.u * 2, 300 - f.v * 2],
+    period: () => (world.size - 1) * 16, ...PLACING, originAtScreen: () => [400 - f.u * 2, 300 - f.v * 2],
   };
   assert.ok(seen.length > 0);
   const flames = (puffed) => Array.from({ length: puffed.count }, (_, i) => Array.from(puffed.data.subarray(i * PUFF_FIELDS, (i + 1) * PUFF_FIELDS))).map((p, i) => [p, i]).filter(([p]) => p[4] < 0);

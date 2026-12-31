@@ -30,6 +30,7 @@ import { LIVE_SIZE, MESH_FIELDS, MESH_INSTANCE_FIELDS, MESH_NAMES, RAMPS, meshVe
 import { MESH_ATTRIBUTES, MESH_INSTANCE_ATTRIBUTES, MESH_SHADER, MESH_VERTEX_SHADER } from "./shaders/meshes.js";
 import { GROUND_TEXEL, cityGlow, groundTexels } from "./citylights.js";
 import { showsP3 } from "../page/browser.js";
+import { wrap } from "../world/wrap.js";
 
 export const gpuWaterMethods = {};
 
@@ -467,7 +468,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases) {
       /* The land at one pixel per sprite pixel (see COMPOSITE_SHADER in
        * water.js), as floats for HDR's brighter than white; then the
        * canvas from it and the sea. */
-      const phase = [((origin[0] % scale) + scale) % scale, ((origin[1] % scale) + scale) % scale];
+      const phase = [wrap(origin[0], scale), wrap(origin[1], scale)];
       const landW = Math.ceil(width / scale) + 2, landH = Math.ceil(height / scale) + 2;
       const land = sized("land", landW, landH, "rgba16float", "nearest");
       /* The vehicles on a layer like the land's (see VEHICLE_SHADER in water.js). */

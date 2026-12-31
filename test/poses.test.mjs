@@ -9,9 +9,10 @@ import { FIRST, HELICOPTER, MODELS, MOST_REACH, REFLECTION, SHADOW, easeTurn, ma
 import { shipMethods } from "../assets/js/vehicles/ships.js";
 import { trainMethods } from "../assets/js/vehicles/trains.js";
 import { truckMethods } from "../assets/js/vehicles/trucks.js";
+import { PLACING } from "./helpers.mjs";
 
 const COUNTS = { train: 5, road: 6, car: 12, ship: 3, aircraft: 7, cyclist: 4 };
-const screen = { scale: 2, canvas: { width: 4000, height: 4000 }, world: { pixelZ: () => 0 }, originAt: () => [2000, 2000] };
+const screen = { ...PLACING, scale: 2, canvas: { width: 4000, height: 4000 }, world: { pixelZ: () => 0 }, originAt: () => [2000, 2000] };
 
 /* What is drawn of a pose, as [left, top, right, bottom] from its origin. */
 function drawn(pose) {
@@ -258,5 +259,5 @@ test("what is left out before its pose is worked out would not have shown", () =
   }
   assert.ok(furthest > 20 && furthest < MOST_REACH - 8, `${furthest} sprite pixels, with room for the swell and the slopes`);
   const far = Object.assign({}, screen, { originAt: () => [-MOST_REACH * 2 - 1, 2000] }), near = Object.assign({}, screen, { originAt: () => [-MOST_REACH * 2 + 1, 2000] });
-  assert.ok(!mayShow(far, point, 0, 0, 0) && mayShow(near, point, 0, 0, 0));
+  assert.ok(!mayShow(far, 0, 0, 0) && mayShow(near, 0, 0, 0));
 });

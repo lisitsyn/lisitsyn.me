@@ -18,6 +18,7 @@ import { SHIPS } from "./shipmodels.js";
 import { TRAINS } from "./trainmodels.js";
 import { DIR_DELTA } from "../world/map.js";
 import { COS_VIEW, SIN_VIEW, onModel, screenOf } from "../world/camera.js";
+import { wrap } from "../world/wrap.js";
 
 /* A world unit along the ground is GROUND model units long, and one of
  * height RISE high (onModel() in world/camera.js). */
@@ -83,7 +84,7 @@ function modelFrom(kind, set, model) {
   const glows = GLOWS[kind], faces = model.map((face, n) => {
     const points = [];
     for (let i = 1; i < face.length; i += 3) points.push(face.slice(i, i + 3));
-    const name = set.names[face[0]], pick = (Math.sin((n + 1) * 12.9898) * 43758.5453 % 1 + 1) % 1;
+    const name = set.names[face[0]], pick = wrap(Math.sin((n + 1) * 12.9898) * 43758.5453, 1);
     const lit = glows?.names.includes(name) && pick < glows.share, k = 1 + (glows?.vary ?? 0) * (((pick * 97) % 1) - 0.5);
     const leg = kind === "cyclist" && name.startsWith("Leg");
     const spin = leg ? meanOf(points)[1] > 0 ? LEFT_LEG : RIGHT_LEG : name !== "Rotor" ? STILL : points[0][0] < TAIL ? TAIL_ROTOR : MAIN_ROTOR;
@@ -237,7 +238,7 @@ export function seat(kind, first, views, together = false) {
     return together ? at.map(() => mean) : at;
   });
   return (type, turn) => {
-    const f = ((Math.PI / 2 - turn) / (Math.PI / 4) % 8 + 8) % 8, i = Math.floor(f) % 8, t = f - Math.floor(f);
+    const f = wrap((Math.PI / 2 - turn) / (Math.PI / 4), 8), i = Math.floor(f) % 8, t = f - Math.floor(f);
     const a = table[type - first][i], b = table[type - first][(i + 1) % 8];
     return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
   };
@@ -247,12 +248,12 @@ export function seat(kind, first, views, together = false) {
  * model (render/meshes.js). */
 export const LIVE = { live: true };
 
-/* Whether any of vehicle k, at world point (x, y, z), may be on screen, before
+/* Whether any of a vehicle at world point (x, y, z) may be on screen, before
  * its pose is worked out: whether that point is, or is within MOST_REACH
  * sprite pixels, further than any model but an aircraft's goes from it. */
 export const MOST_REACH = 64;
-export function mayShow(view, k, x, y, z) {
-  const s = view.scale, o = view.originAt(k.x, k.y), [u, v] = screenOf(x, y, z), px = o[0] + u * s, py = o[1] + v * s, far = MOST_REACH * s;
+export function mayShow(view, x, y, z) {
+  const [px, py] = view.canvasPoint(x, y, z), far = MOST_REACH * view.scale;
   return px > -far && px < view.canvas.width + far && py > -far && py < view.canvas.height + far;
 }
 

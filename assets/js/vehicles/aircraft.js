@@ -13,8 +13,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { CLOUD_MIDDLE, MAX_CONES, MAX_TRAILS, TRAIL_LIFE } from "../render/shaders/clouds.js";
-import { MAX_HEIGHT_LEVEL } from "../world/map.js";
-import { directionOf } from "./helicopter.js";
+import { MAX_HEIGHT_LEVEL, directionOf } from "../world/map.js";
 import { doorFrom, onHangar, touchesWalls } from "./hangar.js";
 import { NAV_GREEN, blinkOn, lightSprite, onPose } from "./lights.js";
 import { SHADOW, WINDOWS, easeTurn, endOf, partOf, pixelOf, poseOf, poseSprite, seat, steepness, turnBetween, turnOf, turnOfDir } from "./poses.js";
@@ -25,6 +24,7 @@ import { FLAG_CONTRAILS, MODE_NIGHT, NIGHT_VEIL, SHOW_AIRCRAFT, SHOW_CALLS, isOn
 import { TEXT_HEIGHT, TEXT_RISE } from "../extras/money.js";
 import { penOf } from "../render/pen.js";
 import { groundUnder, screenOf } from "../world/camera.js";
+import { wrap } from "../world/wrap.js";
 
 export const aircraftMethods = {};
 
@@ -482,7 +482,7 @@ export function chooseHold(g, side, world) {
     let tx = Math.floor(p[0] / 16), ty = Math.floor(p[1] / 16), reach = HOLD_FACTORY_GAP + 1, least = Infinity;
     for (let dy = -reach; dy <= reach; dy++) {
       for (let dx = -reach; dx <= reach; dx++) {
-        const x = ((tx + dx) % n + n) % n, y = ((ty + dy) % n + n) % n;
+        const x = wrap(tx + dx, n), y = wrap(ty + dy, n);
         if (world.factoryTile[x + y * world.size] < 0) continue;
         /* From p to the nearest point of that tile, in tiles. */
         const ex = Math.max((tx + dx) * 16 - p[0], 0, p[0] - (tx + dx + 1) * 16), ey = Math.max((ty + dy) * 16 - p[1], 0, p[1] - (ty + dy + 1) * 16);
@@ -852,7 +852,7 @@ function flyHold(a, dt, all) {
     /* The hold's way round, as far as onto the leg's course. */
     if (h.need === undefined) {
       const want = hold.inbound + (h.stage === 0 ? Math.PI : 0);
-      h.need = ((hold.turn * (want - a.heading)) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+      h.need = wrap(hold.turn * (want - a.heading), 2 * Math.PI);
     }
     const turn = Math.min(TURN_RATE * dt, h.need - h.done);
     a.heading += hold.turn * turn;
@@ -1387,10 +1387,10 @@ aircraftMethods.updateAircraft = function (dt) {
 
 /* Show aircraft a's call above it once it is on screen, or let it lapse (see CALL_WAIT). */
 aircraftMethods.passCall = function (a, dt) {
-  const c = a.call, s = this.scale, o = this.originAt(a.x, a.y);
+  const c = a.call, s = this.scale;
   c.age += dt;
   const [u, feet] = screenOf(a.x, a.y, a.z), v = feet - CALL_RISE - TEXT_HEIGHT;
-  const px = o[0] + u * s, py = o[1] + v * s;
+  const [px, py] = this.canvasPixel(u, v);
   const side = CALL_MARGIN * s, top = (TEXT_RISE + TEXT_HEIGHT) * s;
   if (isOn(SHOW_AIRCRAFT) && isOn(SHOW_CALLS) && px >= side && py >= top && px < this.canvas.width - side && py < this.canvas.height - side) {
     this.addTextAt([u, v], c.text, TEXT_ATC, -1);

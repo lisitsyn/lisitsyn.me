@@ -12,7 +12,7 @@
 import { drawModel } from "./model.js";
 import { ATLAS_HEIGHT, ATLAS_WIDE, PART_CELLS, PART_SHIFT, airportPlan } from "../world/airport.js";
 import { AIRPORT_MODELS } from "../world/airportmodels.js";
-import { penOf } from "./pen.js";
+import { newCanvas, penOf, putPicture } from "./pen.js";
 import { MAP_TILT, onModel, screenOf } from "../world/camera.js";
 
 export const airportViewMethods = {};
@@ -34,15 +34,8 @@ export function partPicture(part) {
 
 /* The airport's atlas, a canvas, with every part in its cell. */
 export function airportAtlas() {
-  const c = document.createElement("canvas");
-  c.width = ATLAS_WIDE;
-  c.height = ATLAS_HEIGHT;
-  const ctx = penOf(c);
-  for (const part in PART_CELLS) {
-    const pic = partPicture(part), cell = ctx.createImageData(pic.width, pic.height);
-    cell.data.set(pic.data);
-    ctx.putImageData(cell, PART_CELLS[part][0], PART_CELLS[part][1]);
-  }
+  const c = newCanvas(ATLAS_WIDE, ATLAS_HEIGHT), ctx = penOf(c);
+  for (const part in PART_CELLS) putPicture(ctx, partPicture(part), PART_CELLS[part][0], PART_CELLS[part][1]);
   return c;
 }
 

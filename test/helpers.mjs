@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { WINDOW_COLOURS } from "../assets/js/render/citylights.js";
 import { drawModel } from "../assets/js/render/model.js";
+import { Viewport } from "../assets/js/render/viewport.js";
 import { FIRST_CAR, newTruck, roadVehicleCounts } from "../assets/js/vehicles/trucks.js";
 import { makeRandom } from "../assets/js/world/random.js";
 import { TOWN_DATA } from "../assets/js/world/towndata.js";
@@ -10,6 +11,10 @@ import { World } from "../assets/js/world/world.js";
 
 /* The numbers from `from` to `to`, both included. */
 export const range = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+
+/* What a made-up view needs, beside its originAt(), to place points on its canvas. */
+const { canvasPoint, canvasPixel } = Viewport.prototype;
+export const PLACING = { canvasPoint, canvasPixel };
 
 /* A new map of `seed`, for a test that changes it or sails ships on it. */
 export const newWorld = (seed) => new World(seed, TOWN_DATA);

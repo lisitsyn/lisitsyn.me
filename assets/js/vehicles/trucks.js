@@ -23,7 +23,6 @@ import { Nearby } from "./nearby.js";
 import { gateAhead, isYard, parkOn, spurEnd, spurStation, startParking, startTurningBack } from "./parking.js";
 import { facingOf, mayShow, placer, poseOf, poseSprite, seat, steepness, turnOf, wayOf } from "./poses.js";
 import { spriteIn, spriteRect } from "./sprites.js";
-import { screenOf } from "../world/camera.js";
 
 export const truckMethods = {};
 
@@ -619,7 +618,7 @@ truckMethods.updateTrucks = function (dt) {
  * poseSprite() has it, or null off screen. */
 truckMethods.truckSprite = function (k) {
   const w = this.world, [x, y] = bodyOf(k), z = w.pixelZ(x, y);
-  if (!mayShow(this, k, x, y, z)) return null;
+  if (!mayShow(this, x, y, z)) return null;
   const turn = facingOf(k), way = wayOf(turn), axle = axleOf(k), ax = way[0] * axle, ay = way[1] * axle;
   const slope = steepness(w.pixelZ(x + ax, y + ay) - w.pixelZ(x - ax, y - ay), 2 * axle);
   const model = roadModel(k), pose = poseOf(model.kind, model.type, turn, { pitch: Math.max(-STEEPEST, Math.min(STEEPEST, slope)) });
@@ -683,9 +682,9 @@ truckMethods.headlightUniforms = function () {
   }
   if (this.trainHeadlights) lights = lights.concat(this.trainHeadlights());
   let data = this.headlightData || (this.headlightData = new Float32Array(MAX_HEADLIGHTS * 4)), n = 0;
-  const c = this.canvas, s = this.scale, m = HEADLIGHT_MARGIN * s, o = this.origin(), near = [];
+  const c = this.canvas, s = this.scale, m = HEADLIGHT_MARGIN * s, near = [];
   lights.forEach((l) => {
-    const p = this.nearCamera(l[0], l[1]), [u, v] = screenOf(p[0], p[1], this.world.pixelZ(p[0], p[1])), px = o[0] + u * s, py = o[1] + v * s;
+    const p = this.nearCamera(l[0], l[1]), [px, py] = this.canvasPoint(p[0], p[1], this.world.pixelZ(p[0], p[1]));
     /* How far off the screen it is, in canvas pixels: 0 on it. */
     const off = Math.max(0, -px, px - c.width, -py, py - c.height);
     if (off <= m) near.push({ p, l, off });

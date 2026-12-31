@@ -13,7 +13,7 @@
 import { EFFECTS_GLSL } from "./screen.js";
 import { MOST_RIGS, RIG_LEGS } from "../../world/oilrigs.js";
 import { EFFECT_REFLECTIONS, EFFECT_WAVES, FLAG_FOAM, FLAG_SWELL } from "../../page/settings.js";
-import { CLOUD_GLOSS, CLOUD_GLSL, CLOUD_SHADE } from "./clouds.js";
+import { CLOUD_GLOSS, CLOUD_GLSL, CLOUD_SHADE, LIGHT_GLSL } from "./clouds.js";
 import { glsl, glslConsts, glslFloat } from "./source.js";
 import { mapCells } from "../../world/map.js";
 import { GROUND_GLSL, MARK, MARK_TEST, NOISE_GLSL, RIPPLE_OCTAVES } from "./common.js";
@@ -133,13 +133,7 @@ const float SIGMA_UP2 = ${glslFloat(slopes[0])};
 const float SIGMA_CROSS2 = ${glslFloat(slopes[1])};
 /* Seabed slope: metres deeper per metre out from the shore. */
 const float SHELF = 0.025;
-/* The sun 40 degrees up, behind the scene and a little to the left on
- * screen, near where the OpenGFX sprites are lit from, so the waves
- * glitter as the sea does from an aircraft flying toward the sun;
- * light from it, dimmed by thin cloud, and from a grey sky. */
-const vec3 SUN = vec3(-0.2307, -0.7305, 0.6428);
-const vec3 SUN_LIGHT = vec3(0.80, 0.77, 0.70);
-const vec3 SKY_LIGHT = vec3(0.50, 0.54, 0.58);
+${LIGHT_GLSL}
 const vec3 SKY_ZENITH = vec3(0.26, 0.30, 0.35);
 const vec3 SKY_HORIZON = vec3(0.52, 0.55, 0.58);
 /* Diffuse attenuation per metre, red, green, blue, and the share of

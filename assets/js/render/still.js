@@ -12,8 +12,9 @@
 import { PART_SHIFT } from "../world/airport.js";
 import { ATLAS_TOWN } from "../world/map.js";
 import { drawModel } from "./model.js";
-import { penOf } from "./pen.js";
+import { copyOf, newCanvas, penOf, putPicture } from "./pen.js";
 import { MAP_TILT, groundUnder } from "../world/camera.js";
+import { wrap } from "../world/wrap.js";
 
 /* A picture w by h of `faces`, a model of `set` (as drawModel() takes it),
  * its top left (left, top) screen pixels from the model's origin, as {
@@ -73,16 +74,8 @@ export function movedFaces(faces, dx, dy) {
 
 /* A copy of the atlas `image` with `pictures`, each [its cell, stillPicture()]. */
 export function withPictures(image, pictures) {
-  const c = document.createElement("canvas");
-  c.width = image.width;
-  c.height = image.height;
-  const ctx = penOf(c);
-  ctx.drawImage(image, 0, 0);
-  pictures.forEach(([[x, y, w, h], picture]) => {
-    const img = ctx.createImageData(w, h);
-    img.data.set(picture.data);
-    ctx.putImageData(img, x, y);
-  });
+  const c = copyOf(image), ctx = penOf(c);
+  pictures.forEach(([[x, y], picture]) => { putPicture(ctx, picture, x, y); });
   return c;
 }
 
@@ -115,7 +108,7 @@ export function standingAt(view, px, py, reach, spritesOf, pictureOf) {
   const [x0, y0] = groundUnder(u, v).map((c) => Math.floor(c / 16));
   for (let depth = reach * 2; depth >= -1; depth--) {
     for (let i = Math.ceil(depth / 2) - 2; i <= Math.floor(depth / 2) + 2; i++) {
-      const x = ((x0 + i) % n + n) % n, y = ((y0 + depth - i) % n + n) % n;
+      const x = wrap(x0 + i, n), y = wrap(y0 + depth - i, n);
       if (!w.isInner(x, y)) continue;
       const e = spritesOf(w, x, y, ...w.slope(x, y)).reverse().find((s) => {
         const [col, row] = pixelOn(view, s, px, py);
@@ -136,11 +129,7 @@ export function pixelOn(view, e, px, py) {
 /* Whether pixel (x, y) of `image` is not transparent. */
 let one = null;
 function drawnAt(image, x, y) {
-  if (!one) {
-    const c = document.createElement("canvas");
-    c.width = c.height = 1;
-    one = penOf(c);
-  }
+  if (!one) one = penOf(newCanvas(1, 1));
   one.clearRect(0, 0, 1, 1);
   one.drawImage(image, x, y, 1, 1, 0, 0, 1, 1);
   return one.getImageData(0, 0, 1, 1).data[3] > 0;

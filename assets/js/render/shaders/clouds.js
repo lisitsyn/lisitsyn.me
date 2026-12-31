@@ -55,8 +55,12 @@ export const CLOUD_MIDDLE = CLOUD_BASE + CLOUD_THICKNESS / 2;
 export const CLOUD_LOOP_SECONDS = 720;
 /* The map repeats every PERIOD world units (Viewport.prototype.period()). */
 const PERIOD = (WORLD_SIZE - 1) * 16;
-/* The sun and the light, as in the sea shader (sea.js). */
+/* The sun 40 degrees up, behind the scene and a little to the left on
+ * screen, near where the OpenGFX sprites are lit from, so the waves
+ * glitter as the sea does from an aircraft flying toward the sun;
+ * light from it, dimmed by thin cloud, and from a grey sky. */
 const SUN = [-0.2307, -0.7305, 0.6428];
+export const LIGHT_GLSL = glslConsts({ SUN, SUN_LIGHT: [0.8, 0.77, 0.7], SKY_LIGHT: [0.5, 0.54, 0.58] });
 /* How dark cloud shadow is, against sunlight: what the sky alone lights. */
 export const CLOUD_SHADE = 0.5;
 /* How far apart, in world units, the looks that blur a cloud's shadow
@@ -484,9 +488,7 @@ uniform bool uP3;
 out vec4 fragColor;
 ${P3_GLSL}
 ${CONE_GLSL}
-const vec3 SUN = vec3(${SUN.map(glslFloat).join(", ")});
-const vec3 SUN_LIGHT = vec3(0.80, 0.77, 0.70);
-const vec3 SKY_LIGHT = vec3(0.50, 0.54, 0.58);
+${LIGHT_GLSL}
 const float BASE = CLOUD_BASE, THICK = CLOUD_THICKNESS;
 const float SIGMA = CLOUD_SIGMA;
 ${EFFECTS_GLSL}

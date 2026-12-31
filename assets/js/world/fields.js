@@ -16,7 +16,7 @@ import { ATLAS_TERRAIN, CELL_H, CELL_W, GROUND_GRASS, GROUND_ROUGH, SLOPE_FLAT, 
 import { tilePoint } from "./drape.js";
 import { NO_TREE } from "./trees.js";
 import { makeRandom } from "./random.js";
-import { penOf } from "../render/pen.js";
+import { copyOf } from "../render/pen.js";
 import { screenOf } from "./camera.js";
 
 export const fieldMethods = {};
@@ -217,11 +217,7 @@ fieldMethods.fenceSprites = function (x, y) {
  * ground is BARE. The shader lights the slopes (GRASS_SHADER in shaders/land.js). */
 export const BARE = 0;
 export function terrainAtlas(terrain) {
-  const c = document.createElement("canvas");
-  c.width = terrain.width;
-  c.height = BALE_TOP + BALE_CELL[1];
-  penOf(c).drawImage(terrain, 0, 0);
-  return c;
+  return copyOf(terrain, BALE_TOP + BALE_CELL[1]);
 }
 
 /* How tall the plants are at each pixel of the tile of `slope` in d, a cell's RGBA,

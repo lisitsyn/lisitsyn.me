@@ -47,6 +47,7 @@ import { gpuWaterMethods } from "./watergpu.js";
 import { clock, isPageHidden, pixelRatio, windowHeight, windowWidth } from "../page/browser.js";
 import { penOf } from "./pen.js";
 import { groundUnder, screenOf } from "../world/camera.js";
+import { wrap } from "../world/wrap.js";
 
 /* Sprite entries: atlas, sx, sy, w, h, left, top, and for a tree or
  * building the x + y of the tile it is drawn with, which decides what
@@ -190,7 +191,7 @@ export class Viewport {
   /* Keep the camera over the map itself rather than one of its copies. */
   wrap() {
     const P = this.period(), c = this.cameraPoint();
-    const x = c[0] - Math.floor(c[0] / P) * P, y = c[1] - Math.floor(c[1] / P) * P;
+    const x = wrap(c[0], P), y = wrap(c[1], P);
     if (x === c[0] && y === c[1]) return;
     [this.cu, this.cv] = screenOf(x, y);
   }
@@ -226,6 +227,17 @@ export class Viewport {
    * taken at height 0. */
   originAtScreen(u, v) {
     return this.originAt(...groundUnder(u, v));
+  }
+
+  /* The canvas pixel world point (x, y, z) shows at, not rounded, at its
+   * copy nearest the camera; and that of a point given as originAtScreen()'s. */
+  canvasPoint(x, y, z) {
+    const s = this.scale, o = this.originAt(x, y), [u, v] = screenOf(x, y, z);
+    return [o[0] + u * s, o[1] + v * s];
+  }
+  canvasPixel(u, v) {
+    const s = this.scale, o = this.originAtScreen(u, v);
+    return [o[0] + u * s, o[1] + v * s];
   }
 
   /* Put the start tile midway between the window and the status bar, so the
@@ -534,7 +546,7 @@ export class Viewport {
     for (let d = 1; d <= 2 * r; d++) {
       for (let dx = Math.max(-r, d - r); dx <= r; dx++) {
         const cx = tx + dx, cy = ty + d - dx;
-        const x = cx - Math.floor(cx / n) * n, y = cy - Math.floor(cy / n) * n;
+        const x = wrap(cx, n), y = wrap(cy, n);
         const from = this.parentStart[x + y * w.size], to = this.parentEnd[x + y * w.size];
         if (from >= to) continue;
         const o = this.copyOrigin((cx - x) / n, (cy - y) / n);

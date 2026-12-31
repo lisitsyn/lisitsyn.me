@@ -11,6 +11,7 @@
  */
 import { WORLD_SIZE } from "../world/map.js";
 import { GRAVITY, LOOP_SECONDS, WIND_ANGLE } from "./shaders/waves.js";
+import { wrap } from "../world/wrap.js";
 
 /* How far from land the sea knows how far it is, in tiles. */
 export const DEPTH_TILES = 16;
@@ -84,9 +85,9 @@ export function depthField(world) {
 /* How far world point (x, y) is from the shore, in tiles, up to
  * DEPTH_TILES, as tilesAt() in the sea shader. */
 function tilesAt(world, x, y) {
-  const field = depthField(world), n = world.size - 1, wrap = (v) => ((v % n) + n) % n;
+  const field = depthField(world), n = world.size - 1;
   const px = x / 16 - 0.5, py = y / 16 - 0.5, i = Math.floor(px), j = Math.floor(py), u = px - i, v = py - j;
-  const at = (a, b) => field[wrap(a) + wrap(b) * n];
+  const at = (a, b) => field[wrap(a, n) + wrap(b, n) * n];
   return ((at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v) / 255 * DEPTH_TILES;
 }
 

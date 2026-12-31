@@ -12,6 +12,7 @@
  */
 import { faceHeight } from "./drape.js";
 import { makeRandom } from "./random.js";
+import { wrap } from "./wrap.js";
 
 export const landMethods = {};
 
@@ -60,14 +61,14 @@ function makeRises(rnd, apart, span) {
  * bytes a point, LAND_STEPS points a tile, how far the surface is above
  * the tiles' faces, its slopes along x and y, and 255. */
 landMethods.generateLand = function () {
-  const n = this.size - 1, m = n * LAND_STEPS, wrap = (v) => (v + n) % n;
+  const n = this.size - 1, m = n * LAND_STEPS;
   /* A corner may move where all four tiles round it are open. */
   const open = new Uint8Array(n * n), free = new Uint8Array(n * n);
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) open[x + y * n] = this.isOpen(x, y) ? 1 : 0;
   }
   for (let y = 0; y < n; y++) {
-    for (let x = 0; x < n; x++) free[x + y * n] = open[x + y * n] & open[wrap(x - 1) + y * n] & open[x + wrap(y - 1) * n] & open[wrap(x - 1) + wrap(y - 1) * n];
+    for (let x = 0; x < n; x++) free[x + y * n] = open[x + y * n] & open[wrap(x - 1, n) + y * n] & open[x + wrap(y - 1, n) * n] & open[wrap(x - 1, n) + wrap(y - 1, n) * n];
   }
   const rnd = makeRandom(this.seed ^ 0x1a4d), rises = RISES.map(([apart, high]) => [makeRises(rnd, apart, n * 16), high]);
   const steps = Array.from({ length: LAND_STEPS }, (_, i) => i / LAND_STEPS), weights = steps.map(splineWeights), eased = steps.map((f) => f * f * (3 - 2 * f));
@@ -77,10 +78,10 @@ landMethods.generateLand = function () {
     for (let x = 0; x < n; x++) {
       const near = [];
       for (let j = -1; j <= 2; j++) {
-        for (let i = -1; i <= 2; i++) near.push(this.tileHeight(wrap(x + i), wrap(y + j)) * 8);
+        for (let i = -1; i <= 2; i++) near.push(this.tileHeight(wrap(x + i, n), wrap(y + j, n)) * 8);
       }
       const [hn, hw, he, hs] = [near[5], near[6], near[9], near[10]];
-      const [fn, fw, fe, fs] = [free[x + y * n], free[wrap(x + 1) + y * n], free[x + wrap(y + 1) * n], free[wrap(x + 1) + wrap(y + 1) * n]], moves = fn | fw | fe | fs;
+      const [fn, fw, fe, fs] = [free[x + y * n], free[wrap(x + 1, n) + y * n], free[x + wrap(y + 1, n) * n], free[wrap(x + 1, n) + wrap(y + 1, n) * n]], moves = fn | fw | fe | fs;
       if (!moves && !hn && !hw && !he && !hs) continue;
       for (let j = 0; j < LAND_STEPS; j++) {
         for (let i = 0; i < LAND_STEPS; i++) {
@@ -104,7 +105,7 @@ landMethods.generateLand = function () {
     let sum = 0;
     for (let o = -reach; o <= reach; o += reach) {
       const ax = x + dx * reach + dy * o, ay = y + dy * reach + dx * o, bx = x - dx * reach + dy * o, by = y - dy * reach + dx * o;
-      sum += h[(ax + m) % m + (ay + m) % m * m] - h[(bx + m) % m + (by + m) % m * m];
+      sum += h[wrap(ax, m) + wrap(ay, m) * m] - h[wrap(bx, m) + wrap(by, m) * m];
     }
     return sum / (3 * 2 * reach * 16 / LAND_STEPS);
   };
@@ -127,7 +128,7 @@ landMethods.isLevel = function (x, y, open) {
   const n = this.size - 1;
   for (let j = -1; j <= 2; j++) {
     for (let i = -1; i <= 2; i++) {
-      const cx = (x + i + n) % n, cy = (y + j + n) % n;
+      const cx = wrap(x + i, n), cy = wrap(y + j, n);
       if (this.tileHeight(cx, cy) || open[cx + cy * n]) return false;
     }
   }

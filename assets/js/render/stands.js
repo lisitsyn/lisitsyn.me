@@ -23,6 +23,7 @@ import { stationPart } from "./stations.js";
 import { TREES, TREE_ROWS, typeOf } from "./treepictures.js";
 import { WORKS_CELLS, worksFaces } from "./works.js";
 import { COS_VIEW, groundOf, groundUnder } from "../world/camera.js";
+import { wrap } from "../world/wrap.js";
 
 /* A texel is STANDS_CELL world units across, and a level of it one of
  * height, up to 255. A model's sprite pixel
@@ -96,7 +97,7 @@ export function standsOf(world, sprites, from) {
       for (let a = 0; a < stamp.w; a++) {
         const high = stamp.high[b * stamp.w + a];
         if (high <= 0) continue;
-        const at = ((x0 + a) % n + n) % n + ((y0 + b) % n + n) % n * n;
+        const at = wrap(x0 + a, n) + wrap(y0 + b, n) * n;
         data[at] = Math.max(data[at], Math.min(Math.round(high), 255));
       }
     }

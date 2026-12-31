@@ -22,6 +22,7 @@
  */
 import { pageQuery, today } from "./browser.js";
 import { EFFECT_DAYLIGHT, MODE_NIGHT, isOn, onEffectsChange, setNight } from "./settings.js";
+import { wrap } from "../world/wrap.js";
 
 /* Degrees north, and how often the clock is looked at again, in ms. */
 const LATITUDE = 52, FOLLOW_EVERY = 5000;
@@ -160,7 +161,7 @@ function look() {
 /* Stop the clock at `m` minutes into the day, or with null set it going
  * again, the light and the night following. */
 export function chooseTime(m) {
-  chosen = m === null ? null : ((Math.round(m) % MINUTES_A_DAY) + MINUTES_A_DAY) % MINUTES_A_DAY;
+  chosen = m === null ? null : wrap(Math.round(m), MINUTES_A_DAY);
   look();
 }
 

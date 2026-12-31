@@ -17,8 +17,9 @@ import { pixelRatio } from "../page/browser.js";
 import { castBy, shadowOf } from "../vehicles/shadows.js";
 import { drawModel } from "../render/model.js";
 import { CAT_MODEL } from "./catmodel.js";
-import { penOf } from "../render/pen.js";
+import { copyOf, newCanvas, penOf, putPicture } from "../render/pen.js";
 import { MAP_TILT, screenOf } from "../world/camera.js";
+import { wrap } from "../world/wrap.js";
 
 export const catMethods = {};
 
@@ -77,20 +78,12 @@ export function hookRow({ data, width }) {
  * window may leave no room; then the cat comes once it is closed
  * (setCatView()). */
 catMethods.attachCat = function (topCss, bottomCss) {
-  const picture = catPicture(), sprite = document.createElement("canvas");
-  sprite.width = picture.width;
-  sprite.height = picture.height;
-  const ctx = penOf(sprite), image = ctx.createImageData(sprite.width, sprite.height);
-  image.data.set(picture.data);
-  ctx.putImageData(image, 0, 0);
+  const picture = catPicture(), sprite = newCanvas(picture.width, picture.height);
+  putPicture(penOf(sprite), picture, 0, 0);
   this.catSprite = sprite;
   this.catHook = hookRow(picture);
   /* A black silhouette for its shadow while it flies, as the helicopter's. */
-  const sil = document.createElement("canvas");
-  sil.width = sprite.width;
-  sil.height = sprite.height;
-  const c = penOf(sil);
-  c.drawImage(sprite, 0, 0);
+  const sil = copyOf(sprite), c = penOf(sil);
   c.globalCompositeOperation = "source-in";
   c.fillStyle = "#000";
   c.fillRect(0, 0, sil.width, sil.height);
@@ -122,7 +115,7 @@ function freeTile(w, x, y, h) {
  * middle of that space, as world points [x, y] where the four tiles
  * meet, on the copy of the map in view. */
 catMethods.catSpots = function () {
-  const w = this.world, s = this.scale, o = this.origin(), sprite = this.catSprite;
+  const w = this.world, s = this.scale, sprite = this.catSprite;
   const dpr = pixelRatio();
   let top = this.catView[0] * dpr, bottom = Math.min(this.catView[1] * dpr, this.canvas.height);
   if (top > bottom * 0.8) top = 0;
@@ -134,7 +127,7 @@ catMethods.catSpots = function () {
       if (!freeTile(w, x, y, h) || !freeTile(w, x + 1, y, h) || !freeTile(w, x, y + 1, h) || !freeTile(w, x + 1, y + 1, h)) continue;
       /* The copy of the corner nearest the camera. */
       const p = this.nearCamera(x * 16 + 16, y * 16 + 16), wx = p[0], wy = p[1];
-      const [u, v] = screenOf(wx, wy, w.pixelZ(wx, wy)), px = o[0] + u * s, py = o[1] + v * s;
+      const [px, py] = this.canvasPoint(wx, wy, w.pixelZ(wx, wy));
       if (px - sprite.width * s < 0 || px + sprite.width * s > this.canvas.width) continue;
       if (py - sprite.height * s < top || py > bottom) continue;
       free.push([Math.abs(px - midX) + Math.abs(py - midY), wx, wy]);
@@ -154,7 +147,7 @@ catMethods.freeSpotsNear = function (wx, wy, reach) {
     for (let tx = Math.floor((wx - reach) / 16) - 1; tx <= Math.ceil((wx + reach) / 16); tx++) {
       const px = tx * 16 + 16, py = ty * 16 + 16, d = Math.hypot(px - wx, py - wy);
       if (d > reach) continue;
-      const x = tx - Math.floor(tx / n) * n, y = ty - Math.floor(ty / n) * n, h = w.tileHeight(x, y);
+      const x = wrap(tx, n), y = wrap(ty, n), h = w.tileHeight(x, y);
       if (!freeTile(w, x, y, h) || !freeTile(w, x + 1, y, h) || !freeTile(w, x, y + 1, h) || !freeTile(w, x + 1, y + 1, h)) continue;
       out.push([d, px, py]);
     }

@@ -19,6 +19,7 @@ import { MODE_NIGHT, effectsOn, isOn, settingsList } from "./settings.js";
 import { hdrWanted } from "../render/hdr.js";
 import { GROUND_GRASS, GROUND_ROCKS, GROUND_ROUGH, GROUND_SEA, GROUND_SHORE } from "../world/map.js";
 import { groundUnder } from "../world/camera.js";
+import { wrap } from "../world/wrap.js";
 
 const DIRECTIONS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"], ROAD_WAYS = ["NW", "SW", "SE", "NE"];
 const GROUNDS = { [GROUND_GRASS]: "grass", [GROUND_ROUGH]: "rough", [GROUND_ROCKS]: "rocks", [GROUND_SEA]: "sea", [GROUND_SHORE]: "shore" };
@@ -40,7 +41,7 @@ export function groundAt(view, px, py) {
     [x, y] = groundUnder(u, v, z);
     z = view.world.pixelZ(x, y);
   }
-  return [x - Math.floor(x / P) * P, y - Math.floor(y / P) * P];
+  return [wrap(x, P), wrap(y, P)];
 }
 
 /* World point [x, y]'s tile. */

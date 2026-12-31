@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { picturedPose } from "../assets/js/render/posepictures.js";
 import { wayOf } from "../assets/js/vehicles/poses.js";
 import { trainMethods } from "../assets/js/vehicles/trains.js";
-import { worldOf } from "./helpers.mjs";
+import { PLACING, worldOf } from "./helpers.mjs";
 
 const ENGINES = [0, 1];
 
@@ -76,7 +76,7 @@ test("a train turning round leaves from where it stopped, its cars closed up to 
 });
 
 test("the engine sits as low on the track as the cars behind it, whichever way they go", () => {
-  const view = Object.assign(Object.create(trainMethods), { scale: 1, canvas: { width: 1000, height: 1000 }, originAt: () => [500, 500], world: { pixelZ: () => 0 } });
+  const view = Object.assign(Object.create(trainMethods), { ...PLACING, scale: 1, canvas: { width: 1000, height: 1000 }, originAt: () => [500, 500], world: { pixelZ: () => 0 } });
   const bottom = (type, turn) => {
     const e = view.carSprite({ type, x: 0, y: 0, way: wayOf(turn) }), pic = picturedPose(e.pose);
     let low = 0;

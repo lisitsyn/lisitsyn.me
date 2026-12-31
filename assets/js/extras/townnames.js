@@ -17,7 +17,6 @@
 import { SHOW_TOWN_NAMES, isOn } from "../page/settings.js";
 import { signCanvas } from "./money.js";
 import { makeRandom } from "../world/random.js";
-import { screenOf } from "../world/camera.js";
 
 export const townNameMethods = {};
 
@@ -55,9 +54,8 @@ townNameMethods.townLabelSprites = function () {
   if (!this.townLabels || !isOn(SHOW_TOWN_NAMES)) return [];
   const w = this.world, s = this.scale, W = this.canvas.width, H = this.canvas.height, out = [];
   w.towns.forEach((t, i) => {
-    const c = this.townLabels[i], [u, v] = screenOf(t.x * 16, t.y * 16, w.tileHeight(t.x, t.y) * 8);
-    const o = this.originAtScreen(u, v), dw = c.width * s, dh = c.height * s;
-    const x = Math.round(o[0] + u * s - dw / 2), y = Math.round(o[1] + (v - LABEL_LIFT) * s - dh);
+    const c = this.townLabels[i], [px, py] = this.canvasPoint(t.x * 16, t.y * 16, w.tileHeight(t.x, t.y) * 8), dw = c.width * s, dh = c.height * s;
+    const x = Math.round(px - dw / 2), y = Math.round(py - LABEL_LIFT * s - dh);
     if (x + dw < 0 || x > W || y + dh < 0 || y > H) return;
     out.push({ e: [c, 0, 0, c.width, c.height, x, y, dw, dh], over: true, glow: true });
   });

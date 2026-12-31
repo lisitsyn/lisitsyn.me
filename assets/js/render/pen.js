@@ -1,5 +1,5 @@
 /*
- * The 2D context of a canvas that the map's pictures are made or drawn on.
+ * The canvases that the map's pictures are made or drawn on.
  *
  * Part of the OpenTTD-style map on the home page; see main.js.
  *
@@ -14,3 +14,23 @@
  * Chrome's are no faster. All of them must be, as one drawn on the other kind
  * is as slow. */
 export function penOf(canvas) { return canvas.getContext("2d", { willReadFrequently: true }); }
+
+/* An empty canvas w by h; and one with a copy of `image`, `height` high. */
+export function newCanvas(w, h) {
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  return canvas;
+}
+export function copyOf(image, height = image.height) {
+  const canvas = newCanvas(image.width, height);
+  penOf(canvas).drawImage(image, 0, 0);
+  return canvas;
+}
+
+/* Put `picture`, { data, width, height }, RGBA, at (x, y) of `pen`'s canvas. */
+export function putPicture(pen, picture, x, y) {
+  const img = pen.createImageData(picture.width, picture.height);
+  img.data.set(picture.data);
+  pen.putImageData(img, x, y);
+}

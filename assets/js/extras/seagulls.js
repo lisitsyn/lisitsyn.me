@@ -19,8 +19,9 @@ import { turnOf } from "../vehicles/poses.js";
 import { castBy, shadowOf } from "../vehicles/shadows.js";
 import { drawModel } from "../render/model.js";
 import { GULL_MODEL } from "./gullmodel.js";
-import { penOf } from "../render/pen.js";
+import { newCanvas, penOf } from "../render/pen.js";
 import { MAP_TILT, screenOf } from "../world/camera.js";
+import { wrap } from "../world/wrap.js";
 
 export const gullMethods = {};
 
@@ -153,9 +154,7 @@ export function gullPicture(heading, row) {
 function gullSheets() {
   const width = GULL_HEADINGS * GULL_CELL, height = WINGS.length * GULL_CELL;
   const sheets = [0, 1].map(() => {
-    const c = document.createElement("canvas");
-    c.width = width;
-    c.height = height;
+    const c = newCanvas(width, height);
     return { c, ctx: penOf(c) };
   });
   const img = sheets[0].ctx.createImageData(GULL_CELL, GULL_CELL);
@@ -255,8 +254,8 @@ function fly(w, k, dt, period, wind) {
   const c = Math.cos(k.heading), s = Math.sin(k.heading), own = k.way * k.speed, blown = (1 - k.way) * WIND_SPEED;
   k.x += (c * own + (c - Math.cos(wind)) * blown) * dt;
   k.y += (s * own + (s - Math.sin(wind)) * blown) * dt;
-  k.x -= Math.floor(k.x / period) * period;
-  k.y -= Math.floor(k.y / period) * period;
+  k.x = wrap(k.x, period);
+  k.y = wrap(k.y, period);
   const bob = hanging ? HANG_BOB * Math.sin(k.hung / HANG_LIFT * 2 * Math.PI) : 0;
   const rise = w.pixelZ(k.x, k.y) + k.height + bob - k.z, climbing = rise > 2;
   k.z += Math.max(-CLIMB * dt, Math.min(CLIMB * dt, rise));
@@ -306,7 +305,7 @@ gullMethods.gullCallPoint = function (k) {
 /* Gull k's cell of the sheet, [column, row]. Its heading turns from the
  * map's x to its y axis, which is to its left. */
 export function gullCell(k) {
-  const col = ((Math.round(k.heading / (2 * Math.PI) * GULL_HEADINGS) % GULL_HEADINGS) + GULL_HEADINGS) % GULL_HEADINGS;
+  const col = wrap(Math.round(k.heading / (2 * Math.PI) * GULL_HEADINGS), GULL_HEADINGS);
   if (k.state === GULL_FLAPPING) return [col, Math.floor(k.time / FLAP_TIME * FLAPS) % FLAPS];
   return [col, k.state === GULL_HANGING || Math.abs(k.turning) < LEANS_AT ? GLIDE_ROW : k.turning > 0 ? LEFT_ROW : RIGHT_ROW];
 }

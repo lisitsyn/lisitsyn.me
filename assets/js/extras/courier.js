@@ -119,8 +119,7 @@ courierMethods.courierLanded = function () {
 courierMethods.courierTarget = function () {
   const o = this.courier && this.courier.order;
   if (!o || !this.piloting()) return null;
-  const p = o.spot, z = this.world.pixelZ(p[0], p[1]), s = this.scale, origin = this.originAt(p[0], p[1]);
-  function at(dx, dy) { const [u, v] = screenOf(p[0] + dx, p[1] + dy, z); return [origin[0] + u * s, origin[1] + v * s]; }
+  const p = o.spot, z = this.world.pixelZ(p[0], p[1]), at = (dx, dy) => this.canvasPoint(p[0] + dx, p[1] + dy, z);
   return { middle: at(0, 0), corners: [at(-16, -16), at(16, -16), at(16, 16), at(-16, 16)] };
 };
 

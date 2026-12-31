@@ -15,7 +15,7 @@ import { shuttleMethods } from "../assets/js/vehicles/shuttle.js";
 import { TRAINS } from "../assets/js/vehicles/trainmodels.js";
 import { trainMethods } from "../assets/js/vehicles/trains.js";
 import { CYCLISTS, FIRST_CAR, roadModel, truckMethods } from "../assets/js/vehicles/trucks.js";
-import { checkModels, drawWhole } from "./helpers.mjs";
+import { PLACING, checkModels, drawWhole } from "./helpers.mjs";
 
 const MAP_TILT = Math.PI / 6;
 const KINDS = [
@@ -103,7 +103,7 @@ test("a model faces the way its vehicle goes on the map", () => {
   for (let t = -3; t < 3; t += 0.7) near(turnOf(wayOf(t)), t);
 });
 
-const screen = { scale: 2, canvas: { width: 1000, height: 1000 }, world: { pixelZ: () => 0 }, originAt: () => [500, 100] };
+const screen = { ...PLACING, scale: 2, canvas: { width: 1000, height: 1000 }, world: { pixelZ: () => 0 }, originAt: () => [500, 100] };
 
 test("a press finds the nearest of the cars it is on, and none beside the train", () => {
   const cars = [0, 1].map((i) => ({ type: 2, dir: 2, x: 100 - i * 6, y: 100 + i * 6, way: [-1, 1] }));

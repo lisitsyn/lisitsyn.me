@@ -13,6 +13,7 @@ import { ATLAS_TOWN, GROUND_ROCKS, GROUND_SEA, GROUND_SHORE, MAP_LOG, SLOPE_E, S
 import { Heap } from "./heap.js";
 import { makeRandom } from "./random.js";
 import { screenOf } from "./camera.js";
+import { wrap } from "./wrap.js";
 
 export const townMethods = {};
 
@@ -554,7 +555,7 @@ townMethods.buildTown = function (rnd, cx, cy) {
   const spacing = rnd.range(2) ? 3 : 4;
   const town = { x: cx, y: cy, radii: townZoneRadii((rnd.next() & TOWN_HOUSES[1]) + TOWN_HOUSES[0]), church: false };
   this.towns.push(town);
-  function onGrid(d) { return ((d % spacing) + spacing) % spacing === 0; }
+  function onGrid(d) { return wrap(d, spacing) === 0; }
   function inside(x, y) { const dx = x - cx, dy = y - cy; return dx * dx + dy * dy < town.radii[0]; }
 
   /* Roads: follow the grid lines out from the centre. */

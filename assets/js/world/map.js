@@ -87,6 +87,16 @@ export function tileHashPick(x, y, n) {
   return k < 0 ? k + n : k;
 }
 
+/* The Direction (N..NW) closest to world movement (dx, dy). */
+export function directionOf(dx, dy) {
+  let best = 0, bestDot = -Infinity;
+  DIR_DELTA.forEach((d, i) => {
+    const dot = (d[0] * dx + d[1] * dy) / Math.sqrt(d[0] * d[0] + d[1] * d[1]);
+    if (dot > bestDot) { bestDot = dot; best = i; }
+  });
+  return best;
+}
+
 /* The cell [x, y, w, h, xoffs, yoffs] of atlas `atlas`, for the sprite
  * lists: its bounding box at world point (wx, wy), z up. */
 export function atlasSprite(atlas, cell, wx, wy, z) {

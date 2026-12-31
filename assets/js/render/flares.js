@@ -22,7 +22,7 @@ import { clock } from "../page/browser.js";
 import { FLAME_FOOT, FLAME_LENGTH, FLAME_MARK, PUFF_FIELDS } from "./shaders/smoke.js";
 import { speck } from "./texels.js";
 import { REFINERY_FLAME, REFINERY_FLARE_PART, REFINERY_PIPE, refineryPart } from "../world/refineries.js";
-import { penOf } from "./pen.js";
+import { newCanvas, penOf, putPicture } from "./pen.js";
 import { screenOf } from "../world/camera.js";
 
 export const flareMethods = {};
@@ -56,11 +56,9 @@ export function flamePuff(f, seconds, wind, px, py, s, data, n) {
 flareMethods.flamesInView = function () {
   if (!isOn(SHOW_FLAMES)) return [];
   if (!this.flares) this.flares = flares(this.world);
-  const s = this.scale, reach = 2 * FLAME_REACH * s;
-  return this.flares.map((f) => {
-    const u = f.u + BORDER + REFINERY_PIPE[0], v = f.v + REFINERY_PIPE[1], o = this.originAtScreen(u, v);
-    return [f, o[0] + u * s, o[1] + v * s];
-  }).filter(([, x, y]) => x > -reach && y > -reach && x < this.canvas.width + reach && y < this.canvas.height + reach);
+  const reach = 2 * FLAME_REACH * this.scale;
+  return this.flares.map((f) => [f, ...this.canvasPixel(f.u + BORDER + REFINERY_PIPE[0], f.v + REFINERY_PIPE[1])])
+    .filter(([, x, y]) => x > -reach && y > -reach && x < this.canvas.width + reach && y < this.canvas.height + reach);
 };
 
 /* The flame's colours, in the order they turn: OpenGFX's palette entries
@@ -107,15 +105,8 @@ export function flamePicture(w, h) {
 
 /* All the frames, side by side in a canvas. */
 function flameSheet() {
-  const [w, h] = REFINERY_FLAME, wide = w + 2 * BORDER, c = document.createElement("canvas");
-  c.width = wide * FRAMES;
-  c.height = h;
-  const ctx = penOf(c), src = flamePicture(w, h);
-  for (let i = 0; i < FRAMES; i++) {
-    const img = ctx.createImageData(wide, h);
-    img.data.set(flameFrame(src, w, h, i));
-    ctx.putImageData(img, i * wide, 0);
-  }
+  const [w, h] = REFINERY_FLAME, wide = w + 2 * BORDER, c = newCanvas(wide * FRAMES, h), ctx = penOf(c), src = flamePicture(w, h);
+  for (let i = 0; i < FRAMES; i++) putPicture(ctx, { data: flameFrame(src, w, h, i), width: wide, height: h }, i * wide, 0);
   return c;
 }
 
@@ -140,7 +131,7 @@ flareMethods.flareSprites = function () {
   if (!this.flameSheet) this.flameSheet = flameSheet();
   const s = this.scale, w = REFINERY_FLAME[0] + 2 * BORDER, h = REFINERY_FLAME[1], step = Math.floor(clock() / 1000 / FRAME_SECONDS) % FRAMES, out = [];
   this.flares.forEach((f) => {
-    const o = this.originAtScreen(f.u, f.v), px = o[0] + f.u * s, py = o[1] + f.v * s;
+    const [px, py] = this.canvasPixel(f.u, f.v);
     if (px + w * s < 0 || py + h * s < 0 || px > this.canvas.width || py > this.canvas.height) return;
     const p = this.nearCamera(f.tx * 16 + 8, f.ty * 16 + 8), tx = Math.floor(p[0] / 16), ty = Math.floor(p[1] / 16);
     out.push({ e: [this.flameSheet, (step + f.phase) % FRAMES * w, 0, w, h, px, py, w * s, h * s], lit: true, tx, ty, depth: (tx + ty) * 16 });

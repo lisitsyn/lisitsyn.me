@@ -9,7 +9,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { DIAG, DIR_DELTA, GROUND_SEA } from "../world/map.js";
+import { DIAG, DIR_DELTA } from "../world/map.js";
 import { Heap } from "../world/heap.js";
 import { RIG_W } from "../world/oilrigs.js";
 import { nextSpeed, speedBeforeTurn } from "./trucks.js";
@@ -22,6 +22,7 @@ import { VEHICLE_FIELDS } from "../render/shaders/vehicles.js";
 import { swellHeight } from "../render/swell.js";
 import { followWake, wakeInstances, wakeSpans } from "./wakes.js";
 import { screenOf } from "../world/camera.js";
+import { wrap } from "../world/wrap.js";
 
 export const shipMethods = {};
 
@@ -90,7 +91,7 @@ const BERTH_SLOWING = 40, BERTH_CREEP = 1, BERTH_GAP = 14;
  * out once per map, as w.shipWater. */
 const SHIP_REACH = 30;
 function isSea(w, x, y) {
-  const n = w.size - 1, wx = x - Math.floor(x / n) * n, wy = y - Math.floor(y / n) * n;
+  const n = w.size - 1, wx = wrap(x, n), wy = wrap(y, n);
   if (!w.shipWater) w.shipWater = shipWater(w);
   return w.shipWater[wx + wy * n] === 1;
 }
@@ -98,7 +99,7 @@ function isSea(w, x, y) {
 function shipWater(w) {
   const n = w.size - 1, out = new Uint8Array(n * n);
   function open(x, y) {
-    const wx = (x + n) % n, wy = (y + n) % n;
+    const wx = wrap(x, n), wy = wrap(y, n);
     return w.isSea(wx, wy) && !w.isRoll(wx, wy) && !w.isRig(wx + wy * w.size);
   }
   for (let y = 0; y < n; y++) {
@@ -144,9 +145,8 @@ export function findAnchorages(w) {
       }
     }
     if (!best) return;
-    const wrap = function (v) { return ((v % n) + n) % n; };
-    if (out.some((a) => Math.hypot(a.x - wrap(best.x), a.y - wrap(best.y)) < 2 * ANCHORAGE_RADIUS + BERTH_SPACING)) return;
-    out.push({ x: wrap(best.x), y: wrap(best.y), berths: best.berths.map((b) => ({ x: wrap(b[0]), y: wrap(b[1]), ship: null })) });
+    if (out.some((a) => Math.hypot(a.x - wrap(best.x, n), a.y - wrap(best.y, n)) < 2 * ANCHORAGE_RADIUS + BERTH_SPACING)) return;
+    out.push({ x: wrap(best.x, n), y: wrap(best.y, n), berths: best.berths.map((b) => ({ x: wrap(b[0], n), y: wrap(b[1], n), ship: null })) });
   });
   return out;
 }
@@ -268,7 +268,7 @@ function ferryWater(w, x, y) {
       for (let u = 0; u < n; u++) w.ferryWater[u + v * n] = w.isSea(u, v) && !w.isRoll(u, v) && !w.isPier(u + v * w.size) && !w.isRig(u + v * w.size) && nearIsland(w, u, v) ? 1 : 0;
     }
   }
-  return w.ferryWater[x - Math.floor(x / n) * n + (y - Math.floor(y / n) * n) * n] === 1;
+  return w.ferryWater[wrap(x, n) + wrap(y, n) * n] === 1;
 }
 
 /* Can a ferry sail from tile (x, y) in direction d (see canSail())? */
@@ -283,8 +283,8 @@ function canFerry(w, x, y, d) {
  * along the shore (port.moor); [] already there so; null if it cannot.
  * A* over (tile, direction), the map's wrap and all. */
 export function ferryRoute(w, x, y, d, port) {
-  const n = w.size - 1, wrap = (v) => v - Math.floor(v / n) * n, bx = port.berth[0], by = port.berth[1];
-  if (wrap(x) === bx && wrap(y) === by && port.moor.includes(d)) return [];
+  const n = w.size - 1, bx = port.berth[0], by = port.berth[1];
+  if (wrap(x, n) === bx && wrap(y, n) === by && port.moor.includes(d)) return [];
   /* The search's state, kept per map: cost and where from per (tile,
    * direction), valid in the round they were set. */
   const search = w.ferrySearch || (w.ferrySearch = { cost: new Float64Array(n * n * 8), from: new Int32Array(n * n * 8), seen: new Int32Array(n * n * 8), done: new Int32Array(n * n * 8), round: 0 });
@@ -292,8 +292,8 @@ export function ferryRoute(w, x, y, d, port) {
   /* What is left at least: the cost to the berth by tiles, turning as
    * it likes (berthCosts()). */
   const field = berthCosts(w, port), guess = (tx, ty) => field[tx + ty * n];
-  if (guess(wrap(x), wrap(y)) === Infinity) return null;
-  const start = (wrap(x) + wrap(y) * n) * 8 + d;
+  if (guess(wrap(x, n), wrap(y, n)) === Infinity) return null;
+  const start = (wrap(x, n) + wrap(y, n) * n) * 8 + d;
   cost[start] = 0;
   seen[start] = round;
   heap.push(guess(x, y), start);
@@ -307,7 +307,7 @@ export function ferryRoute(w, x, y, d, port) {
     for (let turn = -2; turn <= 2; turn++) {
       const e = (dir + turn + 8) % 8;
       if (!canFerry(w, tx, ty, e)) continue;
-      const dd = DIR_DELTA[e], nx = wrap(tx + dd[0]), ny = wrap(ty + dd[1]), nk = (nx + ny * n) * 8 + e;
+      const dd = DIR_DELTA[e], nx = wrap(tx + dd[0], n), ny = wrap(ty + dd[1], n), nk = (nx + ny * n) * 8 + e;
       const nc = c + Math.hypot(dd[0], dd[1]) + (isSea(w, nx, ny) ? 0 : NEAR_LAND) + (turn === 0 ? 0 : Math.abs(turn) === 1 ? TURN_COST : TURN_SHARP);
       if (guess(nx, ny) === Infinity || (seen[nk] === round && cost[nk] <= nc)) continue;
       seen[nk] = round;
@@ -335,7 +335,7 @@ function berthCosts(w, port) {
   const n = w.size - 1, out = new Float64Array(n * n).fill(Infinity), heap = new Heap(), b = port.berth[0] + port.berth[1] * n;
   ferryWater(w, 0, 0);
   if (!w.shipWater) w.shipWater = shipWater(w);
-  const water = w.ferryWater, open = w.shipWater, wrap = (v) => (v + n) % n;
+  const water = w.ferryWater, open = w.shipWater;
   out[b] = 0;
   heap.push(0, b);
   while (heap.size) {
@@ -344,7 +344,7 @@ function berthCosts(w, port) {
     const tx = t % n, ty = (t - tx) / n, here = c + (open[t] ? 0 : NEAR_LAND);
     for (let e = 0; e < 8; e++) {
       /* From the tile behind, sailing e into this one: canFerry(). */
-      const dd = DIR_DELTA[e], ux = wrap(tx - dd[0]), uy = wrap(ty - dd[1]), u = ux + uy * n;
+      const dd = DIR_DELTA[e], ux = wrap(tx - dd[0], n), uy = wrap(ty - dd[1], n), u = ux + uy * n;
       if (!water[u] || (dd[0] && dd[1] && (!water[tx + uy * n] || !water[ux + ty * n]))) continue;
       const uc = here + STEP[e];
       if (uc >= out[u]) continue;
@@ -881,7 +881,7 @@ shipMethods.rideOf = function (k) {
 
 /* A ship as poseSprite() has it, or null off screen. */
 shipMethods.shipSprite = function (k) {
-  if (k.dir < 0 || !mayShow(this, k, k.x, k.y, 0)) return null;
+  if (k.dir < 0 || !mayShow(this, k.x, k.y, 0)) return null;
   const turn = facingOf(k), ride = this.rideOf(k);
   return poseSprite(this, k, poseOf("ship", k.type, turn, ride), seatOf(k.type, turn), k.x, k.y, ride.z);
 };

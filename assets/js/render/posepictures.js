@@ -11,7 +11,8 @@
 import { fromHangar, inSight } from "../vehicles/hangar.js";
 import { FIRST, MODELS, SHADOW, WINDOWS, placer, poseOf, spun } from "../vehicles/poses.js";
 import { NOTHING, painter } from "./model.js";
-import { penOf } from "./pen.js";
+import { newCanvas, penOf } from "./pen.js";
+import { wrap } from "../world/wrap.js";
 
 /* A picture of `pose` (poseOf() in vehicles/poses.js), a pixel to a sprite
  * pixel, the size of its box, as { data, width, height }. */
@@ -44,7 +45,7 @@ export function picturedPose(pose) {
  * few pixels. The CANVASES_KEPT last used are kept. */
 const CANVASES_KEPT = 3000, PEDAL_STEP = Math.PI / 12, ROUND = 2 * Math.PI, canvases = new Map();
 function sharedPicture(pose) {
-  const step = (a, by) => Math.round((a % ROUND + ROUND) % ROUND / by) % Math.round(ROUND / by);
+  const step = (a, by) => Math.round(wrap(a, ROUND) / by) % Math.round(ROUND / by);
   const { kind } = MODELS[pose.model], spinStep = kind === "cyclist" ? PEDAL_STEP : POSE_STEP;
   const turn = step(pose.turn, POSE_STEP), pitch = Math.round(pose.pitch / POSE_STEP), roll = Math.round(pose.roll / POSE_STEP), spin = step(pose.spin, spinStep);
   const key = `${pose.model} ${pose.part} ${turn} ${pitch} ${roll} ${spin}${pose.door ? ` ${pose.door.map((v) => Math.round(v * 4))}` : ""}`;
@@ -53,9 +54,7 @@ function sharedPicture(pose) {
   else {
     const near = poseOf(kind, pose.model - FIRST[kind], turn * POSE_STEP, { pitch: pitch * POSE_STEP, roll: roll * POSE_STEP, spin: spin * spinStep, part: pose.part });
     if (pose.door) near.door = pose.door;
-    const { width, height, data } = drawPose(near), canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
+    const { width, height, data } = drawPose(near), canvas = newCanvas(width, height);
     penOf(canvas).putImageData(new ImageData(data, width, height), 0, 0);
     out = { canvas, box: near.box };
     if (canvases.size >= CANVASES_KEPT) canvases.delete(canvases.keys().next().value);

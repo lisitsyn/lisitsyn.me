@@ -39,8 +39,9 @@ import { RIG_BEACON, RIG_FLARE, RIG_HELIDECK, RIG_SPRITES, rigTiles } from "../w
 import { POWER_BEACONS, POWER_TILE, powerBuildingSprite } from "../world/power.js";
 import { REFINERY_BEACONS, REFINERY_LAMPS, REFINERY_OFFICES, REFINERY_TILE, refineryPart } from "../world/refineries.js";
 import { WINDOW_FIRST, WINDOW_IDS } from "./shaders/citylights.js";
-import { penOf } from "./pen.js";
+import { copyOf } from "./pen.js";
 import { screenOf } from "../world/camera.js";
+import { wrap } from "../world/wrap.js";
 
 /* OpenGFX palette entries 128-133: window glass. */
 export const WINDOW_COLOURS = [[36, 40, 68], [48, 52, 84], [64, 64, 100], [80, 80, 116], [100, 100, 136], [132, 132, 164]];
@@ -84,11 +85,7 @@ export function markStationWindows(atlas) {
 
 /* A copy of `atlas` with mark(pixels, width) done to each cell [x, y, w, h]. */
 function markCells(atlas, cells, mark) {
-  const c = document.createElement("canvas");
-  c.width = atlas.width;
-  c.height = atlas.height;
-  const ctx = penOf(c);
-  ctx.drawImage(atlas, 0, 0);
+  const c = copyOf(atlas);
   changeCells(c, cells, (d, w) => { mark(d, w); });
   return c;
 }
@@ -251,7 +248,7 @@ function lampLight(world, lamps, reach) {
       for (let i = -r; i <= r; i++) {
         const d = Math.hypot((cx + i) * 16 - l.x, (cy + j) * 16 - l.y);
         if (d >= reach) continue;
-        const k = (((cx + i) % n) + n) % n + ((((cy + j) % n) + n) % n) * n;
+        const k = wrap(cx + i, n) + wrap(cy + j, n) * n;
         light[k] += (1 - d / reach)**LAMP_FALLOFF;
       }
     }
@@ -439,7 +436,7 @@ cityLightMethods.lampSprites = function () {
   if (!this.beacons) this.beacons = powerBeacons(this.world).concat(factoryBeacons(this.world), craneBeacons(this.world), rigLights(this.world), refineryLights(this.world), heliportLights(this.world));
   this.beacons.forEach((b) => {
     if (b.flame !== undefined ? !flameOn(b.flame, seconds) : !b.steady && !blinkOn(b.phase)) return;
-    const o = this.originAtScreen(b.u, b.v), px = o[0] + b.u * s, py = o[1] + b.v * s;
+    const [px, py] = this.canvasPixel(b.u, b.v);
     if (px < -4 * s || py < -4 * s || px > W + 4 * s || py > H + 4 * s) return;
     const p = this.nearCamera(b.tx * 16 + 8, b.ty * 16 + 8), tx = Math.floor(p[0] / 16), ty = Math.floor(p[1] / 16);
     out.push({ e: lightSprite([0, 0], px, py, s, b.colours), lit: true, tx, ty, depth: b.steady ? (tx + ty) * 16 : Infinity });

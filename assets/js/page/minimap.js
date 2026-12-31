@@ -15,6 +15,7 @@
 import { GROUND_SEA, GROUND_SHORE } from "../world/map.js";
 import { MINIMAP_COLOURS } from "./minimapdata.js";
 import { groundUnder, screenOf } from "../world/camera.js";
+import { wrap } from "../world/wrap.js";
 
 /* Canvas pixels to a map pixel, so the town names are sharp. */
 const PIXEL = 2;
@@ -79,8 +80,7 @@ export function minimapArea(world) {
 /* `area` moved, n the same, to have the camera (cu, cv) in its middle. */
 export function areaAround(cu, cv, area) {
   const wx = (cv - cu / 2) / 2, wy = (cv + cu / 2) / 2, size = area.size;
-  function wrap(t) { return ((Math.round(t) % size) + size) % size; }
-  return { ox: wrap(wx / 16 - area.n / 2), oy: wrap(wy / 16 - area.n / 2), n: area.n, size };
+  return { ox: wrap(Math.round(wx / 16 - area.n / 2), size), oy: wrap(Math.round(wy / 16 - area.n / 2), size), n: area.n, size };
 }
 
 /* The four colours tile (x, y) of `world` is drawn in, left to right, as
@@ -106,11 +106,11 @@ export function tileColours(world, x, y, colours) {
  * of its four pixels], or null past the area's edges, where the small map
  * shows MINIMAP_COLOURS.outside, as OpenTTD's does round the map. */
 export function tileAtPixel(px, py, area) {
-  const n = area.n, size = area.size, p = ((py % 2) + 2) % 2, d = 2 * Math.floor((px - 2 * n + 2 - 2 * p) / 4) + p;
+  const n = area.n, size = area.size, p = wrap(py, 2), d = 2 * Math.floor((px - 2 * n + 2 - 2 * p) / 4) + p;
   const lx = (py - d) / 2, ly = (py + d) / 2;
   if (lx < 0 || ly < 0 || lx >= n || ly >= n) return null;
   const x = lx + area.ox, y = ly + area.oy;
-  return [((x % size) + size) % size, ((y % size) + size) % size, px - (2 * d + 2 * n - 2)];
+  return [wrap(x, size), wrap(y, size), px - (2 * d + 2 * n - 2)];
 }
 
 /* The map's tiles in `area` as a canvas, a pixel to a map pixel, clear around them. */
@@ -221,9 +221,7 @@ export function attachMinimap(win, button, view, open) {
     const px = (e.clientX - r.left) / r.width * size[0], py = (e.clientY - r.top) / r.height * size[1];
     const cam = cameraAt(px, py, area), w = view.world, k = area.size;
     /* Up by the ground's height there, so that ground is in the middle. */
-    let [tx, ty] = groundUnder(...cam).map((c) => Math.floor(c / 16));
-    tx = ((tx % k) + k) % k;
-    ty = ((ty % k) + k) % k;
+    const [tx, ty] = groundUnder(...cam).map((c) => wrap(Math.floor(c / 16), k));
     view.cu = cam[0];
     view.cv = cam[1] - (w.isInner(tx, ty) ? w.tileHeight(tx, ty) * 8 : 0);
     view.wrap();

@@ -8,12 +8,12 @@ import { shipMethods } from "../assets/js/vehicles/ships.js";
 import { DIR_DELTA } from "../assets/js/world/map.js";
 import { POWER_TILE } from "../assets/js/world/power.js";
 import { NO_TREE } from "../assets/js/world/trees.js";
-import { fakeCanvases, worldOf } from "./helpers.mjs";
+import { PLACING, fakeCanvases, worldOf } from "./helpers.mjs";
 
 fakeCanvases();
 
 /* A viewport at scale 1 with the map's origin in the middle of its canvas. */
-const screen = { scale: 1, canvas: { width: 1000, height: 1000 }, originAt: () => [500, 500], origin: () => [500, 500], world: { pixelZ: () => 0 } };
+const screen = { ...PLACING, scale: 1, canvas: { width: 1000, height: 1000 }, originAt: () => [500, 500], origin: () => [500, 500], world: { pixelZ: () => 0 } };
 
 test("a ship's lights stay at its bow and stern as it turns", () => {
   for (let type = 0; type < 3; type++) {

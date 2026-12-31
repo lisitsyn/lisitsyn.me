@@ -106,7 +106,7 @@ smokeMethods.smokePuffs = function () {
   const seen = [], flames = this.flamesInView();
   let most = flames.length;
   if (isOn(EFFECT_SMOKE)) this.mouths.forEach((m) => {
-    const o = this.originAtScreen(m.u, m.v), px = o[0] + m.u * s, py = o[1] + m.v * s;
+    const [px, py] = this.canvasPixel(m.u, m.v);
     if (px < -reach || py < -reach || px > W + reach || py > H + reach) return;
     seen.push([m, px, py]);
     most += Math.ceil(m.kind.life / m.kind.every);

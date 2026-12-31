@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CAT, CAT_VIEW, catMethods, catPicture, hookRow } from "../assets/js/extras/cat.js";
-import { checkModels, countDrawn, fakeCanvases, worldOf } from "./helpers.mjs";
+import { PLACING, checkModels, countDrawn, fakeCanvases, worldOf } from "./helpers.mjs";
 
 fakeCanvases();
 
@@ -43,7 +43,7 @@ test("the cat sits on free land in view, its paws on the ground, and a press on 
   t.after(() => { delete globalThis.window; });
   const world = worldOf(3), start = world.startTile().map((v) => v * 16), canvas = { width: 1600, height: 1200 };
   const originAt = () => [800 - (start[1] - start[0]) * 2, 600 - (start[0] + start[1])];
-  const view = Object.assign(Object.create(catMethods), { world, canvas, scale: 1, originAt, origin: originAt, nearCamera: (x, y) => [x, y], requestFrame() {}, cat: null });
+  const view = Object.assign(Object.create(catMethods), { ...PLACING, world, canvas, scale: 1, originAt, origin: originAt, nearCamera: (x, y) => [x, y], requestFrame() {}, cat: null });
   view.attachCat(0, 1200);
   assert.ok(view.cat, "seated");
   const [x, y, w, h] = view.catRect(), [ox, oy] = originAt(), { x: wx, y: wy } = view.cat;

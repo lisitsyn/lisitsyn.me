@@ -12,7 +12,7 @@
  */
 import { SHOW_MONEY, isOn } from "../page/settings.js";
 import { pixelRatio } from "../page/browser.js";
-import { penOf } from "../render/pen.js";
+import { newCanvas, penOf } from "../render/pen.js";
 import { screenOf } from "../world/camera.js";
 export const moneyMethods = {};
 
@@ -99,9 +99,7 @@ export const SIGN_TEXT = "#fcfcfc";
 const SIGN_EDGE = "#101010", SIGN_PAD = 3;
 export function signCanvas(text, fill) {
   const sheet = glyphSheet(SIGN_TEXT), glyphs = sheet.canvas, frame = fill ? 1 + SIGN_PAD : 0;
-  const c = document.createElement("canvas"), ctx = penOf(c);
-  c.width = textWidth(sheet, text) + 1 + 2 * frame;
-  c.height = glyphs.height + (fill ? 2 : 0);
+  const c = newCanvas(textWidth(sheet, text) + 1 + 2 * frame, glyphs.height + (fill ? 2 : 0)), ctx = penOf(c);
   if (fill) {
     ctx.fillStyle = SIGN_EDGE;
     ctx.fillRect(0, 0, c.width, c.height);
@@ -152,7 +150,7 @@ moneyMethods.textPointShows = function (p) {
     .map((el) => el.getBoundingClientRect());
   const statusbar = document.getElementById("statusbar");
   const floor = statusbar ? statusbar.getBoundingClientRect().top : Infinity;
-  const o = this.originAtScreen(p[0], p[1]), x = o[0] + p[0] * s, y = o[1] + p[1] * s;
+  const [x, y] = this.canvasPixel(p[0], p[1]);
   if (x < 40 * s || x > W - 40 * s || y < TEXT_STEPS * s || y > H || y / dpr > floor - TEXT_HEIGHT) return false;
   /* The text rises TEXT_STEPS px; it must not end up behind either. */
   const rise = TEXT_STEPS * s / dpr;
@@ -205,8 +203,8 @@ moneyMethods.updateTexts = function (dt) {
 moneyMethods.textGlyphs = function () {
   const s = this.scale, out = [];
   this.texts.forEach((e) => {
-    const o = this.originAtScreen(e.x, e.y);
-    let y = o[1] + (e.y - Math.floor(e.age / TEXT_STEP_MS)) * s, x = o[0] + e.x * s;
+    let [x, y] = this.canvasPixel(e.x, e.y);
+    y -= Math.floor(e.age / TEXT_STEP_MS) * s;
     const c = e.sheet.canvas, h = c.height;
     for (let k = 0; k < e.text.length; k++) {
       const g = e.sheet.glyphs[e.text[k]];

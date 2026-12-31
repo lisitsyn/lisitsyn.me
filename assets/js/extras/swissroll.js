@@ -15,7 +15,7 @@
 import { ATLAS_ROLL } from "../world/map.js";
 import { makeRandom } from "../world/random.js";
 import { prefersReducedMotion } from "../page/browser.js";
-import { penOf } from "../render/pen.js";
+import { newCanvas, penOf } from "../render/pen.js";
 import { screenOf } from "../world/camera.js";
 
 export const ROLL_URL = "https://tapkee.lisitsyn.me";
@@ -144,9 +144,7 @@ function ballInstances(reflected, amount) {
 function drawPoints(canvas, amount) {
   const b = UPRIGHT, LIGHT = BALL_LIGHT;
   if (!canvas) {
-    canvas = document.createElement("canvas");
-    canvas.width = b[2];
-    canvas.height = b[3];
+    canvas = newCanvas(b[2], b[3]);
   }
   const ctx = penOf(canvas), img = ctx.createImageData(b[2], b[3]), d = img.data;
   backToFront(false, amount).forEach((e) => {
@@ -240,8 +238,7 @@ rollWorldMethods.rollSprites = function (x, y) {
 /* The roll's middle at the water on screen, in canvas pixels, at the copy
  * of the map nearest the camera. */
 rollViewMethods.rollOrigin = function () {
-  const r = this.world.roll, wx = r.x * 16, wy = r.y * 16, o = this.originAt(wx, wy), s = this.scale, [u, v] = screenOf(wx, wy);
-  return [o[0] + u * s, o[1] + v * s];
+  return this.canvasPoint(this.world.roll.x * 16, this.world.roll.y * 16);
 };
 
 /* The roll for the GPU to draw (BALL_SHADER in water.js), if it or its

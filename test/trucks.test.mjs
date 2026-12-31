@@ -5,7 +5,7 @@ import { RIDERS } from "../assets/js/vehicles/cyclists.js";
 import { facingOf, turnBetween, wayOf } from "../assets/js/vehicles/poses.js";
 import { CYCLISTS, FIRST_CAR, brakeLights, lanePoint, middleOf, newTruck, truckMethods } from "../assets/js/vehicles/trucks.js";
 import { ROAD_DIRS } from "../assets/js/world/towns.js";
-import { fakeCanvases, roadTiles, seedRandom, worldOf } from "./helpers.mjs";
+import { PLACING, fakeCanvases, roadTiles, seedRandom, worldOf } from "./helpers.mjs";
 
 const ROAD_MIDDLE = 7;
 seedRandom(11);
@@ -38,7 +38,7 @@ test("trucks and buses show two red tail lamps by night and each cyclist one, on
   const night = isOn(MODE_NIGHT), daylight = isOn(EFFECT_DAYLIGHT);
   const lamps = (type, facing, more) => truckMethods.tailLights.call({
     ...truckMethods, scale: 2, canvas: { width: 800, height: 600 }, world: { pixelZ: () => 0 },
-    originAt: () => [400, 300], nearCamera: (x, y) => [x, y], trucks: [{ type, facing, x: 8, y: 8, ...more }],
+    ...PLACING, originAt: () => [400, 300], nearCamera: (x, y) => [x, y], trucks: [{ type, facing, x: 8, y: 8, ...more }],
   });
   try {
     setOn(EFFECT_DAYLIGHT, false);

@@ -80,7 +80,7 @@ export function ridersOf(k, way) {
  * wheels, as poseSprite() has it; null off screen. */
 export function riderPose(view, r) {
   const w = view.world, z = w.pixelZ(r.x, r.y);
-  if (!mayShow(view, r, r.x, r.y, z)) return null;
+  if (!mayShow(view, r.x, r.y, z)) return null;
   const slope = steepness(w.pixelZ(...r.front) - w.pixelZ(...r.back), WHEELS_APART);
   const pose = poseOf("cyclist", r.type, r.facing, { pitch: Math.max(-STEEPEST, Math.min(STEEPEST, slope)), spin: r.pedals });
   return poseSprite(view, r, pose, [0, STAND], r.x, r.y, z);
