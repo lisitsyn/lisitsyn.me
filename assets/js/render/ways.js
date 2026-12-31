@@ -24,6 +24,7 @@ import { drawFields, groundOf, groundPicture } from "./grounds.js";
 import { DASH, GRAIN, GRAINS, KERB, KERB_FADE, POINT, SLABS, TARMAC, TARMAC_WORN, TILE, WAY_TEXELS, covered, grainAt, grey, mixed } from "./texels.js";
 import { newCanvas, penOf } from "./pen.js";
 import { wrap } from "../world/wrap.js";
+import { clamp } from "../world/clamp.js";
 
 const MIDDLE = TILE / 2;
 
@@ -92,7 +93,7 @@ function nearest({ points, along }, x, y, more = END_SLACK) {
     const [ax, ay] = points[i - 1], dx = points[i][0] - ax, dy = points[i][1] - ay;
     const long = dx * dx + dy * dy, g = ((x - ax) * dx + (y - ay) * dy) / long, slack = more / Math.sqrt(long);
     if ((i === 1 && g < -slack) || (i === points.length - 1 && g > 1 + slack)) continue;
-    const f = Math.min(Math.max(g, 0), 1), ox = x - ax - dx * f, oy = y - ay - dy * f, off = ox * ox + oy * oy;
+    const f = clamp(g, 0, 1), ox = x - ax - dx * f, oy = y - ay - dy * f, off = ox * ox + oy * oy;
     if (off < best) {
       best = off;
       at = along[i - 1] + (along[i] - along[i - 1]) * f;
@@ -117,7 +118,7 @@ export function wayPicture({ bits = 0, paved = false, curves = [], grain = 0 }) 
       if (bits) {
         const [off, along, aside] = roadAt(bits, x, y), rough = (noise - 0.5) * GRAIN, step = wrap(along, DASH_EVERY);
         on = off < 0;
-        const tarmac = TARMAC + TARMAC_WORN * Math.min(Math.max(-off, 0), ROAD_HALF) + rough;
+        const tarmac = TARMAC + TARMAC_WORN * clamp(-off, 0, ROAD_HALF) + rough;
         if (on) c = grey(tarmac);
         if (paved) c = mixed(grey(KERB + (SLABS - KERB) * Math.min(Math.max(off, 0) / KERB_FADE, 1) + rough), grey(tarmac), covered(off + ROAD_HALF, ROAD_HALF));
         const crossed = lines.length && Math.abs(along - MIDDLE) < DASH_EVERY;
@@ -226,7 +227,7 @@ const SEEN = WAY_SAMPLES * WAY_SAMPLES, seen = new Map();
 function pointsSeen(slope, lower) {
   const key = `${slope} ${lower}`;
   if (seen.has(key)) return seen.get(key);
-  const out = new Uint16Array(CELL_W * CELL_H * SEEN), at = (v) => Math.min(Math.max(Math.floor(v * WAY_TEXELS), 0), WAY_TEXELS - 1);
+  const out = new Uint16Array(CELL_W * CELL_H * SEEN), at = (v) => clamp(Math.floor(v * WAY_TEXELS), 0, WAY_TEXELS - 1);
   for (let k = 0; k < out.length; k++) {
     const n = k % SEEN, p = (k - n) / SEEN, i = n % WAY_SAMPLES, j = (n - i) / WAY_SAMPLES;
     const [fx, fy] = tilePoint(slope, p % CELL_W + (i + 0.5) / WAY_SAMPLES - 0.5, Math.floor(p / CELL_W) + lower + (j + 0.5) / WAY_SAMPLES);

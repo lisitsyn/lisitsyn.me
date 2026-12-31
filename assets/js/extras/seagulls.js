@@ -22,6 +22,7 @@ import { GULL_MODEL } from "./gullmodel.js";
 import { newCanvas, penOf } from "../render/pen.js";
 import { MAP_TILT, screenOf } from "../world/camera.js";
 import { wrap } from "../world/wrap.js";
+import { clamp } from "../world/clamp.js";
 
 export const gullMethods = {};
 
@@ -246,7 +247,7 @@ function fly(w, k, dt, period, wind) {
     want = Math.atan2(dy, dx) - k.turn * Math.min(0.75 * Math.PI, Math.PI / 2 * k.wheel / d);
   }
   const off = shortWay(want - k.heading, 2 * Math.PI), most = GULL_TURN * dt;
-  const turned = Math.max(-most, Math.min(most, off));
+  const turned = clamp(off, -most, most);
   k.heading = shortWay(k.heading + turned, 2 * Math.PI);
   if (dt > 0) k.turning += (turned / dt - k.turning) * Math.min(1, dt / LEAN_EASE);
   k.way = hanging ? Math.max(0, k.way - dt / HANG_EASE) : Math.min(1, k.way + dt / HANG_EASE);
@@ -258,7 +259,7 @@ function fly(w, k, dt, period, wind) {
   k.y = wrap(k.y, period);
   const bob = hanging ? HANG_BOB * Math.sin(k.hung / HANG_LIFT * 2 * Math.PI) : 0;
   const rise = w.pixelZ(k.x, k.y) + k.height + bob - k.z, climbing = rise > 2;
-  k.z += Math.max(-CLIMB * dt, Math.min(CLIMB * dt, rise));
+  k.z += clamp(rise, -CLIMB * dt, CLIMB * dt);
   k.time += dt;
   k.left -= dt;
   if (k.left > 0 && !(climbing && k.state !== GULL_FLAPPING)) return;

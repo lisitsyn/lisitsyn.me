@@ -13,6 +13,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { leafShader } from "./leaves.js";
+import { clamp } from "../world/clamp.js";
 
 /* Whether the models are drawn as the edges of their faces, dark between
  * them, without leaves: with the advanced window's wireframe (MODE_WIREFRAME in page/settings.js,
@@ -141,7 +142,7 @@ export function painter(out, light, cx, cy, zoom, shows = null) {
         const step = way ? stepOf(...way) : flatStep;
         const level = Math.floor(step + across * sx / 27 + (leaf ? leaf[1] : spread * grain));
         const inks = leaf && leaf[0] ? leaf[0][0] : ramp;
-        const colour = flat || inks[Math.min(Math.max(level, 0), inks.length - 1)];
+        const colour = flat || inks[clamp(level, 0, inks.length - 1)];
         data[at * 4] = colour[0];
         data[at * 4 + 1] = colour[1];
         data[at * 4 + 2] = colour[2];

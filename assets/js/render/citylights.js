@@ -42,6 +42,7 @@ import { WINDOW_FIRST, WINDOW_IDS } from "./shaders/citylights.js";
 import { copyOf } from "./pen.js";
 import { screenOf } from "../world/camera.js";
 import { wrap } from "../world/wrap.js";
+import { smoothstep } from "../world/clamp.js";
 
 /* OpenGFX palette entries 128-133: window glass. */
 export const WINDOW_COLOURS = [[36, 40, 68], [48, 52, 84], [64, 64, 100], [80, 80, 116], [100, 100, 136], [132, 132, 164]];
@@ -298,8 +299,7 @@ export function forestDepth(world) {
     field = boxBlur(field, n, 0, 1, FOREST_SPREAD);
   }
   for (let k = 0; k < n * n; k++) {
-    const f = Math.min(field[k] / FOREST_FULL, 1);
-    field[k] = f * f * (3 - 2 * f);
+    field[k] = smoothstep(0, FOREST_FULL, field[k]);
   }
   return field;
 }

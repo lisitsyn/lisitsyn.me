@@ -18,6 +18,7 @@ import { vehicleLit } from "../page/daylight.js";
 import { lightSprite } from "./lights.js";
 import { WINDOWS, mayShow, partOf, poseOf, poseSprite, seat, steepness, turnOf } from "./poses.js";
 import { spriteIn } from "./sprites.js";
+import { clamp } from "../world/clamp.js";
 
 export const trainMethods = {};
 
@@ -85,7 +86,7 @@ function routeOf(points) {
 /* The point at distance d along a route, as [x, y]. */
 function pointAt(route, d) {
   let p = route.points, a = route.along, lo = 0, hi = a.length - 1;
-  d = Math.min(Math.max(d, 0), route.length);
+  d = clamp(d, 0, route.length);
   while (hi - lo > 1) {
     const mid = (lo + hi) >> 1;
     if (a[mid] <= d) lo = mid; else hi = mid;

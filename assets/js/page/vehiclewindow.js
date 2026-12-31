@@ -32,6 +32,7 @@ import { ROAD_VEHICLES } from "../vehicles/roadmodels.js";
 import { SHIPS } from "../vehicles/shipmodels.js";
 import { TRAINS } from "../vehicles/trainmodels.js";
 import { MAP_TILT } from "../world/camera.js";
+import { clamp } from "../world/clamp.js";
 
 /* By kind of vehicle, and for the airport, the heliport, the works, docks, stations, signals, posts, parks, trees, rocks, fences, seagulls and the towns' buildings: the
  * models, and by type (the rows of their sprites) the names OpenTTD gives them, or one for
@@ -103,7 +104,7 @@ export function attachVehicleWindow(win) {
   }
   function rotate(by, up) {
     turn = (turn + by) % (2 * Math.PI);
-    tilt = Math.min(Math.max(tilt + up, kind.lowest), MAX_TILT);
+    tilt = clamp(tilt + up, kind.lowest, MAX_TILT);
     draw();
   }
   function close() { win.hidden = true; }

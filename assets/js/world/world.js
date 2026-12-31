@@ -31,6 +31,7 @@ import { H2I, I2H, adjustWaterLevel, coastLines, generateHeightMap, sineTransfor
 import { ROAD_FLAT_OFFSET, ROAD_SLOPE_OFFSET, townMethods } from "./towns.js";
 import { treeMethods } from "./trees.js";
 import { screenOf } from "./camera.js";
+import { clamp } from "./clamp.js";
 
 /* How far around a tile startTile() looks for land, and how much of it
  * must be. */
@@ -64,7 +65,7 @@ export class World {
     this.ground = new Uint8Array(world * world);
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
-        this.height[x + o + (y + o) * world] = Math.min(Math.max(H2I(hm[x + y * dim]), 0), MAX_HEIGHT_LEVEL);
+        this.height[x + o + (y + o) * world] = clamp(H2I(hm[x + y * dim]), 0, MAX_HEIGHT_LEVEL);
       }
     }
 

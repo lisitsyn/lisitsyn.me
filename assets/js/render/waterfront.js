@@ -23,6 +23,7 @@ import { REFLECT_GLASS, REFLECT_GLOW_ALPHA, REFLECT_IDS, REFLECT_TONES } from ".
 import { NIGHT_SHIFT_LIT } from "./shaders/sprites.js";
 import { reflectedWorksPicture, worksGlassRows } from "./works.js";
 import { copyOf, newCanvas, penOf } from "./pen.js";
+import { clamp } from "../world/clamp.js";
 
 /* A building's reflection: each column of its sprite mirrored about its
  * lowest pixel, where it stands, squashed to REFLECT_STRETCH of its
@@ -101,7 +102,7 @@ function mirrorColumns(data, marks, w, h, d, nd, tall) {
  * for REFLECTION_SHADER to light it as the building's own is
  * (REFLECT_GLOW_ALPHA). */
 export function keepWindow(nd, at, alpha, fade) {
-  const id = alpha - WINDOW_FIRST, tone = Math.min(REFLECT_TONES - 1, Math.max(0, Math.round(nd[at] / 5) - REFLECT_GLASS));
+  const id = alpha - WINDOW_FIRST, tone = clamp(Math.round(nd[at] / 5) - REFLECT_GLASS, 0, REFLECT_TONES - 1);
   nd[at] = Math.round(51 * fade) * 5;
   nd[at + 1] = id % REFLECT_IDS * 5;
   nd[at + 2] = (Math.floor(id / REFLECT_IDS) * REFLECT_TONES + tone) * 5;

@@ -20,6 +20,7 @@
  */
 import { GROUND_SEA, atlasSprite, tileHash } from "./map.js";
 import { Survey, buildSite, byCost, levelling, makeLayout, nearestTown, siteEntrance } from "./sites.js";
+import { clamp } from "./clamp.js";
 
 export const powerMethods = {};
 
@@ -69,7 +70,7 @@ powerMethods.generatePowerStations = function () {
   if (!this.factoryTile) return;
   let size = this.size, land = 0, t;
   for (t = 0; t < size * size; t++) if (this.ground[t] !== GROUND_SEA) land++;
-  const wanted = Math.max(MIN_STATIONS, Math.min(MAX_STATIONS, Math.round(land / LAND_PER_STATION)));
+  const wanted = clamp(Math.round(land / LAND_PER_STATION), MIN_STATIONS, MAX_STATIONS);
   const sites = [];
   let survey = new Survey(this);
   for (let y0 = EDGE_MARGIN + 1; y0 + 5 + EDGE_MARGIN < size; y0++) {

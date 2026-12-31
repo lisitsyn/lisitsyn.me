@@ -8,6 +8,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
+import { clamp } from "../world/clamp.js";
 
 /* World units in a tile; a tile's picture is WAY_TEXELS points across, each
  * way, RGBA; and world units in a point. */
@@ -26,7 +27,7 @@ export function speck(x, y) {
 export function grainAt(grain, i, j) { return speck(grain * WAY_TEXELS + Math.floor(i / GRAIN_POINTS), Math.floor(j / GRAIN_POINTS)); }
 
 /* How much of a point is within `half` of a line `off` from it. */
-export function covered(off, half) { return Math.min(Math.max((half - Math.abs(off)) / POINT + 0.5, 0), 1); }
+export function covered(off, half) { return clamp((half - Math.abs(off)) / POINT + 0.5, 0, 1); }
 
 export function mixed(a, b, f) { return f ? [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f] : a; }
 export function grey(v) { return [v, v, v]; }

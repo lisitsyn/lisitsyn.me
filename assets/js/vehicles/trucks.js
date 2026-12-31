@@ -23,6 +23,7 @@ import { Nearby } from "./nearby.js";
 import { gateAhead, isYard, parkOn, spurEnd, spurStation, startParking, startTurningBack } from "./parking.js";
 import { facingOf, mayShow, placer, poseOf, poseSprite, seat, steepness, turnOf, wayOf } from "./poses.js";
 import { spriteIn, spriteRect } from "./sprites.js";
+import { clamp } from "../world/clamp.js";
 
 export const truckMethods = {};
 
@@ -568,7 +569,7 @@ truckMethods.updateTrucks = function (dt) {
       k.ghost -= dt;
     } else {
       const gap = far <= FOLLOW_LOOK ? far : Infinity;
-      if (gap < Infinity) left = Math.min(left, full * Math.max(0, Math.min(1, (gap - FOLLOW_GAP) / (FOLLOW_LOOK - FOLLOW_GAP))), Math.max(0, gap - FOLLOW_GAP));
+      if (gap < Infinity) left = Math.min(left, full * clamp((gap - FOLLOW_GAP) / (FOLLOW_LOOK - FOLLOW_GAP), 0, 1), Math.max(0, gap - FOLLOW_GAP));
       const head = gap < Infinity ? trucks[beyond].waitsFor : null;
       if (head && head !== k && head.atCrossing && left <= full * 0.05) k.waitsFor = head;
       /* Held up, it pulls away again from the speed it was held to. */
@@ -621,7 +622,7 @@ truckMethods.truckSprite = function (k) {
   if (!mayShow(this, x, y, z)) return null;
   const turn = facingOf(k), way = wayOf(turn), axle = axleOf(k), ax = way[0] * axle, ay = way[1] * axle;
   const slope = steepness(w.pixelZ(x + ax, y + ay) - w.pixelZ(x - ax, y - ay), 2 * axle);
-  const model = roadModel(k), pose = poseOf(model.kind, model.type, turn, { pitch: Math.max(-STEEPEST, Math.min(STEEPEST, slope)) });
+  const model = roadModel(k), pose = poseOf(model.kind, model.type, turn, { pitch: clamp(slope, -STEEPEST, STEEPEST) });
   return poseSprite(this, k, pose, seatOf(k.type, turn).map((v) => v * ROAD_SIZE), x, y, z, ROAD_SIZE);
 };
 

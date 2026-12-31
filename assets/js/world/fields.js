@@ -18,6 +18,7 @@ import { NO_TREE } from "./trees.js";
 import { makeRandom } from "./random.js";
 import { copyOf } from "../render/pen.js";
 import { screenOf } from "./camera.js";
+import { clamp } from "./clamp.js";
 
 export const fieldMethods = {};
 
@@ -124,7 +125,7 @@ fieldMethods.farmSites = function () {
 fieldMethods.layFields = function (rnd, farm, x, y, w, h) {
   const long = Math.max(w, h);
   if (long > FIELD_LONG || w * h > FIELD_AREA) {
-    const cut = Math.min(Math.max(Math.round(long * (0.35 + rnd.range(31) / 100)), 2), long - 2);
+    const cut = clamp(Math.round(long * (0.35 + rnd.range(31) / 100)), 2, long - 2);
     if (w >= h) {
       this.layFields(rnd, farm, x, y, cut, h);
       this.layFields(rnd, farm, x + cut, y, w - cut, h);

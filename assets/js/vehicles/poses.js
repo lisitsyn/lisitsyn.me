@@ -19,6 +19,7 @@ import { TRAINS } from "./trainmodels.js";
 import { DIR_DELTA } from "../world/map.js";
 import { COS_VIEW, SIN_VIEW, onModel, screenOf } from "../world/camera.js";
 import { wrap } from "../world/wrap.js";
+import { clamp } from "../world/clamp.js";
 
 /* A world unit along the ground is GROUND model units long, and one of
  * height RISE high (onModel() in world/camera.js). */
@@ -207,7 +208,7 @@ export function spun(face, p, spin) {
   if (face.spin === STILL) return p;
   const c = Math.cos(spin), s = Math.sin(spin), h = face.hub, x = p[0] - h[0];
   if (face.spin >= LEFT_LEG) {
-    const by = (face.spin === LEFT_LEG ? 1 : -1) * h[0] * Math.max(0, Math.min(1, (h[2] - p[2]) / h[1]));
+    const by = (face.spin === LEFT_LEG ? 1 : -1) * h[0] * clamp((h[2] - p[2]) / h[1], 0, 1);
     return [p[0] + by * c, p[1], p[2] - by * s];
   }
   if (face.spin === MAIN_ROTOR) return [h[0] + x * c - (p[1] - h[1]) * s, h[1] + x * s + (p[1] - h[1]) * c, p[2]];

@@ -13,6 +13,7 @@
 import { faceHeight } from "./drape.js";
 import { makeRandom } from "./random.js";
 import { wrap } from "./wrap.js";
+import { clamp, smoothstep } from "./clamp.js";
 
 export const landMethods = {};
 
@@ -71,7 +72,7 @@ landMethods.generateLand = function () {
     for (let x = 0; x < n; x++) free[x + y * n] = open[x + y * n] & open[wrap(x - 1, n) + y * n] & open[x + wrap(y - 1, n) * n] & open[wrap(x - 1, n) + wrap(y - 1, n) * n];
   }
   const rnd = makeRandom(this.seed ^ 0x1a4d), rises = RISES.map(([apart, high]) => [makeRises(rnd, apart, n * 16), high]);
-  const steps = Array.from({ length: LAND_STEPS }, (_, i) => i / LAND_STEPS), weights = steps.map(splineWeights), eased = steps.map((f) => f * f * (3 - 2 * f));
+  const steps = Array.from({ length: LAND_STEPS }, (_, i) => i / LAND_STEPS), weights = steps.map(splineWeights), eased = steps.map((f) => smoothstep(0, 1, f));
   /* The hills, how high the rises are on them, and how far both are off the faces. */
   const hill = new Float32Array(m * m), rise = new Float32Array(m * m), lift = new Float32Array(m * m);
   for (let y = 0; y < n; y++) {
@@ -100,7 +101,7 @@ landMethods.generateLand = function () {
     }
   }
   this.land = new Uint8Array(m * m * LAND_FIELDS).fill(LAND_LEVEL);
-  const byte = (v) => Math.min(Math.max(Math.round(v) + LAND_LEVEL, 0), 255);
+  const byte = (v) => clamp(Math.round(v) + LAND_LEVEL, 0, 255);
   const slopeOf = (h, x, y, dx, dy, reach) => {
     let sum = 0;
     for (let o = -reach; o <= reach; o += reach) {

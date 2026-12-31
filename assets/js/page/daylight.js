@@ -23,6 +23,7 @@
 import { pageQuery, today } from "./browser.js";
 import { EFFECT_DAYLIGHT, MODE_NIGHT, isOn, onEffectsChange, setNight } from "./settings.js";
 import { wrap } from "../world/wrap.js";
+import { clamp } from "../world/clamp.js";
 
 /* Degrees north, and how often the clock is looked at again, in ms. */
 const LATITUDE = 52, FOLLOW_EVERY = 5000;
@@ -64,7 +65,7 @@ export function sunPlace(date) {
   const up = sunHeight(date), rad = Math.PI / 180;
   const summer = date.getTimezoneOffset() < Math.max(new Date(date.getFullYear(), 0, 1).getTimezoneOffset(), new Date(date.getFullYear(), 6, 1).getTimezoneOffset());
   const day = (date - new Date(date.getFullYear(), 0, 1)) / 86400000, tilt = -23.44 * Math.cos(2 * Math.PI * (day + 10) / 365) * rad;
-  const from = Math.acos(Math.max(-1, Math.min(1, (Math.sin(tilt) - Math.sin(up * rad) * Math.sin(LATITUDE * rad)) / (Math.cos(up * rad) * Math.cos(LATITUDE * rad))))) / rad;
+  const from = Math.acos(clamp((Math.sin(tilt) - Math.sin(up * rad) * Math.sin(LATITUDE * rad)) / (Math.cos(up * rad) * Math.cos(LATITUDE * rad)), -1, 1)) / rad;
   return [up, date.getHours() + date.getMinutes() / 60 - (summer ? 1 : 0) < 12 ? from : 360 - from];
 }
 
@@ -77,7 +78,7 @@ export function sunPlace(date) {
 const SUN_LOWEST = 22, SUN_RAISED = 0.75, SUN_FULL = 9, SUN_GONE = 0, UP_A_UNIT = 1 / 0.408;
 export function sunVector([up, round]) {
   const rad = Math.PI / 180, right = Math.sin(round * rad), north = Math.cos(round * rad), high = SUN_LOWEST + SUN_RAISED * Math.max(up, 0);
-  return [(-right - north) * Math.SQRT1_2, (right - north) * Math.SQRT1_2, Math.tan(high * rad) * UP_A_UNIT, Math.max(0, Math.min(1, (up - SUN_GONE) / (SUN_FULL - SUN_GONE)))];
+  return [(-right - north) * Math.SQRT1_2, (right - north) * Math.SQRT1_2, Math.tan(high * rad) * UP_A_UNIT, clamp((up - SUN_GONE) / (SUN_FULL - SUN_GONE), 0, 1)];
 }
 
 /* The light with the sun `height` degrees up, as [r, g, b, colourfulness]. */
@@ -182,7 +183,7 @@ export function vehicleLit(i) {
 
 /* How strong the beams of those lights are now, 0 to 1. */
 export function beamStrength() {
-  return Math.min(1, Math.max(BEAMS_FROM, 1 - (1 - BEAMS_FROM) * (height - DARK_BELOW) / (LIGHTS_FROM - DARK_BELOW)));
+  return clamp(1 - (1 - BEAMS_FROM) * (height - DARK_BELOW) / (LIGHTS_FROM - DARK_BELOW), BEAMS_FROM, 1);
 }
 
 /* Night as the sun has it, and again whenever dusk or dawn passes or

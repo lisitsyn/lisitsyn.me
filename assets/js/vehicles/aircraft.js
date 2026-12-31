@@ -25,6 +25,7 @@ import { TEXT_HEIGHT, TEXT_RISE } from "../extras/money.js";
 import { penOf } from "../render/pen.js";
 import { groundUnder, screenOf } from "../world/camera.js";
 import { wrap } from "../world/wrap.js";
+import { clamp, smoothstep } from "../world/clamp.js";
 
 export const aircraftMethods = {};
 
@@ -418,7 +419,7 @@ export function crossesHold(hold, lane) {
     const p = lane[Math.max(i - 1, 0)], n = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / CHART_STEP);
     for (let j = 1; j <= n; j++) {
       const x = p[0] + (q[0] - p[0]) * j / n - mx, y = p[1] + (q[1] - p[1]) * j / n - my, back = -(x * c + y * s);
-      if (Math.hypot(back - Math.max(0, Math.min(HOLD_LEG, back)), y * c - x * s) < r - LANE_GRAZE) return true;
+      if (Math.hypot(back - clamp(back, 0, HOLD_LEG), y * c - x * s) < r - LANE_GRAZE) return true;
     }
     return false;
   });
@@ -786,7 +787,7 @@ function turnIn(a, way) {
 /* Turn aircraft a towards heading h, at most TURN_RATE * dt. */
 function turnTowards(a, h, dt) {
   const d = angleDiff(h, a.heading), max = TURN_RATE * dt;
-  a.heading += Math.max(-max, Math.min(max, d));
+  a.heading += clamp(d, -max, max);
 }
 
 /* Steer aircraft a along its legs, from a.prev through a.path, for dt
@@ -804,7 +805,7 @@ function followLegs(a, dt) {
   }
   const off = (a.y - a.prev[1]) * Math.cos(h) - (a.x - a.prev[0]) * Math.sin(h);
   if (a.turning && Math.abs(angleDiff(h, a.heading)) < 0.05) a.turning = false;
-  turnTowards(a, a.turning ? h : h - Math.max(-TRACK_MAX, Math.min(TRACK_MAX, off * TRACK_GAIN)), dt);
+  turnTowards(a, a.turning ? h : h - clamp(off * TRACK_GAIN, -TRACK_MAX, TRACK_MAX), dt);
   return (a.path[0][0] - a.x) * Math.cos(h) + (a.path[0][1] - a.y) * Math.sin(h) > 0 || a.path.length > 1;
 }
 
@@ -954,7 +955,7 @@ export function flyArrival(a, dt, all) {
   if (a.phase === "merge" && a.x - g.tx <= DECISION && mustGoAround(a, all)) goAround(a);
   let along = a.x - g.tx, target = a.phase !== "merge" ? ARC_SPEED
     : along < MERGE ? TOUCHDOWN_SPEED + (MERGE_SPEED - TOUCHDOWN_SPEED) * Math.max(along, 0) / MERGE : MERGE_SPEED;
-  a.v += Math.max(-ACCELERATION * dt, Math.min(ACCELERATION * dt, target - a.v));
+  a.v += clamp(target - a.v, -ACCELERATION * dt, ACCELERATION * dt);
   step = a.v * dt;
   if (a.phase === "merge" && along <= FINAL_LOCK) {
     /* On the centreline: what is left off it closes by touchdown. */
@@ -1300,7 +1301,7 @@ export function lean(a, from, dt) {
   if (!a.route && up > 0 && flown) pitch = PITCH * steepness(up, flown);
   else if (!a.route && up < 0) pitch = a.z - a.ground < FLARE_HEIGHT ? FLARE_PITCH : SINK_PITCH;
   const share = 1 - Math.exp(-LEAN_RATE * dt);
-  a.bank = (a.bank ?? 0) + (Math.max(-MOST_BANK, Math.min(MOST_BANK, bank)) - (a.bank ?? 0)) * share;
+  a.bank = (a.bank ?? 0) + (clamp(bank, -MOST_BANK, MOST_BANK) - (a.bank ?? 0)) * share;
   a.pitch = (a.pitch ?? 0) + (Math.min(MOST_PITCH, pitch) - (a.pitch ?? 0)) * share;
 }
 
@@ -1334,8 +1335,8 @@ export function buffet(a, dt) {
   const felt = a.felt;
   if (!felt) return;
   felt.time += dt;
-  felt.share = Math.max(0, Math.min(1, felt.share + (landing ? dt : -dt) / WIND_ONSET));
-  const high = Math.max(0, Math.min(1, (a.z - a.ground) / SETTLE_HEIGHT));
+  felt.share = clamp(felt.share + (landing ? dt : -dt) / WIND_ONSET, 0, 1);
+  const high = clamp((a.z - a.ground) / SETTLE_HEIGHT, 0, 1);
   if (!felt.share || !high) {
     a.sway = null;
     if (!landing) a.felt = null;
@@ -1346,7 +1347,7 @@ export function buffet(a, dt) {
   /* -1 to 1, slowly and quickly by turns, never the same twice. */
   const blow = (speed, n) => (Math.sin(t * speed + k * n) + 0.5 * Math.sin(t * speed * 2.3 + k * n * 1.7)) / 1.5;
   a.sway = {
-    turn: -Math.max(-MOST_CRAB, Math.min(MOST_CRAB, CRAB * cross)) * high,
+    turn: -clamp(CRAB * cross, -MOST_CRAB, MOST_CRAB) * high,
     roll: gust * GUST_ROLL * blow(2.7, 1) + SLIP * cross * 4 * high * (1 - high),
     pitch: gust * GUST_PITCH * blow(2.1, 2),
     across: gust * GUST_ACROSS * blow(1.5, 3),
@@ -1488,8 +1489,7 @@ aircraftMethods.aircraftSprites = function () {
  * is drawn as the vehicles on the ground are, fading smoothly between as
  * it comes down or climbs. */
 export function sunlit(a) {
-  const t = Math.min(1, Math.max(0, (a.z - CLOUD_MIDDLE) / (FLIGHT_ALTITUDE - CLOUD_MIDDLE)));
-  return t * t * (3 - 2 * t);
+  return smoothstep(CLOUD_MIDDLE, FLIGHT_ALTITUDE, a.z);
 }
 
 function aboveClouds(a) { return a.z > CLOUD_MIDDLE; }

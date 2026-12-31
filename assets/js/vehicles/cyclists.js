@@ -11,6 +11,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { mayShow, poseOf, poseSprite, steepness, turnOf } from "./poses.js";
+import { clamp } from "../world/clamp.js";
 
 /* World units from one to the next, and between a bicycle's wheels. */
 export const RIDERS = 4, RIDER_GAP = 3.6;
@@ -82,6 +83,6 @@ export function riderPose(view, r) {
   const w = view.world, z = w.pixelZ(r.x, r.y);
   if (!mayShow(view, r.x, r.y, z)) return null;
   const slope = steepness(w.pixelZ(...r.front) - w.pixelZ(...r.back), WHEELS_APART);
-  const pose = poseOf("cyclist", r.type, r.facing, { pitch: Math.max(-STEEPEST, Math.min(STEEPEST, slope)), spin: r.pedals });
+  const pose = poseOf("cyclist", r.type, r.facing, { pitch: clamp(slope, -STEEPEST, STEEPEST), spin: r.pedals });
   return poseSprite(view, r, pose, [0, STAND], r.x, r.y, z);
 }

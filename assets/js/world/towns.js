@@ -14,6 +14,7 @@ import { Heap } from "./heap.js";
 import { makeRandom } from "./random.js";
 import { screenOf } from "./camera.js";
 import { wrap } from "./wrap.js";
+import { clamp } from "./clamp.js";
 
 export const townMethods = {};
 
@@ -749,7 +750,7 @@ townMethods.generateCountryHouses = function () {
   function apart(x, y, gap) {
     return placed.every((p) => Math.max(Math.abs(p[0] - x), Math.abs(p[1] - y)) >= Math.max(gap, p[2]));
   }
-  let want = Math.min(Math.max(Math.round(land / MANSION_TILES), MANSION_COUNT[0]), MANSION_COUNT[1]);
+  let want = clamp(Math.round(land / MANSION_TILES), MANSION_COUNT[0], MANSION_COUNT[1]);
   fields.concat(roadside).forEach((p) => {
     if (!want || !mansions.length || !this.countrySite(p[0], p[1], MANSION_TOWN_GAP) || !apart(p[0], p[1], MANSION_SPACING)) return;
     const around = [];

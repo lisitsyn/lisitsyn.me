@@ -10,6 +10,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { MAP_LOG, MAP_SIZE, MAX_HEIGHT_LEVEL, SMOOTHNESS, WATER_PERCENT } from "./map.js";
+import { clamp } from "./clamp.js";
 
 const HEIGHT_DECIMAL_BITS = 4;
 const AMPLITUDE_DECIMAL_BITS = 10;
@@ -40,7 +41,7 @@ function getAmplitude(frequency) {
     index++;
   } while (index < 0);
   const scale = Math.trunc((I2H(MAX_HEIGHT_LEVEL) - heightRange) / heightRange);
-  return Math.min(Math.max(scale, 0), 1) * amplitude;
+  return clamp(scale, 0, 1) * amplitude;
 }
 
 export function generateHeightMap(rnd) {

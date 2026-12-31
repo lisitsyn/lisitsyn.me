@@ -10,6 +10,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { SLOPE_E, SLOPE_N, SLOPE_S, SLOPE_TO_SPRITE, SLOPE_W, SPRITE_Y } from "./map.js";
+import { clamp } from "./clamp.js";
 
 /* The point of a tile of `slope` seen at (px, py) of its ground sprite,
  * in pixels from its top left, as [fx, fy], 0 to 1 each way across the
@@ -22,7 +23,7 @@ export function tilePoint(slope, px, py) {
     fx = (v + z - u) / 2;
     fy = (v + z + u) / 2;
     if (!slope) break;
-    z = slopeHeight(slope, Math.min(Math.max(fx, 0), 1), Math.min(Math.max(fy, 0), 1)) / 2;
+    z = slopeHeight(slope, clamp(fx, 0, 1), clamp(fy, 0, 1)) / 2;
   }
   return [fx, fy];
 }

@@ -17,6 +17,7 @@ import { makeRandom } from "../world/random.js";
 import { prefersReducedMotion } from "../page/browser.js";
 import { newCanvas, penOf } from "../render/pen.js";
 import { screenOf } from "../world/camera.js";
+import { clamp, smoothstep } from "../world/clamp.js";
 
 export const ROLL_URL = "https://tapkee.lisitsyn.me";
 
@@ -77,11 +78,9 @@ const POINTS = (function () {
   return out;
 })();
 
-function smoothstep(x) { x = Math.min(Math.max(x, 0), 1); return x * x * (3 - 2 * x); }
-
 /* Point p when unrolled by `amount`, 0 to 1. */
 function placed(p, amount) {
-  const k = smoothstep((amount * (1 + UNROLL_STAGGER) - (1 - p.v) * UNROLL_STAGGER));
+  const k = smoothstep(0, 1, amount * (1 + UNROLL_STAGGER) - (1 - p.v) * UNROLL_STAGGER);
   return [0, 1, 2].map((c) => p.roll[c] + (p.flat[c] - p.roll[c]) * k);
 }
 
@@ -110,7 +109,7 @@ const TOP = Math.max(...POINTS.map((p) => Math.max(p.roll[2], p.flat[2])));
 
 /* matplotlib's jet: blue, cyan, yellow, red, as 0..255. */
 function jet(v) {
-  function ch(c) { return Math.round(255 * Math.min(Math.max(1.5 - Math.abs(4 * v - c), 0), 1)); }
+  function ch(c) { return Math.round(255 * clamp(1.5 - Math.abs(4 * v - c), 0, 1)); }
   return [ch(3), ch(2), ch(1)];
 }
 

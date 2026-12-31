@@ -12,6 +12,7 @@
 import { WORLD_SIZE } from "../world/map.js";
 import { GRAVITY, LOOP_SECONDS, WIND_ANGLE } from "./shaders/waves.js";
 import { wrap } from "../world/wrap.js";
+import { smoothstep } from "../world/clamp.js";
 
 /* How far from land the sea knows how far it is, in tiles. */
 export const DEPTH_TILES = 16;
@@ -94,6 +95,6 @@ function tilesAt(world, x, y) {
 /* How high the swell is at world point (x, y), `seconds` into the sea's
  * time, in world units: swellAt() in the sea shader. */
 export function swellHeight(world, x, y, seconds) {
-  const loop = seconds % LOOP_SECONDS / LOOP_SECONDS, f = Math.min(Math.max((tilesAt(world, x, y) - SHELTER[0]) / (SHELTER[1] - SHELTER[0]), 0), 1);
-  return f * f * (3 - 2 * f) * SWELL.reduce((sum, [kx, ky, cycles, high]) => sum + high * Math.cos(2 * Math.PI * ((kx * x + ky * y) / PERIOD - cycles * loop)), 0);
+  const loop = seconds % LOOP_SECONDS / LOOP_SECONDS, open = smoothstep(...SHELTER, tilesAt(world, x, y));
+  return open * SWELL.reduce((sum, [kx, ky, cycles, high]) => sum + high * Math.cos(2 * Math.PI * ((kx * x + ky * y) / PERIOD - cycles * loop)), 0);
 }

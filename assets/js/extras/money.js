@@ -14,6 +14,7 @@ import { SHOW_MONEY, isOn } from "../page/settings.js";
 import { pixelRatio } from "../page/browser.js";
 import { newCanvas, penOf } from "../render/pen.js";
 import { screenOf } from "../world/camera.js";
+import { clamp } from "../world/clamp.js";
 export const moneyMethods = {};
 
 /* Every second a pair of ShowCostOrIncomeAnimation()-style texts rise
@@ -41,7 +42,7 @@ function randomGmv() {
   /* Box-Muller */
   const z = Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
   const v = Math.round(GMV_MEDIAN * Math.exp(GMV_SIGMA * z));
-  return Math.min(Math.max(v, GMV_RANGE[0]), GMV_RANGE[1]);
+  return clamp(v, GMV_RANGE[0], GMV_RANGE[1]);
 }
 
 /* Money text, and the mail truck's sign (trucks.js), is drawn from a

@@ -13,6 +13,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
+import { smoothstep } from "./clamp.js";
 
 /* The kinds, rows of the tree atlas: conifers like it high up, the rest
  * lower down. The yellow ones (rows 10 and 11) grow nowhere. */
@@ -52,16 +53,11 @@ export const TILE_TREES = 4;
  * a generation on every TILES_PER_STRAY: the lone trees. */
 const SOIL_CELL = 12, SOIL_DETAIL = 0.35, WOODED = 0.28, MEADOW = 0.012, TILES_PER_STRAY = 700;
 
-function smooth(a, b, v) {
-  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-}
-
 /* Smooth noise, 0 to 1, over n by n tiles, a bump every `cell`. */
 function noise(rnd, n, cell) {
   const m = Math.ceil(n / cell) + 2, at = Array.from({ length: m * m }, () => rnd.next() / 4294967296);
   return (x, y) => {
-    const u = x / cell, v = y / cell, i = Math.floor(u), j = Math.floor(v), a = smooth(0, 1, u - i), b = smooth(0, 1, v - j);
+    const u = x / cell, v = y / cell, i = Math.floor(u), j = Math.floor(v), a = smoothstep(0, 1, u - i), b = smoothstep(0, 1, v - j);
     const row = (k) => at[i + k * m] * (1 - a) + at[i + 1 + k * m] * a;
     return row(j) * (1 - b) + row(j + 1) * b;
   };

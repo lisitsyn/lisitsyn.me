@@ -12,6 +12,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { facingOf, turnBetween, turnOf, turnOfDir, wayOf } from "./poses.js";
+import { clamp } from "../world/clamp.js";
 
 /* World units; the further, the wider the curves. */
 const STEER_AHEAD = 8;
@@ -64,7 +65,7 @@ export function steerAfter(a, moved, dt) {
   if (s.pivots) want = Math.sign(err) * Math.min(PIVOT_SPEED, Math.sqrt(2 * TURN_PICKUP * Math.abs(err)) * 0.9);
   else if (!standing) want = 2 * Math.sin(err) / STEER_AHEAD * step / dt;
   const pickup = (s.pivots || standing ? TURN_PICKUP : STEER_PICKUP) * dt;
-  s.spin += Math.max(-pickup, Math.min(pickup, want - s.spin));
+  s.spin += clamp(want - s.spin, -pickup, pickup);
   a.facing = before + s.spin * dt;
   const way = wayOf(a.facing);
   s.x += way[0] * step;
