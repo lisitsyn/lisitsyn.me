@@ -100,19 +100,19 @@ test("fingers and wheels zoom a step at a time, about where they are", () => {
   assert.deepEqual(steps, [[1, 1, 2], [-1, 1, 2]]);
 });
 
-test("the buttons are disabled at the ends, and hidden where the map cannot be zoomed", () => {
+test("the buttons are disabled at the ends, and where the map cannot be zoomed", () => {
   const button = () => ({ addEventListener(type, does) { this.press = does; } }), zoomIn = button(), zoomOut = button();
   let step = 0;
-  const view = { water: {}, touched() {}, canZoom: (by) => step + by >= 0 && step + by <= 2, zoomBy(by) { step += by; this.zoomed(); } };
+  const view = { water: {}, touched() {}, canZoom: (by) => !!view.water && step + by >= 0 && step + by <= 2, zoomBy(by) { step += by; this.zoomed(); } };
   const were = globalThis.document;
   globalThis.document = { addEventListener() {} };
   try { attachZoom(zoomIn, zoomOut, view); } finally { globalThis.document = were; }
-  assert.deepEqual([zoomIn.disabled, zoomOut.disabled, zoomIn.hidden], [true, false, false]);
+  assert.deepEqual([zoomIn.disabled, zoomOut.disabled], [true, false]);
   zoomOut.press();
   assert.deepEqual([zoomIn.disabled, zoomOut.disabled], [false, false]);
   zoomOut.press();
   assert.deepEqual([zoomIn.disabled, zoomOut.disabled], [false, true]);
   view.water = null;
   view.zoomed();
-  assert.ok(zoomIn.hidden && zoomOut.hidden);
+  assert.ok(zoomIn.disabled && zoomOut.disabled);
 });

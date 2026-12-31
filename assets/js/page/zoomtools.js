@@ -10,14 +10,13 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 
-/* The buttons, pressed or by their keys, for `view`; hidden where the map cannot
- * be zoomed, and disabled at the ends. */
+/* The buttons, pressed or by their keys, for `view`; disabled at the ends,
+ * and where the map cannot be zoomed. */
 const KEY_STEPS = { "+": -1, "=": -1, "-": 1, "_": 1 };
 export function attachZoom(zoomIn, zoomOut, view) {
   const buttons = [[zoomIn, -1], [zoomOut, 1]].filter(([button]) => button);
   view.zoomed = function () {
     buttons.forEach(([button, by]) => {
-      button.hidden = !view.water;
       button.disabled = !view.canZoom(by);
     });
   };
