@@ -13,7 +13,9 @@ test("a shadow falls away from the sun, further off the higher it is, and meets 
       const along = (s) => (100 - s.x) * sx + (100 - s.y) * sy, across = (s) => (100 - s.x) * sy - (100 - s.y) * sx;
       assert.ok(along(low) > 0 && Math.abs(along(high) - 5 * along(low)) < 1e-6 && Math.abs(across(high)) < 1e-6, `at ${hour}`);
       assert.ok(high.soft > low.soft && high.z === 8);
-      assert.deepEqual(shadowOf(100, 100, 8, flat), { x: 100, y: 100, z: 8, soft: 0, shade: low.shade });
+      const ground = shadowOf(100, 100, 8, flat);
+      assert.deepEqual([ground.x, ground.y, ground.z, ground.soft], [100, 100, 8, 0]);
+      assert.ok(high.shade < low.shade && low.shade < ground.shade, "fainter the higher it is");
     }
   } finally {
     chooseTime(null);

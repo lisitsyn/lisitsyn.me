@@ -106,14 +106,20 @@ const TRAIL_SINK = 0.4;
  * downwind, along the runway and away from it; round onto base, square
  * towards its extended centreline, the localiser; and round again to close on
  * that at INTERCEPT, which it joins FINAL out, so that several are strung out
- * along it. It keeps its level until it meets the glide path from below,
- * comes down that at SLOPE world units per unit flown, rounds out over the
+ * along it. It keeps its level until it meets the glide path, on its way
+ * round, comes down that at SLOPE world units per unit flown, rounds out over the
  * last FLARE units, and touches down at the runway's far end, TOUCHDOWN from
  * the airport's north corner, which is airport_movement.h
  * _airport_moving_data_city's 14; the runway runs towards -x. */
 const TOUCHDOWN = [89, 87];
 const TURN = 44, HOLD_LEG = 72, STACK_NAMES = ["PURRS", "NAPPY"];
-const STACK_LEVEL = 72, STACK_STEP = 16;    // world units above the runway
+const STACK_LEVEL = 112, STACK_STEP = 28;    // world units above the runway
+/* At most STACK_MOST aircraft are in a stack or on their way to it, those on
+ * the airway at least TRAIL_GAP world units behind one another; round it, one
+ * within SPACING of the next ahead slows to SPACING_SPEED, and one goes
+ * down, or up, only with none below, or above, within CLEAR_OF of it. One that
+ * goes around comes back to it at MISSED_LEVEL, under the others. */
+const STACK_MOST = 3, TRAIL_GAP = 300, SPACING = 130, SPACING_SPEED = 40, CLEAR_OF = 90, MISSED_LEVEL = 56;
 const FINAL = 180, INTERCEPT = Math.PI / 6, CLOSING = 80, SLOPE = 0.55;
 /* Where a stack's fix may be, from touchdown: how far out, and how far to the
  * side; the best first. */
@@ -131,7 +137,7 @@ const DESCENT_RATE = 40;
  * still be on the runway (on its row of tiles, RUNWAY_ROW world units from
  * the airport's north corner) goes around: it climbs back up at
  * CLIMB_RATE world units a second, straight ahead to MISSED past the
- * airport's far end, and flies back to a stack, on top of it. */
+ * airport's far end, and flies back to a stack. */
 const DECISION = 40;
 const RUNWAY_ROW = 80;
 const MISSED = 48;
@@ -156,7 +162,7 @@ const CLIMB_RATE = 20;
 const CALLSIGN = "OTD", CALLSIGN_NUMBERS = [10, 99];
 const TEXT_ATC = "#a8a8a8";
 const CALL_WAIT = 2, CALL_RISE = 10, CALL_MARGIN = 80;
-const FEET_STACK = 4000, FEET_STEP = 16, FEET_STEP_FEET = 1000;
+const FEET_STACK = 7000, FEET_STEP = STACK_STEP, FEET_STEP_FEET = 1000;
 const RUNWAY = "05", DOWNWIND = "230", WIND_FROM = [2, 8], WIND_KNOTS = [3, 14];
 /* At most this many aircraft are in the air for the airport at once. */
 const MAX_ARRIVALS = 6;
@@ -274,7 +280,7 @@ aircraftMethods.airportCorner = function () {
 aircraftMethods.launchAircraft = function () {
   const corner = this.airportCorner();
   if (!corner || this.aircraft.filter((a) => !a.route && a.phase !== "climb").length >= MAX_ARRIVALS) return;
-  const z = FLIGHT_ALTITUDE + Math.random() * 60;
+  const z = Math.max(FLIGHT_ALTITUDE, corner[2] + STACK_LEVEL + STACK_STEP * (STACK_MOST + 1)) + Math.random() * 60;
   const halfW = this.canvas.width / this.scale / 2, halfH = this.canvas.height / this.scale / 2;
   const su = this.cu + (Math.random() - 0.5) * halfW, sv = this.cv + (Math.random() - 0.5) * halfH;
   /* What is under it at height z, at the airport's copy. */
@@ -283,7 +289,9 @@ aircraftMethods.launchAircraft = function () {
   /* Back from that point until off screen: a world unit moves the
    * aircraft at least 2 screen pixels, past the screen's half diagonal
    * and the sprite's size. */
-  const start = inboundStart(geo, cx, cy, (Math.sqrt(halfW * halfW + halfH * halfH) + 80) / 2);
+  const reach = (Math.sqrt(halfW * halfW + halfH * halfH) + 80) / 2;
+  const start = byNearness(geo, cx, cy).map((stack) => inboundStart(stack, cx, reach)).find((s) => hasRoom(s[3], this.aircraft) && this.aircraft.every((a) => a.phase !== "inbound" || a.stack.name !== s[3].name || a.x - s[0] >= TRAIL_GAP));
+  if (!start) return;
   const x = start[0], y = start[1], ux = Math.cos(start[2]), uy = Math.sin(start[2]);
   const type = Math.floor(Math.random() * AIRCRAFT_VIEWS.length), back = TRAIL_BACK[type];
   const a = newArrival(geo, type, x, y, z, start[3]);
@@ -399,23 +407,28 @@ export function wayOnto({ spin, ends }, x, y) {
   return ways[0].beside >= ways[1].beside ? ways[0] : ways[1];
 }
 
-/* The nearer of `geo`'s stacks to (x, y). */
-function nearerStack(geo, x, y) {
+/* `geo`'s stacks, the nearest to (x, y) first. */
+function byNearness(geo, x, y) {
   const far = ({ ends: [[cx, cy]] }) => Math.hypot(x - cx, y - cy);
-  return geo.stacks.reduce((a, b) => (far(b) < far(a) ? b : a));
+  return geo.stacks.slice().sort((a, b) => far(a) - far(b));
 }
 
-/* Where an arrival starts, as [x, y, heading, stack], on the airway to the
- * stack nearer (cx, cy): it runs along the runway and away from it, straight
+/* Whether another of aircraft `all` may go to `stack` (STACK_MOST). */
+function hasRoom(stack, all) {
+  return all.filter((a) => !a.route && a.phase !== "climb" && a.phase !== "approach" && a.stack.name === stack.name).length < STACK_MOST;
+}
+
+/* Where an arrival starts, as [x, y, heading, stack], on the airway to
+ * `stack`: it runs along the runway and away from it, straight
  * onto the stack's leg to its fix. It starts `reach` back from beside
- * (cx, cy), or from that leg if that is further on. */
-export function inboundStart(geo, cx, cy, reach) {
-  const stack = nearerStack(geo, cx, cy), [x, y] = placeOn(stack.round, 0);
+ * `cx`, or from that leg if that is further on. */
+export function inboundStart(stack, cx, reach) {
+  const [x, y] = placeOn(stack.round, 0);
   return [Math.min(cx, x - HOLD_LEG) - reach, y, 0, stack];
 }
 
 /* An aircraft at (x, y, z) flying straight for `stack`, the nearer unless given. */
-export function newArrival(geo, type, x, y, z, stack = nearerStack(geo, x, y)) {
+export function newArrival(geo, type, x, y, z, stack = byNearness(geo, x, y)[0]) {
   const { left, heading } = wayOnto(stack, x, y);
   return {
     type, x, y, z, v: inboundSpeed(type, left), heading, dir: directionOf(Math.cos(heading), Math.sin(heading)), turn: 0,
@@ -603,8 +616,12 @@ function flyToStack(a, dt) {
 /* Fly aircraft a round its stack for dt seconds, among all aircraft `all`,
  * and off it at the fix if it may land. */
 function flyStack(a, dt, all) {
-  const { round, approach, name } = a.stack, below = all.filter((b) => b.phase === "stack" && b.stack === a.stack && b.place < a.place).length;
+  const { round, approach, name } = a.stack, others = all.filter((b) => b !== a && b.phase === "stack" && b.stack.name === name), below = others.filter((b) => b.place < a.place).length;
   a.level = STACK_LEVEL + STACK_STEP * below;
+  const way = Math.sign(a.level - (a.z - a.ground));
+  const inTheWay = (b) => b !== a && (b.phase === "stack" || b.phase === "approach") && (b.z - a.z) * way > 0 && Math.hypot(b.x - a.x, b.y - a.y) < CLEAR_OF;
+  if (all.some(inTheWay)) a.level = a.z - a.ground;
+  a.close = others.some((b) => wrap(b.round - a.round, round.length) < SPACING);
   a.round += a.v * dt;
   if (a.round >= round.length) {
     a.round -= round.length;
@@ -628,12 +645,13 @@ function flyApproach(a, dt, all) {
   const { approach, spin, onLocaliser, onFinal } = a.stack;
   if (a.left <= DECISION && mustGoAround(a, all)) {
     a.phase = "goaround";
-    a.level = STACK_LEVEL;
+    a.level = MISSED_LEVEL;
     a.wind = null;
     a.held = false;
     a.left = undefined;
-    a.stack = nearerStack(a.geo, a.x, a.y);
-    say(a, `GO AROUND, CLIMB ${feet(STACK_LEVEL)}`);
+    const stacks = byNearness(a.geo, a.x, a.y);
+    a.stack = stacks.find((stack) => hasRoom(stack, all.filter((b) => b !== a))) || stacks[0];
+    say(a, `GO AROUND, CLIMB ${feet(MISSED_LEVEL)}`);
     return;
   }
   a.left = Math.max(a.left - a.v * dt, 0);
@@ -665,7 +683,7 @@ export function flyArrival(a, dt, all) {
     a.v = inboundSpeed(a.type, wayOnto(a.stack, a.x, a.y).left);
     return true;
   }
-  const speed = a.phase === "approach" ? TOUCHDOWN_SPEED + (STACK_SPEED - TOUCHDOWN_SPEED) * Math.min(along / SLOWING, 1) : STACK_SPEED;
+  const speed = a.phase === "approach" ? TOUCHDOWN_SPEED + (STACK_SPEED - TOUCHDOWN_SPEED) * Math.min(along / SLOWING, 1) : a.phase === "stack" && a.close ? SPACING_SPEED : STACK_SPEED;
   a.v += clamp(speed - a.v, -ACCELERATION * dt, ACCELERATION * dt);
   const level = g.ground + (a.phase === "approach" ? Math.min(STACK_LEVEL, glideHeight(along)) : a.level);
   a.z = a.z > level ? Math.max(level, a.z - DESCENT_RATE * dt) : Math.min(level, a.z + CLIMB_RATE * dt);

@@ -11,9 +11,10 @@
  */
 import { sunNow } from "../page/daylight.js";
 
-/* The share of the light it takes at most, and MOONLIT of that by night. Its
- * edge is SOFTER sprite pixels softer for each up, to SOFTEST. */
-const SHADE = 0.42, MOONLIT = 0.3, SOFTER = 0.045, SOFTEST = 9;
+/* The share of the light it takes on the ground, half that HALVED up and less
+ * the higher it is, as more light comes round it, and MOONLIT of that by night.
+ * Its edge is SOFTER sprite pixels softer for each up, to SOFTEST. */
+const SHADE = 0.42, MOONLIT = 0.3, HALVED = 80, SOFTER = 0.07, SOFTEST = 9;
 
 /* The shadow of what is at world point (x, y, z), as { x, y, z, soft, shade }:
  * the point it falls at, on `surface(x, y)`, the height there, how many
@@ -27,7 +28,8 @@ export function shadowOf(x, y, z, surface) {
     at = [x - sx * far, y - sy * far];
     ground = surface(...at);
   }
-  return { x: at[0], y: at[1], z: ground, soft: Math.min(Math.max(z - ground, 0) * SOFTER, SOFTEST), shade: SHADE * (MOONLIT + (1 - MOONLIT) * strength) };
+  const up = Math.max(z - ground, 0);
+  return { x: at[0], y: at[1], z: ground, soft: Math.min(up * SOFTER, SOFTEST), shade: SHADE / (1 + up / HALVED) * (MOONLIT + (1 - MOONLIT) * strength) };
 }
 
 /* Sprite `e`, or null, of `shadow` (shadowOf()): marked with it, as `cast`, for drawing it. */

@@ -85,7 +85,7 @@ test("an arrival is brought in as at Heathrow: into a stack, downwind, base, ont
       if (a.phase === "approach") {
         if (between(a.heading, before) < 1e-9 && !headings.some((h) => between(h, a.heading) < 1e-6)) headings.push(a.heading);
         if (joined === null && Math.abs(a.y - geo.ty) < 1e-6) joined = a.x - geo.tx;
-        if (glide === null && a.z < 24 + 72) glide = a.x - geo.tx;
+        if (glide === null && a.z < 24 + 112) glide = toTouchdown(a);
       }
       before = a.heading;
       if (a.phase === "landed" && !touchdown) touchdown = [a.x, a.y, a.z];
@@ -94,7 +94,7 @@ test("an arrival is brought in as at Heathrow: into a stack, downwind, base, ont
     assert.equal(headings.length, 4, `${headings}`);
     headings.forEach((h, i) => assert.ok(between(h, expected[i]) < 1e-6, `leg ${i} on ${h}`));
     assert.ok(joined > 150, `on the centreline from ${joined} out`);
-    assert.ok(glide !== null && glide < joined, `level until it meets the glide path, ${glide} out`);
+    assert.ok(glide > joined && glide < 280, `level until it meets the glide path as it turns in, ${glide} out`);
     assert.deepEqual(touchdown, [geo.tx, geo.ty, 24]);
   }
 });
@@ -110,16 +110,18 @@ test("the way onto a stack touches it, from any side", () => {
 });
 
 test("arrivals to both stacks are strung out along one final, and land one at a time", () => {
-  const planes = [[1600, 1600], [1600, 2600], [1700, 1500], [1700, 2700], [1800, 1400], [1800, 2800]].map(([x, y], i) => newArrival(geo, i, x, y, 200));
+  const planes = [0, 1, 2, 3, 4, 5].map((i) => { const [x, y] = placeOn(geo.stacks[i % 2].round, 0); return newArrival(geo, i % 5, x - 300 - 150 * i, y, 230); });
   const touchdowns = [];
   let most = 0;
   fly(planes, (t) => {
     const coming = planes.filter((a) => a.phase === "approach");
     most = Math.max(most, coming.length);
     for (const a of coming) for (const b of coming) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) > 60, "well apart");
+    const up = planes.filter((a) => !a.route);
+    for (const a of up) for (const b of up) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) > 48, `${a.phase} and ${b.phase} clear of each other`);
     for (const spin of [1, -1]) {
       const waiting = planes.filter((a) => a.phase === "stack" && a.stack.spin === spin).sort((a, b) => a.place - b.place);
-      for (let i = 1; i < waiting.length; i++) assert.ok(waiting[i].z >= waiting[i - 1].z + 8, "one above the other");
+      for (let i = 1; i < waiting.length; i++) assert.ok(waiting[i].z >= waiting[i - 1].z + 20, "one above the other");
     }
     planes.forEach((a, i) => { if (a.phase === "landed" && touchdowns[i] === undefined) touchdowns[i] = t; });
   }, 300);
@@ -127,6 +129,28 @@ test("arrivals to both stacks are strung out along one final, and land one at a 
   const order = touchdowns.slice().sort((p, q) => p - q);
   assert.equal(order.length, 6);
   for (let i = 1; i < order.length; i++) assert.ok(order[i] - order[i - 1] > 2.5, "one landing at a time");
+});
+
+test("flights are launched with room for them: three to a stack at most, and never near one another in the air", () => {
+  const view = {
+    ...aircraftMethods, world: { airport: {} }, airportCorner: () => [1000, 2000, 24], approachFor: () => geo, canvas: { width: 2400, height: 1500 }, scale: 1,
+    cu: 0, cv: 4100, contrails: [], skyTime: 0, aircraft: [], updateMode() {}, dissolve() {}, passCall() {},
+  };
+  let flown = 0, most = 0;
+  for (let step = 0; step < 900 * 30; step++) {
+    /* As often as they can come at all. */
+    if (step % 210 === 0) {
+      const before = view.aircraft.length;
+      view.launchAircraft();
+      flown += view.aircraft.length - before;
+    }
+    view.updateAircraft(1 / 30);
+    const coming = view.aircraft.filter((a) => !a.route && a.phase !== "climb");
+    for (const { name } of geo.stacks) most = Math.max(most, coming.filter((a) => a.phase !== "approach" && a.phase !== "goaround" && a.stack.name === name).length);
+    for (const a of coming) for (const b of coming) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) > 48, `${a.phase} and ${b.phase}, ${Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z).toFixed()} apart`);
+  }
+  assert.ok(flown > 40, `${flown} flown`);
+  assert.equal(most, 3);
 });
 
 test("control says the side an arrival turns to on screen, onto the localiser and off the runway", () => {
@@ -155,7 +179,7 @@ test("control says the side an arrival turns to on screen, onto the localiser an
 test("arrivals all come in the same way, along one airway to each stack, from off screen", () => {
   const lines = new Set();
   for (const [cx, cy] of [[1300, 1900], [1500, 2400], [900, 2600], [1700, 1700], [1100, 1500], [300, 2000]]) {
-    const [x, y, h, stack] = inboundStart(geo, cx, cy, 300), a = newArrival(geo, 0, x, y, 200, stack);
+    const [x, y, h, stack] = inboundStart(geo.stacks[cy > geo.ty ? 0 : 1], cx, 300), a = newArrival(geo, 0, x, y, 200, stack);
     assert.ok(h === 0 && between(a.heading, 0) < 1e-6, "along the runway");
     assert.ok(cx - x >= 300);
     lines.add(y);
@@ -176,7 +200,7 @@ test("an arrival goes around while the runway is busy, climbs away and lands on 
     t += DT;
     if (a.phase === "goaround" && !wentAround) {
       wentAround = { x: a.x, z: a.z };
-      assert.equal(a.call.text, "OTD12 GO AROUND, CLIMB 4000", "control calls the go-around");
+      assert.equal(a.call.text, "OTD12 GO AROUND, CLIMB 5000", "control calls the go-around");
       parked.y = geo.ay;
     }
     if (a.phase === "goaround") assert.ok(a.z >= wentAround.z - 1e-9, "climbs away, never down");
@@ -492,9 +516,9 @@ test("arrivals that cannot land yet go round again, told so, a level apart, and 
       if (p.call && p.call !== said) calls[i].push(p.call.text);
     });
   }
-  assert.deepEqual(calls, [["HOLD AT PURRS, MAINTAIN 4000"], ["HOLD AT PURRS, MAINTAIN 5000"]], "told once each");
+  assert.deepEqual(calls, [["HOLD AT PURRS, MAINTAIN 7000"], ["HOLD AT PURRS, MAINTAIN 8000"]], "told once each");
   assert.deepEqual([a.phase, b.phase], ["stack", "stack"]);
-  assert.deepEqual([a.z - 24, b.z - 24], [72, 88], "a level apart");
+  assert.deepEqual([a.z - 24, b.z - 24], [112, 140], "a level apart");
   flyFor(a, [b], 60);
   assert.ok(a.route, "lands once it can");
   flyFor(b, [a], 60);

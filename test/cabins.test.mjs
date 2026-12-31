@@ -34,7 +34,7 @@ test("the cabin lights go off to land and to take off, and are on in between", (
   let last = null;
   for (let i = 0; i < steps && flyArrival(a, 1 / 60, [a, other]); i++) {
     const rolling = a.route && a.route[0]?.takeoff;
-    const place = a.phase === "climb" ? (a.z - geo.ground < 60 ? "climbing" : a.z - geo.ground > 90 ? "away" : null)
+    const place = a.phase === "climb" ? (a.z - geo.ground < 60 ? "climbing" : a.z - geo.ground > 115 ? "away" : null)
       : a.phase === "approach" ? "final" : a.phase === "stack" || a.phase === "inbound" ? "arriving"
       : a.route && a.hold > 0 && a.v === 0 && a.gate !== null && a.gate !== undefined ? "stand" : rolling ? "takeoff"
       : a.route && a.x > geo.ax + 40 && a.route[0].node === landingRoute(geo, 0)[0].node ? "touchdown" : null;
