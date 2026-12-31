@@ -106,8 +106,8 @@ const TRAIL_SINK = 0.4;
  * downwind, along the runway and away from it; round onto base, square
  * towards its extended centreline, the localiser; and round again to close on
  * that at INTERCEPT, which it joins FINAL out, so that several are strung out
- * along it. It keeps its level until it meets the glide path, on its way
- * round, comes down that at SLOPE world units per unit flown, rounds out over the
+ * along it. It keeps its level until it meets the glide path, GLIDE_FROM
+ * out, comes down that at SLOPE world units per unit flown, rounds out over the
  * last FLARE units, and touches down at the runway's far end, TOUCHDOWN from
  * the airport's north corner, which is airport_movement.h
  * _airport_moving_data_city's 14; the runway runs towards -x. */
@@ -120,11 +120,13 @@ const STACK_LEVEL = 112, STACK_STEP = 28;    // world units above the runway
  * down, or up, only with none below, or above, within CLEAR_OF of it. One that
  * goes around comes back to it at MISSED_LEVEL, under the others. */
 const STACK_MOST = 3, TRAIL_GAP = 300, SPACING = 130, SPACING_SPEED = 40, CLEAR_OF = 90, MISSED_LEVEL = 56;
-const FINAL = 180, INTERCEPT = Math.PI / 6, CLOSING = 80, SLOPE = 0.55;
+const FINAL = 180, INTERCEPT = Math.PI / 6, CLOSING = 80, SLOPE = 0.8;
 /* Where a stack's fix may be, from touchdown: how far out, and how far to the
  * side; the best first. */
 const FIXES = [170, 200, 230, 260, 290, 320, 350].flatMap((aside) => [20, 60, -20, 100, -60, 140, -100, -140].map((out) => [out, aside]));
 const FLARE = 48;
+/* Where on final the glide down from STACK_LEVEL starts, out from touchdown, and its name on the chart. */
+const GLIDE_FROM = STACK_LEVEL / SLOPE + FLARE / 2, GLIDE_NAME = "MEOWS";
 /* Flying: world units per second round the stack and until SLOWING from
  * touchdown, over the runway's end, and on average between; how fast it
  * changes speed (per second), how fast it turns to go back to its stack
@@ -132,7 +134,7 @@ const FLARE = 48;
 const STACK_SPEED = 52, TOUCHDOWN_SPEED = 40, FINAL_SPEED = 46, SLOWING = 180;
 const ACCELERATION = 10;
 const TURN_RATE = 2.0;
-const DESCENT_RATE = 40;
+const DESCENT_RATE = 45;
 /* An aircraft on final within DECISION of touchdown while another will
  * still be on the runway (on its row of tiles, RUNWAY_ROW world units from
  * the airport's north corner) goes around: it climbs back up at
@@ -146,7 +148,7 @@ const CLIMB_RATE = 20;
  * number from CALLSIGN_NUMBERS, rises above it in grey like the money
  * text (money.js), as controllers say it: the stack and its level as it
  * sets off; to hold there, and at what level, if it goes round; to leave it,
- * and on what heading; to turn onto the localiser, cleared for the ILS
+ * and on what heading; to turn for GLIDE_NAME, cleared for the ILS
  * approach; to land, with the wind; a go-around; and where to turn off the
  * runway and taxi to. Levels are in feet: STACK_LEVEL is FEET_STACK, each FEET_STEP world
  * units FEET_STEP_FEET more. Downwind is
@@ -659,7 +661,7 @@ function flyApproach(a, dt, all) {
   if (a.told === 0 && a.left < onLocaliser) {
     a.told = 1;
     a.wind = pickWind();
-    say(a, `TURN ${spin > 0 ? "RIGHT" : "LEFT"}, CLEARED ILS ${RUNWAY}`);
+    say(a, `TURN ${spin > 0 ? "RIGHT" : "LEFT"} DIRECT ${GLIDE_NAME}, CLEARED ILS ${RUNWAY}`);
   } else if (a.told === 1 && a.left < onFinal / 2) {
     a.told = 2;
     say(a, `RUNWAY ${RUNWAY} CLEARED TO LAND, WIND ${String(a.wind.from).padStart(3, "0")} ${a.wind.knots}`);
@@ -1470,8 +1472,8 @@ aircraftMethods.drawAircraft = function () {
 
 /* The approach chart, which a click on the airport shows or hides, at the
  * copy of it nearest the camera: the stacks and the ways in from them, at the
- * heights they are flown, in steps of CHART_STEP, and the final approach's
- * track on the ground. */
+ * heights they are flown, in steps of CHART_STEP, where the glide starts
+ * (GLIDE_NAME), and the final approach's track on the ground. */
 const AIRPORT_EXTENT = 6 * 16;
 const CHART_LINE = "rgba(252, 252, 252, 0.95)", CHART_FAINT = "rgba(252, 252, 252, 0.6)", CHART_SHADOW = "rgba(0, 0, 0, 0.6)";
 const CHART_STEP = 6, CHEVRON = 4;
@@ -1578,13 +1580,16 @@ aircraftMethods.drawApproachChart = function () {
     marker(oval[0]);
     label([ends[0][0] - HOLD_LEG / 2, ends[0][1], oval[0][2]], name, false);
   });
-  const glide = [], ground = [];
-  for (let d = FINAL; d >= 0; d -= CHART_STEP) {
+  const glide = [], ground = [], down = [geo.tx + GLIDE_FROM, geo.ty, geo.ground], from = [down[0], down[1], geo.ground + STACK_LEVEL];
+  for (let d = GLIDE_FROM; d >= 0; d -= CHART_STEP) {
     glide.push([geo.tx + d, geo.ty, geo.ground + Math.min(STACK_LEVEL, glideHeight(d))]);
     ground.push([geo.tx + d, geo.ty, geo.ground]);
   }
   line(ground, CHART_FAINT, [2 * s, 2 * s]);
+  line([from, down], CHART_FAINT, [s, 2 * s]);
   line(glide, CHART_LINE, []);
+  marker(from);
+  label(from, GLIDE_NAME, false);
   const half = Math.floor(glide.length / 2);
   chevron(glide[half - 1], glide[half]);
   ctx.restore();

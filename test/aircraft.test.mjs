@@ -94,7 +94,7 @@ test("an arrival is brought in as at Heathrow: into a stack, downwind, base, ont
     assert.equal(headings.length, 4, `${headings}`);
     headings.forEach((h, i) => assert.ok(between(h, expected[i]) < 1e-6, `leg ${i} on ${h}`));
     assert.ok(joined > 150, `on the centreline from ${joined} out`);
-    assert.ok(glide > joined && glide < 280, `level until it meets the glide path as it turns in, ${glide} out`);
+    assert.ok(glide < joined && glide > 150, `level until it meets the glide path on final, ${glide} out`);
     assert.deepEqual(touchdown, [geo.tx, geo.ty, 24]);
   }
 });
@@ -528,7 +528,7 @@ test("arrivals that cannot land yet go round again, told so, a level apart, and 
 test("control clears an arrival for the approach, to land with the wind, and to vacate the runway towards its stand", () => {
   const a = newArrival(geo, 0, 1600, 2400, 200);
   const calls = flyFor(a, [], 120);
-  assert.deepEqual(calls.splice(0, calls.indexOf("TURN RIGHT, CLEARED ILS 05")).slice(-1), ["LEAVE PURRS HEADING 230"]);
+  assert.deepEqual(calls.splice(0, calls.indexOf("TURN RIGHT DIRECT MEOWS, CLEARED ILS 05")).slice(-1), ["LEAVE PURRS HEADING 230"]);
   assert.match(calls[1], /^RUNWAY 05 CLEARED TO LAND, WIND 0[2-8]0 ([3-9]|1[0-4])$/);
   assert.match(calls[2], /^VACATE LEFT, TAXI TO (STAND [12]|HANGAR)$/);
 });
