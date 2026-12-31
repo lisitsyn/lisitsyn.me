@@ -50,6 +50,7 @@ import { COMPOSITE_SHADER, DRAPE_SHADER, GRASS_SHADER, SHADE_SHADER, SMOOTH_VEHI
 import { ORDER_BASE, SPRITE_FIELDS, SPRITE_SHADER, SPRITE_VERTEX_SHADER } from "./shaders/sprites.js";
 import { AIRCRAFT_SHADER, BALL_FIELDS, BALL_SHADER, BALL_VERTEX_SHADER, PLANE_VERTEX_SHADER, REFLECTION_SHADER, VEHICLE_FIELDS, VEHICLE_SHADER, VEHICLE_VERTEX_SHADER } from "./shaders/vehicles.js";
 import { PUFF_FIELDS, PUFF_SHADER, PUFF_VERTEX_SHADER } from "./shaders/smoke.js";
+import { CHART_SHADER } from "./shaders/chart.js";
 import { WAKE_SHADER, WAKE_VERTEX_SHADER } from "./shaders/wakes.js";
 import { pixelRatio } from "../page/browser.js";
 import { copyOf, penOf } from "./pen.js";
@@ -235,11 +236,12 @@ export function makePlanes() {
 
 /* `vehicles` (as vehicleInstances() takes them) split into those drawn
  * on the land's layer, the shadows and the Swiss roll's place, and the
- * rest, drawn at full resolution (smoothInstances()). */
-function splitVehicles(vehicles) {
-  const layered = [], smooth = [];
-  vehicles.forEach((v) => { (v.roll || v.shadow || !v.e ? layered : smooth).push(v); });
-  return { layered, smooth };
+ * rest, drawn at full resolution (smoothInstances()): with the approach chart
+ * shown (`chart`), the first `under` of them under it, then the aircraft. */
+export function splitVehicles(vehicles, chart) {
+  const layered = [], smooth = [], over = [];
+  vehicles.forEach((v) => { (v.roll || v.shadow || !v.e ? layered : chart && v.plane ? over : smooth).push(v); });
+  return { layered, smooth: smooth.concat(over), under: smooth.length };
 }
 
 /* `vehicles` as instances for SMOOTH_VEHICLE_SHADER into `data`: their
@@ -315,11 +317,11 @@ async function makeWaterShader(world, period, sprites, groundEnd, atlases, untur
     sprite: [SPRITE_SHADER, SPRITE_VERTEX_SHADER, ["aPos", "aSource", "aRect", "aDepth"]],
     vehicle: [VEHICLE_SHADER, VEHICLE_VERTEX_SHADER, instanced], reflect: [REFLECTION_SHADER, VEHICLE_VERTEX_SHADER, instanced], wake: [WAKE_SHADER, WAKE_VERTEX_SHADER, instanced],
     ball: [BALL_SHADER, BALL_VERTEX_SHADER, ["aPos", "aBall", "aTint"]], smooth: [SMOOTH_VEHICLE_SHADER, PLANE_VERTEX_SHADER, instanced],
-    puff: [PUFF_SHADER, PUFF_VERTEX_SHADER, ["aPos", "aPuff", "aLook"]],
+    puff: [PUFF_SHADER, PUFF_VERTEX_SHADER, ["aPos", "aPuff", "aLook"]], chart: [CHART_SHADER],
     coastRows: [coastSources.rows], coastColumns: [coastSources.columns], glowRows: [GLOW_ROWS_SHADER], glowColumns: [GLOW_COLUMNS_SHADER],
   });
   if (!made) return null;
-  const { sea, spectrum, fft, composite, upscale, grass, drape, shade, sprite, vehicle, reflect, wake, ball, smooth, puff, coastRows, coastColumns, glowRows, glowColumns } = made;
+  const { sea, spectrum, fft, composite, upscale, grass, drape, shade, sprite, vehicle, reflect, wake, ball, smooth, puff, chart, coastRows, coastColumns, glowRows, glowColumns } = made;
   /* One triangle covering the whole target. */
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -453,6 +455,7 @@ async function makeWaterShader(world, period, sprites, groundEnd, atlases, untur
   Object.values(made).forEach((p) => { p.give(fixed); });
   const clouds = { uClouds: UNIT_CLOUDS, uCloudsNext: UNIT_CLOUDS + 1 };
   sprite.give({ uAtlas: atlases.map((_, i) => UNIT_ATLAS + i) });
+  chart.give({ uChart: UNIT_FFT });
   reflect.give({ uVehicles: UNIT_REFLECT_PACK });
   ball.give({ uOrder: UNIT_ORDER });
   vehicle.give({ uVehicles: UNIT_VEHICLES, uRail: UNIT_ATLAS + ATLAS_RAIL, uOrder: UNIT_ORDER });
@@ -757,6 +760,29 @@ async function makeWaterShader(world, period, sprites, groundEnd, atlases, untur
     gl.bindVertexArray(null);
     gl.disable(gl.BLEND);
   }
+  /* The approach chart, `picture` (approachChartPicture() in aircraft.js), its
+   * texture made anew when it is drawn anew. On UNIT_FFT, which others borrow too. */
+  let chartTexture = null, chartOf = null;
+  function drawChart(values, { canvas: image, at }) {
+    mark(gl, "approach chart");
+    chartTexture ||= gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0 + UNIT_FFT);
+    gl.bindTexture(gl.TEXTURE_2D, chartTexture);
+    if (chartOf !== image) {
+      [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER].forEach((name) => { gl.texParameteri(gl.TEXTURE_2D, name, gl.NEAREST); });
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      chartOf = image;
+    }
+    gl.activeTexture(gl.TEXTURE0 + UNIT_GROUND);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    chart.give(values, { uChartAt: at, uChartSize: [image.width, image.height] });
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disable(gl.BLEND);
+  }
+
   /* Draw `frame` (frameOf() in frame.js) onto this canvas, with the copies
    * of the map whose origins are `copies` in view, the ships' reflections
    * (see reflectionLayer()) and the vehicles (see vehicleSprites() in
@@ -815,7 +841,7 @@ async function makeWaterShader(world, period, sprites, groundEnd, atlases, untur
     gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]);
     /* The shadows and the roll on this layer; the rest at full
      * resolution after the upscale (SMOOTH_VEHICLE_SHADER). */
-    const split = splitVehicles(vehicles || []), moving = split.smooth;
+    const split = splitVehicles(vehicles || [], frame.chart), moving = split.smooth;
     vehicles = split.layered;
     if (vehicles.length) {
       if (vehicleData.length < vehicles.length * VEHICLE_FIELDS) vehicleData = new Float32Array(vehicles.length * VEHICLE_FIELDS * 2);
@@ -857,16 +883,23 @@ async function makeWaterShader(world, period, sprites, groundEnd, atlases, untur
       mark(gl, "smooth vehicles");
       if (vehicleData.length < moving.length * VEHICLE_FIELDS) vehicleData = new Float32Array(moving.length * VEHICLE_FIELDS * 2);
       const count = smoothInstances(pack, moving, atlases[ATLAS_RAIL], vehicleData);
-      vehicleFrom(0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, vehicleBuffer);
       gl.bufferData(gl.ARRAY_BUFFER, vehicleData.subarray(0, count * VEHICLE_FIELDS), gl.DYNAMIC_DRAW);
       gl.disable(gl.BLEND);
+    }
+    const drawMoving = (from, to) => {
+      if (to === from) return;
+      vehicleFrom(from);
       gl.activeTexture(gl.TEXTURE0 + UNIT_FFT);
       gl.bindTexture(gl.TEXTURE_2D, shadeMap);
       gl.activeTexture(gl.TEXTURE0 + UNIT_GROUND);
       smooth.give(values);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, to - from);
       gl.bindVertexArray(null);
-    }
+    };
+    drawMoving(0, split.under);
+    if (frame.chart) drawChart(values, frame.chart);
+    drawMoving(split.under, moving.length);
     /* The smoke and steam (smoke.js), over all of it. */
     if (sky.smoke) {
       mark(gl, "smoke");
@@ -896,7 +929,7 @@ export const WATER_GLSL = {
   spectrum: SPECTRUM_SHADER, fft: FFT_SHADER, sea: SEA_SHADER, composite: COMPOSITE_SHADER, upscale: UPSCALE_SHADER,
   grass: GRASS_SHADER, drape: DRAPE_SHADER, shade: SHADE_SHADER, glowRows: GLOW_ROWS_SHADER, glowColumns: GLOW_COLUMNS_SHADER, sprite: SPRITE_SHADER, spriteVertex: SPRITE_VERTEX_SHADER, coast: coastShaders(MARK_TEST),
   vehicle: VEHICLE_SHADER, vehicleVertex: VEHICLE_VERTEX_SHADER, reflection: REFLECTION_SHADER, wake: WAKE_SHADER, wakeVertex: WAKE_VERTEX_SHADER, ball: BALL_SHADER, ballVertex: BALL_VERTEX_SHADER,
-  aircraft: AIRCRAFT_SHADER, smoothVehicle: SMOOTH_VEHICLE_SHADER, puff: PUFF_SHADER, puffVertex: PUFF_VERTEX_SHADER,
+  chart: CHART_SHADER, aircraft: AIRCRAFT_SHADER, smoothVehicle: SMOOTH_VEHICLE_SHADER, puff: PUFF_SHADER, puffVertex: PUFF_VERTEX_SHADER,
 };
 
 /* --- On the viewport ------------------------------------------------- */
@@ -1019,7 +1052,7 @@ waterMethods.drawWater = function (vehicles) {
     cones: this.coneUniforms ? this.coneUniforms() : null, smoke: this.smokePuffs ? this.smokePuffs() : null,
     wakes: this.shipWakes ? this.shipWakes() : null,
   };
-  const frame = frameOf({ width: this.canvas.width, height: this.canvas.height, origin: this.origin(), scale: this.scale, seconds: water.ms / 1000, sky, roll: this.rollBalls() });
+  const frame = frameOf({ width: this.canvas.width, height: this.canvas.height, origin: this.origin(), scale: this.scale, seconds: water.ms / 1000, sky, roll: this.rollBalls(), chart: this.approachChartPicture() });
   let planes = water.planes;
   if (planes?.lost) {
     planes.canvas.remove();

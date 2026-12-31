@@ -700,18 +700,20 @@ export class Viewport {
     if (!onGpu) {
       if (this.groundDirty) this.drawGround();
       this.ctx.drawImage(this.ground, 0, 0);
-      this.drawVehicles(vehicles);
+      /* The approach chart is over all but the aircraft. */
+      const corner = this.approachChart && this.airportCorner();
+      this.drawVehicles(corner ? vehicles.filter((v) => !v.plane) : vehicles);
+      if (corner) {
+        this.drawApproachChart(this.ctx, this.originAt(corner[0], corner[1]));
+        this.drawVehicles(vehicles.filter((v) => v.plane));
+      }
       cpu("ground and sea on the CPU", t0);
     }
     t0 = profileNow();
     if (onGpu) {
       this.drawOverlay(now);
-      this.placeApproachChart();
     } else {
       this.overlayKey = null;
-      if (this.chartLayer) this.chartLayer.box.hidden = true;
-      const corner = this.approachChart && this.airportCorner();
-      if (corner) this.drawApproachChart(this.ctx, this.originAt(corner[0], corner[1]));
       this.drawCourierTarget(now);
       this.drawSprites(flying.shadows.concat(flying.over));
       if (isOn(MODE_NIGHT)) {

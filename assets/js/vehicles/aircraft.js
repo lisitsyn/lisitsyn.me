@@ -22,10 +22,7 @@ import { steerAfter } from "./taxiing.js";
 import { canvasOf, picturedPose } from "../render/posepictures.js";
 import { FLAG_CONTRAILS, MODE_NIGHT, NIGHT_VEIL, SHOW_AIRCRAFT, SHOW_CALLS, isOn } from "../page/settings.js";
 import { TEXT_HEIGHT, TEXT_RISE } from "../extras/money.js";
-import { pixelRatio } from "../page/browser.js";
-import { hdrWanted, onHdrChange } from "../render/hdr.js";
-import { hdrChart } from "../render/hdrchart.js";
-import { gpuPenOf, penOf } from "../render/pen.js";
+import { gpuPenOf, newCanvas, penOf } from "../render/pen.js";
 import { camera, groundUnder, nearness, screenOf, seenDir, seenTurn } from "../world/camera.js";
 import { wrap } from "../world/wrap.js";
 import { clamp, smoothstep } from "../world/clamp.js";
@@ -1335,7 +1332,8 @@ aircraftMethods.coneUniforms = function () {
  * in viewport.js: in the air and on the ground among the vehicles, behind
  * the trees and buildings nearer the viewer than the ground right under
  * them, which only those tall enough to reach up to them cover; and the
- * points of those that went into the hangar (dissolveSprites()). */
+ * points of those that went into the hangar (dissolveSprites()). All are over
+ * the approach chart (plane). */
 aircraftMethods.landingSprites = function () {
   if (!isOn(SHOW_AIRCRAFT)) return [];
   const out = [];
@@ -1354,7 +1352,7 @@ aircraftMethods.landingSprites = function () {
     if (cabin) out.push({ e: cabin, lit: true, windows: true, tx, ty, depth: nearness(...p) });
     this.wingtipLights(a, e).forEach((l) => { out.push({ e: l, lit: true, tx, ty, depth: nearness(...p) }); });
   });
-  return out.concat(this.dissolveSprites());
+  return out.concat(this.dissolveSprites()).map((v) => ({ ...v, plane: true }));
 };
 
 /* An aircraft going into the hangar vanishes at its door, and one
@@ -1553,11 +1551,10 @@ function chartLines(geo) {
   return { stacks, glide, ground, down, from };
 }
 
-/* Where the GPU draws the ground, the chart is on a canvas of its own over it,
- * drawn once and then only moved with the map, as drawing it, or anything on a
- * canvas as big as the screen, is slow in some browsers. Where the screen shows
- * brighter than white, another over that shows it so (hdrchart.js). CHART_MARGIN sprite pixels
- * round its lines are for its names. */
+/* Where the GPU draws the ground, the chart is a picture for it to draw there
+ * (shaders/chart.js), with where it goes, or null: drawn once, and then only moved with
+ * the map, as drawing it is slow in some browsers. CHART_MARGIN sprite pixels round its
+ * lines are for its names. */
 const CHART_MARGIN = 60;
 
 /* A soft light round what is on `canvas`, under it, CHART_GLOW_REACH sprite pixels
@@ -1575,69 +1572,28 @@ function addGlow(canvas, s) {
   ctx.restore();
 }
 
-/* The chart's layer, on the page over `below`: `box`, what is moved, with `canvas` in
- * it, and `bright`, the canvas brighter than white, once there is one. `redraw`
- * is called when the chart must be drawn again. */
-function chartLayer(below, redraw) {
-  const box = document.createElement("div"), canvas = document.createElement("canvas"), held = { box, canvas, bright: null, key: null, at: null };
-  function again() {
-    held.key = null;
-    redraw();
-  }
-  box.id = "approach-chart";
-  box.setAttribute("aria-hidden", "true");
-  box.append(canvas);
-  below.parentNode.insertBefore(box, below.nextSibling);
-  hdrChart().then((bright) => {
-    if (!bright) return;
-    held.bright = bright;
-    box.append(bright.canvas);
-    onHdrChange(again);
-    bright.lost.then(() => {
-      bright.canvas.remove();
-      held.bright = null;
-      again();
-    });
-    again();
-  });
-  return held;
-}
-
-aircraftMethods.placeApproachChart = function () {
+aircraftMethods.approachChartPicture = function () {
   const c = this.approachChart && this.airportCorner();
-  let held = this.chartLayer;
-  if (!c) {
-    if (held) held.box.hidden = true;
-    return;
-  }
-  if (!held) held = this.chartLayer = chartLayer(this.canvas, () => this.requestFrame());
-  const { box, canvas, bright } = held, s = this.scale, dpr = pixelRatio(), key = [c, s, dpr, camera.values.uView, camera.values.uTurn].join();
-  if (key !== held.key) {
+  if (!c) return null;
+  const s = this.scale, key = [c, s, camera.values.uView, camera.values.uTurn].join();
+  if (key !== this.chartPicture?.key) {
     const { stacks, glide, ground, down, from } = chartLines(this.approachFor(c)), seen = [...stacks.flatMap(({ oval, way }) => [...oval, ...way]), ...glide, ...ground, down, from].map((p) => screenOf(...p));
     const [u, v] = screenOf(c[0], c[1]), [left, top, right, bottom] = [Math.min, Math.max].flatMap((of) => [0, 1].map((k) => seen.reduce((most, p) => of(most, p[k]), seen[0][k])));
     /* From where the airport's corner is, in canvas pixels, whole ones. */
-    held.off = [left - u, top - v].map((d) => Math.floor((d - CHART_MARGIN) * s));
-    canvas.width = Math.ceil((right - left + 2 * CHART_MARGIN) * s);
-    canvas.height = Math.ceil((bottom - top + 2 * CHART_MARGIN) * s);
-    box.style.width = `${canvas.width / dpr}px`;
-    box.style.height = `${canvas.height / dpr}px`;
-    this.drawApproachChart(gpuPenOf(canvas), [-u * s - held.off[0], -v * s - held.off[1]], () => addGlow(canvas, s));
-    canvas.hidden = Boolean(bright && hdrWanted() && bright.show(canvas));
-    if (bright) bright.canvas.hidden = !canvas.hidden;
-    held.key = key;
+    const off = [left - u, top - v].map((d) => Math.floor((d - CHART_MARGIN) * s)), canvas = newCanvas(Math.ceil((right - left + 2 * CHART_MARGIN) * s), Math.ceil((bottom - top + 2 * CHART_MARGIN) * s));
+    this.drawApproachChart(gpuPenOf(canvas), [-u * s - off[0], -v * s - off[1]], () => addGlow(canvas, s));
+    this.chartPicture = { key, off, canvas };
     /* Once its font is there, again with that. */
     const font = `${CHART_TEXT}px ${CHART_FONT}`;
     if (document.fonts && !document.fonts.check(font)) {
       document.fonts.load(font).then((faces) => {
-        if (faces.length) held.key = null;
+        if (faces.length) this.chartPicture = null;
         this.requestFrame();
       }, () => {});
     }
   }
-  const corner = this.canvasPoint(c[0], c[1], 0), at = held.off.map((d, k) => (Math.round(corner[k]) + d) / dpr).join("px, ");
-  if (at !== held.at) box.style.transform = `translate(${at}px)`;
-  held.at = at;
-  box.hidden = false;
+  const { canvas, off } = this.chartPicture, corner = this.canvasPoint(c[0], c[1], 0);
+  return { canvas, at: off.map((d, k) => Math.round(corner[k]) + d) };
 };
 
 /* Draw it on `ctx`, the map's origin at canvas pixel `o`; glow(), if given, is called

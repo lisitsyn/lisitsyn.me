@@ -20,6 +20,7 @@ test("the shaders the WebGPU renderer draws with translate to WGSL", () => {
     ["window glow along rows", G.glowRows], ["and columns", G.glowColumns], ["wakes", G.wake, G.wakeVertex, vehicleAttributes],
     ["aircraft", G.aircraft, G.vehicleVertex, vehicleAttributes],
     ["smooth vehicles", G.smoothVehicle, G.vehicleVertex, { ...vehicleAttributes, flipY: true }],
+    ["approach chart", G.chart, null, { flipY: true }],
     ["meshes", MESH_SHADER, MESH_VERTEX_SHADER, { attributes: MESH_NAMES }],
     ["smoke", G.puff, G.puffVertex, { attributes: ["aPos", "aPuff", "aLook"] }],
     ["cloud shapes", CLOUDS_GLSL.shape], ["cloud light", CLOUDS_GLSL.light], ["clouds", CLOUDS_GLSL.draw, null, { flipY: true }],

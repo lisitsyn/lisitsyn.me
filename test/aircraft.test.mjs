@@ -6,6 +6,7 @@ import { DIR_DELTA } from "../assets/js/world/map.js";
 import { poseOf } from "../assets/js/vehicles/poses.js";
 import { AIRCRAFT_VIEW_BOXES, aircraftMethods, approachGeometry, cruiseSpeed, departureTrail, dissolveAt, dissolvePoints, flyArrival, flyLanding, glideHeight, inboundStart, landingRoute, likelyClear, machCone, newArrival, placeOn, runwayLeft, sunlit, takeoffClear, toTouchdown, wayOnto } from "../assets/js/vehicles/aircraft.js";
 import { fakeCanvases, seedRandom, worldOf } from "./helpers.mjs";
+import { splitVehicles } from "../assets/js/render/water.js";
 
 seedRandom(4242);
 fakeCanvases();
@@ -834,28 +835,30 @@ test("a departure far out in the sky breaks up into points with its shadow, goin
 });
 
 test("the approach chart is drawn once, and only moved as the map scrolls", () => {
-  const canvas = { style: {}, setAttribute() {} }, box = { style: {}, setAttribute() {}, append() {} }, were = [globalThis.document, globalThis.window], drawn = [];
+  const was = globalThis.document, drawn = [];
   let from = [500, 300];
   const view = {
     ...aircraftMethods, world: { airport: {} }, scale: 2, approachChart: true, airportCorner: () => [1000, 2000, 24], approachFor: () => geo,
-    canvas: { parentNode: { insertBefore() {} } }, canvasPoint: () => from, requestFrame() {}, drawApproachChart: (ctx, o) => { drawn.push(o); },
+    canvasPoint: () => from, requestFrame() {}, drawApproachChart: (ctx, o) => { drawn.push(o); },
   };
-  const at = () => box.style.transform.match(/-?[\d.]+/g).map(Number);
-  canvas.getContext = () => ({ save() {}, restore() {}, drawImage() {} });
-  globalThis.document = { createElement: (kind) => kind === "div" ? box : canvas };
-  globalThis.window = { devicePixelRatio: 2 };
+  globalThis.document = { createElement: () => ({ getContext: () => ({}) }) };
   try {
-    view.placeApproachChart();
-    const [x, y] = at(), ratio = canvas.width / parseFloat(box.style.width);
+    const { canvas, at: [x, y] } = view.approachChartPicture();
     from = [460, 330];
-    view.placeApproachChart();
-    assert.deepEqual(at(), [x - 40 / ratio, y + 30 / ratio]);
+    const moved = view.approachChartPicture();
+    assert.deepEqual(moved.at, [x - 40, y + 30]);
+    assert.equal(moved.canvas, canvas, "the same picture");
     assert.equal(drawn.length, 1);
     view.scale = 1;
-    view.placeApproachChart();
-    assert.equal(drawn.length, 2, "again at another size");
+    assert.notEqual(view.approachChartPicture().canvas, canvas, "another at another size");
+    assert.equal(drawn.length, 2);
     view.approachChart = false;
-    view.placeApproachChart();
-    assert.equal(box.hidden, true);
-  } finally { [globalThis.document, globalThis.window] = were; }
+    assert.equal(view.approachChartPicture(), null);
+  } finally { globalThis.document = was; }
+});
+
+test("the aircraft are drawn over the approach chart, and the rest under it", () => {
+  const truck = { e: [] }, far = { e: [], plane: true }, near = { e: [], plane: true }, shadow = { e: [], shadow: true }, list = [far, shadow, truck, near];
+  assert.deepEqual(splitVehicles(list, {}), { layered: [shadow], smooth: [truck, far, near], under: 1 });
+  assert.deepEqual(splitVehicles(list, null), { layered: [shadow], smooth: [far, truck, near], under: 3 }, "by depth without it");
 });

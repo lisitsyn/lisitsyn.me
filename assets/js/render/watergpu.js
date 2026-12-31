@@ -135,6 +135,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases, unturn
     gpuProgram(gpu, G.glowColumns, null, ["rgba8unorm"]),
     gpuProgram(gpu, G.drape, null, ["rgba8unorm", "rgba8unorm", "rgba8unorm"]),
     gpuProgram(gpu, G.shade, null, ["rgba8unorm"]),
+    gpuProgram(gpu, G.chart, null, [CANVAS_FORMAT], { flipY: true, blend: PREMULTIPLIED }),
   ]).then((p) => {
     if (p.some((x) => !x)) return null;
     return build(p);
@@ -143,7 +144,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases, unturn
   function build(p) {
     const sprite = p[0], coastRows = p[1], coastColumns = p[2], grass = p[3], spectrum = p[4], fft = p[5], fftLast = p[6];
     const sea = p[7], composite = p[8], shape = p[9], light = p[10], cloudDraw = p[11], upscale = p[12], vehicle = p[13];
-    const reflect = p[14], ballUp = p[15], ballDown = p[16], aircraft = p[17], smooth = p[18], puff = p[19], mesh = p[20], wake = p[21], glowRows = p[22], glowColumns = p[23], drape = p[24], shade = p[25];
+    const reflect = p[14], ballUp = p[15], ballDown = p[16], aircraft = p[17], smooth = p[18], puff = p[19], mesh = p[20], wake = p[21], glowRows = p[22], glowColumns = p[23], drape = p[24], shade = p[25], chart = p[26];
     ballUp.give({ uReflected: false });
     ballDown.give({ uReflected: true });
     const skies = gpuCloudKeys(gpu, mipmaps, shape, light);
@@ -389,6 +390,19 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases, unturn
       pass.end();
     }
 
+    /* The approach chart (drawChart() in water.js). */
+    let chartTex = null, chartOf = null;
+    function drawChart(encoder, screen, values, { canvas: image, at }) {
+      if (chartOf !== image) {
+        chartTex?.destroy();
+        chartTex = gpuTexture(gpu, image.width, image.height, "rgba8unorm", "nearest", "clamp");
+        device.queue.copyExternalImageToTexture({ source: image }, { texture: chartTex.texture, premultipliedAlpha: true }, [image.width, image.height]);
+        chartOf = image;
+      }
+      chart.give(values, { uChartAt: at, uChartSize: [image.width, image.height], zTargetHeight: values.uSize[1] });
+      chart.draw(encoder, [screen], null, { uChart: chartTex });
+    }
+
     const water = { canvas: ground.canvas, clouds: sky.canvas, planes: planes.canvas, lost: false };
     device.lost.then(() => { water.lost = true; });
     /* As shader.show() in water.js. */
@@ -447,7 +461,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases, unturn
       const vpass = vehicle.begin(encoder, [layer.target], [CLEAR]);
       /* The shadows and the roll on this layer; the rest at full
        * resolution after the upscale (SMOOTH_VEHICLE_SHADER). */
-      const split = WATER_SETUP.splitVehicles(vehicles || []), moving = split.smooth, rail = atlases[ATLAS_RAIL];
+      const split = WATER_SETUP.splitVehicles(vehicles || [], frame.chart), moving = split.smooth, rail = atlases[ATLAS_RAIL];
       vehicles = split.layered;
       if (vehicles.length) {
         const vh = instances(vehicleHeld, vehicles.length * VEHICLE_FIELDS);
@@ -478,18 +492,26 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases, unturn
       upscale.give(values, { zTargetHeight: height });
       const screen = ground.ctx.getCurrentTexture().createView();
       upscale.draw(encoder, [screen], [BLACK], { uLand: land, uSea: seaTex, uSeaWindows: seaWindows });
+      let drawMoving = () => {};
       if (moving.length) {
         const sh = instances(smoothHeld, moving.length * VEHICLE_FIELDS);
         const count = WATER_SETUP.smoothInstances(pack, moving, rail, sh.data);
         device.queue.writeBuffer(sh.buffer, 0, sh.data, 0, count * VEHICLE_FIELDS);
         smooth.give(values, { zTargetHeight: height });
-        const spass = smooth.begin(encoder, [screen], null);
-        spass.setBindGroup(0, smooth.bind({ uVehicles: packTex, uRail: atlasTextures[ATLAS_RAIL], uOrder: held.order, uVehicleLayer: layer,
-          uHeight: heightTex, uShade: shadeMap, uClouds: keys.now, uCloudsNext: keys.next }));
-        spass.setVertexBuffer(0, sh.buffer);
-        spass.draw(6, count);
-        spass.end();
+        const bound = smooth.bind({ uVehicles: packTex, uRail: atlasTextures[ATLAS_RAIL], uOrder: held.order, uVehicleLayer: layer,
+          uHeight: heightTex, uShade: shadeMap, uClouds: keys.now, uCloudsNext: keys.next });
+        drawMoving = (from, to) => {
+          if (to === from) return;
+          const spass = smooth.begin(encoder, [screen], null);
+          spass.setBindGroup(0, bound);
+          spass.setVertexBuffer(0, sh.buffer);
+          spass.draw(6, to - from, 0, from);
+          spass.end();
+        };
       }
+      drawMoving(0, split.under);
+      if (frame.chart) drawChart(encoder, screen, values, frame.chart);
+      drawMoving(split.under, moving.length);
       /* The smoke and steam (smoke.js), over all of it. */
       const smoke = frame.sky.smoke;
       if (smoke) {
