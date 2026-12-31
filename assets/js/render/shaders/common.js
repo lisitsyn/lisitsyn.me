@@ -83,7 +83,7 @@ float surfAt(float tiles, vec2 uv) {
  * per block, not once per screen pixel. Ground pixel (i, j) is the block
  * whose top left is at screen (gridX + (i - 1) scale, gridY + (j - 1)
  * scale), where grid is the map origin modulo the scale, so the blocks
- * line up with the sprites (lowGround() in the renderers). groundUV(q)
+ * line up with the sprites (lowGround() in render/frame.js). groundUV(q)
  * is where the ground texture has screen point q. */
 export const GROUND_GLSL = glsl`uniform vec4 uGroundGrid;
 uniform vec2 uGroundSize;

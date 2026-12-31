@@ -119,16 +119,20 @@ export function gpuProgram(gpu, fragment, vertex, formats, options) {
 function makeProgram(gpu, info, pipeline, bindLayout) {
   const data = new ArrayBuffer(info.uniformSize), f32 = new Float32Array(data), i32 = new Int32Array(data), u32 = new Uint32Array(data);
   const p = { info, pipeline };
-  /* Set uniform `name` to the numbers given, or to an array of them;
-   * booleans as 0 or 1. Names a shader does not use are ignored, as
-   * WebGL ignores them. */
-  p.set = function (name, ...numbers) {
-    const u = info.uniforms[name];
-    if (!u) return p;
-    const values = numbers.length === 1 && typeof numbers[0] === "object" ? numbers[0] : numbers;
-    const view = u.type.s === "f" ? f32 : u.type.s === "i" ? i32 : u32, at = u.offset / 4;
-    const n = u.type.m ? 4 * u.type.m : u.type.a ? 4 * u.type.a : u.type.n;
-    for (let k = 0; k < values.length && k < n; k++) view[at + k] = +values[k];
+  const uniforms = Object.entries(info.uniforms).map(([name, { type, offset }]) => {
+    const view = type.s === "f" ? f32 : type.s === "i" ? i32 : u32, n = type.m ? 4 * type.m : type.a ? 4 * type.a : type.n;
+    return [name, view, offset / 4, n];
+  });
+  /* As the WebGL programs' give() (gl.js): set each uniform that `own`, or
+   * else `values`, has by its name, to a number, an array of them, or a
+   * yes or no. */
+  p.give = function (values, own = {}) {
+    uniforms.forEach(([name, view, at, n]) => {
+      const v = own[name] ?? values[name];
+      if (v === undefined) return;
+      if (typeof v !== "object") view[at] = +v;
+      else for (let k = 0; k < v.length && k < n; k++) view[at + k] = +v[k];
+    });
     return p;
   };
   /* The bind group for one draw: this program's uniforms as they are now,

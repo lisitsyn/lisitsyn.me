@@ -58,7 +58,7 @@ function drawPortrait(device, img) {
     canvas.setAttribute("aria-label", img.alt);
     const texture = gpuTexture(gpu, w, h, "rgba8unorm", "nearest", "clamp");
     device.queue.copyExternalImageToTexture({ source: img }, { texture: texture.texture }, [w, h]);
-    program.set("uP3", p3 ? 1 : 0).set("uHdrBoost", HDR_BOOST);
+    program.give({ uP3: p3, uHdrBoost: HDR_BOOST });
     const encoder = device.createCommandEncoder();
     program.draw(encoder, [target.ctx.getCurrentTexture().createView()], [[0, 0, 0, 1]], { uPortrait: texture });
     device.queue.submit([encoder.finish()]);

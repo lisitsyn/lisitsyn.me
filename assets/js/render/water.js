@@ -19,7 +19,9 @@
 import { ATLAS_AIRPORT, ATLAS_FACTORY, ATLAS_RAIL, ATLAS_TERRAIN, ATLAS_TOWN, CELL_H, ROW_WATER } from "../world/map.js";
 import { cityGlow, groundTexels, markAirportWindows, markFactoryWindows, markStationWindows, markWindows } from "./citylights.js";
 import { CLOUD_MIDDLE, MAX_PUSHES, PUSH_LIFE } from "./shaders/clouds.js";
-import { cloudDrift, cloudKeys, cloudWindAt, makeClouds, setCones, setSky, skySeconds } from "./clouds.js";
+import { cloudKeys, cloudWindAt, makeClouds, skySeconds } from "./clouds.js";
+import { GROUND_MARGIN, frameOf, mapValues } from "./frame.js";
+import { twoSteps } from "./keyframes.js";
 import { drawsInSoftware } from "./software.js";
 import { depthField } from "./swell.js";
 import { coastShaders } from "./shaders/beach.js";
@@ -28,20 +30,19 @@ import { CROSSING_GROUND } from "../world/rails.js";
 import { LAND_STEPS } from "../world/land.js";
 import { trackCells } from "../world/track.js";
 import { waysTexture } from "./ways.js";
-import { rigUniform } from "../world/oilrigs.js";
 import { RIPPLE_REACH } from "./shaders/grass.js";
-import { grassWind, markGrass, markVerges } from "./grass.js";
+import { markGrass, markVerges } from "./grass.js";
 import { makeTexture, program, programs, useDisplayP3 } from "./gl.js";
 import { LIVE_SIZE, glMeshes, layOutPoses } from "./meshes.js";
 import { LIVE } from "../vehicles/poses.js";
 import { mipLevels } from "./gpu.js";
 import { cpu, mark, now as profileNow } from "./profile.js";
-import { EFFECT_REFLECTIONS, FLAG_CLOUD_PUSH, MODE_NIGHT, SHOW_SHIPS, effectsOn, isOn } from "../page/settings.js";
-import { lightNow, roomsLitNow, sunKey, sunNow } from "../page/daylight.js";
+import { EFFECT_REFLECTIONS, FLAG_CLOUD_PUSH, MODE_NIGHT, SHOW_SHIPS, isOn } from "../page/settings.js";
+import { sunKey } from "../page/daylight.js";
 import { standsOf } from "./stands.js";
 import { SHADE_CELL } from "./shaders/sun.js";
 import { GLOW, MARK, MARK_TEST, OVER_ALL, SHADOW, SHADOW_SOFT, STANDING } from "./shaders/common.js";
-import { CASCADES, FFT_SHADER, LOOP_SECONDS, SPECTRUM_SHADER, WAVE_STEPS, initialSpectra } from "./shaders/waves.js";
+import { CASCADES, FFT_SHADER, SPECTRUM_SHADER, WAVE_STEPS, initialSpectra } from "./shaders/waves.js";
 import { REFLECT_BLUR, REFLECT_WOBBLE, SEA_SHADER } from "./shaders/sea.js";
 import { GLOW_COLUMNS_SHADER, GLOW_ROWS_SHADER } from "./shaders/citylights.js";
 import { COMPOSITE_SHADER, DRAPE_SHADER, GRASS_SHADER, SHADE_SHADER, SMOOTH_VEHICLE_SHADER, UPSCALE_SHADER } from "./shaders/land.js";
@@ -52,7 +53,6 @@ import { WAKE_SHADER, WAKE_VERTEX_SHADER } from "./shaders/wakes.js";
 import { pixelRatio } from "../page/browser.js";
 import { copyOf, penOf } from "./pen.js";
 import { groundUnder, screenOf } from "../world/camera.js";
-import { wrap } from "../world/wrap.js";
 
 export const waterMethods = {};
 
@@ -161,9 +161,9 @@ function vehicleInstances(pack, vehicles, rail, phase, scale, data) {
 /* The aircraft over the clouds and their lights, drawn with WebGL on a
  * canvas of their own over the clouds' (the clouds' is drawn at a lower
  * resolution, CLOUD_PIXEL in clouds.js), as WebGPU draws them
- * (drawAircraft() in watergpu.js): { canvas, lost, render(width, height,
- * list) }, list as drawImage()'s arguments, a light's marked glow; or
- * null where WebGL 2 cannot be had. Cleared only while there are some,
+ * (drawAircraft() in watergpu.js): { canvas, lost, render(frame, list) },
+ * for a frame from frameOf() (frame.js), list as drawImage()'s arguments,
+ * a light's marked glow; or null where WebGL 2 cannot be had. Cleared only while there are some,
  * or were last time. */
 export function makePlanes() {
   const canvas = document.createElement("canvas");
@@ -171,10 +171,7 @@ export function makePlanes() {
   if (!gl) return null;
   const p3 = useDisplayP3(gl), draw = program(gl, AIRCRAFT_SHADER, PLANE_VERTEX_SHADER, ["aPos", "aFrom", "aTo", "aMeta"]), meshes = glMeshes(gl);
   if (!draw || !meshes) return null;
-  gl.useProgram(draw);
-  gl.uniform1i(draw.u.uPlanes, 0);
-  gl.uniform1i(draw.u.uP3, p3 ? 1 : 0);
-  gl.uniform1f(draw.u.uHdrBoost, 0);
+  draw.give({ uPlanes: 0, uP3: p3, uHdrBoost: 0 });
   makeTexture(gl, 0, gl.NEAREST, gl.CLAMP_TO_EDGE);
   let array = gl.createVertexArray(), buffer = gl.createBuffer(), data = new Float32Array(0), pack = {}, shown = true;
   gl.bindVertexArray(array);
@@ -189,7 +186,7 @@ export function makePlanes() {
     e.preventDefault();
     planes.lost = true;
   });
-  planes.render = function (width, height, list) {
+  planes.render = function ({ width, height, values }, list) {
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
@@ -211,10 +208,7 @@ export function makePlanes() {
       list.forEach((e, i) => {
         data.set([e[1], e[2] + rowOf(pack, e[0]), e[3], e[4], e[5], e[6], e[7], e[8], e.glow ? GLOW : 0, e.sunlit ?? 1], i * VEHICLE_FIELDS);
       });
-      gl.useProgram(draw);
-      gl.uniform2f(draw.u.uSize, width, height);
-      gl.uniform1i(draw.u.uEffects, effectsOn());
-      gl.uniform4fv(draw.u.uLight, lightNow());
+      draw.give(values);
       gl.bindVertexArray(array);
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
       gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, list.length * VEHICLE_FIELDS), gl.DYNAMIC_DRAW);
@@ -261,26 +255,6 @@ function reflectionInstances(pack, sprites, border, data) {
     data.set([p[1], top + p[2], p[8] ?? 0, p[9] ?? 0, p[5] + border, p[6] + border, p[3], p[4], p[7] ?? 0, 0], i * VEHICLE_FIELDS);
   });
   return sprites.length;
-}
-
-/* The ground's size and grid (see GROUND_GLSL) for a canvas w by h with
- * the map's origin at `origin`, at scale `scale`; its anchor, the sprite
- * pixel from the map's origin that its first pixel is drawn for; and
- * at(o), the origin of a copy of the map whose origin is at canvas pixel
- * o, as ground pixels. The ground reaches GROUND_MARGIN sprite pixels or
- * more beyond the canvas on every side, and its anchor moves in steps of
- * GROUND_MARGIN, so a camera moving less than that draws from the same
- * ground: it is drawn again (the sprites, the coast and the grass) only
- * when the anchor moves, not on every frame of a drag. */
-const GROUND_MARGIN = 128;
-function lowGround(w, h, origin, scale) {
-  const m = GROUND_MARGIN;
-  const ax = Math.floor((-origin[0] / scale - m) / m) * m, ay = Math.floor((-origin[1] / scale - m) / m) * m;
-  const gx = origin[0] + ax * scale, gy = origin[1] + ay * scale;
-  return {
-    w: Math.ceil(w / scale) + 2 * m + 2, h: Math.ceil(h / scale) + 2 * m + 2, grid: [gx, gy, scale, 0], anchor: [ax, ay],
-    at (o) { return [(o[0] - gx) / scale + 1, (o[1] - gy) / scale + 1]; },
-  };
 }
 
 /* A texture of size n, and a framebuffer to draw into it. */
@@ -452,89 +426,31 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     makeTexture(gl, UNIT_ATLAS + i, gl.NEAREST, gl.CLAMP_TO_EDGE);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
   });
-  gl.useProgram(sprite);
-  gl.uniform1iv(sprite.u.uAtlas, atlases.map((_, i) => UNIT_ATLAS + i));
-  gl.useProgram(reflect);
-  gl.uniform1i(reflect.u.uVehicles, UNIT_REFLECT_PACK);
-  gl.useProgram(ball);
-  gl.uniform1i(ball.u.uOrder, UNIT_ORDER);
-  gl.useProgram(vehicle);
-  gl.uniform1i(vehicle.u.uVehicles, UNIT_VEHICLES);
-  gl.uniform1i(vehicle.u.uRail, UNIT_ATLAS + ATLAS_RAIL);
-  gl.uniform1i(vehicle.u.uOrder, UNIT_ORDER);
-  gl.useProgram(smooth);
-  gl.uniform1i(smooth.u.uVehicles, UNIT_VEHICLES);
-  gl.uniform1i(smooth.u.uRail, UNIT_ATLAS + ATLAS_RAIL);
-  gl.uniform1i(smooth.u.uOrder, UNIT_ORDER);
-  gl.uniform1i(smooth.u.uVehicleLayer, UNIT_VEHICLE_LAYER);
-  gl.uniform1i(smooth.u.uHeight, UNIT_HEIGHT);
-  gl.uniform1i(smooth.u.uShade, UNIT_FFT);
-  gl.uniform1i(smooth.u.uClouds, UNIT_CLOUDS);
-  gl.uniform1i(smooth.u.uCloudsNext, UNIT_CLOUDS + 1);
-  gl.uniform1f(smooth.u.uPeriod, period);
-  gl.uniform1i(smooth.u.uP3, p3 ? 1 : 0);
-  gl.uniform1f(smooth.u.uHdrBoost, 0);
-  gl.useProgram(sea);
-  gl.uniform1i(sea.u.uGround, UNIT_GROUND);
-  gl.uniform1i(sea.u.uDepth, UNIT_DEPTH);
-  gl.uniform1iv(sea.u.uWaves, CASCADES.map((_, i) => UNIT_WAVES + i));
-  gl.uniform1iv(sea.u.uWavesNext, CASCADES.map((_, i) => UNIT_WAVES_NEXT + i));
-  gl.uniform1f(sea.u.uPeriod, period);
-  gl.uniform4fv(sea.u.uRigs, rigUniform(world));
-  gl.uniform1i(sea.u.uReflect, UNIT_REFLECT);
-  gl.uniform1i(sea.u.uWakes, UNIT_WAKES);
-  gl.uniform1i(sea.u.uClouds, UNIT_CLOUDS);
-  gl.uniform1i(sea.u.uCloudsNext, UNIT_CLOUDS + 1);
-  gl.useProgram(grass);
-  gl.uniform1i(grass.u.uGround, UNIT_GROUND);
-  gl.uniform1i(grass.u.uCoast, UNIT_COAST);
-  gl.uniform1i(grass.u.uHeight, UNIT_HEIGHT);
-  gl.uniform1i(grass.u.uOrder, UNIT_ORDER);
-  gl.uniform1i(grass.u.uLand, UNIT_FFT);
-  gl.uniform1i(grass.u.uStands, UNIT_COAST_ROWS);
-  gl.uniform1i(grass.u.uShade, UNIT_SHADED);
-  gl.uniform1f(grass.u.uPeriod, period);
-  gl.useProgram(shade);
-  gl.uniform1i(shade.u.uHeight, UNIT_HEIGHT);
-  gl.uniform1i(shade.u.uStands, UNIT_COAST_ROWS);
-  gl.uniform1f(shade.u.uPeriod, period);
-  gl.useProgram(drape);
-  gl.uniform1i(drape.u.uFlat, UNIT_COAST_ROWS);
-  gl.uniform1i(drape.u.uFlatOrder, UNIT_COAST);
-  gl.uniform1i(drape.u.uHeight, UNIT_HEIGHT);
-  gl.uniform1i(drape.u.uLand, UNIT_FFT);
-  gl.uniform1i(drape.u.uWays, UNIT_SHADED);
-  gl.uniform1f(drape.u.uPeriod, period);
-  gl.useProgram(coastRows);
-  gl.uniform1i(coastRows.u.uGround, UNIT_GROUND);
-  gl.useProgram(coastColumns);
-  gl.uniform1i(coastColumns.u.uRows, UNIT_COAST_ROWS);
-  gl.useProgram(glowRows);
-  gl.uniform1i(glowRows.u.uGround, UNIT_GROUND);
-  gl.uniform1i(glowRows.u.uOrder, UNIT_ORDER);
-  gl.useProgram(glowColumns);
-  gl.uniform1i(glowColumns.u.uGround, UNIT_COAST_ROWS);
-  gl.useProgram(composite);
-  gl.uniform1i(composite.u.uGlow, UNIT_GLOW);
-  gl.uniform1i(composite.u.uGround, UNIT_SHADED);
-  gl.uniform1i(composite.u.uVehicleLayer, UNIT_VEHICLE_LAYER);
-  gl.uniform1i(composite.u.uP3, p3 ? 1 : 0);
-  gl.uniform1f(composite.u.uPeriod, period);
-  gl.uniform4fv(composite.u.uGrassWind, grassWind(period, LOOP_SECONDS));
-  gl.uniform1i(composite.u.uHeight, UNIT_HEIGHT);
-  gl.uniform1i(composite.u.uOrder, UNIT_ORDER);
-  gl.uniform1i(composite.u.uTrees, UNIT_TREES);
-  gl.uniform1i(composite.u.uClouds, UNIT_CLOUDS);
-  gl.uniform1i(composite.u.uCloudsNext, UNIT_CLOUDS + 1);
-  gl.useProgram(upscale);
-  gl.uniform1i(upscale.u.uLand, UNIT_LAND);
-  gl.uniform1i(upscale.u.uSea, UNIT_SEA);
-  gl.uniform1i(upscale.u.uSeaWindows, UNIT_FFT);
-  gl.uniform1i(upscale.u.uP3, p3 ? 1 : 0);
-  gl.useProgram(puff);
-  gl.uniform1i(puff.u.uP3, p3 ? 1 : 0);
-  gl.uniform1f(puff.u.uHdrBoost, 0);
-  gl.uniform1f(puff.u.uUp, -1);
+  /* What never changes, and which unit each texture is on. */
+  const fixed = mapValues(world, period, p3, 0);
+  Object.values(made).forEach((p) => { p.give(fixed); });
+  const clouds = { uClouds: UNIT_CLOUDS, uCloudsNext: UNIT_CLOUDS + 1 };
+  sprite.give({ uAtlas: atlases.map((_, i) => UNIT_ATLAS + i) });
+  reflect.give({ uVehicles: UNIT_REFLECT_PACK });
+  ball.give({ uOrder: UNIT_ORDER });
+  vehicle.give({ uVehicles: UNIT_VEHICLES, uRail: UNIT_ATLAS + ATLAS_RAIL, uOrder: UNIT_ORDER });
+  smooth.give({ ...clouds, uVehicles: UNIT_VEHICLES, uRail: UNIT_ATLAS + ATLAS_RAIL, uOrder: UNIT_ORDER, uVehicleLayer: UNIT_VEHICLE_LAYER, uHeight: UNIT_HEIGHT, uShade: UNIT_FFT });
+  sea.give({
+    ...clouds, uGround: UNIT_GROUND, uDepth: UNIT_DEPTH, uReflect: UNIT_REFLECT, uWakes: UNIT_WAKES,
+    uWaves: CASCADES.map((_, i) => UNIT_WAVES + i), uWavesNext: CASCADES.map((_, i) => UNIT_WAVES_NEXT + i),
+  });
+  grass.give({ uGround: UNIT_GROUND, uCoast: UNIT_COAST, uHeight: UNIT_HEIGHT, uOrder: UNIT_ORDER, uLand: UNIT_FFT, uStands: UNIT_COAST_ROWS, uShade: UNIT_SHADED });
+  shade.give({ uHeight: UNIT_HEIGHT, uStands: UNIT_COAST_ROWS });
+  drape.give({ uFlat: UNIT_COAST_ROWS, uFlatOrder: UNIT_COAST, uHeight: UNIT_HEIGHT, uLand: UNIT_FFT, uWays: UNIT_SHADED });
+  coastRows.give({ uGround: UNIT_GROUND });
+  coastColumns.give({ uRows: UNIT_COAST_ROWS });
+  glowRows.give({ uGround: UNIT_GROUND, uOrder: UNIT_ORDER });
+  glowColumns.give({ uGround: UNIT_COAST_ROWS });
+  composite.give({ ...clouds, uGlow: UNIT_GLOW, uGround: UNIT_SHADED, uVehicleLayer: UNIT_VEHICLE_LAYER, uHeight: UNIT_HEIGHT, uOrder: UNIT_ORDER, uTrees: UNIT_TREES });
+  upscale.give({ uLand: UNIT_LAND, uSea: UNIT_SEA, uSeaWindows: UNIT_FFT });
+  puff.give({ uUp: -1 });
+  spectrum.give({ uH0: UNIT_FFT });
+  fft.give({ uInput: UNIT_FFT });
   /* The ground, and the ground with its grass shaded, at full
    * resolution: a texture on `unit` and a framebuffer to draw into it,
    * in `held`, made anew when the canvas changes size. */
@@ -570,7 +486,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
    * smooth land (DRAPE_SHADER), then what stands on them; then how far
    * each sprite pixel is from the water; and then the ground with its
    * grass and beaches shaded. */
-  function drawGround(copies, scale, low) {
+  function drawGround(copies, { low, origin, values }) {
     const w = low.w, h = low.h;
     const ground = fullTarget(groundHeld, UNIT_GROUND, w, h), shaded = fullTarget(shadedHeld, UNIT_SHADED, w, h);
     mark(gl, "ground sprites");
@@ -602,11 +518,10 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 1]);
     gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 0]);
     gl.clearBufferfv(gl.COLOR, 2, [0, 0, 0, 0]);
-    const mapAt = low.at(copies.origin);
-    gl.useProgram(sprite);
-    gl.uniform1i(sprite.u.uEffects, effectsOn());
-    gl.uniform2f(sprite.u.uSize, w, h);
-    gl.uniform1f(sprite.u.uScale, 1);
+    const mapAt = low.at(origin);
+    /* The ground's own size, and a pixel of it to each sprite pixel. */
+    const own = { uSize: [w, h], uScale: 1 };
+    sprite.give(values, own);
     gl.bindVertexArray(spriteArray);
     gl.bindBuffer(gl.ARRAY_BUFFER, spriteBuffer);
     layers.forEach((layer, i) => {
@@ -618,8 +533,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
         bindTo(UNIT_FFT, land);
         bindTo(UNIT_SHADED, ways);
         gl.bindFramebuffer(gl.FRAMEBUFFER, ground.fb);
-        gl.useProgram(drape);
-        gl.uniform2f(drape.u.uOrigin, mapAt[0], mapAt[1]);
+        drape.give({ uOrigin: mapAt });
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         bindTo(UNIT_SHADED, shaded.texture);
         mark(gl, "ground sprites");
@@ -633,8 +547,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
       gl.vertexAttribIPointer(3, 1, gl.INT, stride, bytes + 28);
       copies.forEach((o) => {
         const at = low.at(o);
-        gl.uniform2f(sprite.u.uOrigin, at[0], at[1]);
-        gl.uniform1i(sprite.u.uDepthBase, o[2] * (world.size - 1));
+        sprite.give({ uOrigin: at, uDepthBase: o[2] * (world.size - 1) });
         gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, layer[1] - layer[0]);
       });
     });
@@ -643,9 +556,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     bindTo(UNIT_COAST_ROWS, rows.texture);
     bindTo(UNIT_COAST, coast.texture);
     gl.bindFramebuffer(gl.FRAMEBUFFER, rows.fb);
-    gl.useProgram(coastRows);
-    gl.uniform2f(coastRows.u.uSize, w, h);
-    gl.uniform1f(coastRows.u.uScale, 1);
+    coastRows.give(own);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindFramebuffer(gl.FRAMEBUFFER, coast.fb);
     gl.useProgram(coastColumns);
@@ -655,34 +566,27 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
       mark(gl, "ground shade");
       gl.bindFramebuffer(gl.FRAMEBUFFER, shadeBuffer);
       gl.viewport(0, 0, shadeSize, shadeSize);
-      gl.useProgram(shade);
-      gl.uniform4fv(shade.u.uSun, sunNow());
+      shade.give(values);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.viewport(0, 0, w, h);
       shadeFor = sunKey();
     }
     mark(gl, "ground grass");
     gl.bindFramebuffer(gl.FRAMEBUFFER, shaded.fb);
-    gl.useProgram(grass);
     bindTo(UNIT_SHADED, shadeMap);
-    gl.uniform4fv(grass.u.uSun, sunNow());
-    gl.uniform1i(grass.u.uEffects, effectsOn());
-    gl.uniform2f(grass.u.uSize, w, h);
-    gl.uniform2f(grass.u.uOrigin, mapAt[0], mapAt[1]);
-    gl.uniform1f(grass.u.uScale, 1);
+    grass.give(values, { ...own, uOrigin: mapAt });
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     bindTo(UNIT_SHADED, shaded.texture);
     mark(gl, null);
   }
   /* The glow round the lit windows (GLOW_ROWS_SHADER), by way of the
    * coast's rows, which are done with once the ground is drawn. */
-  function drawGlow(low, rooms) {
+  function drawGlow({ low, values }) {
     const rows = fullTarget(rowsHeld, UNIT_COAST_ROWS, low.w, low.h), glow = fullTarget(glowHeld, UNIT_GLOW, low.w, low.h);
     mark(gl, "window glow");
     gl.viewport(0, 0, low.w, low.h);
     gl.bindFramebuffer(gl.FRAMEBUFFER, rows.fb);
-    gl.useProgram(glowRows);
-    gl.uniform1f(glowRows.u.uRoomsLit, rooms);
+    glowRows.give(values);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindFramebuffer(gl.FRAMEBUFFER, glow.fb);
     gl.useProgram(glowColumns);
@@ -724,21 +628,13 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     gl.activeTexture(gl.TEXTURE0 + UNIT_FFT);
     cascades.forEach((c, i) => {
       gl.viewport(0, 0, c.n, c.n);
-      gl.useProgram(spectrum);
-      gl.uniform1i(spectrum.u.uH0, UNIT_FFT);
-      gl.uniform1f(spectrum.u.uN, c.n);
-      gl.uniform1f(spectrum.u.uSize, c.size);
-      gl.uniform1f(spectrum.u.uLoop, loop);
+      spectrum.give({ uN: c.n, uSize: c.size, uLoop: loop });
       gl.bindTexture(gl.TEXTURE_2D, c.h0);
       gl.bindFramebuffer(gl.FRAMEBUFFER, c.ping.fb);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
-      gl.useProgram(fft);
-      gl.uniform1i(fft.u.uInput, UNIT_FFT);
-      gl.uniform1f(fft.u.uN, c.n);
       let from = c.ping, to = c.pong, stages = Math.log2(c.n);
       for (let s = 0; s < 2 * stages; s++) {
-        gl.uniform1f(fft.u.uAxis, s < stages ? 1 : 0);
-        gl.uniform1f(fft.u.uSub, 2**(s % stages + 1));
+        fft.give({ uN: c.n, uAxis: s < stages ? 1 : 0, uSub: 2**(s % stages + 1) });
         gl.bindTexture(gl.TEXTURE_2D, from.texture);
         gl.bindFramebuffer(gl.FRAMEBUFFER, s === 2 * stages - 1 ? c.waves[slot].fb : to.fb);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -747,27 +643,23 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
       gl.bindTexture(gl.TEXTURE_2D, c.waves[slot].texture);
       gl.generateMipmap(gl.TEXTURE_2D);
     });
-    steps[slot] = step;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.activeTexture(gl.TEXTURE0 + UNIT_GROUND);
   }
 
-  /* The step each slot of the waves holds; -1 for none yet. */
-  const steps = [-1, -1];
-  /* Make the slots hold steps `step` and `next`, working out at most the
-   * one that is new when time has moved on by a step, and bind them to
-   * UNIT_WAVES and UNIT_WAVES_NEXT. */
-  function wavesAt(step, next) {
-    if (!steps.includes(step)) simulate(step, steps[0] === next ? 1 : 0);
-    if (!steps.includes(next)) simulate(next, steps[0] === step ? 1 : 0);
-    const a = steps.indexOf(step), b = steps.indexOf(next);
+  /* Bind the waves `loop` of the way through theirs to UNIT_WAVES and
+   * UNIT_WAVES_NEXT, and return the blend between them. */
+  const steps = twoSteps(WAVE_STEPS, simulate);
+  function wavesAt(loop) {
+    const { now, next, blend } = steps.at(loop);
     cascades.forEach((c, i) => {
       gl.activeTexture(gl.TEXTURE0 + UNIT_WAVES + i);
-      gl.bindTexture(gl.TEXTURE_2D, c.waves[a].texture);
+      gl.bindTexture(gl.TEXTURE_2D, c.waves[now].texture);
       gl.activeTexture(gl.TEXTURE0 + UNIT_WAVES_NEXT + i);
-      gl.bindTexture(gl.TEXTURE_2D, c.waves[b].texture);
+      gl.bindTexture(gl.TEXTURE_2D, c.waves[next].texture);
     });
     gl.activeTexture(gl.TEXTURE0 + UNIT_GROUND);
+    return blend;
   }
 
   const shader = { canvas, lost: false };
@@ -797,16 +689,15 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     gl.blendFunc(gl.ONE, gl.ONE);
     vehicleFrom(0);
     gl.bufferData(gl.ARRAY_BUFFER, wakes.data.subarray(0, wakes.count * VEHICLE_FIELDS), gl.DYNAMIC_DRAW);
-    gl.useProgram(wake);
-    gl.uniform2f(wake.u.uSize, w, h);
+    wake.give({ uSize: [w, h] });
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, wakes.count);
     gl.bindVertexArray(null);
     gl.disable(gl.BLEND);
   }
   /* The ships' reflections (see reflectionInstances()) and the roll's,
    * into the reflection layer, reflection.rect, for the sea shader. */
-  function drawReflections(reflection, roll) {
-    const rect = reflection.rect, border = -rect[0];
+  function drawReflections(reflection, { roll, values }) {
+    const rect = reflection.rect, border = -rect[0], uSize = [rect[2], rect[3]];
     const layer = fullTarget(reflectHeld, UNIT_REFLECT, rect[2], rect[3], gl.RGBA8, gl.LINEAR), sprites = reflection.sprites;
     if (sprites.length) packOnto(UNIT_REFLECT_PACK, reflectPack, sprites.map((e) => ({ e })), null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, layer.fb);
@@ -819,109 +710,66 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
       const count = reflectionInstances(reflectPack, sprites, border, vehicleData);
       vehicleFrom(0);
       gl.bufferData(gl.ARRAY_BUFFER, vehicleData.subarray(0, count * VEHICLE_FIELDS), gl.DYNAMIC_DRAW);
-      gl.useProgram(reflect);
-      gl.uniform2f(reflect.u.uSize, rect[2], rect[3]);
-      gl.uniform1f(reflect.u.uRoomsLit, roomsLitNow());
+      reflect.give(values, { uSize });
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
     }
     if (roll && reflection.roll) {
       uploadBalls(1, roll.reflected);
-      gl.useProgram(ball);
-      gl.uniform2f(ball.u.uSize, rect[2], rect[3]);
-      gl.uniform2f(ball.u.uBase, roll.base[0] + border, roll.base[1] + border);
-      gl.uniform1i(ball.u.uReflected, 1);
+      ball.give({ uSize, uBase: roll.base.map((v) => v + border), uReflected: true });
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, roll.count);
     }
     gl.bindVertexArray(null);
     gl.disable(gl.BLEND);
   }
-  /* Draw onto this canvas, `width` by `height`, the ground from map
-   * origin `origin` at sprite scale, with the copies of the map whose
-   * origins are `copies` in view, `seconds` into the sea's motion, with
-   * the ships' reflections (see reflectionLayer()), the contrails and
-   * pushes (see setSky()) for the clouds' shadows and reflections, the
-   * vehicles (see vehicleSprites() in viewport.js) and the Swiss roll
-   * (rollBalls() in swissroll.js, or null), and sky.smoke, the smoke
-   * (smokePuffs() in smoke.js, or null). The ground is drawn again
-   * only when the camera has moved beyond it (see lowGround()) or the
-   * canvas changed size. */
-  shader.render = function (width, height, origin, copies, scale, seconds, reflection, sky, vehicles, roll) {
+  /* Draw `frame` (frameOf() in frame.js) onto this canvas, with the copies
+   * of the map whose origins are `copies` in view, the ships' reflections
+   * (see reflectionLayer()) and the vehicles (see vehicleSprites() in
+   * viewport.js). The ground is drawn again only when the camera has moved
+   * beyond it (see lowGround() in frame.js), the canvas changed size, the
+   * sun moved, or an effect went on or off: some are shaded into it. */
+  shader.render = function (frame, copies, reflection, vehicles) {
+    const { width, height, scale, low, sky, roll, phase } = frame;
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
     }
-    const effects = effectsOn();
-    /* The grass's detail is shaded into the ground, so turning it on or
-     * off draws the ground again. */
-    const low = lowGround(width, height, origin, scale);
-    const key = [width, height, scale, low.anchor[0], low.anchor[1], effects, sunKey()].join();
-    copies.origin = origin;
     /* fullTarget() clears drawnFor when it makes a target anew. */
     fullTarget(groundHeld, UNIT_GROUND, low.w, low.h);
     fullTarget(shadedHeld, UNIT_SHADED, low.w, low.h);
-    if (drawnFor !== key) {
-      drawGround(copies, scale, low);
-      drawnFor = key;
+    if (drawnFor !== frame.key) {
+      drawGround(copies, frame);
+      drawnFor = frame.key;
       glowFor = null;
     }
-    const rooms = roomsLitNow();
-    if (isOn(MODE_NIGHT) && glowFor !== rooms) {
-      drawGlow(low, rooms);
-      drawnFor = key;
-      glowFor = rooms;
+    if (isOn(MODE_NIGHT) && glowFor !== frame.rooms) {
+      drawGlow(frame);
+      drawnFor = frame.key;
+      glowFor = frame.rooms;
     }
-    const loop = (seconds % LOOP_SECONDS) / LOOP_SECONDS;
-    const target = lowTarget(Math.ceil(canvas.width / scale), Math.ceil(canvas.height / scale));
-    const t = loop * WAVE_STEPS, step = Math.floor(t);
+    const target = lowTarget(...frame.seaSize);
     mark(gl, "waves");
-    wavesAt(step, (step + 1) % WAVE_STEPS);
-    mark(gl, "sea");
-    gl.bindFramebuffer(gl.FRAMEBUFFER, target.fb);
-    gl.viewport(0, 0, target.w, target.h);
-    gl.useProgram(sea);
-    gl.uniform1f(sea.u.uLoop, loop);
-    gl.uniform1f(sea.u.uWaveBlend, t - step);
-    gl.uniform1f(sea.u.uSurf, SURF_WAVES * 2 * Math.PI * loop);
+    const uWaveBlend = wavesAt(frame.loop);
     mark(gl, "cloud keys");
-    const cloudTime = skySeconds(seconds), drift = cloudDrift(cloudTime, period), cloudBlend = skies.update(cloudTime);
-    mark(gl, "sea");
-    gl.uniform2f(sea.u.uCloudDrift, drift[0], drift[1]);
-    gl.uniform1f(sea.u.uCloudBlend, cloudBlend);
-    setSky(gl, sea, sky);
-    gl.uniform2f(sea.u.uSize, canvas.width, canvas.height);
-    gl.uniform2f(sea.u.uOrigin, origin[0], origin[1]);
-    gl.uniform1f(sea.u.uScale, scale);
-    gl.uniform1f(sea.u.uSeaScale, scale);
+    const values = { ...frame.values, uCloudBlend: skies.update(frame.cloudTime) };
     const reflecting = reflection.sprites.length > 0 || (!!roll && reflection.roll);
-    gl.uniform1i(sea.u.uReflectOn, reflecting ? 1 : 0);
-    gl.uniform1i(sea.u.uEffects, effects);
-    gl.uniform4fv(sea.u.uGroundGrid, low.grid);
-    gl.uniform2f(sea.u.uGroundSize, low.w, low.h);
     if (reflecting) {
       mark(gl, "reflections");
-      drawReflections(reflection, roll);
-      gl.useProgram(sea);
-      gl.uniform4fv(sea.u.uReflectRect, reflection.rect);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, target.fb);
-      gl.viewport(0, 0, target.w, target.h);
-      mark(gl, "sea");
+      drawReflections(reflection, frame);
     }
-    gl.uniform1i(sea.u.uWakesOn, sky.wakes ? 1 : 0);
     if (sky.wakes) {
       mark(gl, "wakes");
       drawWakes(sky.wakes, target.w, target.h);
-      gl.useProgram(sea);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, target.fb);
-      gl.viewport(0, 0, target.w, target.h);
-      mark(gl, "sea");
     }
+    mark(gl, "sea");
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.fb);
+    gl.viewport(0, 0, target.w, target.h);
+    sea.give(values, { uWaveBlend, uReflectOn: reflecting, uReflectRect: reflection.rect });
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);
     /* The land at one pixel per sprite pixel (see COMPOSITE_SHADER), then
      * the canvas from it and the sea. */
-    const phase = [wrap(origin[0], scale), wrap(origin[1], scale)];
-    const landW = Math.ceil(canvas.width / scale) + 2, landH = Math.ceil(canvas.height / scale) + 2;
+    const [landW, landH] = frame.landSize, uSize = frame.landSize;
     const land = fullTarget(landHeld, UNIT_LAND, landW, landH);
     mark(gl, "vehicles");
     if (vehicles?.length) packOnto(UNIT_VEHICLES, pack, vehicles, atlases[ATLAS_RAIL]);
@@ -938,12 +786,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
       const drawn = vehicleInstances(pack, vehicles, atlases[ATLAS_RAIL], phase, scale, vehicleData);
       gl.bindBuffer(gl.ARRAY_BUFFER, vehicleBuffer);
       gl.bufferData(gl.ARRAY_BUFFER, vehicleData.subarray(0, drawn.count * VEHICLE_FIELDS), gl.DYNAMIC_DRAW);
-      gl.useProgram(vehicle);
-      gl.uniform2f(vehicle.u.uSize, landW, landH);
-      gl.uniform2f(vehicle.u.uLowGrid, phase[0], phase[1]);
-      gl.uniform1f(vehicle.u.uSeaScale, scale);
-      gl.uniform4fv(vehicle.u.uGroundGrid, low.grid);
-      gl.uniform2f(vehicle.u.uGroundSize, low.w, low.h);
+      vehicle.give(values, { uSize });
       /* Those behind the roll, the roll, then those in front of it. */
       if (drawn.split > 0) {
         vehicleFrom(0);
@@ -951,15 +794,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
       }
       if (roll && drawn.roll) {
         uploadBalls(0, roll.upright);
-        gl.useProgram(ball);
-        gl.uniform2f(ball.u.uSize, landW, landH);
-        gl.uniform2f(ball.u.uBase, roll.base[0] + 1, roll.base[1] + 1);
-        gl.uniform2f(ball.u.uLowGrid, phase[0], phase[1]);
-        gl.uniform1f(ball.u.uSeaScale, scale);
-        gl.uniform4fv(ball.u.uGroundGrid, low.grid);
-        gl.uniform2f(ball.u.uGroundSize, low.w, low.h);
-        gl.uniform1f(ball.u.uRollOrder, roll.tile + ORDER_BASE);
-        gl.uniform1i(ball.u.uReflected, 0);
+        ball.give(values, { uSize, uBase: roll.base.map((v) => v + 1), uReflected: false });
         gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, roll.count);
         gl.useProgram(vehicle);
       }
@@ -972,35 +807,15 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
     mark(gl, "land");
     gl.bindFramebuffer(gl.FRAMEBUFFER, land.fb);
     gl.viewport(0, 0, landW, landH);
-    gl.useProgram(composite);
-    gl.uniform2f(composite.u.uLowGrid, phase[0], phase[1]);
-    gl.uniform1f(composite.u.uSeaScale, scale);
-    gl.uniform2f(composite.u.uOrigin, origin[0], origin[1]);
-    gl.uniform1f(composite.u.uLoop, loop);
-    gl.uniform1f(composite.u.uSurf, SURF_WAVES * 2 * Math.PI * loop);
-    gl.uniform2f(composite.u.uCloudDrift, drift[0], drift[1]);
-    gl.uniform1f(composite.u.uCloudBlend, cloudBlend);
-    gl.uniform4fv(composite.u.uGroundGrid, low.grid);
-    gl.uniform1i(composite.u.uEffects, effects);
-    gl.uniform4fv(composite.u.uLight, lightNow());
-    gl.uniform1f(composite.u.uRoomsLit, rooms);
-    gl.uniform2f(composite.u.uGroundSize, low.w, low.h);
-    setSky(gl, composite, sky);
+    composite.give(values);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     mark(gl, "upscale");
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.useProgram(upscale);
     gl.activeTexture(gl.TEXTURE0 + UNIT_FFT);
     gl.bindTexture(gl.TEXTURE_2D, target.windows);
     gl.activeTexture(gl.TEXTURE0 + UNIT_GROUND);
-    gl.uniform2f(upscale.u.uSize, canvas.width, canvas.height);
-    gl.uniform2f(upscale.u.uSeaSize, target.w, target.h);
-    gl.uniform1f(upscale.u.uSeaScale, scale);
-    gl.uniform2f(upscale.u.uLowGrid, phase[0], phase[1]);
-    gl.uniform1i(upscale.u.uEffects, effects);
-    gl.uniform4fv(upscale.u.uLight, lightNow());
-    setCones(gl, upscale, sky);
+    upscale.give(values);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (moving.length) {
       mark(gl, "smooth vehicles");
@@ -1009,24 +824,10 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
       vehicleFrom(0);
       gl.bufferData(gl.ARRAY_BUFFER, vehicleData.subarray(0, count * VEHICLE_FIELDS), gl.DYNAMIC_DRAW);
       gl.disable(gl.BLEND);
-      gl.useProgram(smooth);
       gl.activeTexture(gl.TEXTURE0 + UNIT_FFT);
       gl.bindTexture(gl.TEXTURE_2D, shadeMap);
       gl.activeTexture(gl.TEXTURE0 + UNIT_GROUND);
-      gl.uniform2f(smooth.u.uSize, canvas.width, canvas.height);
-      gl.uniform2f(smooth.u.uLowGrid, phase[0], phase[1]);
-      gl.uniform1f(smooth.u.uSeaScale, scale);
-      gl.uniform2f(smooth.u.uOrigin, origin[0], origin[1]);
-      gl.uniform4fv(smooth.u.uGroundGrid, low.grid);
-      gl.uniform2f(smooth.u.uGroundSize, low.w, low.h);
-      gl.uniform1f(smooth.u.uRollOrder, roll ? roll.tile + ORDER_BASE : -1);
-      gl.uniform1i(smooth.u.uEffects, effects);
-      gl.uniform4fv(smooth.u.uLight, lightNow());
-      gl.uniform1f(smooth.u.uLoop, loop);
-      gl.uniform1f(smooth.u.uSurf, SURF_WAVES * 2 * Math.PI * loop);
-      gl.uniform2f(smooth.u.uCloudDrift, drift[0], drift[1]);
-      gl.uniform1f(smooth.u.uCloudBlend, cloudBlend);
-      setSky(gl, smooth, sky);
+      smooth.give(values);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
       gl.bindVertexArray(null);
     }
@@ -1038,9 +839,7 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
       gl.bufferData(gl.ARRAY_BUFFER, sky.smoke.data.subarray(0, sky.smoke.count * PUFF_FIELDS), gl.DYNAMIC_DRAW);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      gl.useProgram(puff);
-      gl.uniform2f(puff.u.uSize, canvas.width, canvas.height);
-      gl.uniform4fv(puff.u.uLight, lightNow());
+      puff.give(values);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, sky.smoke.count);
       gl.disable(gl.BLEND);
       gl.bindVertexArray(null);
@@ -1050,15 +849,12 @@ function makeWaterShader(world, period, sprites, groundEnd, atlases) {
   return shader;
 }
 
-/* Surf lines reaching the shore per loop, one every 12 seconds or so. */
-const SURF_WAVES = 22;
-
 /* The shaders, for the WebGPU renderer (watergpu.js) to translate
  * (glsl.js), and what they are drawn with. */
 export const WATER_SETUP = {
-  LOOP_SECONDS, WAVE_STEPS, CASCADES, SURF_WAVES, SPRITE_FIELDS,
-  VEHICLE_FIELDS, splitVehicles, smoothInstances, initialSpectra, depthField, waysTexture, lowGround,
-  packVehicles, rowOf, vehicleInstances, reflectionInstances, BALL_FIELDS, ORDER_BASE, PUFF_FIELDS,
+  WAVE_STEPS, CASCADES, SPRITE_FIELDS,
+  VEHICLE_FIELDS, splitVehicles, smoothInstances, initialSpectra, depthField, waysTexture,
+  packVehicles, rowOf, vehicleInstances, reflectionInstances, BALL_FIELDS, PUFF_FIELDS,
 };
 export const WATER_GLSL = {
   spectrum: SPECTRUM_SHADER, fft: FFT_SHADER, sea: SEA_SHADER, composite: COMPOSITE_SHADER, upscale: UPSCALE_SHADER,
@@ -1180,17 +976,17 @@ waterMethods.drawWater = function (vehicles) {
     cones: this.coneUniforms ? this.coneUniforms() : null, smoke: this.smokePuffs ? this.smokePuffs() : null,
     wakes: this.shipWakes ? this.shipWakes() : null,
   };
-  /* WebGPU draws instead where HDR is shown (watergpu.js). */
-  const roll = this.rollBalls();
+  const frame = frameOf({ width: this.canvas.width, height: this.canvas.height, origin: this.origin(), scale: this.scale, seconds: water.ms / 1000, sky, roll: this.rollBalls() });
   let planes = water.planes;
   if (planes?.lost) {
     planes.canvas.remove();
     planes = water.planes = null;
   }
   cpu("sky and roll", t0);
-  if (this.drawGpuWater && this.drawGpuWater(copies, sky, vehicles, roll)) {
+  /* WebGPU draws instead where HDR is shown (watergpu.js). */
+  if (this.drawGpuWater && this.drawGpuWater(frame, copies, vehicles)) {
     /* WebGPU draws them on a canvas of its own. */
-    if (planes) planes.render(this.canvas.width, this.canvas.height, []);
+    if (planes) planes.render(frame, []);
     water.planesDrawn = false;
     this.groundDirty = false;
     return true;
@@ -1199,17 +995,17 @@ waterMethods.drawWater = function (vehicles) {
   const reflection = this.reflectionLayer();
   cpu("reflections", t0);
   t0 = profileNow();
-  water.shader.render(this.canvas.width, this.canvas.height, this.origin(), copies, this.scale, water.ms / 1000, reflection, sky, vehicles, roll);
+  water.shader.render(frame, copies, reflection, vehicles);
   cpu("ground and sea", t0);
   t0 = profileNow();
   if (water.clouds?.lost) {
     water.clouds.canvas.remove();
     water.clouds = null;
   }
-  if (water.clouds) water.clouds.render(this.canvas.width, this.canvas.height, this.origin(), this.scale, water.ms / 1000, sky);
+  if (water.clouds) water.clouds.render(frame);
   cpu("clouds", t0);
   t0 = profileNow();
-  if (planes) planes.render(this.canvas.width, this.canvas.height, this.skySprites ? this.skySprites() : []);
+  if (planes) planes.render(frame, this.skySprites ? this.skySprites() : []);
   cpu("aircraft", t0);
   water.planesDrawn = !!planes;
   this.groundDirty = false;

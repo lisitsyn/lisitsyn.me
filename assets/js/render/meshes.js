@@ -145,10 +145,7 @@ export function glMeshes(gl) {
   const mesh = program(gl, MESH_SHADER, MESH_VERTEX_SHADER, MESH_NAMES);
   if (!mesh) return null;
   const { data, ranges } = meshVertices(), array = gl.createVertexArray(), instances = gl.createBuffer(), fb = gl.createFramebuffer();
-  gl.useProgram(mesh);
-  gl.uniform2f(mesh.u.uSize, LIVE_SIZE, LIVE_SIZE);
-  gl.uniform4fv(mesh.u.uRamps, RAMPS);
-  gl.uniform1i(mesh.u.uWireframe, isOn(MODE_WIREFRAME) ? 1 : 0);
+  mesh.give({ uSize: [LIVE_SIZE, LIVE_SIZE], uRamps: RAMPS, uWireframe: isOn(MODE_WIREFRAME) });
   gl.bindVertexArray(array);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);

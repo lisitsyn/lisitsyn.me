@@ -49,14 +49,32 @@ function startProgram(gl, fragment, vertex, attributes) {
   return p;
 }
 
-/* Program p, once linked, with its uniforms' locations as p.u; or null. */
+/* A function setting the uniform at `at`, of WebGL type `type`, in the
+ * program in use, to a number, an array of them, or a yes or no. */
+function uniformSetter(gl, at, type) {
+  const vector = { [gl.FLOAT_VEC2]: "uniform2fv", [gl.FLOAT_VEC3]: "uniform3fv", [gl.FLOAT_VEC4]: "uniform4fv" }[type];
+  if (vector) return (v) => { gl[vector](at, v); };
+  const one = type === gl.FLOAT ? "uniform1f" : "uniform1i";
+  return (v) => { gl[typeof v === "object" ? `${one}v` : one](at, v); };
+}
+
+/* Program p, once linked, or null, with p.give(values, own): use it, and
+ * set each of its uniforms that `own`, or else `values`, has by its name.
+ * Names it does not use are ignored, and what neither has stays as it was. */
 function finishProgram(gl, p) {
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return null;
-  p.u = {};
-  for (let i = 0, count = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < count; i++) {
-    const name = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, "");
-    p.u[name] = gl.getUniformLocation(p, name);
-  }
+  const uniforms = Array.from({ length: gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) }, (_, i) => {
+    const { name, type } = gl.getActiveUniform(p, i);
+    return [name.replace(/\[0\]$/, ""), uniformSetter(gl, gl.getUniformLocation(p, name), type)];
+  });
+  p.give = (values, own = {}) => {
+    gl.useProgram(p);
+    uniforms.forEach(([name, set]) => {
+      const v = own[name] ?? values[name];
+      if (v !== undefined) set(v);
+    });
+    return p;
+  };
   return p;
 }
 
