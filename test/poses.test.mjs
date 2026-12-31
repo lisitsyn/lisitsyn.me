@@ -212,7 +212,7 @@ test("the helicopter comes for the cat as soon as there is a cat, waiting for no
 
 test("the wind rocks an aircraft on its way in, a little, its nose into the wind, and it touches down straight and level", () => {
   for (const [from, side] of [[80, -1], [20, 1], [50, 0]]) {
-    const a = { phase: "merge", heading: Math.PI, ground: 0, z: 72, wind: { from, knots: 14, seed: 7 } }, dt = 1 / 60;
+    const a = { phase: "approach", heading: Math.PI, ground: 0, z: 72, wind: { from, knots: 14, seed: 7 } }, dt = 1 / 60;
     let last = null, rolled = 0;
     for (let t = 0; t < 8; t += dt) {
       a.z = Math.max(0, 72 - Math.max(0, t - 4) * 20);
@@ -231,7 +231,7 @@ test("the wind rocks an aircraft on its way in, a little, its nose into the wind
 });
 
 test("an aircraft that goes around leaves the wind behind smoothly", () => {
-  const a = { phase: "merge", heading: Math.PI, ground: 0, z: 60, wind: { from: 80, knots: 14, seed: 3 } };
+  const a = { phase: "approach", heading: Math.PI, ground: 0, z: 60, wind: { from: 80, knots: 14, seed: 3 } };
   for (let i = 0; i < 180; i++) buffet(a, 1 / 60);
   const before = a.sway.turn;
   a.phase = "goaround";

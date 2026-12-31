@@ -28,14 +28,14 @@ test("only the windows of a carriage, a ferry and a jet show when they are lit, 
 /* Fly one aircraft in, down, to the terminal and out again, noting where
  * its cabin lights are on. */
 test("the cabin lights go off to land and to take off, and are on in between", () => {
-  const geo = approachGeometry([400, 400, 8], null);
-  const a = Object.assign(newArrival(geo, 1, geo.ax + 600, geo.ay + 100, 200, 1, null), { departs: true });
+  const geo = approachGeometry([400, 400, 8]);
+  const a = Object.assign(newArrival(geo, 1, geo.ax + 600, geo.ay + 100, 200), { departs: true });
   const other = { gate: 1, route: [] }, seen = [], steps = 60 * 600; // only terminal 1 is free, whence it departs
   let last = null;
   for (let i = 0; i < steps && flyArrival(a, 1 / 60, [a, other]); i++) {
     const rolling = a.route && a.route[0]?.takeoff;
     const place = a.phase === "climb" ? (a.z - geo.ground < 60 ? "climbing" : a.z - geo.ground > 90 ? "away" : null)
-      : a.phase === "merge" ? "final" : a.phase === "arc" || a.phase === "inbound" ? "arriving"
+      : a.phase === "approach" ? "final" : a.phase === "stack" || a.phase === "inbound" ? "arriving"
       : a.route && a.hold > 0 && a.v === 0 && a.gate !== null && a.gate !== undefined ? "stand" : rolling ? "takeoff"
       : a.route && a.x > geo.ax + 40 && a.route[0].node === landingRoute(geo, 0)[0].node ? "touchdown" : null;
     if (!place) continue;

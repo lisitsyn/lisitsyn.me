@@ -8,7 +8,7 @@ const WAYS = [["terminal 1", [1], false], ["terminal 2", [0], false], ["straight
 
 test("an aircraft on the ground is drawn turning in curves, never sideways, near its way, wherever it goes", () => {
   for (const [name, held, departs] of WAYS) {
-    const a = newArrival(geo, 0, 1600, 1600, 200, 1), all = [a, ...held.map((gate) => ({ gate, route: [] }))];
+    const a = newArrival(geo, 0, 1600, 1600, 200), all = [a, ...held.map((gate) => ({ gate, route: [] }))];
     a.departs = departs;
     let last = null, faced = false, ended = false;
     for (let t = 0; t < 300; t += DT) {
