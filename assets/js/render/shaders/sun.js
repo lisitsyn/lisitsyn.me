@@ -30,7 +30,7 @@ const FOOT_SHADE = 0.4, FOOT_REACH = 14, FOOT_LOW = 8, FOOT_TALL = 18;
  * (SHADE_GLSL): it is too soft to need more. */
 export const SHADE_CELL = 4;
 /* A sprite pixel up, against a world unit along the ground (GROUND in vehicles/poses.js). */
-const STEEP = 0.408;
+export const STEEP = 0.408;
 
 /* GLSL, after a uPeriod uniform and heightAt() (HEIGHT_GLSL in land.js):
  * sunAndSky(p), what each channel of the colour at the point p of the
