@@ -13,7 +13,8 @@ import { EFFECT_CLOUDS, EFFECT_SHADOWS, FLAG_CITY_GLOW, MODE_NIGHT } from "../..
 import { WORLD_SIZE, mapCells } from "../../world/map.js";
 import { EFFECTS_GLSL, GRADE_GLSL, P3_GLSL } from "./screen.js";
 import { glsl, glslConsts, glslFloat } from "./source.js";
-import { CAMERA_GLSL, STEEP } from "./camera.js";
+import { CAMERA_GLSL } from "./camera.js";
+import { STEEP } from "../../world/camera.js";
 
 /* The clouds' shape: noise over the map and over time, whose cells are
  * fractions of the map and of CLOUD_LOOP_SECONDS, warped so the edges

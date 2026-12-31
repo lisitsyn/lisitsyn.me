@@ -26,6 +26,9 @@ export function groundUnder(u, v, z = 0) { return [(v + z - u / 2) / 2, (v + z +
  * height shows as COS_VIEW of it, and its depth on the ground as SIN_VIEW. */
 export const MAP_TILT = Math.PI / 6, SIN_VIEW = 0.5, COS_VIEW = Math.sqrt(3) / 2;
 
+/* A sprite pixel up, against a world unit along the ground (GROUND in vehicles/poses.js). */
+export const STEEP = 0.408;
+
 /* World point (x, y) of the ground as a model has it, [right, away], and back. */
 export function onModel(x, y) { return [2 * (y - x), -2 * (x + y)]; }
 export function groundOf(right, away) { return [(-away - right) / 4, (right - away) / 4]; }

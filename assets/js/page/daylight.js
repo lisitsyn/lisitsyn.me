@@ -24,6 +24,7 @@ import { pageQuery, today } from "./browser.js";
 import { EFFECT_DAYLIGHT, MODE_NIGHT, isOn, onEffectsChange, setNight } from "./settings.js";
 import { wrap } from "../world/wrap.js";
 import { clamp } from "../world/clamp.js";
+import { STEEP } from "../world/camera.js";
 
 /* Degrees north, and how often the clock is looked at again, in ms. */
 const LATITUDE = 52, FOLLOW_EVERY = 5000;
@@ -49,24 +50,28 @@ export const DARK_BELOW = -4;
 const LIGHTS_FROM = 6, LIGHTS_BY = 1, BEAMS_FROM = 0.25;
 const MINUTES_A_DAY = 1440;
 
-/* The sun's height in degrees at `date`, by its local time, an hour back
- * in summer time, as if noon were the sun's highest. */
-export function sunHeight(date) {
+const RAD = Math.PI / 180;
+
+/* The sun's tilt, how far north of the equator it stands, in radians, at
+ * `date`, and the hour by the sun: the local time, an hour back in summer
+ * time, as if noon were the sun's highest. */
+function sunTime(date) {
   const year = date.getFullYear(), jan = new Date(year, 0, 1), jul = new Date(year, 6, 1);
-  const summer = date.getTimezoneOffset() < Math.max(jan.getTimezoneOffset(), jul.getTimezoneOffset());
-  const day = (date - jan) / 86400000, hours = date.getHours() + date.getMinutes() / 60 - (summer ? 1 : 0);
-  const rad = Math.PI / 180, tilt = -23.44 * Math.cos(2 * Math.PI * (day + 10) / 365) * rad;
-  const lat = LATITUDE * rad, hour = (hours - 12) * 15 * rad;
-  return Math.asin(Math.sin(lat) * Math.sin(tilt) + Math.cos(lat) * Math.cos(tilt) * Math.cos(hour)) / rad;
+  const summer = date.getTimezoneOffset() < Math.max(jan.getTimezoneOffset(), jul.getTimezoneOffset()), day = (date - jan) / 86400000;
+  return { tilt: -23.44 * Math.cos(2 * Math.PI * (day + 10) / 365) * RAD, hours: date.getHours() + date.getMinutes() / 60 - (summer ? 1 : 0) };
+}
+
+/* The sun's height in degrees at `date`. */
+export function sunHeight(date) {
+  const { tilt, hours } = sunTime(date), lat = LATITUDE * RAD, hour = (hours - 12) * 15 * RAD;
+  return Math.asin(Math.sin(lat) * Math.sin(tilt) + Math.cos(lat) * Math.cos(tilt) * Math.cos(hour)) / RAD;
 }
 
 /* Where the sun is at `date`: [degrees up, degrees round from north, by east]. */
 export function sunPlace(date) {
-  const up = sunHeight(date), rad = Math.PI / 180;
-  const summer = date.getTimezoneOffset() < Math.max(new Date(date.getFullYear(), 0, 1).getTimezoneOffset(), new Date(date.getFullYear(), 6, 1).getTimezoneOffset());
-  const day = (date - new Date(date.getFullYear(), 0, 1)) / 86400000, tilt = -23.44 * Math.cos(2 * Math.PI * (day + 10) / 365) * rad;
-  const from = Math.acos(clamp((Math.sin(tilt) - Math.sin(up * rad) * Math.sin(LATITUDE * rad)) / (Math.cos(up * rad) * Math.cos(LATITUDE * rad)), -1, 1)) / rad;
-  return [up, date.getHours() + date.getMinutes() / 60 - (summer ? 1 : 0) < 12 ? from : 360 - from];
+  const up = sunHeight(date), { tilt, hours } = sunTime(date), lat = LATITUDE * RAD;
+  const from = Math.acos(clamp((Math.sin(tilt) - Math.sin(up * RAD) * Math.sin(lat)) / (Math.cos(up * RAD) * Math.cos(lat)), -1, 1)) / RAD;
+  return [up, hours < 12 ? from : 360 - from];
 }
 
 /* That sun as the shaders take it (uSun in render/shaders/sun.js): the world
@@ -75,10 +80,10 @@ export function sunPlace(date) {
  * screen. It is drawn no lower than SUN_LOWEST degrees, and SUN_RAISED of the
  * way up from there, or a winter's day would be all shadow; it fades out as it
  * sets, from SUN_FULL degrees up to SUN_GONE. */
-const SUN_LOWEST = 22, SUN_RAISED = 0.75, SUN_FULL = 9, SUN_GONE = 0, UP_A_UNIT = 1 / 0.408;
+const SUN_LOWEST = 22, SUN_RAISED = 0.75, SUN_FULL = 9, SUN_GONE = 0;
 export function sunVector([up, round]) {
-  const rad = Math.PI / 180, right = Math.sin(round * rad), north = Math.cos(round * rad), high = SUN_LOWEST + SUN_RAISED * Math.max(up, 0);
-  return [(-right - north) * Math.SQRT1_2, (right - north) * Math.SQRT1_2, Math.tan(high * rad) * UP_A_UNIT, clamp((up - SUN_GONE) / (SUN_FULL - SUN_GONE), 0, 1)];
+  const right = Math.sin(round * RAD), north = Math.cos(round * RAD), high = SUN_LOWEST + SUN_RAISED * Math.max(up, 0);
+  return [(-right - north) * Math.SQRT1_2, (right - north) * Math.SQRT1_2, Math.tan(high * RAD) / STEEP, clamp((up - SUN_GONE) / (SUN_FULL - SUN_GONE), 0, 1)];
 }
 
 /* The light with the sun `height` degrees up, as [r, g, b, colourfulness]. */

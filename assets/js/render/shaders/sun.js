@@ -9,7 +9,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { STEEP } from "./camera.js";
+import { STEEP } from "../../world/camera.js";
 import { ORDER_BASE } from "./sprites.js";
 import { glsl, glslConsts } from "./source.js";
 
