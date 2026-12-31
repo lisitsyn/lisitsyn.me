@@ -40,6 +40,9 @@ on one line, from a path relative to the importing module (as
 or not, and no cycles (the build fails otherwise); and no module reassigning what it
 exports, which is not checked (importers get a copy, not a live binding).
 
+The 3D models' files (*models.js) go into the bundles packed, a quarter as
+long and exact to the last digit (tools/pack_models.mjs).
+
 The bundle's name carries no version, as the files' in general
 (terraform/main.tf), so a page from just before a deploy still finds it.
 
@@ -53,7 +56,7 @@ whitespace go and local names get shorter (index.html: 912 KB to
 The bundles, the page's and the workers', are also compressed as far as
 Brotli goes, into <name>.br beside each, which is what is uploaded under
 the bundle's name (terraform/main.tf): CloudFront compresses what it
-serves too, but lightly (index.bundle.js: 610 KB against 454 KB).
+serves too, but lightly, about a third larger.
 
 The bundle is checked with `node --check`, so the build fails rather
 than ship a page whose scripts do not parse.
@@ -80,6 +83,7 @@ ASSET_PRELOAD = re.compile(r'[ \t]*<link rel="preload" href="[^"]+" as="(image|f
 FONT_URL = re.compile(r"url\((/assets/fonts/[^)]+\.woff2)\)")
 IMG_SRC = re.compile(r'(<img src=)"(/assets/images/[^"]+\.png)"')
 JS_DIR, WORKERS = "assets/js", ("world/worker.js", "render/treeworker.js")
+PACK_MODELS = Path(__file__).resolve().parent / "pack_models.mjs"
 SCRIPT_IMAGE = re.compile(r'()"(/assets/images/[^"]+\.png)"')
 
 
@@ -128,6 +132,15 @@ def resolve(importer, path):
     return name
 
 
+@cache
+def packed_models(path):
+    """The module of 3D models at path, packed."""
+    result = subprocess.run(["node", str(PACK_MODELS), str(path.resolve())], capture_output=True, text=True)
+    if result.returncode:
+        sys.exit(f"{path.name} could not be packed:\n" + result.stderr)
+    return result.stdout
+
+
 def bundle(js_dir, entries):
     """The entry modules and their imports as one module script."""
     sources, imports, wanted = {}, {}, {}
@@ -135,7 +148,7 @@ def bundle(js_dir, entries):
     def read(name):
         if name in sources:
             return
-        text = (js_dir / name).read_text()
+        text = packed_models(js_dir / name) if name.endswith("models.js") else (js_dir / name).read_text()
         imports[name] = [(resolve(name, dep), [binding(n) for n in names.split(",") if n.strip()])
                          for names, dep in IMPORT.findall(text)]
         body = EXPORT.sub(r"\1 ", IMPORT.sub("", text))

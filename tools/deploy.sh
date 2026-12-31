@@ -18,8 +18,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 SITE_PATHS=('*.html' favicon.ico apple-touch-icon.png robots.txt sitemap.xml assets css)
 
-# The build script shapes what goes live, so it must be committed too.
-CHECKED_PATHS=("${SITE_PATHS[@]}" tools/build_site.py)
+# The build scripts shape what goes live, so they must be committed too.
+CHECKED_PATHS=("${SITE_PATHS[@]}" tools/build_site.py tools/pack_models.mjs)
 
 if [ -n "$(git status --porcelain -- "${CHECKED_PATHS[@]}")" ]; then
   echo "Uncommitted site changes; commit them first:" >&2
