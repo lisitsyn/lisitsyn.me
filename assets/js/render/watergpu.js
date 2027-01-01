@@ -13,7 +13,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { CLOUDS_GLSL } from "./shaders/clouds.js";
-import { CLOUD_SETUP, cloudGrid } from "./clouds.js";
+import { CLOUD_SETUP, cloudGrid, cloudSteps } from "./clouds.js";
 import { mapValues } from "./frame.js";
 import { twoSteps } from "./keyframes.js";
 import { gpuContext, gpuMipmaps, gpuProgram, gpuTexture, mipLevels } from "./gpu.js";
@@ -21,6 +21,7 @@ import { HDR_BOOST, HDR_FORMAT, hdrAvailable, hdrCanvas, hdrDevice, hdrWanted, o
 import { ATLAS_RAIL } from "../world/map.js";
 import { LAND_FIELDS, LAND_STEPS } from "../world/land.js";
 import { WATER_GLSL, WATER_SETUP } from "./water.js";
+import { WAVE_PAIRS, pairLoops, waveWeights } from "./shaders/waves.js";
 import { MODE_NIGHT, MODE_WIREFRAME, isOn } from "../page/settings.js";
 import { sunKey, sunNow } from "../page/daylight.js";
 import { standsOf } from "./stands.js";
@@ -30,11 +31,10 @@ import { LIVE_SIZE, MESH_FIELDS, MESH_INSTANCE_FIELDS, MESH_NAMES, RAMPS, meshVe
 import { MESH_ATTRIBUTES, MESH_INSTANCE_ATTRIBUTES, MESH_SHADER, MESH_VERTEX_SHADER } from "./shaders/meshes.js";
 import { GROUND_TEXEL, cityGlow, groundTexels } from "./citylights.js";
 import { showsP3 } from "../page/browser.js";
-import { camera } from "../world/camera.js";
 
 export const gpuWaterMethods = {};
 
-const WAVE_STEPS = WATER_SETUP.WAVE_STEPS, CASCADES = WATER_SETUP.CASCADES;
+const CASCADES = WATER_SETUP.CASCADES;
 const SPRITE_FIELDS = WATER_SETUP.SPRITE_FIELDS, VEHICLE_FIELDS = WATER_SETUP.VEHICLE_FIELDS, BALL_FIELDS = WATER_SETUP.BALL_FIELDS, PUFF_FIELDS = WATER_SETUP.PUFF_FIELDS, DOT_FIELDS = WATER_SETUP.DOT_FIELDS;
 /* Blending with alpha premultiplied, for the reflections and the smoke. */
 const PREMULTIPLIED = {
@@ -53,20 +53,23 @@ const CANVAS_FORMAT = HDR_FORMAT, DEPTH_FORMAT = "depth24plus";
  * returns the two that `seconds` falls between, and the blend. */
 function gpuCloudKeys(gpu, mipmaps, shape, light) {
   const n = CLOUD_SETUP.TEXELS, levels = mipLevels(n);
-  const scratch = gpuTexture(gpu, n, n, "rgba16float", "linear", "repeat", 1);
-  const slots = [gpuTexture(gpu, n, n, "rgba16float", "mipmap", "repeat", levels), gpuTexture(gpu, n, n, "rgba16float", "mipmap", "repeat", levels)];
-  let sunFor = null;
-  const keys = twoSteps(CLOUD_SETUP.KEYS, (key, slot, encoder) => {
-    shape.give({ uTime: key / CLOUD_SETUP.KEYS }).draw(encoder, [scratch.target], [CLEAR], {});
-    light.give({ uSun: sunNow() }).draw(encoder, [slots[slot].target], [CLEAR], { uShape: scratch });
-    mipmaps(encoder, slots[slot]);
+  const noise = gpuTexture(gpu, n, n, "rgba16float", "linear", "repeat", 1);
+  let [spare, ...slots] = Array.from({ length: 3 }, () => gpuTexture(gpu, n, n, "rgba16float", "mipmap", "repeat", levels));
+  const keys = cloudSteps((uTime, top, rows, encoder) => {
+    const pass = shape.give({ uTime }).begin(encoder, [noise.target], null);
+    pass.setBindGroup(0, shape.bind({}));
+    pass.setScissorRect(0, top, n, rows);
+    pass.draw(3);
+    pass.end();
+  }, (slot, again, encoder) => {
+    const from = again ? slots[slot] : noise, to = again ? spare : slots[slot];
+    light.give({ uSun: sunNow() }).draw(encoder, [to.target], [CLEAR], { uShape: from });
+    mipmaps(encoder, to);
+    if (again) [slots[slot], spare] = [to, from];
   });
   return {
     update (encoder, seconds) {
-      const sun = `${sunKey()} ${camera.values.uTurn} ${camera.values.uView}`;
-      if (sunFor !== sun) keys.forget();
-      sunFor = sun;
-      const { now, next, blend } = keys.at((seconds % CLOUD_SETUP.LOOP_SECONDS) / CLOUD_SETUP.LOOP_SECONDS, encoder);
+      const { now, next, blend } = keys.update(seconds, encoder);
       return { now: slots[now], next: slots[next], blend };
     },
   };
@@ -183,7 +186,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases, unturn
     let layers = [[0, groundEnd / SPRITE_FIELDS], [groundEnd / SPRITE_FIELDS, sprites.length / SPRITE_FIELDS]];
 
     /* The waves: per cascade, its starting spectrum, two targets the FFT
-     * goes back and forth between, and the waves at two steps. */
+     * goes back and forth between, and the waves at two pairs of steps. */
     const spectra = WATER_SETUP.initialSpectra(period), cascades = CASCADES.map((c, i) => {
       const h0 = gpuTexture(gpu, c.n, c.n, "rgba32float", "nearest", "repeat");
       device.queue.writeTexture({ texture: h0.texture }, spectra[i], { bytesPerRow: c.n * 16 }, [c.n, c.n]);
@@ -194,10 +197,10 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases, unturn
         waves: [gpuTexture(gpu, c.n, c.n, "rgba16float", "mipmap", "repeat", levels), gpuTexture(gpu, c.n, c.n, "rgba16float", "mipmap", "repeat", levels)],
       };
     });
-    function simulate(step, slot, encoder) {
-      const loop = step / WAVE_STEPS;
+    function simulate(pair, slot, encoder) {
+      const loops = pairLoops(pair);
       cascades.forEach((c) => {
-        spectrum.give({ uN: c.n, uSize: c.size, uLoop: loop }).draw(encoder, [c.ping.target], [CLEAR], { uH0: c.h0 });
+        spectrum.give({ uN: c.n, uSize: c.size, ...loops }).draw(encoder, [c.ping.target], [CLEAR], { uH0: c.h0 });
         let from = c.ping, to = c.pong, stages = Math.log2(c.n);
         for (let s = 0; s < 2 * stages; s++) {
           const last = s === 2 * stages - 1, prog = last ? fftLast : fft;
@@ -208,7 +211,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases, unturn
         mipmaps(encoder, c.waves[slot]);
       });
     }
-    const steps = twoSteps(WAVE_STEPS, simulate);
+    const steps = twoSteps(WAVE_PAIRS, simulate);
 
     /* Targets the size of the canvas, or of the sea's, made anew when it changes. */
     const held = {};
@@ -466,7 +469,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases, unturn
       const reflecting = reflection.sprites.length > 0 || (!!roll && reflection.roll), wakes = frame.sky.wakes;
       const reflectTex = reflecting ? drawReflections(encoder, reflection, frame) : noReflection;
       const wakeTex = wakes ? drawWakes(encoder, wakes, lw, lh) : noReflection;
-      sea.give(values, { uWaveBlend: waves.blend, uReflectOn: reflecting, uReflectRect: reflection.rect });
+      sea.give(values, { uWaveBlend: waveWeights(waves.blend), uReflectOn: reflecting, uReflectRect: reflection.rect });
       const seaTextures = { uDepth: depth, uClouds: keys.now, uCloudsNext: keys.next, uGround: held.ground, uReflect: reflectTex, uWakes: wakeTex };
       cascades.forEach((c, i) => {
         seaTextures[`uWaves_${i}`] = c.waves[waves.now];

@@ -43,7 +43,7 @@ import { nextTask } from "../page/tasks.js";
 import { standsOf } from "./stands.js";
 import { SHADE_CELL } from "./shaders/sun.js";
 import { GLOW, MARK, MARK_TEST, MOST_ORDER_LEAN, ORDER_LEANS, OVER_ALL, SHADOW, SHADOW_SOFT, STANDING } from "./shaders/common.js";
-import { CASCADES, FFT_SHADER, SPECTRUM_SHADER, WAVE_STEPS, initialSpectra } from "./shaders/waves.js";
+import { CASCADES, FFT_SHADER, SPECTRUM_SHADER, WAVE_PAIRS, initialSpectra, pairLoops, waveWeights } from "./shaders/waves.js";
 import { REFLECT_BLUR, REFLECT_WOBBLE, SEA_SHADER } from "./shaders/sea.js";
 import { GLOW_COLUMNS_SHADER, GLOW_ROWS_SHADER } from "./shaders/citylights.js";
 import { COMPOSITE_SHADER, DRAPE_SHADER, GRASS_SHADER, SHADE_SHADER, SMOOTH_VEHICLE_SHADER, UPSCALE_SHADER } from "./shaders/land.js";
@@ -370,7 +370,7 @@ async function makeWaterShader(world, period, sprites, groundEnd, atlases, untur
 
   /* Per cascade: its starting spectrum, two float targets the FFT goes
    * back and forth between, and the waves it ends in, with mipmaps, at
-   * two steps (see WAVE_STEPS). */
+   * two pairs of steps (see WAVE_PAIRS). */
   await nextTask();
   const spectra = initialSpectra(period), cascades = [];
   for (let i = 0; i < CASCADES.length; i++) {
@@ -656,15 +656,15 @@ async function makeWaterShader(world, period, sprites, groundEnd, atlases, untur
     return low;
   }
 
-  /* The waves at step `step` (see WAVE_STEPS) into slot `slot` of each
+  /* The waves at pair of steps `pair` (see WAVE_PAIRS) into slot `slot` of each
    * cascade's waves: the spectrum, then an inverse FFT along x and along
    * y, the last stage into the waves. */
-  function simulate(step, slot) {
-    const loop = step / WAVE_STEPS;
+  function simulate(pair, slot) {
+    const loops = pairLoops(pair);
     gl.activeTexture(gl.TEXTURE0 + UNIT_FFT);
     cascades.forEach((c, i) => {
       gl.viewport(0, 0, c.n, c.n);
-      spectrum.give({ uN: c.n, uSize: c.size, uLoop: loop });
+      spectrum.give({ uN: c.n, uSize: c.size, ...loops });
       gl.bindTexture(gl.TEXTURE_2D, c.h0);
       gl.bindFramebuffer(gl.FRAMEBUFFER, c.ping.fb);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -684,8 +684,8 @@ async function makeWaterShader(world, period, sprites, groundEnd, atlases, untur
   }
 
   /* Bind the waves `loop` of the way through theirs to UNIT_WAVES and
-   * UNIT_WAVES_NEXT, and return the blend between them. */
-  const steps = twoSteps(WAVE_STEPS, simulate);
+   * UNIT_WAVES_NEXT, and return the blend of their steps (waveWeights()). */
+  const steps = twoSteps(WAVE_PAIRS, simulate);
   function wavesAt(loop) {
     const { now, next, blend } = steps.at(loop);
     cascades.forEach((c, i) => {
@@ -695,7 +695,7 @@ async function makeWaterShader(world, period, sprites, groundEnd, atlases, untur
       gl.bindTexture(gl.TEXTURE_2D, c.waves[next].texture);
     });
     gl.activeTexture(gl.TEXTURE0 + UNIT_GROUND);
-    return blend;
+    return waveWeights(blend);
   }
 
   const shader = { canvas, lost: false };
@@ -952,7 +952,7 @@ async function makeWaterShader(world, period, sprites, groundEnd, atlases, untur
 /* The shaders, for the WebGPU renderer (watergpu.js) to translate
  * (glsl.js), and what they are drawn with. */
 export const WATER_SETUP = {
-  WAVE_STEPS, CASCADES, SPRITE_FIELDS,
+  CASCADES, SPRITE_FIELDS,
   VEHICLE_FIELDS, splitVehicles, smoothInstances, initialSpectra, depthField, waysTexture,
   packVehicles, rowOf, vehicleInstances, reflectionInstances, BALL_FIELDS, PUFF_FIELDS, DOT_FIELDS,
 };

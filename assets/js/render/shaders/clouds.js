@@ -196,7 +196,8 @@ float cloudThickness(float n) {
   return smoothstep(CLOUD_COVER, (CLOUD_COVER + CLOUD_RAMP), n);
 }`;
 
-/* The noise at time uTime (0 to 1 through the loop) into red, 0 to 1. */
+/* The noise at time uTime (0 to 1 through the loop) into red, 0 to 1, and
+ * the lumps into blue. */
 const SHAPE_SHADER = glsl`#version 300 es
 precision highp float;
 ${glslConsts({ CLOUD_TEXELS, LUMP_CELLS, LUMP_TIME_CELLS, WORLEY_CELLS, WORLEY_TIME_CELLS })}
@@ -237,16 +238,16 @@ void main() {
    * Worley noise is, between its round cells. */
   float cells = worleyFbm(at, uTime);
   float lo = cells - 1.0;
-  /* And finer Worley cells into green: the lumps on the clouds' tops. */
+  /* And finer Worley cells into blue: the lumps on the clouds' tops. */
   float lumps = 0.6 * worley(vec3(uv * LUMP_CELLS, uTime * LUMP_TIME_CELLS), vec3(LUMP_CELLS, LUMP_CELLS, LUMP_TIME_CELLS))
               + 0.4 * worley(vec3(uv * 2.0 * LUMP_CELLS, uTime * 2.0 * LUMP_TIME_CELLS), vec3(2.0 * LUMP_CELLS, 2.0 * LUMP_CELLS, 2.0 * LUMP_TIME_CELLS));
-  fragColor = vec4(clamp((perlin - lo) / (1.0 - lo), 0.0, 1.0), lumps, 0.0, 1.0);
+  fragColor = vec4(clamp((perlin - lo) / (1.0 - lo), 0.0, 1.0), 0.0, lumps, 1.0);
 }`;
 
 /* How much sunlight reaches each cloud's top, into green: up a ray toward
  * the sun from the top, the cloud standing above the ray takes light, as
- * Beer-Lambert's law has it. The noise stays in red and the lumps move
- * to blue. */
+ * Beer-Lambert's law has it. The noise stays in red and the lumps in
+ * blue, so what this has lit can be lit again when the sun moves. */
 const LIGHT_SHADER = glsl`#version 300 es
 precision highp float;
 ${glslConsts({ CLOUD_TEXELS, CLOUD_THICKNESS, MOON, PERIOD })}
@@ -258,15 +259,16 @@ ${CAMERA_GLSL}
 ${SKY_SUN_GLSL}
 void main() {
   vec2 uv = gl_FragCoord.xy / CLOUD_TEXELS;
-  float n = texture(uShape, uv).r, top = cloudThickness(n) * CLOUD_THICKNESS, depth = 0.0;
+  vec4 shape = textureLod(uShape, uv, 0.0);
+  float n = shape.r, top = cloudThickness(n) * CLOUD_THICKNESS, depth = 0.0;
   vec3 sun = skySun(1.0);
   vec2 toSun = sun.xy / sun.z / PERIOD;
   for (int k = 1; k <= 12; k++) {
     float up = float(k) * CLOUD_THICKNESS / 12.0;
-    float above = cloudThickness(texture(uShape, uv + toSun * up).r) * CLOUD_THICKNESS - (top + up);
+    float above = cloudThickness(textureLod(uShape, uv + toSun * up, 0.0).r) * CLOUD_THICKNESS - (top + up);
     depth += max(above, 0.0);
   }
-  fragColor = vec4(n, exp(-depth * 0.035), texture(uShape, uv).g, 1.0);
+  fragColor = vec4(n, exp(-depth * 0.035), shape.b, 1.0);
 }`;
 
 /* GLSL for the ground and the sea, with uniforms uClouds and uCloudsNext

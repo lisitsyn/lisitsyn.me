@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { WAVE_PAIRS, pairLoops, waveWeights } from "../assets/js/render/shaders/waves.js";
 import { WATER_SETUP } from "../assets/js/render/water.js";
 import { DEPTH_TILES } from "../assets/js/render/swell.js";
 import { worldOf } from "./helpers.mjs";
@@ -38,4 +39,16 @@ test("the depth field is the distance to the nearest land, the map wrapping roun
 test("the depth field is made once a world, for both renderers", () => {
   const world = worldOf(1);
   assert.equal(WATER_SETUP.depthField(world), WATER_SETUP.depthField(world));
+});
+
+test("the waves blend evenly from each step to the next, two steps to a pair", () => {
+  assert.ok(Number.isInteger(WAVE_PAIRS));
+  for (const at of [0, 0.25, 0.9, 1, 1.5, 1.99]) {
+    const weights = waveWeights(at / 2);
+    assert.ok(Math.abs(weights[0] + weights[1] + weights[2] - 1) < 1e-9);
+    assert.ok(Math.abs(weights[1] + 2 * weights[2] - at) < 1e-9, `${at} steps in`);
+    assert.ok(weights.every((w) => w >= 0) && weights.includes(0), "only of the steps either side");
+  }
+  const a = pairLoops(7), b = pairLoops(8);
+  assert.ok(Math.abs(a.uLoopNext - a.uLoop - (b.uLoop - a.uLoopNext)) < 1e-12);
 });

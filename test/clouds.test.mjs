@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cloudDrift, cloudWindAt } from "../assets/js/render/clouds.js";
+import { chooseTime, sunKey } from "../assets/js/page/daylight.js";
+import { cloudDrift, cloudSteps, cloudWindAt } from "../assets/js/render/clouds.js";
 import { FLOW_WINDOW } from "../assets/js/render/shaders/clouds.js";
 import { WORLD_SIZE } from "../assets/js/world/map.js";
 
@@ -56,4 +57,23 @@ test("the clouds slide with the wind only so long that they keep their shape, no
   assert.ok(sum / n < 1.3, `drawn out ${(sum / n).toFixed(2)} times on average`);
   assert.ok(worst < 1.8, `and ${worst.toFixed(2)} times at most`);
   assert.equal(720 % FLOW_WINDOW, 0, "the window divides the sky's loop");
+});
+
+test("when the sun moves, the clouds are lit again, from the noise they have", () => {
+  const shapes = [], lights = [];
+  const keys = cloudSteps((time, top, rows) => { shapes.push([top, rows]); }, (slot, again) => { lights.push([slot, again]); });
+  chooseTime(12 * 60);
+  const noon = sunKey();
+  keys.update(0);
+  assert.deepEqual(shapes, [[0, 768], [0, 768]], "the first two whole");
+  assert.deepEqual(lights, [[0, false], [1, false]]);
+  chooseTime(15 * 60);
+  assert.notEqual(sunKey(), noon);
+  keys.update(0);
+  assert.equal(shapes.length, 2, "no noise drawn again");
+  assert.deepEqual(lights.slice(2), [[0, true], [1, true]]);
+  keys.update(1.5);
+  assert.equal(shapes.slice(2).reduce((sum, [, rows]) => sum + rows, 0), 384, "half the next one, half way to it");
+  assert.equal(lights.length, 4);
+  chooseTime(null);
 });

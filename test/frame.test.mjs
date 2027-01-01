@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { frameOf } from "../assets/js/render/frame.js";
-import { twoSteps } from "../assets/js/render/keyframes.js";
+import { stepsAhead, twoSteps } from "../assets/js/render/keyframes.js";
 import { program } from "../assets/js/render/gl.js";
 
 const SEEN = { width: 1000, height: 600, origin: [-3210, 455], scale: 2, seconds: 5, sky: {}, roll: null };
@@ -15,9 +15,25 @@ test("two steps are held at a time, drawing only the new one as time goes on, an
   steps.at(0.5);
   steps.at(0.75);
   assert.deepEqual(drawn.slice(2).map((d) => d[0]), [2, 3, 0]);
-  steps.forget();
-  steps.at(0.75);
-  assert.deepEqual(drawn.slice(5).map((d) => d[0]), [3, 0], "both again once forgotten");
+});
+
+test("steps drawn ahead come a few parts at a time, whole by when they are needed, and at once after a jump", () => {
+  const log = [], steps = stepsAhead(6, 4, (step, from, to, more) => { log.push([step, from, to, more]); }, (slot, more) => { log.push(["keep", slot, more]); });
+  const since = () => log.splice(0);
+  steps.each(() => { assert.fail("nothing is held yet"); });
+  assert.deepEqual(steps.at(0, "a"), { now: 0, next: 1, blend: 0 });
+  assert.deepEqual(since(), [[0, 0, 4, "a"], ["keep", 0, "a"], [1, 0, 4, "a"], ["keep", 1, "a"]]);
+  steps.at(0.3 / 6, "b");
+  steps.at(0.4 / 6, "b");
+  steps.at(0.6 / 6, "b");
+  assert.deepEqual(since(), [[2, 0, 2, "b"], [2, 2, 3, "b"]], "nothing for a frame with no part due");
+  assert.deepEqual(steps.at(1 / 6, "c"), { now: 1, next: 0, blend: 0 });
+  assert.deepEqual(since(), [[2, 3, 4, "c"], ["keep", 0, "c"]], "only what is left of it");
+  steps.at(4.5 / 6, "d");
+  assert.deepEqual(since(), [[4, 0, 4, "d"], ["keep", 0, "d"], [5, 0, 4, "d"], ["keep", 1, "d"], [0, 0, 2, "d"]], "and ahead round the loop");
+  const held = [];
+  steps.each((slot) => { held.push(slot); });
+  assert.deepEqual(held.sort(), [0, 1]);
 });
 
 test("the ground is drawn anew only once the camera has gone some way", () => {

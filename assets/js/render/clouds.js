@@ -17,15 +17,17 @@ import { mipLevels } from "./gpu.js";
 import { mark } from "./profile.js";
 import { sunKey, sunNow } from "../page/daylight.js";
 import { camera } from "../world/camera.js";
-import { twoSteps } from "./keyframes.js";
+import { stepsAhead } from "./keyframes.js";
 import { CLOUDS_GLSL, CLOUD_LOOP_SECONDS, CLOUD_TEXELS, WIND_MODES } from "./shaders/clouds.js";
 
 /* The noise (shaders/clouds.js) is worked out into a texture CLOUD_KEYS
  * times a loop (every 3 seconds), and blended between the last two: the
  * fastest octave changes over 30 seconds, so this does not blur it. As it
  * is the noise that is blended, before it is cut off, clouds grow and
- * shrink between the two, not fade. */
-const CLOUD_KEYS = 240;
+ * shrink between the two, not fade. It is the most work the GPU ever does
+ * at once, more than half a frame's, so the next is drawn ahead, CLOUD_BANDS
+ * bands of rows one after another (cloudSteps()). */
+const CLOUD_KEYS = 240, CLOUD_BANDS = 32;
 /* A cloud pixel is CLOUD_PIXEL sprite pixels: clouds are soft, and at 3
  * they cost under half what they did at 2 (see ?profile=1, profile.js). */
 const CLOUD_PIXEL = 3;
@@ -61,12 +63,37 @@ export function cloudDrift(seconds) {
   return [seconds % CLOUD_LOOP_SECONDS, 0];
 }
 
+/* What the sunlight on the clouds goes by: where the sun is, and how the map is turned. */
+function sunOnClouds() { return `${sunKey()} ${camera.values.uTurn}`; }
+
+/* The clouds' key frames for either renderer, in two slots (stepsAhead()).
+ * shape(time, top, rows, ...more) draws that many rows of the noise, from
+ * `top`, at `time` through the loop; light(slot, again, ...more) lights the
+ * clouds into slot `slot`, from that noise, or, `again`, from what the slot
+ * has. update(seconds, ...more) has the slots hold the two that time falls
+ * between, as `now`, `next` and `blend`. When the sun moves they are only lit again. */
+export function cloudSteps(shape, light) {
+  const rows = CLOUD_TEXELS / CLOUD_BANDS;
+  const keys = stepsAhead(CLOUD_KEYS, CLOUD_BANDS,
+    (key, from, to, ...more) => { shape(key / CLOUD_KEYS, from * rows, (to - from) * rows, ...more); },
+    (slot, ...more) => { light(slot, false, ...more); });
+  let sunFor = null;
+  return {
+    update(seconds, ...more) {
+      const sun = sunOnClouds();
+      if (sunFor !== sun) keys.each((slot) => { light(slot, true, ...more); });
+      sunFor = sun;
+      return keys.at((seconds % CLOUD_LOOP_SECONDS) / CLOUD_LOOP_SECONDS, ...more);
+    },
+  };
+}
+
 /* The clouds of context gl, which must render to float textures
  * (EXT_color_buffer_float): two key frames of them (see CLOUD_KEYS), on
  * texture units unit and unit + 1, repeating, with mipmaps for soft
- * shadows: red the noise, green the sunlight on the clouds' tops. Unit
+ * shadows: red the noise, green the sunlight on the clouds' tops, blue their lumps. Unit
  * unit + 2 is used while they are worked out. update(seconds) works out
- * the key frames that time falls between, if they are new or the sun has moved, binds the
+ * the key frames that time falls between (cloudSteps()), binds the
  * earlier on unit and the later on unit + 1, and returns how far between
  * them it is. Null where they cannot be made. */
 export function cloudKeys(gl, unit) {
@@ -74,10 +101,10 @@ export function cloudKeys(gl, unit) {
   if (!made) return null;
   const { shape, light } = made;
   const n = CLOUD_TEXELS, levels = mipLevels(n);
-  function target(u) {
-    makeTexture(gl, u, gl.LINEAR_MIPMAP_LINEAR, gl.REPEAT);
+  function target(u, mipmaps = true) {
+    makeTexture(gl, u, mipmaps ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR, gl.REPEAT);
     const t = gl.getParameter(gl.TEXTURE_BINDING_2D);
-    gl.texStorage2D(gl.TEXTURE_2D, levels, gl.RGBA16F, n, n);
+    gl.texStorage2D(gl.TEXTURE_2D, mipmaps ? levels : 1, gl.RGBA16F, n, n);
     const fb = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
@@ -85,37 +112,49 @@ export function cloudKeys(gl, unit) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     return ok ? { texture: t, fb } : null;
   }
-  const scratch = target(unit + 2), slots = [target(unit), target(unit + 1)];
-  let sunFor = null;
-  if (!scratch || !slots[0] || !slots[1]) return null;
+  /* The noise of the next key frame, as it is drawn; and a texture to light a slot's anew into, which takes its place. */
+  const noise = target(unit + 2, false), slots = [target(unit), target(unit + 1)];
+  let spare = target(unit + 2);
+  if (!noise || !slots[0] || !slots[1] || !spare) return null;
   light.give({ uShape: unit + 2 });
-  /* Key frame `key` into slot `slot`, leaving the context as it was. */
-  function make(key, slot) {
+  /* Call draw(), leaving the context as it was. */
+  function apart(draw) {
     const viewport = gl.getParameter(gl.VIEWPORT), framebuffer = gl.getParameter(gl.FRAMEBUFFER_BINDING);
     const current = gl.getParameter(gl.CURRENT_PROGRAM), active = gl.getParameter(gl.ACTIVE_TEXTURE);
     gl.viewport(0, 0, n, n);
-    shape.give({ uTime: key / CLOUD_KEYS });
-    gl.bindFramebuffer(gl.FRAMEBUFFER, scratch.fb);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.activeTexture(gl.TEXTURE0 + unit + 2);
-    gl.bindTexture(gl.TEXTURE_2D, scratch.texture);
-    light.give({ uSun: sunNow() });
-    gl.bindFramebuffer(gl.FRAMEBUFFER, slots[slot].fb);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.bindTexture(gl.TEXTURE_2D, slots[slot].texture);
-    gl.generateMipmap(gl.TEXTURE_2D);
+    draw();
     gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
     gl.viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
     gl.useProgram(current);
     gl.activeTexture(active);
   }
-  const keys = twoSteps(CLOUD_KEYS, make);
+  function drawShape(uTime, top, rows) {
+    apart(() => {
+      shape.give({ uTime });
+      gl.bindFramebuffer(gl.FRAMEBUFFER, noise.fb);
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(0, top, n, rows);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.disable(gl.SCISSOR_TEST);
+    });
+  }
+  function drawLight(slot, again) {
+    apart(() => {
+      const from = again ? slots[slot] : noise, to = again ? spare : slots[slot];
+      gl.activeTexture(gl.TEXTURE0 + unit + 2);
+      gl.bindTexture(gl.TEXTURE_2D, from.texture);
+      light.give({ uSun: sunNow() });
+      gl.bindFramebuffer(gl.FRAMEBUFFER, to.fb);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindTexture(gl.TEXTURE_2D, to.texture);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      if (again) [slots[slot], spare] = [to, from];
+    });
+  }
+  const keys = cloudSteps(drawShape, drawLight);
   return {
     update (seconds) {
-      const sun = `${sunKey()} ${camera.values.uTurn} ${camera.values.uView}`;
-      if (sunFor !== sun) keys.forget();
-      sunFor = sun;
-      const { now, next, blend } = keys.at((seconds % CLOUD_LOOP_SECONDS) / CLOUD_LOOP_SECONDS);
+      const { now, next, blend } = keys.update(seconds);
       const active = gl.getParameter(gl.ACTIVE_TEXTURE);
       [now, next].forEach((slot, i) => {
         gl.activeTexture(gl.TEXTURE0 + unit + i);
@@ -128,7 +167,7 @@ export function cloudKeys(gl, unit) {
 }
 
 /* What the clouds are drawn with, for the WebGPU renderer (watergpu.js). */
-export const CLOUD_SETUP = { TEXELS: CLOUD_TEXELS, KEYS: CLOUD_KEYS, LOOP_SECONDS: CLOUD_LOOP_SECONDS };
+export const CLOUD_SETUP = { TEXELS: CLOUD_TEXELS };
 
 const UNIT_CLOUDS = 0, UNIT_CITY_GLOW = 5;
 

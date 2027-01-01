@@ -14,7 +14,7 @@
  * step at or before `share` of the way through the loop, and the one
  * after, drawing at most the one that is new when time has moved on by a
  * step, and returns which slot has each, `now` and `next`, and how far
- * between them it is, `blend`. forget() has both drawn anew. */
+ * between them it is, `blend`. */
 export function twoSteps(count, make) {
   const held = [-1, -1];
   function hold(step, other, more) {
@@ -30,6 +30,37 @@ export function twoSteps(count, make) {
       hold(after, step, more);
       return { now: held.indexOf(step), next: held.indexOf(after), blend: t - step };
     },
-    forget() { held.fill(-1); },
+  };
+}
+
+/* As twoSteps(), for steps that take long to draw: the step after the next
+ * is drawn ahead in `bands` parts as the time for it comes, so no frame has
+ * to draw a whole one. draw(step, from, to, ...more) draws parts `from` up
+ * to `to` of a step, over what has been drawn of it, and keep(slot, ...more)
+ * puts it in a slot once all of it is. Only where time jumps is a step drawn at once.
+ * each(use) calls use(slot) for every slot that has a step. */
+export function stepsAhead(count, bands, draw, keep) {
+  let ahead = -1, done = 0;
+  function drawTo(step, to, more) {
+    if (ahead !== step) {
+      ahead = step;
+      done = 0;
+    }
+    if (done >= to) return;
+    draw(step, done, to, ...more);
+    done = to;
+  }
+  const held = new Set(), steps = twoSteps(count, (step, slot, ...more) => {
+    drawTo(step, bands, more);
+    keep(slot, ...more);
+    held.add(slot);
+  });
+  return {
+    at(share, ...more) {
+      const at = steps.at(share, ...more);
+      drawTo((Math.floor(share * count) + 2) % count, Math.ceil(at.blend * bands), more);
+      return at;
+    },
+    each(use) { held.forEach((slot) => { use(slot); }); },
   };
 }

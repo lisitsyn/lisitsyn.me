@@ -104,27 +104,32 @@ export function initialSpectra(period) {
 
 /* The spectrum at the loop's point uLoop (0 to 1): h(k) = h0(k) e^(iwt) +
  * conj(h0(-k)) e^(-iwt). Out: the x and y slopes, i kx h and i ky h,
- * packed as one complex number (their transforms are real), and h. */
+ * packed as one complex number (their transforms are real), and the same
+ * at uLoopNext: the FFT turns two complex numbers at once, so a step of the
+ * waves and the one after it come out of one. */
 export const SPECTRUM_SHADER = glsl`#version 300 es
 precision highp float;
 uniform sampler2D uH0;
 uniform float uN;
 uniform float uSize;
 uniform float uLoop;
+uniform float uLoopNext;
 out vec4 outColor;
 const float TAU = 6.28318530718;
 vec2 cmul(vec2 a, vec2 b) { return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x); }
+vec2 slopesAt(vec4 h0, vec2 k, float turns) {
+  float phase = TAU * fract(turns);
+  vec2 e = vec2(cos(phase), sin(phase));
+  vec2 h = cmul(h0.xy, e) + cmul(h0.zw, vec2(e.x, -e.y));
+  return k.x * vec2(-h.y, h.x) - k.y * h;
+}
 void main() {
   ivec2 at = ivec2(gl_FragCoord.xy);
   vec2 m = vec2(at) - uN * step(uN * 0.5, vec2(at));
   vec2 k = TAU * m / uSize;
   float cycles = floor(sqrt(${GRAVITY.toFixed(2)} * length(k)) * ${LOOP_SECONDS.toFixed(1)} / TAU + 0.5);
-  float phase = TAU * fract(cycles * uLoop);
-  vec2 e = vec2(cos(phase), sin(phase));
   vec4 h0 = texelFetch(uH0, at, 0);
-  vec2 h = cmul(h0.xy, e) + cmul(h0.zw, vec2(e.x, -e.y));
-  vec2 ih = vec2(-h.y, h.x);
-  outColor = vec4(k.x * ih - k.y * h, h);
+  outColor = vec4(slopesAt(h0, k, cycles * uLoop), slopesAt(h0, k, cycles * uLoopNext));
 }`;
 
 /* One stage of an inverse Stockham FFT along x (uAxis 1) or y (uAxis 0),
@@ -165,3 +170,15 @@ export function unresolvedSlopes() {
  * blends between the last step and the next. The quickest waves drawn
  * take over two seconds a cycle, so this does not blur them. */
 export const WAVE_STEPS = LOOP_SECONDS * 10;
+
+/* Two steps come out of each FFT (SPECTRUM_SHADER), so it is done for
+ * WAVE_PAIRS pairs of them: the loop's points that pair `pair` is for, for
+ * the spectrum; and how much of each step there is `blend` of the way from a
+ * pair to the next, for uWaveBlend: the first and the second of this pair,
+ * and the first of the next. */
+export const WAVE_PAIRS = WAVE_STEPS / 2;
+export function pairLoops(pair) { return { uLoop: 2 * pair / WAVE_STEPS, uLoopNext: (2 * pair + 1) / WAVE_STEPS }; }
+export function waveWeights(blend) {
+  const t = 2 * blend;
+  return t < 1 ? [1 - t, t, 0] : [0, 2 - t, t - 1];
+}

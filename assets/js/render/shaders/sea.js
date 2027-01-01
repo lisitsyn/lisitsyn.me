@@ -109,7 +109,7 @@ uniform float uScale;
 uniform float uPeriod;
 uniform sampler2D uWaves[${CASCADES.length}];
 uniform sampler2D uWavesNext[${CASCADES.length}];
-uniform float uWaveBlend;
+uniform vec3 uWaveBlend;
 uniform float uLoop;
 uniform float uSurf;
 uniform float uSeaScale;
@@ -301,8 +301,9 @@ void main() {
    * waves feel the bottom and turn to run in to the shore instead. */
   vec2 dx = groundUnder(vec2(1.0, 0.0), 0.0) * uSeaScale / (uScale * uPeriod), dy = groundUnder(vec2(0.0, 1.0), 0.0) * uSeaScale / (uScale * uPeriod);
   vec2 slope = vec2(0.0);
-/* Each cascade's waves at the last step and the next (see
- * WAVE_STEPS), blended by how far between them this frame is. */
+/* Each cascade's waves at the last step and the next, out of this pair
+ * of steps and the next pair (see WAVE_PAIRS), blended by how far between
+ * them this frame is. */
 ${cascadeSlopes()}
   slope *= mix(0.3, 1.0, open) * (1.0 - 0.6 * swell);
   float steepness = length(slope) / SLOPE_RMS + CREST_BREAKS * lift.x * open;
@@ -444,7 +445,8 @@ ${cascadeSlopes()}
 function cascadeSlopes() {
   return CASCADES.map((c, i) => {
     const r = glslFloat(c.repeats), args = `wavesAt * ${r}, dx * ${r}, dy * ${r}`;
-    return `  slope += mix(textureGrad(uWaves[${i}], ${args}).xy, textureGrad(uWavesNext[${i}], ${args}).xy, uWaveBlend);`;
+    return `  vec4 pair${i} = textureGrad(uWaves[${i}], ${args});
+  slope += pair${i}.xy * uWaveBlend.x + pair${i}.zw * uWaveBlend.y + textureGrad(uWavesNext[${i}], ${args}).xy * uWaveBlend.z;`;
   }).join("\n");
 }
 
