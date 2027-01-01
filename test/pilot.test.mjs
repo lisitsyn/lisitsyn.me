@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { keysVector, padVector } from "../assets/js/page/pilot.js";
 import { screenToWorld } from "../assets/js/vehicles/helicopter.js";
-import { rewardFor, wrappedGap } from "../assets/js/extras/courier.js";
+import { rewardFor } from "../assets/js/extras/courier.js";
 import { ordersText } from "../assets/js/page/orders.js";
 
 function toScreen([x, y]) {
@@ -38,12 +38,6 @@ test("a longer flight pays more, in whole thousands", () => {
   assert.equal(rewardFor(0), 4000);
   assert.equal(rewardFor(16 * 30), 14000);
   assert.ok(rewardFor(16 * 60) > rewardFor(16 * 30));
-});
-
-test("gaps go the short way round the wrapping map", () => {
-  assert.equal(wrappedGap(10, 20, 100), 10);
-  assert.equal(wrappedGap(5, 95, 100), -10);
-  assert.equal(wrappedGap(95, 5, 100), 10);
 });
 
 test("the orders window names the town and the reward, then celebrates the delivery", () => {

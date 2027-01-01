@@ -14,3 +14,7 @@ export function wrap(v, n) {
   const left = v % n;
   return left > 0 ? left : (left + n) % n;
 }
+
+/* `d`, how far it is from one place to another along an axis that goes round
+ * every `n`, the short way round: from -n / 2 to n / 2. */
+export function shortWay(d, n) { return d - Math.round(d / n) * n; }

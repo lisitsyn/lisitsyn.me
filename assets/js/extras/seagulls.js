@@ -21,7 +21,7 @@ import { drawModel } from "../render/model.js";
 import { GULL_MODEL } from "./gullmodel.js";
 import { newCanvas, penOf } from "../render/pen.js";
 import { MAP_TILT, screenOf, seenTurn } from "../world/camera.js";
-import { wrap } from "../world/wrap.js";
+import { shortWay, wrap } from "../world/wrap.js";
 import { clamp } from "../world/clamp.js";
 
 export const gullMethods = {};
@@ -92,9 +92,6 @@ const SHOULDER = [0.45, 0.25], ELBOW = 2.7;
 function between(range) { return range[0] + Math.random() * (range[1] - range[0]); }
 
 function pick(list) { return list[Math.floor(Math.random() * list.length)]; }
-
-/* `d` along one axis of a map that repeats every `period`, the short way round. */
-function shortWay(d, period) { return d - Math.round(d / period) * period; }
 
 /* The model's faces with its wings as `wings`, one of WINGS. */
 const partOf = GULL_MODEL.names.map((name) => (name.startsWith("Inner") ? 1 : name.startsWith("Outer") ? 2 : 0));

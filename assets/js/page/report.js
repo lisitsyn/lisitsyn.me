@@ -20,7 +20,7 @@ import { shipStops } from "../extras/docknames.js";
 import { hdrWanted } from "../render/hdr.js";
 import { GROUND_GRASS, GROUND_ROCKS, GROUND_ROUGH, GROUND_SEA, GROUND_SHORE } from "../world/map.js";
 import { groundUnder } from "../world/camera.js";
-import { wrap } from "../world/wrap.js";
+import { shortWay, wrap } from "../world/wrap.js";
 
 const DIRECTIONS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"], ROAD_WAYS = ["NW", "SW", "SE", "NE"];
 const GROUNDS = { [GROUND_GRASS]: "grass", [GROUND_ROUGH]: "rough", [GROUND_ROCKS]: "rocks", [GROUND_SEA]: "sea", [GROUND_SHORE]: "shore" };
@@ -91,8 +91,8 @@ function roadVehicle(k) {
 }
 
 function near(view, point) {
-  const P = view.period(), short = (d) => d - Math.round(d / P) * P;
-  const close = (k) => Math.hypot(short(k.x - point[0]), short(k.y - point[1])) <= NEAR;
+  const P = view.period();
+  const close = (k) => Math.hypot(shortWay(k.x - point[0], P), shortWay(k.y - point[1], P)) <= NEAR;
   return view.trucks.filter(close).map(roadVehicle)
     .concat(view.ships.filter(close).map((k) => `ship type ${k.type} at ${k.tx},${k.ty} heading ${DIRECTIONS[k.dir] || "nowhere"}, speed ${round(k.speed)}${k.anchored > 0 ? ", at anchor" : ""}${k.docked > 0 ? ", in port" : ""}${k.stopped > 0 ? ", stopped for another" : ""}`));
 }

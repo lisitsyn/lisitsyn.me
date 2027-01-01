@@ -20,6 +20,7 @@ import { TEXT_HEIGHT, TEXT_INCOME } from "./money.js";
 import { randomBetween } from "../vehicles/aircraft.js";
 import { pixelRatio } from "../page/browser.js";
 import { screenOf } from "../world/camera.js";
+import { shortWay } from "../world/wrap.js";
 
 export const courierMethods = {};
 
@@ -40,12 +41,6 @@ const BLINK_MS = 400, OUTLINE = ["#fcfcfc", "#fcf880"];
 /* The reward in dollars for carrying the cat `distance` world units. */
 export function rewardFor(distance) {
   return (REWARD_BASE + Math.round(distance / 16 / REWARD_TILES)) * 1000;
-}
-
-/* The shortest gap from a to b on a map that wraps every `period` units. */
-export function wrappedGap(a, b, period) {
-  const d = b - a;
-  return d - Math.round(d / period) * period;
 }
 
 /* The order state: no order until the visitor first takes the
@@ -71,7 +66,7 @@ function tileMiddle(x, y) {
 /* The gap from the cat to point p, the shortest way round the map. */
 courierMethods.catGap = function (p) {
   const P = this.period(), k = this.cat;
-  return Math.hypot(wrappedGap(k.x, p[0], P), wrappedGap(k.y, p[1], P));
+  return Math.hypot(shortWay(p[0] - k.x, P), shortWay(p[1] - k.y, P));
 };
 
 /* Ask a town other than the one the cat is nearest for the cat, at the

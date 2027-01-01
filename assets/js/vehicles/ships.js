@@ -24,7 +24,7 @@ import { VEHICLE_FIELDS } from "../render/shaders/vehicles.js";
 import { swellHeight } from "../render/swell.js";
 import { followWake, wakeInstances, wakeSpans } from "./wakes.js";
 import { camera, nearness, screenOf, seenTurn } from "../world/camera.js";
-import { wrap } from "../world/wrap.js";
+import { shortWay, wrap } from "../world/wrap.js";
 
 export const shipMethods = {};
 
@@ -177,8 +177,7 @@ function berthsAround(w, cx, cy) {
 
 /* From tile a to tile b, across the map's wrap, n tiles a side: [dx, dy]. */
 function across(ax, ay, bx, by, n) {
-  const dx = bx - ax, dy = by - ay;
-  return [dx - Math.round(dx / n) * n, dy - Math.round(dy / n) * n];
+  return [shortWay(bx - ax, n), shortWay(by - ay, n)];
 }
 
 /* The direction to leave tile (x, y) by, coming in direction d, for a
@@ -584,10 +583,7 @@ export function blocked(ships, k, period) {
   const dd = DIR_DELTA[k.dir], dl = Math.hypot(dd[0], dd[1]);
   return ships.some((j) => {
     if (j === k || j.dir < 0) return false;
-    let dx = j.x - k.x, dy = j.y - k.y;
-    dx -= Math.round(dx / period) * period;
-    dy -= Math.round(dy / period) * period;
-    const d = Math.hypot(dx, dy), gap = k.berth && j.anchored > 0 ? BERTH_GAP : SHIP_GAP;
+    const dx = shortWay(j.x - k.x, period), dy = shortWay(j.y - k.y, period), d = Math.hypot(dx, dy), gap = k.berth && j.anchored > 0 ? BERTH_GAP : SHIP_GAP;
     return d < gap && (dx * dd[0] + dy * dd[1]) / dl > AHEAD * d;
   });
 }
@@ -844,10 +840,7 @@ function hail(view, dt, period) {
   ships.forEach((a, i) => {
     for (let j = i + 1; j < ships.length; j++) {
       const b = ships[j], known = a.met?.has(b);
-      let dx = b.x - a.x, dy = b.y - a.y;
-      dx -= Math.round(dx / period) * period;
-      dy -= Math.round(dy / period) * period;
-      const d = Math.hypot(dx, dy);
+      const dx = shortWay(b.x - a.x, period), dy = shortWay(b.y - a.y, period), d = Math.hypot(dx, dy);
       if (known && d > HAIL_OVER) a.met.delete(b);
       if (known || d > HAIL_RANGE || d < 1e-6 || !underWay(a) || !underWay(b)) continue;
       const p = DIR_DELTA[a.dir], q = DIR_DELTA[b.dir], pl = Math.hypot(p[0], p[1]), ql = Math.hypot(q[0], q[1]);

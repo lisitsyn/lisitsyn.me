@@ -14,6 +14,7 @@
 import { camera, screenOf } from "../world/camera.js";
 import { clamp } from "../world/clamp.js";
 import { inLane, routesOf } from "../world/lanes.js";
+import { shortWay } from "../world/wrap.js";
 import { DOT_FIELDS, LANE_COLOURS } from "../render/shaders/dots.js";
 import { stopName } from "./docknames.js";
 import { signCanvas } from "./money.js";
@@ -55,7 +56,7 @@ seaLaneMethods.showSeaLanes = function (dock) {
 
 /* The name of the town nearest `dock` of world w, over the edges of the map too. */
 function townBy(w, dock) {
-  const n = w.size - 1, short = (d) => d - Math.round(d / n) * n, far = w.towns.map((t) => Math.hypot(short(t.x - dock.x), short(t.y - dock.y)));
+  const n = w.size - 1, far = w.towns.map((t) => Math.hypot(shortWay(t.x - dock.x, n), shortWay(t.y - dock.y, n)));
   return nameTowns(w.towns.length, w.seed)[far.indexOf(Math.min(...far))];
 }
 

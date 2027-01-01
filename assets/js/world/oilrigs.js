@@ -15,6 +15,7 @@ import { ATLAS_FACTORY, tileSprite } from "./map.js";
 import { docksOf } from "./ports.js";
 import { makeRandom } from "./random.js";
 import { isoOf } from "./camera.js";
+import { shortWay } from "./wrap.js";
 
 export const oilRigMethods = {};
 
@@ -94,12 +95,9 @@ oilRigMethods.generateOilRigs = function () {
     const site = this.rigs.length ? left[rnd.range(left.length)] : left.reduce((a, b) => (far(b) < far(a) ? b : a));
     this.rigs.push(site);
     LAYOUT.forEach(([dx, dy], k) => { this.rigTile[site.x + dx + (site.y + dy) * size] = k; });
-    left = left.filter((s) => Math.hypot(wrapped(s.x - site.x, size - 1), wrapped(s.y - site.y, size - 1)) >= RIG_APART);
+    left = left.filter((s) => Math.hypot(shortWay(s.x - site.x, size - 1), shortWay(s.y - site.y, size - 1)) >= RIG_APART);
   }
 };
-
-/* The distance d along an axis, the shorter way round a map of n tiles. */
-function wrapped(d, n) { return d - Math.round(d / n) * n; }
 
 /* Everywhere a rig may stand (see RIGS), as its north tile, { x, y }. */
 oilRigMethods.rigSites = function () {
