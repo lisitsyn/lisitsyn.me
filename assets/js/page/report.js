@@ -16,6 +16,7 @@ import { clockTime } from "./clock.js";
 import { chosenTime, lightNow, mapTime } from "./daylight.js";
 import { problems } from "./problems.js";
 import { MODE_NIGHT, effectsOn, isOn, settingsList } from "./settings.js";
+import { shipStops } from "../extras/docknames.js";
 import { hdrWanted } from "../render/hdr.js";
 import { GROUND_GRASS, GROUND_ROCKS, GROUND_ROUGH, GROUND_SEA, GROUND_SHORE } from "../world/map.js";
 import { groundUnder } from "../world/camera.js";
@@ -109,6 +110,7 @@ function mapLines(view) {
     `oil refineries: ${(w.refineries || []).map((r) => `${at(r)} (dock ${at(r.dock)})`).join(" ") || "none"}`,
     `ports: ${places(w.ports)}`,
     `oil rigs: ${places(w.rigs)}`,
+    `ship stops: ${shipStops(w).map((s) => `${s.name} ${at(s)}`).join("; ") || "none"}`,
   ];
 }
 

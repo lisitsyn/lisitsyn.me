@@ -30,6 +30,7 @@ import { truckMethods } from "../vehicles/trucks.js";
 import { airportViewMethods } from "./airport.js";
 import { cityLightMethods } from "./citylights.js";
 import { canvasOf } from "./posepictures.js";
+import { dockNameMethods } from "../extras/docknames.js";
 import { seaLaneMethods } from "../extras/sealanes.js";
 import { dockViewMethods } from "./docks.js";
 import { flareMethods } from "./flares.js";
@@ -539,7 +540,7 @@ export class Viewport {
     this.gullsInView = gulls.over.length > 0;
     return {
       shadows: this.aircraftShadowSprites().concat(heli.filter((v) => v.shadow), shuttle.shadows, gulls.shadows),
-      over: gulls.over.concat(sign ? [sign] : [], shuttle.over, heli.filter((v) => !v.shadow), this.townLabelSprites(), this.laneNameSprites()),
+      over: gulls.over.concat(sign ? [sign] : [], shuttle.over, heli.filter((v) => !v.shadow), this.townLabelSprites(), this.dockSignSprites(), this.laneNameSprites()),
     };
   }
 
@@ -753,4 +754,4 @@ export class Viewport {
   }
 }
 
-Object.assign(Viewport.prototype, airportViewMethods, dockViewMethods, heliportViewMethods, houseViewMethods, postViewMethods, rockViewMethods, fenceViewMethods, signalViewMethods, stationViewMethods, zoomMethods, treeViewMethods, worksViewMethods, cityLightMethods, flareMethods, smokeMethods, waterfrontMethods, moneyMethods, aircraftMethods, truckMethods, shipMethods, rollViewMethods, trainMethods, catMethods, courierMethods, townNameMethods, seaLaneMethods, linerMethods, gullMethods, helicopterMethods, shuttleMethods, waterMethods, gpuWaterMethods);
+Object.assign(Viewport.prototype, airportViewMethods, dockViewMethods, heliportViewMethods, houseViewMethods, postViewMethods, rockViewMethods, fenceViewMethods, signalViewMethods, stationViewMethods, zoomMethods, treeViewMethods, worksViewMethods, cityLightMethods, flareMethods, smokeMethods, waterfrontMethods, moneyMethods, aircraftMethods, truckMethods, shipMethods, rollViewMethods, trainMethods, catMethods, courierMethods, townNameMethods, dockNameMethods, seaLaneMethods, linerMethods, gullMethods, helicopterMethods, shuttleMethods, waterMethods, gpuWaterMethods);

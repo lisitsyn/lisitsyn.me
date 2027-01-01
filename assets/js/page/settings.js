@@ -70,7 +70,7 @@ export const ADVANCED = [
   ["Sea", [[FLAG_SWELL, "Swell"], [FLAG_FOAM, "Foam and whitecaps"], [FLAG_WAKES, "Ship wakes"]]],
   ["Sky", [[FLAG_CONTRAILS, "Contrails and Mach cones"], [FLAG_CLOUD_PUSH, "Clouds part when pressed"]]],
   ["Lights", [[FLAG_VEHICLE_LIGHTS, "Vehicle lights"], [FLAG_LAMPS, "Street and track lamps"], [FLAG_CITY_GLOW, "City glow on clouds"], [SHOW_FLAMES, "Refinery flames"]]],
-  ["Text", [[SHOW_TOWN_NAMES, "Town names"], [SHOW_MONEY, "Costs and income"], [SHOW_CALLS, "Radio calls, horns and gulls"]]],
+  ["Text", [[SHOW_TOWN_NAMES, "Town and dock names"], [SHOW_MONEY, "Costs and income"], [SHOW_CALLS, "Radio calls, horns and gulls"]]],
 ];
 const ADVANCED_FLAGS = ADVANCED.flatMap(([, flags]) => flags);
 const ALL = EFFECTS.concat(SHOWN, ADVANCED_FLAGS).reduce((m, e) => m | e[0], 0) | MODE_NIGHT;

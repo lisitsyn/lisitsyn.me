@@ -3,7 +3,7 @@
  * the routes from it, those bound out to starboard and those in on the other side: a town's over each edge of the
  * map to a town's dock on its next copy, and a refinery's, in the oil's colour, to the rigs and the towns of this island, and a rig's,
  * in the passengers', to the nearest town. At
- * the end of each is the name of what is there. A click on that goes there.
+ * the end of each is the name of what is there (docknames.js), and the town's. A click on that goes there.
  *
  * Part of the OpenTTD-style map on the home page; see main.js.
  *
@@ -15,6 +15,7 @@ import { camera, screenOf } from "../world/camera.js";
 import { clamp } from "../world/clamp.js";
 import { inLane, routesOf } from "../world/lanes.js";
 import { DOT_FIELDS, LANE_COLOURS } from "../render/shaders/dots.js";
+import { stopName } from "./docknames.js";
 import { signCanvas } from "./money.js";
 import { nameTowns } from "./townnames.js";
 
@@ -47,7 +48,7 @@ seaLaneMethods.showSeaLanes = function (dock) {
   });
   const shown = lanes.filter(({ points }) => points);
   if (!shown.length) return false;
-  this.seaLanes = { dock, lanes: shown.map((lane) => ({ ...lane, end: lane.points.at(-1), name: lane.to.rig ? "Oil Rig" : `${townBy(this.world, lane.to)}${oil.docks.some((d) => d.x === lane.to.x && d.y === lane.to.y) ? " Refinery" : ""}` })) };
+  this.seaLanes = { dock, lanes: shown.map((lane) => ({ ...lane, end: lane.points.at(-1), name: `${stopName(this.world, lane.to)}${lane.to.rig ? "" : `, ${townBy(this.world, lane.to)}`}` })) };
   this.requestFrame();
   return true;
 };
