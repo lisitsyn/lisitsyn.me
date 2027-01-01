@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { refineryLights } from "../assets/js/render/citylights.js";
 import { BORDER, FLAME_COLOURS, FRAMES, flameFrame, flares } from "../assets/js/render/flares.js";
+import { linerMethods } from "../assets/js/vehicles/liners.js";
 import { shipMethods } from "../assets/js/vehicles/ships.js";
 import { refineryPart } from "../assets/js/world/refineries.js";
 import { newWorld, seedRandom, worldOf } from "./helpers.mjs";
@@ -36,7 +37,7 @@ test("the flame turns through its colours frame by frame, its foot in place, and
 test("tankers sail between the oil rigs and the refineries' docks, by the sea", () => {
   const FRAME = 1 / 20;
   for (const seed of [3, 5]) {
-    const w = newWorld(seed), view = { ...shipMethods, world: w, ships: [] };
+    const w = newWorld(seed), view = { ...shipMethods, ...linerMethods, world: w, ships: [] };
     view.placeTankers();
     assert.equal(view.ships.length, 4, "one more than there are refineries");
     const calls = view.ships.map((k) => [k.port]);

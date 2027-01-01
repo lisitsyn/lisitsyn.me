@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { rigLights } from "../assets/js/render/citylights.js";
+import { linerMethods } from "../assets/js/vehicles/liners.js";
 import { shipMethods } from "../assets/js/vehicles/ships.js";
 import { MOST_RIGS, RIG_H, RIG_LEGS, RIG_SPRITES, RIG_W, rigTiles, rigUniform, rigWaterline } from "../assets/js/world/oilrigs.js";
 import { newWorld, range, seedRandom, testMaps, worldOf } from "./helpers.mjs";
@@ -42,7 +43,7 @@ testMaps(SEEDS, "a rig marks its six tiles, still sea, and has a sprite on three
 });
 
 test("ships keep off the oil rigs", () => {
-  const w = newWorld(3), view = { ...shipMethods, world: w, updateMode() {} };
+  const w = newWorld(3), view = { ...shipMethods, ...linerMethods, world: w, updateMode() {} };
   view.attachShips();
   assert.ok(view.ships.length > 10);
   for (let f = 0; f < 20 * 600; f++) {

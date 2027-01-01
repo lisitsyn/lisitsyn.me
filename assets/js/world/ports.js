@@ -25,6 +25,14 @@ export function docksOf(w) {
   return (w.ports || []).concat((w.refineries || []).map((r) => r.dock));
 }
 
+/* Where a ship lies at dock `p`: `at`, in world units, MOOR_IN in from its berth's middle, towards the
+ * pier, and the directions it lies in along the shore, `moor`. */
+const MOOR_IN = 5;
+export function mooringAt(p) {
+  const d = 2 * p.d + 1, [dx, dy] = DIAG[p.d];
+  return { moor: [(d + 2) % 8, (d + 6) % 8], at: [p.berth[0] * 16 + 8 - dx * MOOR_IN, p.berth[1] * 16 + 8 - dy * MOOR_IN] };
+}
+
 /* The docks' parts' cells in the stops' atlas, as [x, y, w, h, left, top],
  * the last two from their tile's north corner at sea level, in screen
  * pixels: the building on the shore, by the way it faces, then the pier

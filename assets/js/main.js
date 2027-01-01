@@ -116,11 +116,12 @@ function attachNewMap(button) {
  * click: on the cat it opens CAT_URL, on the mail truck or its sign MAIL_URL,
  * around the Swiss roll ROLL_URL; hovering there unrolls it,
  * on the airport's ground it shows or hides its approach chart
- * (aircraft.js), and on the helicopter it hands the visitor its controls
+ * (aircraft.js), on a dock or an oil rig the sea lanes from it, each of whose names shows the dock
+ * it goes to (sealanes.js), and on the helicopter it hands the visitor its controls
  * (pilot.js) and a town asks for the cat (orders.js). On a train's car, a
  * truck, a bus, a cyclist, a ship, an aircraft, the helicopter to the oil
- * rigs or a building of the airport, a factory, a power station, an oil
- * refinery, an oil rig or a dock it shows that vehicle, or the whole of the place
+ * rigs or a building of the airport, a factory, a power station or an oil
+ * refinery it shows that vehicle, or the whole of the place
  * (vehiclewindow.js), found as the press begins, as they move on.
  * Pressing and dragging also push the clouds away (waterMethods.pushClouds()). */
 const DRAG_IDLE = "idle", DRAG_DRAGGING = "dragging";
@@ -139,6 +140,10 @@ function attachPanning(canvas, view, pilot, orders, vehicleWindow) {
   function linkAt(e) {
     const [x, y] = pixelAt(e);
     return view.hitsCat(x, y) ? CAT_URL : view.hitsMailTruck(x, y) ? MAIL_URL : view.hitsRoll(x, y) ? ROLL_URL : null;
+  }
+  function harbourAt(x, y) {
+    const dock = view.dockAt(x, y);
+    return dock && { ...dock, dock: view.dockUnder(x, y) };
   }
   function onRoll(e) {
     return view.hitsRoll(...pixelAt(e));
@@ -170,7 +175,7 @@ function attachPanning(canvas, view, pilot, orders, vehicleWindow) {
     if (signal) return { ...signal, above: false };
     const post = view.postAt(x, y);
     if (post) return { ...post, turn: 0, above: false };
-    const works = view.worksAt(x, y) || view.dockAt(x, y) || view.stationAt(x, y) || view.heliportAt(x, y) || view.houseAt(x, y);
+    const works = view.worksAt(x, y) || harbourAt(x, y) || view.stationAt(x, y) || view.heliportAt(x, y) || view.houseAt(x, y);
     if (works) return { ...works, turn: 0, above: false };
     const plant = view.treeAt(x, y) || view.rockAt(x, y) || view.fenceAt(x, y);
     return plant && { ...plant, above: false };
@@ -192,7 +197,7 @@ function attachPanning(canvas, view, pilot, orders, vehicleWindow) {
   canvas.addEventListener("pointermove", (e) => {
     view.touched();
     if (drag.state !== DRAG_DRAGGING) {
-      canvas.classList.toggle("on-link", linkAt(e) !== null || vehicleAt(e) !== null || onAirport(e) || (onHelicopter(e) && !view.piloting()));
+      canvas.classList.toggle("on-link", linkAt(e) !== null || view.laneNamed(...pixelAt(e)) !== null || vehicleAt(e) !== null || onAirport(e) || (onHelicopter(e) && !view.piloting()));
       if (e.pointerType === "mouse") view.hoverRoll(onRoll(e));
       return;
     }
@@ -224,13 +229,14 @@ function attachPanning(canvas, view, pilot, orders, vehicleWindow) {
     view.releaseClouds();
     /* The helicopter flies over everything, the cat on its rope too. */
     const flying = click && pilot && !view.piloting() && onHelicopter(e);
-    const link = click && !flying && !vehicle?.above ? linkAt(e) : null;
+    const link = click && !flying && !vehicle?.above ? linkAt(e) : null, lane = click && !vehicle?.above && view.laneNamed(...pixelAt(e));
     if (flying && view.takeHelicopter()) {
       pilot.show();
       if (orders) orders.show();
     }
     else if (link) goTo(link);
-    else if (vehicle) vehicleWindow.show(vehicle, e.clientX, e.clientY);
+    else if (lane) view.sailTo(lane);
+    else if (vehicle && !(vehicle.dock && view.toggleSeaLanes(vehicle.dock))) vehicleWindow.show(vehicle, e.clientX, e.clientY);
     else if (click && onAirport(e)) view.toggleApproachChart();
   }
   canvas.addEventListener("pointerup", end);
@@ -458,6 +464,7 @@ function startTrains(view) {
 function startShips(view) {
   if (prefersReducedMotion()) return;
   view.attachShips();
+  view.attachLiners();
 }
 
 /* The cat sits still, so it shows with reduced motion too; only then

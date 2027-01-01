@@ -35,7 +35,7 @@ import { camera } from "../world/camera.js";
 export const gpuWaterMethods = {};
 
 const WAVE_STEPS = WATER_SETUP.WAVE_STEPS, CASCADES = WATER_SETUP.CASCADES;
-const SPRITE_FIELDS = WATER_SETUP.SPRITE_FIELDS, VEHICLE_FIELDS = WATER_SETUP.VEHICLE_FIELDS, BALL_FIELDS = WATER_SETUP.BALL_FIELDS, PUFF_FIELDS = WATER_SETUP.PUFF_FIELDS;
+const SPRITE_FIELDS = WATER_SETUP.SPRITE_FIELDS, VEHICLE_FIELDS = WATER_SETUP.VEHICLE_FIELDS, BALL_FIELDS = WATER_SETUP.BALL_FIELDS, PUFF_FIELDS = WATER_SETUP.PUFF_FIELDS, DOT_FIELDS = WATER_SETUP.DOT_FIELDS;
 /* Blending with alpha premultiplied, for the reflections and the smoke. */
 const PREMULTIPLIED = {
   color: { srcFactor: "one", dstFactor: "one-minus-src-alpha", operation: "add" },
@@ -96,6 +96,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases, unturn
     arrayStride: PUFF_FIELDS * 4, stepMode: "instance",
     attributes: [{ shaderLocation: 1, offset: 0, format: "float32x4" }, { shaderLocation: 2, offset: 16, format: "float32x2" }],
   }];
+  const dotBuffers = [{ arrayStride: DOT_FIELDS * 4, stepMode: "instance", attributes: [{ shaderLocation: 1, offset: 0, format: "float32x3" }] }];
   let slot = 0;
   const meshBuffers = [[MESH_ATTRIBUTES, MESH_FIELDS, "vertex"], [MESH_INSTANCE_ATTRIBUTES, MESH_INSTANCE_FIELDS, "instance"]].map(([list, fields, stepMode]) => {
     let offset = 0;
@@ -136,6 +137,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases, unturn
     gpuProgram(gpu, G.drape, null, ["rgba8unorm", "rgba8unorm", "rgba8unorm"]),
     gpuProgram(gpu, G.shade, null, ["rgba8unorm"]),
     gpuProgram(gpu, G.chart, null, [CANVAS_FORMAT], { flipY: true, blend: PREMULTIPLIED }),
+    gpuProgram(gpu, G.dots, G.dotsVertex, [CANVAS_FORMAT], { blend: PREMULTIPLIED, attributes: ["aPos", "aDot"], vertexBuffers: dotBuffers }),
   ]).then((p) => {
     if (p.some((x) => !x)) return null;
     return build(p);
@@ -144,7 +146,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases, unturn
   function build(p) {
     const sprite = p[0], coastRows = p[1], coastColumns = p[2], grass = p[3], spectrum = p[4], fft = p[5], fftLast = p[6];
     const sea = p[7], composite = p[8], shape = p[9], light = p[10], cloudDraw = p[11], upscale = p[12], vehicle = p[13];
-    const reflect = p[14], ballUp = p[15], ballDown = p[16], aircraft = p[17], smooth = p[18], puff = p[19], mesh = p[20], wake = p[21], glowRows = p[22], glowColumns = p[23], drape = p[24], shade = p[25], chart = p[26];
+    const reflect = p[14], ballUp = p[15], ballDown = p[16], aircraft = p[17], smooth = p[18], puff = p[19], mesh = p[20], wake = p[21], glowRows = p[22], glowColumns = p[23], drape = p[24], shade = p[25], chart = p[26], dots = p[27];
     ballUp.give({ uReflected: false });
     ballDown.give({ uReflected: true });
     const skies = gpuCloudKeys(gpu, mipmaps, shape, light);
@@ -362,6 +364,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases, unturn
     const fixed = mapValues(world, period, p3, HDR_BOOST);
     p.forEach((prog) => { prog.give(fixed); });
     puff.give({ uUp: 1 });
+    dots.give({ uUp: 1 });
 
     /* The aircraft, `list` as drawImage()'s arguments, onto their canvas
      * over the clouds' (see AIRCRAFT_SHADER in shaders/vehicles.js). Cleared only
@@ -401,6 +404,25 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases, unturn
       }
       chart.give(values, { uChartAt: at, uChartSize: [image.width, image.height], zTargetHeight: values.uSize[1] });
       chart.draw(encoder, [screen], null, { uChart: chartTex });
+    }
+
+    /* The sea lanes' dots (drawDots() in water.js). */
+    let dotBuffer = null, dotsFor = null;
+    function drawDots(encoder, screen, values, { data, at, radius }) {
+      if (dotsFor !== data) {
+        dotBuffer?.destroy();
+        dotBuffer = device.createBuffer({ size: data.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+        device.queue.writeBuffer(dotBuffer, 0, data);
+        dotsFor = data;
+      }
+      const pass = dots.begin(encoder, [screen], null);
+      pass.setVertexBuffer(0, dotBuffer);
+      at.forEach((uDotsAt) => {
+        dots.give(values, { uDotsAt, uDotRadius: radius });
+        pass.setBindGroup(0, dots.bind({}));
+        pass.draw(6, data.length / DOT_FIELDS);
+      });
+      pass.end();
     }
 
     const water = { canvas: ground.canvas, clouds: sky.canvas, planes: planes.canvas, lost: false };
@@ -492,6 +514,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases, unturn
       upscale.give(values, { zTargetHeight: height });
       const screen = ground.ctx.getCurrentTexture().createView();
       upscale.draw(encoder, [screen], [BLACK], { uLand: land, uSea: seaTex, uSeaWindows: seaWindows });
+      if (frame.dots) drawDots(encoder, screen, values, frame.dots);
       let drawMoving = () => {};
       if (moving.length) {
         const sh = instances(smoothHeld, moving.length * VEHICLE_FIELDS);

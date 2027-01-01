@@ -9,9 +9,11 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { DIAG, DIR_DELTA } from "../world/map.js";
+import { DIR_DELTA } from "../world/map.js";
 import { Heap } from "../world/heap.js";
-import { RIG_W } from "../world/oilrigs.js";
+import { routesOf } from "../world/lanes.js";
+import { rigDock } from "../world/oilrigs.js";
+import { mooringAt } from "../world/ports.js";
 import { nextSpeed, speedBeforeTurn } from "./trucks.js";
 import { blinkOn, lightSprite, onPose } from "./lights.js";
 import { LIVE, REFLECTION, WINDOWS, easeTurn, endOf, facingOf, mayShow, partOf, pixelOf, placer, poseOf, poseSprite, seat, steepness, turnBetween, turnOfDir, wayOf } from "./poses.js";
@@ -48,8 +50,9 @@ const KEEP_COURSE = 0.75;            // chance to sail straight on when it can
 /* A ship with another within SHIP_GAP world units ahead of it, inside
  * AHEAD of straight on (the cosine of the angle), stops, waits
  * SHIP_STOP_SECONDS, then turns round and sails back the way it came.
- * Two ships meeting head on both do. */
-const SHIP_GAP = 24, AHEAD = 0.5, SHIP_STOP_SECONDS = 1.5;
+ * Two ships meeting head on both do. One that has turned round HEMMED_IN times without reaching the middle of a
+ * tile, with ships either way, sails on through for PASS_TIME, as a ferry does. */
+const SHIP_GAP = 24, AHEAD = 0.5, SHIP_STOP_SECONDS = 1.5, HEMMED_IN = 2;
 
 /* Anchorages, where cargo ships wait off a port as real ones do: off
  * each town by the sea, the open sea tile nearest its centre within
@@ -200,7 +203,7 @@ function courseToBerth(w, x, y, d, b) {
 }
 
 /* Move ship k off the map's edge to the same place on the map. */
-function wrapShip(w, k) {
+export function wrapShip(w, k) {
   const n = w.size - 1, kx = Math.floor(k.tx / n) * n, ky = Math.floor(k.ty / n) * n;
   k.tx -= kx;
   k.ty -= ky;
@@ -223,12 +226,12 @@ function nextCourse(w, x, y, d) {
  * where a map has two or more: one fewer than there are ports, so one is
  * always free to sail to, starting moored, one at each port but the last.
  * A ferry lies at its berth, the tile beyond the pier's end, along the
- * shore, for DOCK_TIME seconds (from, to), drawn MOOR_IN world units in
- * from the tile's middle, towards the pier; then it sails for another
+ * shore, for DOCK_TIME seconds (from, to), drawn in a little
+ * from the tile's middle, towards the pier (mooringAt() in ports.js); then it sails for another
  * port that no ferry lies at or is bound for, by a route planned over the
  * sea (ferryRoute()), slowing as it nears the berth as ships do for
  * theirs at an anchorage. Without ports, ferries wander as the rest do. */
-const FERRIES = 2, DOCK_TIME = [25, 50], DOCK_WAIT = 8, MOOR_IN = 5, MOOR_SPEED = 3;
+const FERRIES = 2, DOCK_TIME = [25, 50], DOCK_WAIT = 8, MOOR_SPEED = 3;
 /* A ferry does not turn back for a ship in its way, which would lose it
  * its route, and two ferries meeting in a narrow channel would only meet
  * again: it waits FERRY_PATIENCE seconds for the way to clear, then sails
@@ -362,12 +365,10 @@ function ferryPorts(w) {
 }
 
 /* The refineries' docks and the oil rigs, for the tankers, from one kind
- * to the other: the berth at a rig the tile RIG_W + 1 tiles from its
- * north one, off its side nearer the viewer, as at a dock facing SW. */
+ * to the other. */
 function oilPorts(w) {
   const docks = (w.refineries || []).map((r) => r.dock);
-  const rigs = (w.rigs || []).map((r) => ({ x: r.x, y: r.y, d: 2, berth: [r.x + RIG_W + 1, r.y + 1], rig: true }));
-  return callingPorts(w, docks.concat(rigs), (p, q) => !p.rig !== !q.rig);
+  return callingPorts(w, docks.concat((w.rigs || []).map(rigDock)), (p, q) => !p.rig !== !q.rig);
 }
 
 /* `list` as ports to call at: each as ports.js has it, with the
@@ -377,8 +378,7 @@ function oilPorts(w) {
  * `joined` allows on the same water, which the Swiss roll may cut in two. */
 function callingPorts(w, list, joined) {
   const ports = list.map((p) => {
-    const d = 2 * p.d + 1, [dx, dy] = DIAG[p.d];
-    return { ...p, moor: [(d + 2) % 8, (d + 6) % 8], at: [p.berth[0] * 16 + 8 - dx * MOOR_IN, p.berth[1] * 16 + 8 - dy * MOOR_IN], ship: null, coming: null };
+    return { ...p, ...mooringAt(p), ship: null, coming: null };
   });
   const n = w.size - 1, water = waters(w);
   ports.forEach((p) => {
@@ -419,7 +419,7 @@ function waters(w) {
 }
 
 /* Ferry k lies at `port` for DOCK_TIME, or tanker k for LOAD_TIME, facing along the shore. */
-function moor(k, port, dir) {
+export function moor(k, port, dir) {
   port.ship = k;
   port.coming = null;
   k.port = port;
@@ -456,6 +456,7 @@ function lieAtPort(w, k, dt) {
  * its course from here the first of its route. One lying at a berth
  * swings round first if that way is shorter, or the only way out. */
 function sailFor(w, k, port) {
+  if (k.oil && k.port?.ship === k && oilLane(w, k, port)) return true;
   const length = (r) => (r && r.length ? r.length : Infinity);
   let route = ferryRoute(w, k.tx, k.ty, k.dir, port);
   if (k.docked > 0 || k.port?.ship === k) {
@@ -473,6 +474,18 @@ function sailFor(w, k, port) {
   k.dir = route.shift();
   k.route = route;
   k.plan = [];
+  return true;
+}
+
+/* Tanker k, at its berth, sets off for `port` by their lane (routesOf() in lanes.js), if there is one: along
+ * it `bound` 1 or -1, `at` steps from its start (sailLane() in liners.js). */
+function oilLane(w, k, port) {
+  const { docks, ends, from } = routesOf(w).oil, [dock, rig] = k.port.rig ? [port, k.port] : [k.port, port], index = (list, p) => list.findIndex((q) => q.x === p.x && q.y === p.y);
+  const lane = from[index(docks, dock)]?.[index(ends, rig)];
+  if (!lane) return false;
+  const bound = k.port.rig ? -1 : 1;
+  Object.assign(k, { lane, bound, at: bound > 0 ? 0 : lane.length - 1, leaving: true, docked: 0, port });
+  port.coming = k;
   return true;
 }
 
@@ -567,7 +580,7 @@ shipMethods.placeTankers = function () {
  * tile in direction `dir`, then picks its next course there. */
 /* Is another of `ships` close ahead of ship k (see SHIP_GAP)? Positions
  * are compared across the map's wrap, `period` world units. */
-function blocked(ships, k, period) {
+export function blocked(ships, k, period) {
   const dd = DIR_DELTA[k.dir], dl = Math.hypot(dd[0], dd[1]);
   return ships.some((j) => {
     if (j === k || j.dir < 0) return false;
@@ -652,7 +665,10 @@ function maybeAnchor(w, k, anchorages, now) {
   k.berth = best.b;
   best.b.ship = k;
   k.tries = 0;
-  k.plan = [];
+  /* The course to leave this tile by; the rest planCourse() plans from the next one on. */
+  const c = courseToBerth(w, k.tx, k.ty, k.dir, best.b);
+  if (c === -1) dropAnchor(k);
+  else k.plan = [c];
 }
 
 /* Whether ship k, at a tile's middle, can steer to berth b
@@ -731,6 +747,8 @@ shipMethods.updateShips = function (dt) {
   const wind = this.shipWind;
   this.ships.forEach((k) => {
     if (k.dir < 0) return;
+    /* One on a sea lane (liners.js). */
+    if (k.lane) return this.sailLiner(k, dt);
     face(k, dt);
     if (k.anchored > 0) return lieAtAnchor(w, k, dt, wind, now);
     if (k.port && k.port.ship === k) return lieAtPort(w, k, dt);
@@ -738,9 +756,12 @@ shipMethods.updateShips = function (dt) {
      * for a port waits longer, then sails on through (FERRY_PATIENCE). */
     if (k.stopped > 0) {
       k.stopped -= dt;
-      if (k.stopped <= 0 && k.port) k.passing = PASS_TIME;
-      else if (k.stopped <= 0) {
+      if (k.stopped <= 0 && (k.port || k.turned >= HEMMED_IN)) {
+        k.passing = PASS_TIME;
+        k.turned = 0;
+      } else if (k.stopped <= 0) {
         turnBack(w, k);
+        k.turned = (k.turned || 0) + 1;
         if (k.berth && ++k.tries >= ANCHOR_TRIES) leaveBerth(k);
       }
       return;
@@ -780,9 +801,11 @@ shipMethods.updateShips = function (dt) {
           break;
         }
         if (maybeSail(w, k, (k.oil ? this.oilPorts : this.ports) || [])) continue;
+        k.turned = 0;
         maybeAnchor(w, k, anchorages, now);
-        planCourse(w, k);
-        k.dir = k.plan.shift();
+        if (k.anchored > 0) break;
+        /* planCourse() plans from the next middle on, so not here. */
+        k.dir = k.plan.length ? k.plan.shift() : nextCourse(w, k.tx, k.ty, k.dir);
       } else {
         k.x += dx / dist * left;
         k.y += dy / dist * left;
@@ -811,7 +834,7 @@ function underWay(k) {
 
 /* Ship k is to leave the next tile's middle a step to starboard, if there is sea there. */
 function giveWay(w, k) {
-  if (k.berth || k.port) return;
+  if (k.berth || k.port || k.lane) return;
   const dd = DIR_DELTA[k.dir], right = (k.dir + 1) % 8;
   if (canSail(w, k.tx + dd[0], k.ty + dd[1], right)) k.plan = [right];
 }

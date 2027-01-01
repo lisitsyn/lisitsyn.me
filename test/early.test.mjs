@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { earlyWorld, worldData } from "../assets/js/world/early.js";
+import { routesOf } from "../assets/js/world/lanes.js";
 import { tileSprites } from "../assets/js/world/tiles.js";
 import { TOWN_DATA } from "../assets/js/world/towndata.js";
 import { World } from "../assets/js/world/world.js";
@@ -20,9 +21,10 @@ test("the worker answers a seed with the world the page would generate itself", 
     assert.equal(software, null, "no WebGL to ask");
     assert.ok(world instanceof World);
     assert.equal(world.town, TOWN_DATA, "with the page's own tables");
-    const { tiles, ...rest } = world, own = new World(seed, TOWN_DATA);
+    const { tiles, routes, ...rest } = world, own = new World(seed, TOWN_DATA);
     assert.deepEqual(rest, { ...own });
     assert.deepEqual(tiles, tileSprites(own), "with its sprites listed as the page would");
+    assert.deepEqual(routes, routesOf(own), "and its sea routes");
   }
 });
 

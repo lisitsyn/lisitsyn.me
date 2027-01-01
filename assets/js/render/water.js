@@ -49,6 +49,7 @@ import { GLOW_COLUMNS_SHADER, GLOW_ROWS_SHADER } from "./shaders/citylights.js";
 import { COMPOSITE_SHADER, DRAPE_SHADER, GRASS_SHADER, SHADE_SHADER, SMOOTH_VEHICLE_SHADER, UPSCALE_SHADER } from "./shaders/land.js";
 import { ORDER_BASE, SPRITE_FIELDS, SPRITE_SHADER, SPRITE_VERTEX_SHADER } from "./shaders/sprites.js";
 import { AIRCRAFT_SHADER, BALL_FIELDS, BALL_SHADER, BALL_VERTEX_SHADER, PLANE_VERTEX_SHADER, REFLECTION_SHADER, VEHICLE_FIELDS, VEHICLE_SHADER, VEHICLE_VERTEX_SHADER } from "./shaders/vehicles.js";
+import { DOT_FIELDS, DOT_SHADER, DOT_VERTEX_SHADER } from "./shaders/dots.js";
 import { PUFF_FIELDS, PUFF_SHADER, PUFF_VERTEX_SHADER } from "./shaders/smoke.js";
 import { CHART_SHADER } from "./shaders/chart.js";
 import { WAKE_SHADER, WAKE_VERTEX_SHADER } from "./shaders/wakes.js";
@@ -317,11 +318,11 @@ async function makeWaterShader(world, period, sprites, groundEnd, atlases, untur
     sprite: [SPRITE_SHADER, SPRITE_VERTEX_SHADER, ["aPos", "aSource", "aRect", "aDepth"]],
     vehicle: [VEHICLE_SHADER, VEHICLE_VERTEX_SHADER, instanced], reflect: [REFLECTION_SHADER, VEHICLE_VERTEX_SHADER, instanced], wake: [WAKE_SHADER, WAKE_VERTEX_SHADER, instanced],
     ball: [BALL_SHADER, BALL_VERTEX_SHADER, ["aPos", "aBall", "aTint"]], smooth: [SMOOTH_VEHICLE_SHADER, PLANE_VERTEX_SHADER, instanced],
-    puff: [PUFF_SHADER, PUFF_VERTEX_SHADER, ["aPos", "aPuff", "aLook"]], chart: [CHART_SHADER],
+    puff: [PUFF_SHADER, PUFF_VERTEX_SHADER, ["aPos", "aPuff", "aLook"]], chart: [CHART_SHADER], dots: [DOT_SHADER, DOT_VERTEX_SHADER, ["aPos", "aDot"]],
     coastRows: [coastSources.rows], coastColumns: [coastSources.columns], glowRows: [GLOW_ROWS_SHADER], glowColumns: [GLOW_COLUMNS_SHADER],
   });
   if (!made) return null;
-  const { sea, spectrum, fft, composite, upscale, grass, drape, shade, sprite, vehicle, reflect, wake, ball, smooth, puff, chart, coastRows, coastColumns, glowRows, glowColumns } = made;
+  const { sea, spectrum, fft, composite, upscale, grass, drape, shade, sprite, vehicle, reflect, wake, ball, smooth, puff, chart, dots, coastRows, coastColumns, glowRows, glowColumns } = made;
   /* One triangle covering the whole target. */
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -434,6 +435,15 @@ async function makeWaterShader(world, period, sprites, groundEnd, atlases, untur
     gl.vertexAttribPointer(a[0], a[1], gl.FLOAT, false, PUFF_FIELDS * 4, a[2]);
   });
   gl.bindVertexArray(null);
+  /* The sea lanes' dots (see DOT_SHADER), written when they are laid anew. */
+  const dotArray = gl.createVertexArray(), dotBuffer = gl.createBuffer();
+  let dotsFor = null;
+  gl.bindVertexArray(dotArray);
+  gl.bindBuffer(gl.ARRAY_BUFFER, dotBuffer);
+  gl.enableVertexAttribArray(1);
+  gl.vertexAttribDivisor(1, 1);
+  gl.vertexAttribPointer(1, DOT_FIELDS, gl.FLOAT, false, DOT_FIELDS * 4, 0);
+  gl.bindVertexArray(null);
   /* The balls' instances, written when the roll moves (see rollBalls()). */
   const ballsFor = [null, null];
   function uploadBalls(i, data) {
@@ -474,6 +484,7 @@ async function makeWaterShader(world, period, sprites, groundEnd, atlases, untur
   composite.give({ ...clouds, uGlow: UNIT_GLOW, uGround: UNIT_SHADED, uVehicleLayer: UNIT_VEHICLE_LAYER, uHeight: UNIT_HEIGHT, uOrder: UNIT_ORDER, uTrees: UNIT_TREES });
   upscale.give({ uLand: UNIT_LAND, uSea: UNIT_SEA, uSeaWindows: UNIT_FFT });
   puff.give({ uUp: -1 });
+  dots.give({ uUp: -1 });
   spectrum.give({ uH0: UNIT_FFT });
   fft.give({ uInput: UNIT_FFT });
   /* The ground, and the ground with its grass shaded, at full
@@ -783,6 +794,25 @@ async function makeWaterShader(world, period, sprites, groundEnd, atlases, untur
     gl.disable(gl.BLEND);
   }
 
+  /* The sea lanes' dots (seaLaneDots() in sealanes.js), from each place in `at`. */
+  function drawDots(values, { data, at, radius }) {
+    mark(gl, "sea lanes");
+    gl.bindVertexArray(dotArray);
+    if (dotsFor !== data) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, dotBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+      dotsFor = data;
+    }
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    at.forEach((uDotsAt) => {
+      dots.give(values, { uDotsAt, uDotRadius: radius });
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, data.length / DOT_FIELDS);
+    });
+    gl.disable(gl.BLEND);
+    gl.bindVertexArray(null);
+  }
+
   /* Draw `frame` (frameOf() in frame.js) onto this canvas, with the copies
    * of the map whose origins are `copies` in view, the ships' reflections
    * (see reflectionLayer()) and the vehicles (see vehicleSprites() in
@@ -879,6 +909,7 @@ async function makeWaterShader(world, period, sprites, groundEnd, atlases, untur
     gl.activeTexture(gl.TEXTURE0 + UNIT_GROUND);
     upscale.give(values);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (frame.dots) drawDots(values, frame.dots);
     if (moving.length) {
       mark(gl, "smooth vehicles");
       if (vehicleData.length < moving.length * VEHICLE_FIELDS) vehicleData = new Float32Array(moving.length * VEHICLE_FIELDS * 2);
@@ -923,13 +954,13 @@ async function makeWaterShader(world, period, sprites, groundEnd, atlases, untur
 export const WATER_SETUP = {
   WAVE_STEPS, CASCADES, SPRITE_FIELDS,
   VEHICLE_FIELDS, splitVehicles, smoothInstances, initialSpectra, depthField, waysTexture,
-  packVehicles, rowOf, vehicleInstances, reflectionInstances, BALL_FIELDS, PUFF_FIELDS,
+  packVehicles, rowOf, vehicleInstances, reflectionInstances, BALL_FIELDS, PUFF_FIELDS, DOT_FIELDS,
 };
 export const WATER_GLSL = {
   spectrum: SPECTRUM_SHADER, fft: FFT_SHADER, sea: SEA_SHADER, composite: COMPOSITE_SHADER, upscale: UPSCALE_SHADER,
   grass: GRASS_SHADER, drape: DRAPE_SHADER, shade: SHADE_SHADER, glowRows: GLOW_ROWS_SHADER, glowColumns: GLOW_COLUMNS_SHADER, sprite: SPRITE_SHADER, spriteVertex: SPRITE_VERTEX_SHADER, coast: coastShaders(MARK_TEST),
   vehicle: VEHICLE_SHADER, vehicleVertex: VEHICLE_VERTEX_SHADER, reflection: REFLECTION_SHADER, wake: WAKE_SHADER, wakeVertex: WAKE_VERTEX_SHADER, ball: BALL_SHADER, ballVertex: BALL_VERTEX_SHADER,
-  chart: CHART_SHADER, aircraft: AIRCRAFT_SHADER, smoothVehicle: SMOOTH_VEHICLE_SHADER, puff: PUFF_SHADER, puffVertex: PUFF_VERTEX_SHADER,
+  chart: CHART_SHADER, aircraft: AIRCRAFT_SHADER, smoothVehicle: SMOOTH_VEHICLE_SHADER, puff: PUFF_SHADER, puffVertex: PUFF_VERTEX_SHADER, dots: DOT_SHADER, dotsVertex: DOT_VERTEX_SHADER,
 };
 
 /* --- On the viewport ------------------------------------------------- */
@@ -1052,7 +1083,7 @@ waterMethods.drawWater = function (vehicles) {
     cones: this.coneUniforms ? this.coneUniforms() : null, smoke: this.smokePuffs ? this.smokePuffs() : null,
     wakes: this.shipWakes ? this.shipWakes() : null,
   };
-  const frame = frameOf({ width: this.canvas.width, height: this.canvas.height, origin: this.origin(), scale: this.scale, seconds: water.ms / 1000, sky, roll: this.rollBalls(), chart: this.approachChartPicture() });
+  const frame = frameOf({ width: this.canvas.width, height: this.canvas.height, origin: this.origin(), scale: this.scale, seconds: water.ms / 1000, sky, roll: this.rollBalls(), chart: this.approachChartPicture(), dots: this.seaLaneDots() });
   let planes = water.planes;
   if (planes?.lost) {
     planes.canvas.remove();

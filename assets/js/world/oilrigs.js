@@ -41,6 +41,10 @@ export const RIG_THIRDS = LAYOUT.filter((p) => p[2]).map(([dx, dy, id]) => {
   return [x, y, w, h, u + left, v + top];
 });
 
+/* Where a tanker lies at rig `r`, as a dock's (docksOf() in ports.js): the tile RIG_W + 1 tiles
+ * from its north one, off its side nearer the viewer, as at a dock facing SW. */
+export function rigDock(r) { return { x: r.x, y: r.y, d: 2, berth: [r.x + RIG_W + 1, r.y + 1], rig: true }; }
+
 /* Lights at night, in pixels of the rig's sprites, as [sprite, x, y]:
  * the red one that blinks on top of the derrick, the green ones round the
  * helideck, and the flare's flame. */

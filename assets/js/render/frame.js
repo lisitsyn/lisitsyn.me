@@ -65,19 +65,19 @@ const SURF_WAVES = 22;
 /* The frame for a canvas `width` by `height` with the map's origin at
  * `origin`, at sprite scale `scale`, `seconds` into the sea's motion, with
  * `sky`, the Swiss roll (rollBalls() in swissroll.js) or null, and the approach
- * chart (approachChartPicture() in aircraft.js) or null: its
+ * chart (approachChartPicture() in aircraft.js) and the sea lanes' dots (seaLaneDots() in sealanes.js), or null: its
  * `values` for the shaders, but the blends of the waves and the clouds,
  * which the renderers add as they draw those; its ground, `low`, and
  * what that is drawn anew for, `key`; how far through the waves' loop it
  * is, `loop`, and where the sky's clock is, `cloudTime`; the canvas's
  * size in sprite pixels, `seaSize`; and the land's layer (see
  * COMPOSITE_SHADER), `landSize`, and where its pixels fall, `phase`. */
-export function frameOf({ width, height, origin, scale, seconds, sky, roll, chart = null }) {
+export function frameOf({ width, height, origin, scale, seconds, sky, roll, chart = null, dots = null }) {
   const low = lowGround(width, height, origin, scale), loop = (seconds % LOOP_SECONDS) / LOOP_SECONDS, cloudTime = skySeconds(seconds);
   const seaSize = [Math.ceil(width / scale), Math.ceil(height / scale)], landSize = seaSize.map((n) => n + 2), phase = origin.map((o) => wrap(o, scale));
   const effects = effectsOn(), rooms = roomsLitNow();
   return {
-    width, height, origin, scale, sky, roll, chart, low, loop, cloudTime, seaSize, landSize, phase, rooms,
+    width, height, origin, scale, sky, roll, chart, dots, low, loop, cloudTime, seaSize, landSize, phase, rooms,
     key: [width, height, scale, low.anchor[0], low.anchor[1], effects, sunKey(), camera.values.uTurn, camera.values.uView].join(),
     values: {
       uSize: [width, height], uOrigin: origin, uScale: scale, uSeaScale: scale, uSeaSize: seaSize, uLowGrid: phase, uGroundGrid: low.grid, uGroundSize: [low.w, low.h],

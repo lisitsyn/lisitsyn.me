@@ -12,7 +12,7 @@
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 import { FACTORY_LAYOUTS, factoryMethods } from "../world/factories.js";
-import { RIG_THIRDS, rigTiles } from "../world/oilrigs.js";
+import { RIG_THIRDS, rigDock, rigTiles } from "../world/oilrigs.js";
 import { POWER_LAYOUTS, POWER_TILE } from "../world/power.js";
 import { REFINERY_LAYOUTS, REFINERY_TILE, REFINERY_TILES } from "../world/refineries.js";
 import { INDUSTRY_MODELS } from "./industrymodels.js";
@@ -157,7 +157,7 @@ function worksOf(world) {
   add("refinery", world.refineries);
   (world.rigs || []).forEach((r) => {
     const thirds = WORKS_CELLS.filter((c) => c.part === "rig"), tiles = rigTiles(r);
-    out.push({ kind: "rig", type: 0, parts: thirds.map((works, i) => {
+    out.push({ kind: "rig", type: 0, dock: rigDock(r), parts: thirds.map((works, i) => {
       const [x, y] = tiles[i], [du, dv] = isoOf((x - r.x) * 16, (y - r.y) * 16), [sx, sy, w, h, left, top] = works.cell;
       return { works, e: tileSprite(ATLAS_FACTORY, [sx, sy, w, h, left - du, top - dv], x, y, 0), depth: tileOrder(x, y) };
     }) });
@@ -166,15 +166,15 @@ function worksOf(world) {
 }
 
 /* The works with a building at canvas pixel (px, py), the one nearest the
- * viewer if several, as { kind, type }, or null. */
+ * viewer if several, as { kind, type }, and a rig's `dock` (rigDock()), or null. */
 worksViewMethods.worksAt = function (px, py) {
   if (!this.worksThere) this.worksThere = worksOf(this.world);
   let best = null;
-  this.worksThere.forEach(({ kind, type, parts }) => {
+  this.worksThere.forEach(({ kind, type, dock, parts }) => {
     parts.forEach(({ works, e, depth }) => {
       if (best && best.depth >= depth) return;
-      if (shownAt(this, e, pictureOf(works), px, py)) best = { kind, type, depth };
+      if (shownAt(this, e, pictureOf(works), px, py)) best = { kind, type, dock, depth };
     });
   });
-  return best && { kind: best.kind, type: best.type };
+  return best && { kind: best.kind, type: best.type, ...(best.dock && { dock: best.dock }) };
 };

@@ -50,14 +50,17 @@ export const DOCKS = {
   }),
 };
 
-/* The dock at canvas pixel (px, py), not behind a house, as { kind, type },
- * or null. */
-dockViewMethods.dockAt = function (px, py) {
+/* The dock at canvas pixel (px, py), not behind a house, one of docksOf(), or
+ * null; and as { kind, type }. */
+dockViewMethods.dockUnder = function (px, py) {
   const w = this.world;
-  const hit = docksOf(w).find((p) => [[p.x, p.y], p.pier].some(([x, y]) => {
+  return docksOf(w).find((p) => [[p.x, p.y], p.pier].some(([x, y]) => {
     const [e] = w.dockSprites(x, y, w.slope(x, y)[1]);
     if (!e) return false;
     return shownAt(this, e, dockPicture(w.dockPart(x, y)), px, py) && !houseCovers(this, px, py, x, y);
-  }));
+  })) || null;
+};
+dockViewMethods.dockAt = function (px, py) {
+  const hit = this.dockUnder(px, py);
   return hit ? { kind: "dock", type: hit.d } : null;
 };
