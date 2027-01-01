@@ -40,6 +40,38 @@ function lowGround(w, h, origin, scale) {
   };
 }
 
+/* When the ground's anchor moves by no more than GROUND_SCROLL either across or
+ * down, as in a drag, what is drawn of it is moved along, and only what
+ * comes into it is drawn. The passes that draw it look at most GROUND_EDGE
+ * sprite pixels round each (the coast's furthest, ROW_REACH in beach.js), so
+ * that much inside its old edge, where they could not see beyond it, is drawn again too. */
+const GROUND_SCROLL = 2 * GROUND_MARGIN, GROUND_EDGE = 32;
+
+/* What to draw of the ground of `frame`, when that of the frame `was` (or null) is
+ * drawn: kept, what to move, as { from, to, size }, or null for nothing; and
+ * as [x, y, w, h], what to draw in each pass: `fresh`, for those whose
+ * pixels are kept from then on; `around`, wider by GROUND_EDGE, for what those look at; and
+ * `beyond`, wider again, for what that is drawn from. */
+export function groundToDraw(was, frame) {
+  const { w, h, anchor } = frame.low, size = [w, h];
+  const moved = anchor.map((a, i) => was ? a - was.low.anchor[i] : 0), axis = moved[0] ? 0 : 1, by = moved[axis];
+  const scrolls = was && was.look === frame.look && by !== 0 && !moved[1 - axis] && Math.abs(by) <= GROUND_SCROLL && Math.abs(by) + GROUND_EDGE < size[axis];
+  const fresh = [0, 0, w, h];
+  let kept = null;
+  if (scrolls) {
+    kept = { from: [0, 0], to: [0, 0], size: [w, h] };
+    kept[by > 0 ? "from" : "to"][axis] = Math.abs(by);
+    kept.size[axis] -= Math.abs(by);
+    fresh[2 + axis] = Math.abs(by) + GROUND_EDGE;
+    if (by > 0) fresh[axis] = size[axis] - fresh[2 + axis];
+  }
+  const wider = (n) => {
+    const at = [0, 1].map((i) => Math.max(fresh[i] - n, 0));
+    return [...at, ...at.map((a, i) => Math.min(fresh[i] + fresh[2 + i] + n, size[i]) - a)];
+  };
+  return { kept, fresh, around: wider(GROUND_EDGE), beyond: wider(2 * GROUND_EDGE) };
+}
+
 /* The clouds' shadow's pixels (CLOUD_SHADOW_GLSL) for a canvas `size` sprite
  * pixels wide and high with the map's origin at sprite pixel `at` of it: each SHADOW_CELL
  * sprite pixels across, or, on a smaller map, about as much of the ground. They
@@ -83,7 +115,7 @@ const SURF_WAVES = 22;
  * chart (approachChartPicture() in aircraft.js) and the sea lanes' dots (seaLaneDots() in sealanes.js), or null: its
  * `values` for the shaders, but the blends of the waves and the clouds,
  * which the renderers add as they draw those; its ground, `low`, and
- * what that is drawn anew for, `key`; how far through the waves' loop it
+ * what that is drawn anew for, `key`, and all of it, `look` (groundToDraw()); how far through the waves' loop it
  * is, `loop`, and where the sky's clock is, `cloudTime`; the canvas's
  * size in sprite pixels, `seaSize`; the clouds' shadow's, `shadowSize`, and whether
  * there is any, `shadows`; and the land's layer (see
@@ -93,9 +125,10 @@ export function frameOf({ width, height, origin, scale, seconds, sky, roll, char
   const seaSize = [Math.ceil(width / scale), Math.ceil(height / scale)], landSize = seaSize.map((n) => n + 2), phase = origin.map((o) => wrap(o, scale));
   const effects = effectsOn(), rooms = roomsLitNow(), shadow = shadowGrid(seaSize, origin.map((o) => o / scale));
   const shadows = isOn(EFFECT_SHADOWS) && !isOn(MODE_NIGHT) && sunNow()[3] > 0;
+  const look = [width, height, scale, effects, sunKey(), camera.values.uTurn, camera.values.uView].join();
   return {
     width, height, origin, scale, sky, roll, chart, dots, low, loop, cloudTime, seaSize, landSize, phase, rooms, shadows, shadowSize: shadow.size,
-    key: [width, height, scale, low.anchor[0], low.anchor[1], effects, sunKey(), camera.values.uTurn, camera.values.uView].join(),
+    look, key: `${look},${low.anchor}`,
     values: {
       uSize: [width, height], uOrigin: origin, uScale: scale, uSeaScale: scale, uSeaSize: seaSize, uLowGrid: phase, uGroundGrid: low.grid, uGroundSize: [low.w, low.h],
       uEffects: effects, uLight: lightNow(), uSun: sunNow(), uRoomsLit: rooms, uShadowGrid: shadow.grid, uShadowsOn: shadows,

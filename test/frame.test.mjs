@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { frameOf, shadowGrid } from "../assets/js/render/frame.js";
+import { frameOf, groundToDraw, shadowGrid } from "../assets/js/render/frame.js";
 import { stepsAhead, twoSteps } from "../assets/js/render/keyframes.js";
 import { program } from "../assets/js/render/gl.js";
 
@@ -75,4 +75,33 @@ test("the clouds' shadow covers the canvas, its pixels staying put on the map as
     });
     assert.deepEqual(cells, shadowGrid(size, [0, 0]).size, "as many of them wherever it is");
   }
+});
+
+test("a drag moves the ground along and draws only what comes into it, and where its old edge could not see beyond", () => {
+  const at = (x, y, more) => frameOf({ ...SEEN, origin: [x, y], ...more }), was = at(0, 0), { w, h } = was.low;
+  for (const [axis, by] of [[0, 128], [0, -128], [1, 128], [1, -256]]) {
+    const to = at(axis ? 0 : -2 * by, axis ? -2 * by : 0), { kept, fresh, around, beyond } = groundToDraw(was, to), size = [w, h];
+    assert.equal(to.low.anchor[axis] - was.low.anchor[axis], by);
+    assert.equal(kept.from[axis] - kept.to[axis], by, "a pixel stays on its place of the map");
+    assert.equal(kept.size[axis], size[axis] - Math.abs(by));
+    /* Every pixel is drawn, or kept from a place 32 or more inside the old edge it came from. */
+    for (let p = 0; p < size[axis]; p++) {
+      const old = p + by, drawn = p >= fresh[axis] && p < fresh[axis] + fresh[2 + axis];
+      assert.ok(drawn || (by > 0 ? old < size[axis] - 32 : old >= 32), `${axis} ${by} ${p}`);
+    }
+    assert.equal(fresh[3 - axis], size[1 - axis], "right across the other way");
+    for (const [inner, outer] of [[fresh, around], [around, beyond]]) {
+      assert.ok(outer[axis] === Math.max(inner[axis] - 32, 0) && outer[axis] + outer[2 + axis] === Math.min(inner[axis] + inner[2 + axis] + 32, size[axis]));
+    }
+  }
+});
+
+test("the whole ground is drawn the first time, after a jump or a move both ways, and when it looks different", () => {
+  const at = (x, y, more) => frameOf({ ...SEEN, origin: [x, y], ...more }), was = at(0, 0), whole = [0, 0, was.low.w, was.low.h];
+  for (const [from, to] of [[null, was], [was, at(-2000, 0)], [was, at(-256, -256)], [was, at(-256, 0, { scale: 1 })], [was, at(-256, 0, { width: 1002 })]]) {
+    const { kept, fresh, around, beyond } = groundToDraw(from, to);
+    assert.equal(kept, null);
+    assert.deepEqual([fresh, around, beyond], [0, 0, 0].map(() => [0, 0, to.low.w, to.low.h]));
+  }
+  assert.deepEqual(groundToDraw(null, was).fresh, whole);
 });

@@ -63,7 +63,7 @@ export function gpuTexture(gpu, w, h, format, filter, wrap, levels) {
   levels = levels || 1;
   const texture = gpu.device.createTexture({
     size: [w, h], format, mipLevelCount: levels,
-    usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST,
+    usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC,
   });
   const levelViews = [];
   for (let l = 0; l < levels; l++) levelViews.push(texture.createView({ baseMipLevel: l, mipLevelCount: 1 }));
@@ -156,6 +156,14 @@ function makeProgram(gpu, info, pipeline, bindLayout) {
     const pass = p.begin(encoder, targets, clear);
     pass.setBindGroup(0, p.bind(textures));
     pass.draw(vertices || 3, instances || 1);
+    pass.end();
+  };
+  /* As draw(), but over `part` of the targets only, [x, y, w, h], keeping the rest. */
+  p.drawPart = function (encoder, targets, part, textures) {
+    const pass = p.begin(encoder, targets, null);
+    pass.setBindGroup(0, p.bind(textures));
+    pass.setScissorRect(...part);
+    pass.draw(3);
     pass.end();
   };
   /* As draw(), for draws of its own; `depth`, a view of the depth buffer, cleared, if it has one. */

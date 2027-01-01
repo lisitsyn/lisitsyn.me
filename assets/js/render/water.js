@@ -20,7 +20,7 @@ import { ATLAS_AIRPORT, ATLAS_FACTORY, ATLAS_RAIL, ATLAS_STOPS, ATLAS_TERRAIN, A
 import { cityGlow, groundTexels, markAirportWindows, markDepotWindows, markFactoryWindows, markStationWindows, markWindows } from "./citylights.js";
 import { CLOUDS_GLSL, CLOUD_MIDDLE, MAX_PUSHES, PUSH_LIFE } from "./shaders/clouds.js";
 import { cloudKeys, cloudWindAt, makeClouds, skySeconds } from "./clouds.js";
-import { GROUND_MARGIN, frameOf, mapValues } from "./frame.js";
+import { GROUND_MARGIN, frameOf, groundToDraw, mapValues } from "./frame.js";
 import { twoSteps } from "./keyframes.js";
 import { drawsInSoftware } from "./software.js";
 import { depthField } from "./swell.js";
@@ -512,7 +512,7 @@ async function makeWaterShader(world, period, sprites, groundEnd, atlases, untur
     drawnFor = null;
     return held.target;
   }
-  let flatHeld = {}, flatOrderHeld = {}, groundHeld = {}, shadedHeld = {}, rowsHeld = {}, coastHeld = {}, landHeld = {}, vehicleLayerHeld = {}, hintsHeld = {}, shadowHeld = {}, reflectHeld = {}, wakeHeld = {}, glowHeld = {}, pack = {}, reflectPack = {}, drawnFor = null, glowFor = null, shadeFor = null;
+  let flatHeld = {}, flatOrderHeld = {}, groundHeld = {}, shadedHeld = {}, rowsHeld = {}, coastHeld = {}, landHeld = {}, vehicleLayerHeld = {}, hintsHeld = {}, scratchHeld = {}, shadowHeld = {}, reflectHeld = {}, wakeHeld = {}, glowHeld = {}, pack = {}, reflectPack = {}, drawnFor = null, drawnFrame = null, glowFor = null, shadeFor = null;
 
   function bindTo(unit, texture) {
     gl.activeTexture(gl.TEXTURE0 + unit);
@@ -523,8 +523,9 @@ async function makeWaterShader(world, period, sprites, groundEnd, atlases, untur
    * every copy of the map in view (`copies`, their origins), laid on the
    * smooth land (DRAPE_SHADER), then what stands on them; then how far
    * each sprite pixel is from the water; and then the ground with its
-   * grass and beaches shaded. */
-  function drawGround(copies, { low, origin, values }) {
+   * grass and beaches shaded. Only the `fresh` part of it, where the rest was kept
+   * (groundToDraw()). */
+  function drawGround(copies, { low, origin, values }, { fresh, around, beyond }) {
     const w = low.w, h = low.h;
     const ground = fullTarget(groundHeld, UNIT_GROUND, w, h), shaded = fullTarget(shadedHeld, UNIT_SHADED, w, h);
     mark(gl, "ground sprites");
@@ -553,6 +554,8 @@ async function makeWaterShader(world, period, sprites, groundEnd, atlases, untur
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT2, gl.TEXTURE_2D, flatOrder.texture, 0);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2]);
     gl.viewport(0, 0, w, h);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(...beyond);
     gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 1]);
     gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 0]);
     gl.clearBufferfv(gl.COLOR, 2, [0, 0, 0, 0]);
@@ -571,6 +574,7 @@ async function makeWaterShader(world, period, sprites, groundEnd, atlases, untur
         bindTo(UNIT_FFT, land);
         bindTo(UNIT_SHADED, ways);
         gl.bindFramebuffer(gl.FRAMEBUFFER, ground.fb);
+        gl.scissor(...around);
         drape.give({ uOrigin: mapAt });
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         bindTo(UNIT_SHADED, shaded.texture);
@@ -591,6 +595,7 @@ async function makeWaterShader(world, period, sprites, groundEnd, atlases, untur
     });
     gl.bindVertexArray(null);
     mark(gl, "ground hints");
+    gl.scissor(...fresh);
     bindTo(UNIT_COAST_ROWS, ground.trees);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fullTarget(hintsHeld, UNIT_TREES, w, h).fb);
     hints.give(values, { uOrigin: mapAt });
@@ -598,20 +603,24 @@ async function makeWaterShader(world, period, sprites, groundEnd, atlases, untur
     mark(gl, "ground coast");
     bindTo(UNIT_COAST_ROWS, rows.texture);
     bindTo(UNIT_COAST, coast.texture);
+    gl.scissor(...around);
     gl.bindFramebuffer(gl.FRAMEBUFFER, rows.fb);
     coastRows.give(own);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.scissor(...fresh);
     gl.bindFramebuffer(gl.FRAMEBUFFER, coast.fb);
     coastColumns.give(values);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     bindTo(UNIT_COAST_ROWS, stands);
     if (shadeFor !== sunKey()) {
       mark(gl, "ground shade");
+      gl.disable(gl.SCISSOR_TEST);
       gl.bindFramebuffer(gl.FRAMEBUFFER, shadeBuffer);
       gl.viewport(0, 0, shadeSize, shadeSize);
       shade.give(values);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.viewport(0, 0, w, h);
+      gl.enable(gl.SCISSOR_TEST);
       shadeFor = sunKey();
     }
     mark(gl, "ground grass");
@@ -620,20 +629,50 @@ async function makeWaterShader(world, period, sprites, groundEnd, atlases, untur
     grass.give(values, { ...own, uOrigin: mapAt });
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     bindTo(UNIT_SHADED, shaded.texture);
+    gl.disable(gl.SCISSOR_TEST);
     mark(gl, null);
   }
+  /* Move what is drawn of the ground along, by way of a texture of its own, as
+   * none can be copied onto itself. */
+  function moveGround({ low }, { from, to, size }, glowing) {
+    mark(gl, "ground move");
+    const scratch = fullTarget(scratchHeld, UNIT_COAST_ROWS, low.w, low.h), ground = groundHeld.target;
+    function move(fb, texture, attachment = gl.COLOR_ATTACHMENT0) {
+      gl.activeTexture(gl.TEXTURE0 + UNIT_COAST_ROWS);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      gl.readBuffer(attachment);
+      gl.bindTexture(gl.TEXTURE_2D, scratch.texture);
+      gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, ...to, ...from, ...size);
+      gl.readBuffer(gl.COLOR_ATTACHMENT0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, scratch.fb);
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, ...to, ...to, ...size);
+    }
+    move(ground.fb, ground.texture);
+    move(ground.fb, ground.order, gl.COLOR_ATTACHMENT2);
+    move(hintsHeld.target.fb, hintsHeld.target.texture);
+    move(shadedHeld.target.fb, shadedHeld.target.texture);
+    if (glowing) move(glowHeld.target.fb, glowHeld.target.texture);
+    gl.activeTexture(gl.TEXTURE0 + UNIT_GROUND);
+  }
   /* The glow round the lit windows (GLOW_ROWS_SHADER), by way of the
-   * coast's rows, which are done with once the ground is drawn. */
-  function drawGlow({ low, values }) {
+   * coast's rows, which are done with once the ground is drawn: all of it, or
+   * as much as drawGround() drew. */
+  function drawGlow({ low, values }, { fresh, around }) {
     const rows = fullTarget(rowsHeld, UNIT_COAST_ROWS, low.w, low.h), glow = fullTarget(glowHeld, UNIT_GLOW, low.w, low.h);
     mark(gl, "window glow");
+    bindTo(UNIT_COAST_ROWS, rows.texture);
     gl.viewport(0, 0, low.w, low.h);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(...around);
     gl.bindFramebuffer(gl.FRAMEBUFFER, rows.fb);
     glowRows.give(values);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.scissor(...fresh);
     gl.bindFramebuffer(gl.FRAMEBUFFER, glow.fb);
     glowColumns.give(values);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disable(gl.SCISSOR_TEST);
     mark(gl, null);
   }
   /* The sea at low resolution, made to fit the canvas when it changes size. */
@@ -824,7 +863,8 @@ async function makeWaterShader(world, period, sprites, groundEnd, atlases, untur
    * of the map whose origins are `copies` in view, the ships' reflections
    * (see reflectionLayer()) and the vehicles (see vehicleSprites() in
    * viewport.js). The ground is drawn again only when the camera has moved
-   * beyond it (see lowGround() in frame.js), the canvas changed size, the
+   * beyond it (see lowGround() in frame.js), and then only what comes into it
+   * (groundToDraw()), or all of it when the canvas changed size, the
    * sun moved, or an effect went on or off: some are shaded into it. */
   shader.render = function (frame, copies, reflection, vehicles) {
     const { width, height, scale, low, sky, roll, phase } = frame;
@@ -836,12 +876,16 @@ async function makeWaterShader(world, period, sprites, groundEnd, atlases, untur
     fullTarget(groundHeld, UNIT_GROUND, low.w, low.h);
     fullTarget(shadedHeld, UNIT_SHADED, low.w, low.h);
     if (drawnFor !== frame.key) {
-      drawGround(copies, frame);
+      const part = groundToDraw(drawnFor === null ? null : drawnFrame, frame), glowing = !!part.kept && glowFor === frame.rooms;
+      if (part.kept) moveGround(frame, part.kept, glowing);
+      drawGround(copies, frame, part);
+      if (glowing) drawGlow(frame, part);
+      else glowFor = null;
       drawnFor = frame.key;
-      glowFor = null;
+      drawnFrame = { look: frame.look, low };
     }
     if (isOn(MODE_NIGHT) && glowFor !== frame.rooms) {
-      drawGlow(frame);
+      drawGlow(frame, groundToDraw(null, frame));
       drawnFor = frame.key;
       glowFor = frame.rooms;
     }

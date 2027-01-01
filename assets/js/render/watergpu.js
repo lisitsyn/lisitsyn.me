@@ -14,7 +14,7 @@
  */
 import { CLOUDS_GLSL } from "./shaders/clouds.js";
 import { CLOUD_SETUP, cloudGrid, cloudSteps } from "./clouds.js";
-import { mapValues } from "./frame.js";
+import { groundToDraw, mapValues } from "./frame.js";
 import { twoSteps } from "./keyframes.js";
 import { gpuContext, gpuMipmaps, gpuProgram, gpuTexture, mipLevels } from "./gpu.js";
 import { HDR_BOOST, HDR_FORMAT, hdrAvailable, hdrCanvas, hdrDevice, hdrWanted, onHdrChange } from "./hdr.js";
@@ -225,7 +225,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases, unturn
       drawnFor = null;
       return held[name];
     }
-    let drawnFor = null, glowFor = null, noReflection = gpuTexture(gpu, 1, 1, "rgba8unorm", "linear", "clamp");
+    let drawnFor = null, drawnFrame = null, glowFor = null, noReflection = gpuTexture(gpu, 1, 1, "rgba8unorm", "linear", "clamp");
     /* Images and models stacked for the GPU (see packVehicles() in water.js) and
      * instances, the vehicles' and the reflections': made anew as they
      * grow. */
@@ -320,8 +320,18 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases, unturn
       return layer;
     }
 
-    /* The ground at one pixel per sprite pixel (see GROUND_GLSL in water.js). */
-    function drawGround(encoder, copies, { low, origin, values }) {
+    /* Move what is drawn of the ground along (moveGround() in water.js). */
+    function moveGround(encoder, { low }, { from, to, size }, glowing) {
+      const scratch = sized("scratch", low.w, low.h, "rgba8unorm", "nearest").texture;
+      ["ground", "order", "hints", "shaded", ...(glowing ? ["glow"] : [])].forEach((name) => {
+        const { texture } = held[name];
+        encoder.copyTextureToTexture({ texture, origin: from }, { texture: scratch, origin: to }, size);
+        encoder.copyTextureToTexture({ texture: scratch, origin: to }, { texture, origin: to }, size);
+      });
+    }
+
+    /* The ground at one pixel per sprite pixel (see GROUND_GLSL in water.js), or the `fresh` part of it. */
+    function drawGround(encoder, copies, { low, origin, values }, { fresh, around, beyond }) {
       const w = low.w, h = low.h;
       const g = sized("ground", w, h, "rgba8unorm", "nearest"), trees = sized("trees", w, h, "rgba8unorm", "nearest");
       const order = sized("order", w, h, "rgba8unorm", "nearest");
@@ -334,10 +344,11 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases, unturn
       layers.forEach((layer, i) => {
         if (i === 1) {
           drape.give({ uOrigin: mapAt })
-            .draw(encoder, [g.target, trees.target, order.target], [BLACK, CLEAR, CLEAR], { uFlat: flat, uFlatOrder: flatOrder, uHeight: heightTex, uLand: landTex, uWays: waysTex });
+            .drawPart(encoder, [g.target, trees.target, order.target], around, { uFlat: flat, uFlatOrder: flatOrder, uHeight: heightTex, uLand: landTex, uWays: waysTex });
         }
         if (layer[1] <= layer[0]) return;
         const pass = i ? sprite.begin(encoder, [g.target, trees.target, order.target], null) : sprite.begin(encoder, [flat.target, trees.target, flatOrder.target], [BLACK, CLEAR, CLEAR]);
+        pass.setScissorRect(...(i ? around : beyond));
         copies.forEach((o) => {
           sprite.give({ uOrigin: low.at(o), uDepthBase: Math.round(o[2] * n * 16) });
           pass.setBindGroup(0, sprite.bind(textures));
@@ -346,24 +357,24 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases, unturn
         });
         pass.end();
       });
-      hints.give(values, { uOrigin: mapAt }).draw(encoder, [sized("hints", w, h, "rgba8unorm", "nearest").target], [CLEAR], { uTrees: trees, uOrder: order, uHeight: heightTex });
+      hints.give(values, { uOrigin: mapAt }).drawPart(encoder, [sized("hints", w, h, "rgba8unorm", "nearest").target], fresh, { uTrees: trees, uOrder: order, uHeight: heightTex });
       const rows = sized("rows", w, h, "r8unorm", "nearest"), coast = sized("coast", w, h, "r8unorm", "nearest");
-      coastRows.give(own).draw(encoder, [rows.target], [CLEAR], { uGround: g });
-      coastColumns.give(values).draw(encoder, [coast.target], [CLEAR], { uRows: rows });
+      coastRows.give(own).drawPart(encoder, [rows.target], around, { uGround: g });
+      coastColumns.give(values).drawPart(encoder, [coast.target], fresh, { uRows: rows });
       const shaded = sized("shaded", w, h, "rgba8unorm", "nearest");
       if (shadeFor !== sunKey()) {
         shade.give(values).draw(encoder, [shadeMap.target], [BLACK], { uHeight: heightTex, uStands: standsTex });
         shadeFor = sunKey();
       }
       grass.give(values, { ...own, uOrigin: mapAt })
-        .draw(encoder, [shaded.target], [BLACK], { uGround: g, uCoast: coast, uHeight: heightTex, uLand: landTex, uOrder: order, uStands: standsTex, uShade: shadeMap });
+        .drawPart(encoder, [shaded.target], fresh, { uGround: g, uCoast: coast, uHeight: heightTex, uLand: landTex, uOrder: order, uStands: standsTex, uShade: shadeMap });
     }
 
     /* The glow round the lit windows (GLOW_ROWS_SHADER in shaders/citylights.js). */
-    function drawGlow(encoder, { low, values }) {
+    function drawGlow(encoder, { low, values }, { fresh, around }) {
       const rows = sized("glowRows", low.w, low.h, "rgba8unorm", "nearest"), glow = sized("glow", low.w, low.h, "rgba8unorm", "nearest");
-      glowRows.give(values).draw(encoder, [rows.target], [CLEAR], { uGround: held.ground, uOrder: held.order });
-      glowColumns.give(values).draw(encoder, [glow.target], [CLEAR], { uGround: rows });
+      glowRows.give(values).drawPart(encoder, [rows.target], around, { uGround: held.ground, uOrder: held.order });
+      glowColumns.give(values).drawPart(encoder, [glow.target], fresh, { uGround: rows });
     }
 
     /* What never changes. */
@@ -458,12 +469,16 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases, unturn
       const keys = skies.update(encoder, frame.cloudTime), values = { ...frame.values, uCloudBlend: keys.blend };
       sized("ground", low.w, low.h, "rgba8unorm", "nearest");
       if (drawnFor !== frame.key) {
-        drawGround(encoder, copies, frame);
+        const part = groundToDraw(drawnFor === null ? null : drawnFrame, frame), glowing = !!part.kept && glowFor === frame.rooms;
+        if (part.kept) moveGround(encoder, frame, part.kept, glowing);
+        drawGround(encoder, copies, frame, part);
+        if (glowing) drawGlow(encoder, frame, part);
+        else glowFor = null;
         drawnFor = frame.key;
-        glowFor = null;
+        drawnFrame = { look: frame.look, low };
       }
       if (isOn(MODE_NIGHT) && glowFor !== frame.rooms) {
-        drawGlow(encoder, frame);
+        drawGlow(encoder, frame, groundToDraw(null, frame));
         drawnFor = frame.key;
         glowFor = frame.rooms;
       }

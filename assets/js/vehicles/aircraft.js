@@ -1212,12 +1212,14 @@ aircraftMethods.shadowSprite = function (a) {
  * each with how sunlit it is (sunlit()) as `sunlit`. Hidden aircraft fly
  * on unseen, so they come back mid-flight. */
 aircraftMethods.aircraftSprites = function () {
-  if (!isOn(SHOW_AIRCRAFT)) return [];
-  return this.aircraft.filter(aboveClouds).map((a) => {
+  const shown = isOn(SHOW_AIRCRAFT) ? this.aircraft.filter(aboveClouds) : [];
+  const sprites = shown.map((a) => {
     const e = this.aircraftSprite(a, a.x, a.y, a.z, true);
     if (e) e.sunlit = sunlit(a);
     return e;
   }).filter(Boolean);
+  this.aircraftInView = sprites.length > 0;
+  return sprites;
 };
 
 /* How much of the sun's shine aircraft a has (AIRCRAFT_GLOW in

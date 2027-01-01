@@ -644,8 +644,8 @@ export class Viewport {
   /* How long to wait between frames at time `now`. */
   frameMs(now) {
     const pressed = this.water && this.water.pushes && this.water.pushes.length;
-    /* Aircraft in view keep the rate up; those out of it fly on unseen. */
-    const flying = this.aircraft.length > 0 && (this.aircraftSprites().length > 0 || this.landingSprites().length > 0);
+    /* Aircraft in view, in the last frame drawn, keep the rate up; those out of it fly on unseen. */
+    const flying = this.aircraft.length > 0 && this.aircraftInView;
     const busy = now - (this.lastTouch || 0) < IDLE_AFTER_MS || pressed || this.rollMoving() || this.piloting() || this.movingInView || this.gullsInView || flying;
     return busy ? TICK_MS : IDLE_FRAME_MS;
   }
