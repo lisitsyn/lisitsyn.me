@@ -141,6 +141,8 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases, unturn
     gpuProgram(gpu, G.shade, null, ["rgba8unorm"]),
     gpuProgram(gpu, G.chart, null, [CANVAS_FORMAT], { flipY: true, blend: PREMULTIPLIED }),
     gpuProgram(gpu, G.dots, G.dotsVertex, [CANVAS_FORMAT], { blend: PREMULTIPLIED, attributes: ["aPos", "aDot"], vertexBuffers: dotBuffers }),
+    gpuProgram(gpu, G.hints, null, ["rgba8unorm"]),
+    gpuProgram(gpu, C.shadow, null, ["r16float"]),
   ]).then((p) => {
     if (p.some((x) => !x)) return null;
     return build(p);
@@ -149,7 +151,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases, unturn
   function build(p) {
     const sprite = p[0], coastRows = p[1], coastColumns = p[2], grass = p[3], spectrum = p[4], fft = p[5], fftLast = p[6];
     const sea = p[7], composite = p[8], shape = p[9], light = p[10], cloudDraw = p[11], upscale = p[12], vehicle = p[13];
-    const reflect = p[14], ballUp = p[15], ballDown = p[16], aircraft = p[17], smooth = p[18], puff = p[19], mesh = p[20], wake = p[21], glowRows = p[22], glowColumns = p[23], drape = p[24], shade = p[25], chart = p[26], dots = p[27];
+    const reflect = p[14], ballUp = p[15], ballDown = p[16], aircraft = p[17], smooth = p[18], puff = p[19], mesh = p[20], wake = p[21], glowRows = p[22], glowColumns = p[23], drape = p[24], shade = p[25], chart = p[26], dots = p[27], hints = p[28], shadow = p[29];
     ballUp.give({ uReflected: false });
     ballDown.give({ uReflected: true });
     const skies = gpuCloudKeys(gpu, mipmaps, shape, light);
@@ -344,6 +346,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases, unturn
         });
         pass.end();
       });
+      hints.give(values, { uOrigin: mapAt }).draw(encoder, [sized("hints", w, h, "rgba8unorm", "nearest").target], [CLEAR], { uTrees: trees, uOrder: order, uHeight: heightTex });
       const rows = sized("rows", w, h, "r8unorm", "nearest"), coast = sized("coast", w, h, "r8unorm", "nearest");
       coastRows.give(own).draw(encoder, [rows.target], [CLEAR], { uGround: g });
       coastColumns.give(values).draw(encoder, [coast.target], [CLEAR], { uRows: rows });
@@ -464,13 +467,15 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases, unturn
         drawnFor = frame.key;
         glowFor = frame.rooms;
       }
+      const cloudShade = sized("shadow", ...frame.shadowSize, "r16float", "linear");
+      if (frame.shadows) shadow.give(values).draw(encoder, [cloudShade.target], [CLEAR], { uClouds: keys.now, uCloudsNext: keys.next });
       const waves = steps.at(frame.loop, encoder);
       const [lw, lh] = frame.seaSize, seaTex = sized("sea", lw, lh, "rgba8unorm", "linear"), seaWindows = sized("seaWindows", lw, lh, "rgba8unorm", "linear");
       const reflecting = reflection.sprites.length > 0 || (!!roll && reflection.roll), wakes = frame.sky.wakes;
       const reflectTex = reflecting ? drawReflections(encoder, reflection, frame) : noReflection;
       const wakeTex = wakes ? drawWakes(encoder, wakes, lw, lh) : noReflection;
       sea.give(values, { uWaveBlend: waveWeights(waves.blend), uReflectOn: reflecting, uReflectRect: reflection.rect });
-      const seaTextures = { uDepth: depth, uClouds: keys.now, uCloudsNext: keys.next, uGround: held.ground, uReflect: reflectTex, uWakes: wakeTex };
+      const seaTextures = { uDepth: depth, uClouds: keys.now, uCloudsNext: keys.next, uShadow: cloudShade, uGround: held.ground, uReflect: reflectTex, uWakes: wakeTex };
       cascades.forEach((c, i) => {
         seaTextures[`uWaves_${i}`] = c.waves[waves.now];
         seaTextures[`uWavesNext_${i}`] = c.waves[waves.next];
@@ -513,7 +518,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases, unturn
       vpass.end();
       composite.give(values);
       composite.draw(encoder, [land.target], [CLEAR],
-        { uClouds: keys.now, uCloudsNext: keys.next, uHeight: heightTex, uTrees: held.trees, uGround: held.shaded, uVehicleLayer: layer, uOrder: held.order, uGlow: held.glow || noReflection });
+        { uShadow: cloudShade, uHeight: heightTex, uTrees: held.hints, uGround: held.shaded, uVehicleLayer: layer, uOrder: held.order, uGlow: held.glow || noReflection });
       upscale.give(values, { zTargetHeight: height });
       const screen = ground.ctx.getCurrentTexture().createView();
       upscale.draw(encoder, [screen], [BLACK], { uLand: land, uSea: seaTex, uSeaWindows: seaWindows });
@@ -525,7 +530,7 @@ function makeGpuWater(device, world, period, sprites, groundEnd, atlases, unturn
         device.queue.writeBuffer(sh.buffer, 0, sh.data, 0, count * VEHICLE_FIELDS);
         smooth.give(values, { zTargetHeight: height });
         const bound = smooth.bind({ uVehicles: packTex, uRail: atlasTextures[ATLAS_RAIL], uOrder: held.order, uVehicleLayer: layer,
-          uHeight: heightTex, uShade: shadeMap, uClouds: keys.now, uCloudsNext: keys.next });
+          uHeight: heightTex, uShade: shadeMap, uShadow: cloudShade });
         drawMoving = (from, to) => {
           if (to === from) return;
           const spass = smooth.begin(encoder, [screen], null);

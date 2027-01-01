@@ -10,7 +10,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { effectsOn } from "../page/settings.js";
+import { EFFECT_SHADOWS, MODE_NIGHT, effectsOn, isOn } from "../page/settings.js";
 import { lightNow, roomsLitNow, sunKey, sunNow } from "../page/daylight.js";
 import { rigUniform } from "../world/oilrigs.js";
 import { wrap } from "../world/wrap.js";
@@ -37,6 +37,21 @@ function lowGround(w, h, origin, scale) {
   return {
     w: Math.ceil(w / scale) + 2 * m + 2, h: Math.ceil(h / scale) + 2 * m + 2, grid: [gx, gy, scale, 0], anchor: [ax, ay],
     at (o) { return [(o[0] - gx) / scale + 1, (o[1] - gy) / scale + 1]; },
+  };
+}
+
+/* The clouds' shadow's pixels (CLOUD_SHADOW_GLSL) for a canvas `size` sprite
+ * pixels wide and high with the map's origin at sprite pixel `at` of it: each SHADOW_CELL
+ * sprite pixels across, or, on a smaller map, about as much of the ground. They
+ * stay where they are on the map as it is dragged, so the shadow does not
+ * shimmer, and go SHADOW_EDGE of them or more beyond the canvas, as the swell
+ * lifts the sea. As { size, grid }, grid being uShadowGrid. */
+const SHADOW_CELL = 4, SHADOW_EDGE = 3;
+export function shadowGrid(size, at) {
+  const cell = Math.max(1, Math.round(SHADOW_CELL * camera.zoom));
+  return {
+    size: size.map((n) => Math.ceil(n / cell) + 2 * SHADOW_EDGE + 1),
+    grid: [...at.map((o) => (Math.floor(-o / cell) - SHADOW_EDGE) * cell), cell, 0],
   };
 }
 
@@ -70,18 +85,20 @@ const SURF_WAVES = 22;
  * which the renderers add as they draw those; its ground, `low`, and
  * what that is drawn anew for, `key`; how far through the waves' loop it
  * is, `loop`, and where the sky's clock is, `cloudTime`; the canvas's
- * size in sprite pixels, `seaSize`; and the land's layer (see
+ * size in sprite pixels, `seaSize`; the clouds' shadow's, `shadowSize`, and whether
+ * there is any, `shadows`; and the land's layer (see
  * COMPOSITE_SHADER), `landSize`, and where its pixels fall, `phase`. */
 export function frameOf({ width, height, origin, scale, seconds, sky, roll, chart = null, dots = null }) {
   const low = lowGround(width, height, origin, scale), loop = (seconds % LOOP_SECONDS) / LOOP_SECONDS, cloudTime = skySeconds(seconds);
   const seaSize = [Math.ceil(width / scale), Math.ceil(height / scale)], landSize = seaSize.map((n) => n + 2), phase = origin.map((o) => wrap(o, scale));
-  const effects = effectsOn(), rooms = roomsLitNow();
+  const effects = effectsOn(), rooms = roomsLitNow(), shadow = shadowGrid(seaSize, origin.map((o) => o / scale));
+  const shadows = isOn(EFFECT_SHADOWS) && !isOn(MODE_NIGHT) && sunNow()[3] > 0;
   return {
-    width, height, origin, scale, sky, roll, chart, dots, low, loop, cloudTime, seaSize, landSize, phase, rooms,
+    width, height, origin, scale, sky, roll, chart, dots, low, loop, cloudTime, seaSize, landSize, phase, rooms, shadows, shadowSize: shadow.size,
     key: [width, height, scale, low.anchor[0], low.anchor[1], effects, sunKey(), camera.values.uTurn, camera.values.uView].join(),
     values: {
       uSize: [width, height], uOrigin: origin, uScale: scale, uSeaScale: scale, uSeaSize: seaSize, uLowGrid: phase, uGroundGrid: low.grid, uGroundSize: [low.w, low.h],
-      uEffects: effects, uLight: lightNow(), uSun: sunNow(), uRoomsLit: rooms,
+      uEffects: effects, uLight: lightNow(), uSun: sunNow(), uRoomsLit: rooms, uShadowGrid: shadow.grid, uShadowsOn: shadows,
       uLoop: loop, uSurf: SURF_WAVES * 2 * Math.PI * loop, uCloudDrift: cloudDrift(cloudTime),
       uRollOrder: roll ? roll.tile + ORDER_BASE : -1,
       ...skyValues(sky),

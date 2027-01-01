@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { frameOf } from "../assets/js/render/frame.js";
+import { frameOf, shadowGrid } from "../assets/js/render/frame.js";
 import { stepsAhead, twoSteps } from "../assets/js/render/keyframes.js";
 import { program } from "../assets/js/render/gl.js";
 
@@ -62,4 +62,17 @@ test("a WebGL program takes the values it uses, its own before the frame's", () 
   });
   program(gl, "").give({ uSize: [3, 4], uOn: true, uScale: 5, uOther: 1 }, { uScale: 0, uTiles: [1, 2] });
   assert.deepEqual(set, [["uniform2fv", "uSize", [3, 4]], ["uniform1i", "uOn", true], ["uniform1iv", "uTiles[0]", [1, 2]], ["uniform1f", "uScale", 0]]);
+});
+
+test("the clouds' shadow covers the canvas, its pixels staying put on the map as it is dragged", () => {
+  const size = [500, 301];
+  for (const at of [[0, 0], [-1605, 227.5], [37, -4001], [3.5, 8]]) {
+    const { size: cells, grid: [left, top, cell] } = shadowGrid(size, at);
+    [[left, 0], [top, 1]].forEach(([start, i]) => {
+      assert.equal(Math.abs(start % cell), 0, "on the same grid wherever the map is");
+      assert.ok(start + at[i] <= -2 * cell, "from before the canvas");
+      assert.ok(start + at[i] + cells[i] * cell >= size[i] + 2 * cell, "to beyond it");
+    });
+    assert.deepEqual(cells, shadowGrid(size, [0, 0]).size, "as many of them wherever it is");
+  }
 });

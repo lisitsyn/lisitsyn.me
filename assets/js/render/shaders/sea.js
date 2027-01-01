@@ -13,7 +13,7 @@
 import { EFFECTS_GLSL } from "./screen.js";
 import { MOST_RIGS, RIG_LEGS } from "../../world/oilrigs.js";
 import { EFFECT_REFLECTIONS, EFFECT_WAVES, FLAG_FOAM, FLAG_SWELL } from "../../page/settings.js";
-import { CLOUD_GLOSS, CLOUD_GLSL, CLOUD_SHADE, LIGHT_GLSL, SKY_SUN_GLSL } from "./clouds.js";
+import { CLOUD_GLOSS, CLOUD_GLSL, CLOUD_SHADE, CLOUD_SHADOW_GLSL, LIGHT_GLSL, SKY_SUN_GLSL } from "./clouds.js";
 import { glsl, glslConsts, glslFloat } from "./source.js";
 import { mapCells } from "../../world/map.js";
 import { GROUND_GLSL, MARK, MARK_TEST, NOISE_GLSL, RIPPLE_OCTAVES } from "./common.js";
@@ -238,6 +238,7 @@ ${MARK_TEST}
 ${NOISE_GLSL}
 ${EFFECTS_GLSL}
 ${CLOUD_GLSL}
+${CLOUD_SHADOW_GLSL}
 ${SKY_SUN_GLSL}
 ${WIRE_GLSL}
 void main() {

@@ -19,7 +19,7 @@ import { COVER_GLSL } from "./cover.js";
 import { WAYS_GLSL } from "./ways.js";
 import { WIRE_GLSL } from "./wire.js";
 import { SHADE_CELL, SHADE_GLSL, SUN_GLSL } from "./sun.js";
-import { CLOUD_GLSL, CONE_GLSL } from "./clouds.js";
+import { CLOUD_SHADOW_GLSL, CONE_GLSL, PUSHES_GLSL } from "./clouds.js";
 import { ORDER_BASE } from "./sprites.js";
 import { LAND_STEPS } from "../../world/land.js";
 import { glsl, glslConsts, glslFloat } from "./source.js";
@@ -43,8 +43,9 @@ const MAX_LIGHT = 6;
  * and their leaves flicker by up to TREE_SHIMMER. The ripples a press
  * sends through the grass (grassRipples() in grass.js) rock them up to
  * TREE_PUSH times as far again as they pass; in all they lean at most
- * TREE_LEAN times TREE_SWAY. */
-const TREE_SWAY = 2, TREE_SWAYS = 90, TREE_SHIMMER = 0.12, TREE_PUSH = 2.5, TREE_LEAN = 2.5;
+ * TREE_LEAN times TREE_SWAY, so a pixel TREE_REACH to the side at most
+ * sways onto one. */
+const TREE_SWAY = 2, TREE_SWAYS = 90, TREE_SHIMMER = 0.12, TREE_PUSH = 2.5, TREE_LEAN = 2.5, TREE_REACH = Math.ceil(TREE_SWAY * TREE_LEAN + 1);
 
 /* The shade where buildings and trees meet the ground, up to
  * CONTACT_SHADE of its light, fading out over CONTACT_REACH sprite
@@ -162,6 +163,59 @@ vec3 nightLit(vec3 shown, vec3 g, bool low, bool bed) {
 }
 `;
 
+/* The trees' mask (SPRITE_SHADER) with what COMPOSITE_SHADER would else look
+ * for round every pixel in every frame, as it holds still till the ground is
+ * drawn again. A tree's pixel is as it was. The red of any other is 0, and it has in
+ * green whether a tree near it may sway over it (TREE_REACH), and in blue
+ * how much of the sky what stands by it hides there, 0 to 1, or 0 where
+ * something stands on it: the share of the points up the screen from it, and to
+ * its sides, that something stands at, the nearer counting the more. Only
+ * what stands on its tile or just behind counts: the order it was drawn
+ * in is its tile's (tileOrder() in world/camera.js), which a wall's or a trunk's foot is about 1
+ * tile on from, so the ground behind a roof or beside a tower's top, further
+ * back, is not shaded. */
+export const HINTS_SHADER = glsl`#version 300 es
+precision highp float;
+${glslConsts({ CONTACT_REACH }, { CONTACT_FIRST, CONTACT_POINTS, ORDER_BASE, TREE_REACH })}
+uniform sampler2D uTrees;
+uniform sampler2D uOrder;
+uniform vec2 uOrigin;
+uniform float uPeriod;
+out vec4 fragColor;
+${CAMERA_GLSL}
+${GROUND_POINT_GLSL}
+${ORDER_GLSL}
+/* Ground pixel p, or the nearest there is. */
+ivec2 inside(ivec2 p) { return clamp(p, ivec2(0), textureSize(uOrder, 0) - 1); }
+float contactShade(ivec2 p, vec3 g) {
+  /* A turned map's order is that of the wall itself. */
+  float here = nearness(g.xy) + float(ORDER_BASE) + (isTurned() ? 14.0 : 0.0), sum = 0.0, total = 0.0;
+  bool any = false;
+  for (int i = 0; i < CONTACT_POINTS; i++) {
+    if (i == CONTACT_FIRST && !any) return 0.0;
+    /* Every fifth point, round and round, so the first are spread out. */
+    float k = float(i * 5 % CONTACT_POINTS) + 0.5, r = sqrt(k / float(CONTACT_POINTS)), a = 3.1415927 * fract(k * 0.618034);
+    vec4 o = texelFetch(uOrder, inside(p + ivec2(floor(vec2(cos(a) * 1.3, -sin(a)) * r * CONTACT_REACH * uView.x + 0.5))), 0);
+    float order = orderIn(o), ahead = (here - order) / 16.0, near = 1.1 - r;
+    total += near;
+    if (order < 0.5) continue;
+    any = true;
+    sum += near * smoothstep(0.5, 1.0, ahead) * (1.0 - smoothstep(2.2, 2.8, ahead));
+  }
+  return min(sum / total * 1.4, 1.0);
+}
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  fragColor = texelFetch(uTrees, p, 0);
+  if (fragColor.r > 0.5) return;
+  float near = 0.0;
+  for (int k = 1; k <= TREE_REACH; k++) {
+    if (texelFetch(uTrees, inside(p + ivec2(k, 0)), 0).r > 0.5 || texelFetch(uTrees, inside(p - ivec2(k, 0)), 0).r > 0.5) { near = 1.0; break; }
+  }
+  float shade = orderIn(texelFetch(uOrder, p, 0)) > 0.5 ? 0.0 : contactShade(p, groundPoint(floor(gl_FragCoord.xy - uOrigin)));
+  fragColor = vec4(0.0, near, shade, 1.0);
+}`;
+
 /* The sun's and the sky's light on the ground of the whole map, a pixel a
  * cell of SHADE_CELL world units, from its north corner: drawn when the sun
  * moves, and looked up by the ground and the vehicles (shadeAt()). */
@@ -253,7 +307,7 @@ void main() {
  * beaches here, in time with the surf (see the sea shader). */
 export const COMPOSITE_SHADER = glsl`#version 300 es
 precision highp float;
-${glslConsts({ CONTACT_REACH, CONTACT_SHADE, BEACH_REACH, MAX_LIGHT, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_MARK, TEXT_MARK, TREE_LEAN, TREE_PUSH, TREE_SHIMMER, TREE_SWAY, TREE_SWAYS, STANDING_MARK, WINDOW_ALPHA, WINDOW_GLOW, LAMP_LIGHT, HEADLIGHT, HALO_HAZE, HALO_HDR, HALO_LIGHT }, { CONTACT_FIRST, CONTACT_POINTS, EFFECT_TREES, EFFECT_WAVES, MODE_NIGHT, ORDER_BASE })}
+${glslConsts({ CONTACT_SHADE, BEACH_REACH, MAX_LIGHT, ROLL_GLOW, ROLL_MARK, ROLL_VIVIDNESS, SHADOW_MARK, TEXT_MARK, TREE_LEAN, TREE_PUSH, TREE_SHIMMER, TREE_SWAY, TREE_SWAYS, STANDING_MARK, WINDOW_ALPHA, WINDOW_GLOW, LAMP_LIGHT, HEADLIGHT, HALO_HAZE, HALO_HDR, HALO_LIGHT }, { EFFECT_TREES, EFFECT_WAVES, MODE_NIGHT })}
 uniform sampler2D uGround;
 uniform sampler2D uVehicleLayer;
 uniform vec2 uLowGrid;
@@ -262,10 +316,6 @@ uniform vec2 uOrigin;
 uniform float uPeriod;
 uniform float uLoop;
 uniform float uSurf;
-uniform sampler2D uClouds;
-uniform sampler2D uCloudsNext;
-uniform float uCloudBlend;
-uniform vec2 uCloudDrift;
 uniform bool uP3;
 out vec4 fragColor;
 ${MARK_TEST}
@@ -275,9 +325,11 @@ ${NOISE_GLSL}
 ${EFFECTS_GLSL}
 ${GRASS_GLSL}
 ${SWASH_GLSL}
-${CLOUD_GLSL}
+${PUSHES_GLSL}
+${CLOUD_SHADOW_GLSL}
 ${GROUND_POINT_GLSL}
 ${GRASS_MOTION_GLSL}
+/* The trees and what is by them (HINTS_SHADER). */
 uniform sampler2D uTrees;
 /* The wind on the trees about sprite pixel 'at', for treeSway(): how
  * far they swing, and how far they lean, harder and downwind where a
@@ -309,34 +361,9 @@ ${HEADLIGHT_GLSL}
 /* The order the sprite pass drew sprite pixel xy's sprite in: 0 for the
  * ground's own sprites, more for trees and buildings standing on it. */
 uniform sampler2D uOrder;
-${ORDER_GLSL}
 bool standing(vec2 xy) {
   vec4 o = texture(uOrder, groundUV(xy));
   return o.r > 0.5 / 255.0 || o.g > 0.5 / 255.0;
-}
-/* How much of the sky what stands by ground point g, at canvas point xy,
- * hides, 0 to 1: the share of the points up the screen from it, and to
- * its sides, that something stands at, the nearer counting the more. Only
- * what stands on its tile or just behind counts: the order it was drawn
- * in is its tile's (tileOrder() in world/camera.js), which a wall's or a trunk's foot is about 1
- * tile on from, so the ground behind a roof or beside a tower's top, further
- * back, is not shaded. */
-float contactShade(vec2 xy, vec3 g) {
-  /* A turned map's order is that of the wall itself. */
-  float here = nearness(g.xy) + float(ORDER_BASE) + (isTurned() ? 14.0 : 0.0), sum = 0.0, total = 0.0;
-  bool any = false;
-  for (int i = 0; i < CONTACT_POINTS; i++) {
-    if (i == CONTACT_FIRST && !any) return 0.0;
-    /* Every fifth point, round and round, so the first are spread out. */
-    float k = float(i * 5 % CONTACT_POINTS) + 0.5, r = sqrt(k / float(CONTACT_POINTS)), a = 3.1415927 * fract(k * 0.618034);
-    vec4 o = texture(uOrder, groundUV(xy + floor(vec2(cos(a) * 1.3, -sin(a)) * r * CONTACT_REACH * uView.x + 0.5) * uSeaScale));
-    float order = orderIn(o), ahead = (here - order) / 16.0, near = 1.1 - r;
-    total += near;
-    if (order < 0.5) continue;
-    any = true;
-    sum += near * smoothstep(0.5, 1.0, ahead) * (1.0 - smoothstep(2.2, 2.8, ahead));
-  }
-  return min(sum / total * 1.4, 1.0);
 }
 uniform float uRoomsLit;
 uniform sampler2D uGlow;
@@ -397,10 +424,10 @@ void main() {
     /* Over the water, a canopy swaying aside would uncover sea the sea
      * pass has not drawn there: it stays put. */
     if (!leaf && isWater(texture(uGround, groundUV(src)).rgb)) { src = xy; leaf = true; }
-  } else if (effect(EFFECT_TREES)) {
+  } else if (effect(EFFECT_TREES) && m.g > 0.5) {
     vec2 wind = vec2(0.0);
     bool windKnown = false;
-    for (int k = 1; k <= ${Math.ceil(TREE_SWAY * TREE_LEAN + 1)}; k++) {
+    for (int k = 1; k <= ${TREE_REACH}; k++) {
       for (int side = -1; side <= 1; side += 2) {
         vec2 q = xy + vec2(float(side * k) * uSeaScale, 0.0);
         vec4 mq = treeAt(q);
@@ -434,15 +461,13 @@ void main() {
   vec2 uv = w / uPeriod;
   vec3 c = ground.rgb;
   if (ground.a < 0.995) { if (effect(EFFECT_WAVES)) c = swash(c, at, ground.a * BEACH_REACH, uv, surfAt(0.0, uv), uPeriod); }
-  else if (ground.a < 0.999) {
-    if (!gKnown) g = groundPoint(at);
+  else if (ground.a < 0.999 && uPushCount > 0) {
+    if (!gKnown) { g = groundPoint(at); gKnown = true; }
     c = grassMoving(c, g.xy, g.z, uLoop, uPeriod);
   }
   /* Where things meet the ground. */
-  if (!leaf && !standing(src)) {
-    if (!gKnown) { g = groundPoint(at); gKnown = true; }
-    c *= 1.0 - CONTACT_SHADE * contactShade(src, g);
-  }
+  vec4 there = treeAt(src);
+  if (!leaf && there.r < 0.5) c *= 1.0 - CONTACT_SHADE * there.b;
   /* Leaves flicker as they turn in the wind. */
   if (leaf) c *= 1.0 + TREE_SHIMMER * noise(vec3(src / (uSeaScale * 2.5), uLoop * 600.0), vec3(4096.0, 4096.0, 600.0)).x;
   vec3 shown = toDisplay(c * cloudShadow(w), uP3);
@@ -537,13 +562,6 @@ uniform float uSeaScale;
 uniform vec2 uOrigin;
 uniform float uPeriod;
 uniform float uRollOrder;
-/* For NOISE_GLSL's surf and the clouds' wobble. */
-uniform float uLoop;
-uniform float uSurf;
-uniform sampler2D uClouds;
-uniform sampler2D uCloudsNext;
-uniform float uCloudBlend;
-uniform vec2 uCloudDrift;
 uniform bool uP3;
 flat in vec4 vFrom;
 flat in vec4 vTo;
@@ -552,9 +570,8 @@ in vec2 vAt;
 out vec4 fragColor;
 ${CAMERA_GLSL}
 ${P3_GLSL}
-${NOISE_GLSL}
 ${EFFECTS_GLSL}
-${CLOUD_GLSL}
+${CLOUD_SHADOW_GLSL}
 ${GROUND_GLSL}
 ${GROUND_POINT_GLSL}
 ${SHADE_GLSL}

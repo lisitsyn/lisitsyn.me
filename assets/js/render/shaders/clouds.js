@@ -271,15 +271,15 @@ void main() {
   fragColor = vec4(n, exp(-depth * 0.035), shape.b, 1.0);
 }`;
 
-/* GLSL for the ground and the sea, with uniforms uClouds and uCloudsNext
+/* GLSL: the pushes (see MAX_PUSHES). */
+export const PUSHES_GLSL = `uniform vec4 uPushes[${MAX_PUSHES}];
+uniform int uPushCount;`;
+
+/* GLSL for what draws the clouds or mirrors them, with uniforms uClouds and uCloudsNext
  * (the key frames from cloudKeys()), uCloudBlend (how far between them),
  * uCloudDrift (the sky's clock, cloudDrift()) and uPeriod:
  * cloudAt(w, lod) for the clouds over world point w (their thickness,
- * the sunlight on their tops, and their lumps), cloudShadow(w) for world
- * point w on the ground at height 0, 1 in the
- * sun and down to CLOUD_SHADE under thick cloud, away from where the sun is
- * by the map's clock, its edges soft as the
- * sun is not a point (contrails cast none); and cloudSeen(w, r)
+ * the sunlight on their tops, and their lumps); and cloudSeen(w, r)
  * for the clouds and contrails, as their colour (premultiplied) and
  * cover, along ray r up from w, for reflections. Contrails are in
  * uTrails, uTrailCount of them (see MAX_TRAILS).
@@ -288,11 +288,10 @@ void main() {
  * invisible; CLOUD_GLOSS more is added, as the eye expects to see them,
  * as the ships' are (SHIP_REFLECTANCE in sea.js). */
 export const CLOUD_GLOSS = 0.1;
-export const CLOUD_GLSL = glsl`${glslConsts({ CLOUD_BASE, CLOUD_MIDDLE, CLOUD_SHADE, CLOUD_THICKNESS, FLOW_FADE, FLOW_WINDOW, NOISE_ACROSS, NOISE_ALONG, PUSH_LIFE, PUSH_RADIUS, PUSH_RECOVER, PUSH_SHIFT, PUSH_SPREAD, SHADOW_DENSITY, SHADOW_SPREAD, TRAIL_DEPTH, TRAIL_FIRM, TRAIL_FORM, TRAIL_FRAY, TRAIL_LIFE, TRAIL_MERGE, TRAIL_SPREAD_OUT, TRAIL_TAPER, WOBBLE_LENGTH, WOBBLE_SIZE }, { EFFECT_CLOUDS, EFFECT_SHADOWS, MAX_PUSHES, MAX_TRAILS, MODE_NIGHT })}
+export const CLOUD_GLSL = glsl`${glslConsts({ CLOUD_MIDDLE, FLOW_FADE, FLOW_WINDOW, NOISE_ACROSS, NOISE_ALONG, PUSH_LIFE, PUSH_RADIUS, PUSH_RECOVER, PUSH_SHIFT, PUSH_SPREAD, TRAIL_DEPTH, TRAIL_FIRM, TRAIL_FORM, TRAIL_FRAY, TRAIL_LIFE, TRAIL_MERGE, TRAIL_SPREAD_OUT, TRAIL_TAPER, WOBBLE_LENGTH, WOBBLE_SIZE }, { EFFECT_CLOUDS, MAX_PUSHES, MAX_TRAILS })}
 uniform vec4 uTrails[${3 * MAX_TRAILS}];
 uniform int uTrailCount;
-uniform vec4 uPushes[${MAX_PUSHES}];
-uniform int uPushCount;
+${PUSHES_GLSL}
 /* The sun, as in shaders/sun.js. */
 uniform vec4 uSun;
 ${THICKNESS_GLSL}
@@ -400,24 +399,6 @@ float trailDepth(vec3 o, vec3 d) {
   }
   return depth;
 }
-float cloudShadow(vec2 w) {
-  /* No sun at night, so no shadows: the moon is too weak to cast them. */
-  if (!effect(EFFECT_SHADOWS) || effect(MODE_NIGHT) || uSun.w <= 0.0) return 1.0;
-  vec2 c = w + uSun.xy / uSun.z * (CLOUD_BASE + 0.35 * CLOUD_THICKNESS);
-  /* Sunlight is scattered through a cloud more than blocked by it:
-   * its shadow is broad and soft, the blur of several looks at the
-   * cloud a little apart, and dappled, as thinner parts and the cloud's
-   * lumps (a sharper look) let more light through, so it fades with
-   * the cloud's thickness rather than stopping at an edge. */
-  float t = 0.0;
-  for (int k = 0; k < 6; k++) {
-    float a = float(k) * 1.0472;
-    t += cloudAt(c + vec2(cos(a), sin(a)) * SHADOW_SPREAD, 3.5).r;
-  }
-  t = 0.6 * t / 6.0 + 0.4 * cloudAt(c, 1.0).r;
-  float clear = exp(-SHADOW_DENSITY * t);
-  return mix(1.0, CLOUD_SHADE, (1.0 - clear) * uSun.w);
-}
 vec4 cloudSeen(vec2 w, vec3 r, vec3 sunLight, vec3 skyLight) {
   if (r.z < 0.05) return vec4(0.0);
   /* Where ray r meets the middle of the cloud layer: the lower r runs,
@@ -433,6 +414,55 @@ vec4 cloudSeen(vec2 w, vec3 r, vec3 sunLight, vec3 skyLight) {
   float trail = 1.0 - exp(-trailDepth(vec3(w, 0.0), r));
   vec3 seen = base * cover + (1.0 - cover) * trail * (skyLight * 0.8 + sunLight * 0.8);
   return vec4(seen, 1.0 - (1.0 - cover) * (1.0 - trail));
+}`;
+
+/* The clouds' shadow on the ground at height 0: 1 in the sun and down to
+ * CLOUD_SHADE under thick cloud, away from where the sun is by the map's
+ * clock, its edges soft as the sun is not a point (contrails cast none). It
+ * is too soft to work out for every pixel of the land, the sea and the
+ * vehicles: it is drawn once a frame, a pixel a cell of uShadowGrid.z sprite pixels
+ * from sprite pixel uShadowGrid.xy of the map (shadowGrid() in render/frame.js), and
+ * looked up, smoothly between them, by cloudShadow(w) for world point w
+ * (CLOUD_SHADOW_GLSL, after CAMERA_GLSL). uShadowsOn is whether there is any:
+ * none at night, as the moon is too weak to cast them. */
+export const CLOUD_SHADOW_GLSL = `uniform sampler2D uShadow;
+uniform vec4 uShadowGrid;
+uniform bool uShadowsOn;
+float cloudShadow(vec2 w) {
+  if (!uShadowsOn) return 1.0;
+  return textureLod(uShadow, (screenOf(vec3(w, 0.0)) - uShadowGrid.xy) / uShadowGrid.z / vec2(textureSize(uShadow, 0)), 0.0).r;
+}`;
+const SHADOW_SHADER = glsl`#version 300 es
+precision highp float;
+${glslConsts({ CLOUD_BASE, CLOUD_SHADE, CLOUD_THICKNESS, SHADOW_DENSITY, SHADOW_SPREAD })}
+uniform sampler2D uClouds;
+uniform sampler2D uCloudsNext;
+uniform float uCloudBlend;
+uniform vec2 uCloudDrift;
+uniform float uPeriod;
+uniform vec4 uShadowGrid;
+out vec4 fragColor;
+${EFFECTS_GLSL}
+${CAMERA_GLSL}
+${CLOUD_GLSL}
+float shadowAt(vec2 w) {
+  vec2 c = w + uSun.xy / uSun.z * (CLOUD_BASE + 0.35 * CLOUD_THICKNESS);
+  /* Sunlight is scattered through a cloud more than blocked by it:
+   * its shadow is broad and soft, the blur of several looks at the
+   * cloud a little apart, and dappled, as thinner parts and the cloud's
+   * lumps (a sharper look) let more light through, so it fades with
+   * the cloud's thickness rather than stopping at an edge. */
+  float t = 0.0;
+  for (int k = 0; k < 6; k++) {
+    float a = float(k) * 1.0472;
+    t += cloudAt(c + vec2(cos(a), sin(a)) * SHADOW_SPREAD, 3.5).r;
+  }
+  t = 0.6 * t / 6.0 + 0.4 * cloudAt(c, 1.0).r;
+  float clear = exp(-SHADOW_DENSITY * t);
+  return mix(1.0, CLOUD_SHADE, (1.0 - clear) * uSun.w);
+}
+void main() {
+  fragColor = vec4(shadowAt(groundUnder(uShadowGrid.xy + gl_FragCoord.xy * uShadowGrid.z, 0.0)), 0.0, 0.0, 1.0);
 }`;
 
 /* The clouds themselves, drawn on a canvas of their own over everything
@@ -624,4 +654,4 @@ void main() {
 }`;
 
 /* The clouds' shaders, for both renderers. */
-export const CLOUDS_GLSL = { shape: SHAPE_SHADER, light: LIGHT_SHADER, draw: CLOUD_SHADER };
+export const CLOUDS_GLSL = { shape: SHAPE_SHADER, light: LIGHT_SHADER, draw: CLOUD_SHADER, shadow: SHADOW_SHADER };
