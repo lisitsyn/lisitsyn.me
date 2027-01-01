@@ -575,16 +575,31 @@ shipMethods.placeTankers = function () {
   });
 };
 
+/* How far to port of ship k, in world units, ship j, [dx, dy] from it, is to pass it, less than 0 to
+ * starboard, if it comes the other way, within ONCOMING (a cosine) of straight at it; or null if
+ * it does not, or lies still. At least CLEAR to either side they pass clear of each other. */
+const ONCOMING = -0.5;
+export const CLEAR = 9;
+export function portOf(k, j, dx, dy) {
+  if (j.anchored > 0 || j.docked > 0) return null;
+  const [ax, ay] = wayOf(facingOf(k)), [bx, by] = wayOf(facingOf(j));
+  return ax * bx + ay * by < ONCOMING ? dy * ax - dx * ay : null;
+}
+
 /* A ship sails from the middle of tile (tx, ty) to the middle of the next
  * tile in direction `dir`, then picks its next course there. */
 /* Is another of `ships` close ahead of ship k (see SHIP_GAP)? Positions
- * are compared across the map's wrap, `period` world units. */
-export function blocked(ships, k, period) {
+ * are compared across the map's wrap, `period` world units, and `more` is how much further
+ * ahead than SHIP_GAP it may be. One coming the other way is not in
+ * the way if it passes clear (portOf()), nor if either is on a lane, as that one makes way as it sails (makeWay() in liners.js). */
+export function blocked(ships, k, period, more = 0) {
   const dd = DIR_DELTA[k.dir], dl = Math.hypot(dd[0], dd[1]);
   return ships.some((j) => {
     if (j === k || j.dir < 0) return false;
     const dx = shortWay(j.x - k.x, period), dy = shortWay(j.y - k.y, period), d = Math.hypot(dx, dy), gap = k.berth && j.anchored > 0 ? BERTH_GAP : SHIP_GAP;
-    return d < gap && (dx * dd[0] + dy * dd[1]) / dl > AHEAD * d;
+    if (d >= gap + more || (dx * dd[0] + dy * dd[1]) / dl <= AHEAD * d) return false;
+    const port = portOf(k, j, dx, dy);
+    return port === null || (!k.lane && !j.lane && Math.abs(port) < CLEAR);
   });
 }
 

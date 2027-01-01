@@ -51,7 +51,8 @@ test("tankers sail between the oil rigs and the refineries' docks, by the sea", 
       });
     }
     calls.forEach((ports, i) => {
-      assert.ok(ports.length >= 4, `seed ${seed}: tanker ${i} made ${ports.length - 1} trips in fifteen minutes`);
+      /* The longest routes take some 340 seconds, with the time in the dock. */
+      assert.ok(ports.length >= 3, `seed ${seed}: tanker ${i} made ${ports.length - 1} trips in fifteen minutes`);
       ports.forEach((p, j) => { if (j) assert.notEqual(!p.rig, !ports[j - 1].rig, "from a rig to a refinery and back"); });
     });
   }

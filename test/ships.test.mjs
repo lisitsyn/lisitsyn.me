@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SHOW_SHIPS, setOn } from "../assets/js/page/settings.js";
-import { findAnchorages, shipMethods } from "../assets/js/vehicles/ships.js";
+import { blocked, findAnchorages, shipMethods } from "../assets/js/vehicles/ships.js";
 import { seedRandom, worldOf } from "./helpers.mjs";
 
 const FRAME = 1 / 60, SHIP_SPEED = 12;
@@ -156,4 +156,11 @@ test("a toot rises from the ship as text, and none with the ships hidden", () =>
     setOn(SHOW_SHIPS, true);
   }
   assert.equal(said.length, 1);
+});
+
+test("a ship stops for one that comes straight at it, but not for one that passes clear of it", () => {
+  const ship = (x, y, dir, more) => ({ type: 0, x, y, dir, ...more }), stops = (side, more) => blocked([ship(820, 800 + side, 1, more)], ship(800, 800, 5), 3056);
+  assert.ok(stops(0) && stops(5) && stops(-5), "straight at it");
+  assert.ok(!stops(10) && !stops(-10), "clear to either side");
+  assert.ok(stops(10, { anchored: 5 }), "one at anchor is in the way");
 });

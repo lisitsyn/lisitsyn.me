@@ -212,3 +212,31 @@ test("with all the ships about, none stays where it is but at anchor or at a doc
     }
   }
 });
+
+/* Two ships on one lane, in water as `open` (routesOf()), a from its start and b, `bound` its way, from `at` steps along it, for
+ * `seconds`: whether either stopped, and the least there was between them. */
+function sailTwo(bound, at, { open = 0, ...more } = {}, seconds = 30) {
+  const w = { size: 192 }, lane = Array.from({ length: 401 }, (_, k) => [500 + 5 * k, 800, open]);
+  const ships = [{ type: 0, lane, bound: 1, at: 100 }, { type: 1, lane, bound, at, ...more }].map((k) => ({ anchorAt: 0, speed: 14, x: 500 + 5 * k.at, y: 800, dir: k.bound > 0 ? 5 : 1, ...k }));
+  let stopped = false, least = Infinity;
+  for (let t = 0; t < seconds; t += 0.05) {
+    ships.forEach((k) => { if (!(k.anchored > 0)) sailLane(ships, k, 0.05, w); });
+    stopped ||= ships.some((k) => k.stopped > 0);
+    least = Math.min(least, Math.hypot(ships[0].x - ships[1].x, ships[0].y - ships[1].y));
+  }
+  return { ships, stopped, least };
+}
+
+test("two ships that meet on a lane make way to starboard, pass clear without stopping, and come back to it", () => {
+  const { ships: [a, b], stopped, least } = sailTwo(-1, 160, { open: 0.2 }, 22);
+  assert.ok(!stopped, "neither stops");
+  assert.ok(least > 7.5, `${least} apart, more than they are wide`);
+  assert.ok(a.x > b.x, "past each other");
+  assert.ok(Math.abs(a.y - 797.5) < 0.5 && Math.abs(b.y - 802.5) < 0.5, `back at y ${a.y} and ${b.y}`);
+});
+
+test("a ship still stops for one at anchor ahead of it, and not for ever", () => {
+  const { ships: [a, b], stopped } = sailTwo(-1, 150, { anchored: 1000 });
+  assert.ok(stopped);
+  assert.ok(a.x > b.x, "then sails on past");
+});

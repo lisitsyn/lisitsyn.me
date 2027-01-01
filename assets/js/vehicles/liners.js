@@ -10,9 +10,10 @@
  */
 import { clamp } from "../world/clamp.js";
 import { DIR_DELTA } from "../world/map.js";
+import { shortWay } from "../world/wrap.js";
 import { LANE_OPENS, LANE_STEP, alongLane, inLane, routesOf } from "../world/lanes.js";
-import { easeTurn, turnBetween, turnOf } from "./poses.js";
-import { blocked, moor, wrapShip } from "./ships.js";
+import { easeTurn, facingOf, turnBetween, turnOf, wayOf } from "./poses.js";
+import { CLEAR, blocked, moor, portOf, wrapShip } from "./ships.js";
 import { nextSpeed } from "./trucks.js";
 
 export const linerMethods = {};
@@ -29,8 +30,13 @@ const LAY_OFF = LANE_OPENS, LAY_TIME = [20, 45], SLOWING = 60, CREEP = 1.5, LOOK
 const TURN_SPEED = 0.25, TURN_HASTE = 0.6, TURN_MOST = 0.7;
 /* A tanker leaves its berth astern, if it must, ASTERN world units at ASTERN_SPEED at most, and only then swings round. */
 const ASTERN = 64, ASTERN_SPEED = 5;
-/* Behind another ship it stops for PATIENCE seconds, then sails on past it for PASSING. */
-const PATIENCE = 4, PASSING = 8;
+/* Behind another ship it stops for PATIENCE seconds, or till that is GONE_ON further off than it stops at, then sails on past it for PASSING. */
+const PATIENCE = 4, PASSING = 8, GONE_ON = 4;
+/* For one coming the other way within MEET world units it makes way to starboard instead, at WAY_SPEED units a
+ * second, as far as it takes to pass clear, and comes back once that is ASTERN_OF behind. It goes WAY_MOST over at most,
+ * and no more than WAY_OPEN, with what its anchorage is to that side, of which there is less the narrower the
+ * water, to none; and none at its lane's ends, over BERTH_WAY. */
+const MEET = 110, WAY_MOST = 12, WAY_OPEN = 17, WAY_SPEED = 3, ASTERN_OF = 16, BERTH_WAY = 40;
 
 /* Put the ships on the routes (routesOf()), anywhere along them: on those out by NE and SE, as the others are
  * the same ones, turned round. */
@@ -57,11 +63,28 @@ function heading(k) {
   return turnOf([ahead[0] - behind[0], ahead[1] - behind[1]]);
 }
 
-/* Where ship k is, `at` steps along its lane: off to the side it anchors on (ANCHORS), near either end. */
+/* Where ship k is, `at` steps along its lane: off to the side it anchors on (ANCHORS), near either end, and as far over as it makes way (makeWay()). */
 function spot(k, at) {
   const [x, y] = inLane(k.lane, at, k.bound), [, , open] = alongLane(k.lane, at), a = alongLane(k.lane, at - 2), b = alongLane(k.lane, at + 2), dx = b[0] - a[0], dy = b[1] - a[1], long = Math.hypot(dx, dy) || 1;
   const f = clamp(Math.min(at, k.lane.length - 1 - at) * LANE_STEP / LANE_OPENS - 1, 0, 1), aside = (k.anchorAt || 0) * open * (1 - f * f * (3 - 2 * f));
-  return [x + dy / long * aside, y - dx / long * aside];
+  const over = aside + k.bound * Math.min(k.way || 0, Math.max(WAY_OPEN * open - Math.max(k.bound * aside, 0), 0)) * clamp(Math.min(at, k.lane.length - 1 - at) * LANE_STEP / BERTH_WAY, 0, 1);
+  return [x + dy / long * over, y - dx / long * over];
+}
+
+/* Ship k moves over to starboard for those of `ships` it meets, or back, for dt seconds: k.way, how far over it is. */
+function makeWay(ships, k, dt, period) {
+  const [ax, ay] = wayOf(facingOf(k));
+  let want = 0;
+  if (!k.astern) ships.forEach((j) => {
+    if (j === k || j.dir < 0) return;
+    const dx = shortWay(j.x - k.x, period), dy = shortWay(j.y - k.y, period);
+    if (Math.hypot(dx, dy) > MEET || dx * ax + dy * ay < -ASTERN_OF) return;
+    const port = portOf(k, j, dx, dy);
+    if (port !== null && port > -CLEAR) want = Math.max(want, (k.way || 0) + CLEAR - port);
+  });
+  /* Only as it sails. */
+  const by = Math.min(want, WAY_MOST) - (k.way || 0), most = WAY_SPEED * dt * k.speed / LINER_SPEED;
+  k.way = (k.way || 0) + clamp(by, -most, most);
 }
 
 /* Ship k is where it has come to along its lane, on the tile there, on the map itself, facing the Direction nearest its way. */
@@ -89,7 +112,8 @@ export function sailLane(ships, k, dt, w) {
   const way = k.astern ? ahead + Math.PI : ahead, off = Math.abs(turnBetween(k.facing ?? way, way));
   const left = (k.bound > 0 ? k.lane.length - 1 - k.at : k.at) * LANE_STEP - (k.oil ? 0 : LAY_OFF);
   if (k.passing > 0) k.passing -= dt;
-  const held = !(k.passing > 0) && blocked(ships, k, (w.size - 1) * 16);
+  const period = (w.size - 1) * 16, held = !(k.passing > 0) && blocked(ships, k, period, k.stopped > 0 ? GONE_ON : 0);
+  if (!held) makeWay(ships, k, dt, period);
   k.stopped = held ? (k.stopped > 0 ? k.stopped : PATIENCE) - dt : 0;
   if (held && k.stopped <= 0) k.passing = PASSING;
   const want = held ? 0 : Math.max(CREEP, (k.astern ? ASTERN_SPEED : LINER_SPEED) * Math.min(1, left / SLOWING) * Math.max(0, 1 - off));
