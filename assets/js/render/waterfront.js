@@ -38,7 +38,7 @@ const SHEET_W = 1024, GAP = 1;
  * with its windows marked (keepWindow()), each cell as tall again as its sprite and, like it,
  * from the sprite's top, so a reflection goes where its sprite does,
  * moved down. */
-export function buildingReflections(atlas, town) {
+function buildingReflections(atlas, town) {
   const used = {};
   town.houses.forEach((h) => { h.tiles.forEach((t) => { if (t[1] >= 0) used[t[1]] = town.sprites[t[1]]; }); });
   return mirrorSprites(atlas, used, (i, data, w, h, d, nd, tall) => { mirrorColumns(data, marksOf(data, w), w, h, d, nd, tall); });
@@ -47,7 +47,7 @@ export function buildingReflections(atlas, town) {
 /* Sprites of atlas `atlas`, { id: [x, y, w, h, ...] }, mirrored, as
  * buildingReflections() gives them: each by paint(id, its pixels, w, h,
  * d, nd, tall), into d, by day, and nd, at night, w by `tall`. */
-export function mirrorSprites(atlas, sprites, paint) {
+function mirrorSprites(atlas, sprites, paint) {
   const ids = Object.keys(sprites);
   /* Shelf-pack the cells. */
   let cells = {}, x = 0, y = 0, shelf = 0;
@@ -120,7 +120,7 @@ function marksOf(data, w) {
 /* The oil rigs' thirds, mirrored, as buildingReflections(): of their 3D
  * model, for they stand high over the water, which shows the undersides of
  * their decks between the legs. */
-export function rigReflections(atlas) {
+function rigReflections(atlas) {
   return modelReflections(atlas, RIG_SPRITES, (id, tall, squash) => {
     const [x, y, w] = RIG_SPRITES[id], [, , , , left, top] = RIG_THIRDS.find((c) => c[0] === x && c[1] === y);
     return { ...reflectedWorksPicture("rig", null, w, tall, left, top, squash), from: worksGlassRows("rig", null, left, top, squash) };
@@ -152,12 +152,12 @@ function modelReflections(atlas, sprites, picture, waterline) {
 }
 
 /* The docks' parts, mirrored, as buildingReflections(): of their 3D models. */
-export function dockReflections(atlas) {
+function dockReflections(atlas) {
   return modelReflections(atlas, DOCK_CELLS, mirroredDockPicture, dockWaterline);
 }
 
 /* The quays, mirrored, as buildingReflections(): of their 3D models. */
-export function quayReflections(atlas) {
+function quayReflections(atlas) {
   return modelReflections(atlas, QUAY_CELLS, mirroredQuayPicture, quayWaterline);
 }
 

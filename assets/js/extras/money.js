@@ -54,7 +54,7 @@ function randomGmv() {
 const TEXT_CHARS = "0123456789$+-,.!@ ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 const glyphSheets = {};
 
-export function glyphSheet(colour) {
+function glyphSheet(colour) {
   if (glyphSheets[colour]) return glyphSheets[colour];
   const c = document.createElement("canvas"), ctx = penOf(c);
   ctx.font = TEXT_FONT;
@@ -86,7 +86,7 @@ export function glyphSheet(colour) {
   return glyphSheets[colour];
 }
 
-export function textWidth(sheet, text) {
+function textWidth(sheet, text) {
   let w = 0;
   for (let k = 0; k < text.length; k++) w += sheet.glyphs[text[k]].advance;
   return w;

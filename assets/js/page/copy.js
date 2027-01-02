@@ -11,7 +11,7 @@ import { writeClipboard } from "./browser.js";
 
 /* Put s on the clipboard; done(ok) after. Falls back to a selected
  * textarea where the Clipboard API is missing or refused. */
-export function copyText(s, done) {
+function copyText(s, done) {
   function fallback() {
     const area = document.createElement("textarea");
     area.value = s;

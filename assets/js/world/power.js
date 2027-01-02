@@ -31,11 +31,11 @@ export const POWER_TILE = 16;
  * tools/build_opengfx_power.py. */
 const POWER_SPRITES = {"3924":[0,64,31,-31,0],"2047":[66,43,56,-21,-34],"2050":[111,50,58,-31,-33],"2053":[163,34,41,-13,-14],"2054":[199,49,52,-26,-29]};
 /* Below the factory atlas's CELL_H * COLOURS rows (factories.js). */
-export const POWER_ROW = 360;
+const POWER_ROW = 360;
 const GROUND = 3924;
 /* Industry tiles 7 to 10, finished: the building on each, and where its
  * bounding box starts in the tile, in world units. */
-export const POWER_BUILDINGS = [[2047, 1, 1], [2050, 0, 2], [2053, 1, 0], [2054, 1, 2]];
+const POWER_BUILDINGS = [[2047, 1, 1], [2050, 0, 2], [2053, 1, 0], [2054, 1, 2]];
 
 /* At night a red light blinks on top of the cooling tower and the
  * chimney: where, in their sprites' pixels, by tile less 7. */
@@ -120,7 +120,7 @@ powerMethods.buildPowerStation = function (site) {
 /* Sprite `id` of the power station row, for the sprite lists (see
  * factorySprite() in factories.js), its bounding box (dx, dy) from
  * tile (x, y)'s corner, at height level z. */
-export function powerSprite(atlas, id, x, y, z, dx, dy) {
+function powerSprite(atlas, id, x, y, z, dx, dy) {
   const [sx, ...rest] = POWER_SPRITES[id];
   return tileSprite(atlas, [sx, POWER_ROW, ...rest], x, y, z * 8, dx, dy);
 }

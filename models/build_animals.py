@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from openttd_look import (HEADER, ROOT, Model, clean, make_materials, make_scene, pixel_group, place, triangles,  # noqa: E402
+from openttd_look import (HEADER, Model, clean, make_materials, make_scene, pixel_group, place, triangles,  # noqa: E402
                           write_models)
 
 PREFIX = "Animals"

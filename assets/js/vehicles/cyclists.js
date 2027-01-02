@@ -45,7 +45,7 @@ export function layTracks(k) {
 /* The point `back` world units behind the first of group k, along its
  * tracks, and straight on back from where they begin; `way` is the unit
  * vector it is going. */
-export function trackPoint(k, back, way) {
+function trackPoint(k, back, way) {
   let x = k.x, y = k.y, bx = -way[0], by = -way[1], left = back;
   for (const p of k.tracks || []) {
     const dx = p[0] - x, dy = p[1] - y, d = Math.hypot(dx, dy);

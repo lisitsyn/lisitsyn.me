@@ -14,7 +14,7 @@ import { World } from "./world.js";
 
 /* Once everything else is ready, how long to go on waiting for the
  * worker before generating the world here. */
-export const WORKER_PATIENCE_MS = 4000;
+const WORKER_PATIENCE_MS = 4000;
 
 /* World `world` as data to post between threads: all but the sprite and
  * house tables, which both sides have. */
@@ -23,7 +23,7 @@ export function worldData(world) {
 }
 
 /* The World that worldData() took apart, with its tables. */
-export function worldFrom(data, town) {
+function worldFrom(data, town) {
   return Object.assign(Object.create(World.prototype), data, { town });
 }
 

@@ -26,7 +26,7 @@ const LAMP_POST = 0, CROSSING_POST = 1;
 export const POST_CELLS = [[128, 288, 8, 20, -3, -17], [192, 288, 18, 28, -9, -23], [256, 288, 18, 28, -9, -23]];
 
 /* The faces of a kind of post: a crossing's along Y is the other's mirrored. */
-export function postFaces(kind) {
+function postFaces(kind) {
   const { types, models } = STATION_MODELS, faces = models[types.indexOf(kind === LAMP_POST ? "lamp post" : "crossing post")];
   if (kind <= CROSSING_POST) return faces;
   return faces.map(([material, ...at]) => {

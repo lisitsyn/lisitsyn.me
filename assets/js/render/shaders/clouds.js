@@ -9,7 +9,7 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, version 2. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
-import { EFFECT_CLOUDS, EFFECT_SHADOWS, FLAG_CITY_GLOW, MODE_NIGHT } from "../../page/settings.js";
+import { EFFECT_CLOUDS, FLAG_CITY_GLOW, MODE_NIGHT } from "../../page/settings.js";
 import { WORLD_SIZE, mapCells } from "../../world/map.js";
 import { EFFECTS_GLSL, GRADE_GLSL, P3_GLSL } from "./screen.js";
 import { glsl, glslConsts, glslFloat } from "./source.js";

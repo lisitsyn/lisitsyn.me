@@ -11,7 +11,7 @@ import { clamp } from "./clamp.js";
 import { Heap } from "./heap.js";
 import { DIAG, DIR_DELTA } from "./map.js";
 import { rigDock } from "./oilrigs.js";
-import { docksOf, mooringAt } from "./ports.js";
+import { mooringAt } from "./ports.js";
 import { makeRandom } from "./random.js";
 import { wrap } from "./wrap.js";
 

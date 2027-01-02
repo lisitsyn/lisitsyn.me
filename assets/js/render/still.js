@@ -133,7 +133,7 @@ export function shownAt(view, e, picture, px, py) {
 }
 
 /* The pixel of sprite `e` (atlasSprite() in world/map.js) at canvas pixel (px, py). */
-export function pixelOn(view, e, px, py) {
+function pixelOn(view, e, px, py) {
   const o = view.originAtScreen(e[5], e[6]);
   return [Math.floor((px - o[0]) / view.scale - e[5]), Math.floor((py - o[1]) / view.scale - e[6])];
 }

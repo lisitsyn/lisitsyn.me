@@ -169,7 +169,7 @@ export function unresolvedSlopes() {
  * only WAVE_STEPS times per loop, ten times a second, and the sea shader
  * blends between the last step and the next. The quickest waves drawn
  * take over two seconds a cycle, so this does not blur them. */
-export const WAVE_STEPS = LOOP_SECONDS * 10;
+const WAVE_STEPS = LOOP_SECONDS * 10;
 
 /* Two steps come out of each FFT (SPECTRUM_SHADER), so it is done for
  * WAVE_PAIRS pairs of them: the loop's points that pair `pair` is for, for

@@ -297,7 +297,7 @@ function canFerry(w, x, y, d) {
  * each tile middle by, the first that one's, to arrive on `port`'s berth
  * along the shore (port.moor); [] already there so; null if it cannot.
  * A* over (tile, direction), the map's wrap and all. */
-export function ferryRoute(w, x, y, d, port) {
+function ferryRoute(w, x, y, d, port) {
   const n = w.size - 1, bx = port.berth[0], by = port.berth[1];
   if (wrap(x, n) === bx && wrap(y, n) === by && port.moor.includes(d)) return [];
   /* The search's state, kept per map: cost and where from per (tile,

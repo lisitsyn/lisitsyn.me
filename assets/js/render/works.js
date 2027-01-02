@@ -30,7 +30,7 @@ const POWER_PARTS = ["coolingTower", "powerHouse", "transformer", "switchyard"];
 const REFINERY_PARTS = ["tank", "tallTank", "column", "plant", "pipes", "office"], REFINERY_COLOURS = ["dark blue", "red", "dark green"];
 
 /* What stands on a tile marked `k` in factoryTile: [part, colour]. */
-export function worksPart(k) {
+function worksPart(k) {
   if (k >= REFINERY_TILE) return [REFINERY_PARTS[(k - REFINERY_TILE) % REFINERY_TILES], REFINERY_COLOURS[Math.floor((k - REFINERY_TILE) / REFINERY_TILES)]];
   if (k >= POWER_TILE) return [POWER_PARTS[k - POWER_TILE], null];
   return [FACTORY_PARTS[k % 4], FACTORY_COLOURS[k >> 2]];

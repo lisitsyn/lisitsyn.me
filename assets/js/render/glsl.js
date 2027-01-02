@@ -40,7 +40,6 @@
  * m: matrix columns (0 if not a matrix), a: array length (0 if not an
  * array), sampler: true for sampler2D, v: true for void }. */
 const SCALARS = { float: "f", int: "i", uint: "u", bool: "b" };
-const PREFIX = { f: "", i: "i", u: "u", b: "b" };
 function parseTypeName(name) {
   if (SCALARS[name]) return { s: SCALARS[name], n: 1, m: 0, a: 0 };
   const v = /^([iub]?)vec([234])$/.exec(name);
@@ -61,11 +60,6 @@ function wgslType(t) {
   const scalar = { f: "f32", i: "i32", u: "u32", b: "bool" }[t.s];
   if (t.n === 1) return scalar;
   return `vec${t.n}${t.s === "b" ? "<bool>" : t.s === "f" ? "f" : t.s}`;
-}
-function glslTypeName(t) {
-  if (t.m) return `mat${t.m}`;
-  if (t.n === 1) return { f: "float", i: "int", u: "uint", b: "bool" }[t.s];
-  return `${PREFIX[t.s]}vec${t.n}`;
 }
 
 /* --- Tokens ---------------------------------------------------------- */
@@ -639,10 +633,6 @@ class Translator {
   }
 
   /* --- Statements ------------------------------------------------------ */
-
-  lvalue(e, scope) {
-    return this.expr(e, scope);
-  }
 
   statement(s, scope, indent) {
     let pad = indent, lines = [];

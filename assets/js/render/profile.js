@@ -24,7 +24,7 @@
 import { clock, pageQuery, pixelRatio, userAgent, windowHeight, windowWidth } from "../page/browser.js";
 import { attachCopy } from "../page/copy.js";
 
-export const PROFILING = /[?&]profile=(1|sync|frames)(&|$)/.test(pageQuery());
+const PROFILING = /[?&]profile=(1|sync|frames)(&|$)/.test(pageQuery());
 /* ?profile=frames times only the frames and their JavaScript, waiting
  * for nothing and leaving the GPU passes untimed, so the frames come as
  * they do without profiling, WebGPU and all (PROFILE_GPU): how evenly,

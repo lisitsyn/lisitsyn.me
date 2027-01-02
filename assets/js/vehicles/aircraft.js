@@ -243,7 +243,7 @@ const STOP_TIME = 0.6, LINE_UP_TIME = 2.4, CREEP = 0.5;
  * stacks, then turn, AIRWAY_TURN wide, onto it.
  * DEPART_HEADINGS are about the ways those go: each to the next copy of the airport that way.
  * Arrivals and departures keep DEPART_MARGIN seconds clear of each other. */
-const DEPART_MARGIN = 2, LINE_UP = 9;
+const DEPART_MARGIN = 2;
 const TAKEOFF_ACCEL = 12, LIFTOFF_SPEED = 40, CLIMB_OUT = 22, LIFT_OFF = [22, 85], DEPART_STRAIGHT = [160, 220, 280, 340, 400], AIRWAY_TURN = 60, CLIMB_CLEAR = 50;
 const DEPART_HEADINGS = [Math.PI, 3 * Math.PI / 4, -3 * Math.PI / 4, -Math.PI / 2];
 /* Airways that go different ways are AIRWAY_STEP apart in height, and the supersonic airliner's above them all, as
@@ -922,7 +922,7 @@ export function takeoffClear(a, all) {
 /* How long departure b has yet to take before it is off the runway: to
  * the runway's start, along its route, its speed changing evenly along each stretch as it has it there (flyLanding()), turning and
  * standing LINE_UP_TIME there, and its roll; or what is left of its roll. */
-export function departLeft(b) {
+function departLeft(b) {
   const roll = function (v) { return Math.max(0, LIFTOFF_SPEED - v) / TAKEOFF_ACCEL; };
   if (!b.route || !b.route.length) return 0;
   const held = b.hold > 0 ? b.hold : 0;
@@ -1149,7 +1149,7 @@ export function lean(a, from, dt) {
 /* The wind an aircraft lands in, as the tower gives it (flyFinal()):
  * `knots` from the compass direction `from`, its gusts `seed` of their
  * own. */
-export function pickWind() {
+function pickWind() {
   return { from: Math.round(randomBetween(WIND_FROM)) * 10, knots: Math.round(randomBetween(WIND_KNOTS)), seed: Math.random() * 100 };
 }
 
@@ -1275,7 +1275,7 @@ aircraftMethods.aircraftSprite = function (a, x, y, z, fine, part) {
 
 /* The pose of aircraft a at world (x, y, z), or of its shadow (`part`),
  * and where: { pose, off, x, y, z }, as poseSprite() takes them. */
-export function placePlane(a, x, y, z, part) {
+function placePlane(a, x, y, z, part) {
   const w = a.sway, shadow = part === SHADOW, turn = seenTurn((a.facing ?? turnOfPlane(a)) + (w ? w.turn : 0));
   const pose = poseOf("aircraft", a.type, turn, shadow ? { part } : { pitch: (a.pitch ?? 0) + (w ? w.pitch : 0), roll: (a.bank ?? 0) + (w ? w.roll : 0) });
   if (a.off) {

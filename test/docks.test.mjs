@@ -9,7 +9,7 @@ import { CRANE_TIPS, DOCK_CELLS, LAMP_INSET, PIER_DECK, dockWaterline, portMetho
 import { STOP_CELLS } from "../assets/js/world/stops.js";
 import { checkModels, countDrawn, drawWhole } from "./helpers.mjs";
 
-const PIERS = [4, 5], PARTS = DOCK_CELLS.map((_, k) => k);
+const PIERS = [4, 5];
 const opaque = (pic, col, row) => row >= 0 && row < pic.height && col >= 0 && col < pic.width && pic.data[(row * pic.width + col) * 4 + 3] > 0;
 const ramp = (name) => new Set(DOCK_MODELS.materials[DOCK_MODELS.names.indexOf(name)][0].map((c) => c.join()));
 const colour = (pic, col, row) => [...pic.data.subarray((row * pic.width + col) * 4, (row * pic.width + col) * 4 + 3)].join();

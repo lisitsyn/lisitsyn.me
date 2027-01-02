@@ -18,7 +18,7 @@ export const signalViewMethods = {};
 /* The way each SignalOffsets image looks, in eighths of a turn from the
  * right of the screen: down the axes of the tiles, then right, left,
  * towards the viewer and away (SIGNAL_FACING in world/rails.js). */
-export const signalTurn = (id) => SIGNAL_FACING[(id - SIGNAL_PATH_ONEWAY) >> 1] * Math.PI / 4;
+const signalTurn = (id) => SIGNAL_FACING[(id - SIGNAL_PATH_ONEWAY) >> 1] * Math.PI / 4;
 
 /* Its faces, with the green lamp lit or the red ones. */
 function signalFaces(green) {

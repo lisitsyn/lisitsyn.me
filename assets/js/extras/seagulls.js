@@ -95,7 +95,7 @@ function pick(list) { return list[Math.floor(Math.random() * list.length)]; }
 
 /* The model's faces with its wings as `wings`, one of WINGS. */
 const partOf = GULL_MODEL.names.map((name) => (name.startsWith("Inner") ? 1 : name.startsWith("Outer") ? 2 : 0));
-export function gullFaces([raised, bent, lean]) {
+function gullFaces([raised, bent, lean]) {
   const cl = Math.cos(lean), sl = Math.sin(lean), turn = (y, z, a) => [y * Math.cos(a) - z * Math.sin(a), y * Math.sin(a) + z * Math.cos(a)];
   return GULL_MODEL.models[0].map((face) => {
     const part = partOf[face[0]], out = [face[0]], side = face[2] < 0 ? -1 : 1;

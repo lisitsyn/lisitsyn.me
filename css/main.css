@@ -23,10 +23,6 @@ h3 { margin-top: -0.4rem; margin-bottom: 1.6rem; font-size: 2.4rem; font-weight:
 
 li, p { margin-bottom: 2rem; padding-top: 0.4rem; font-size: 2rem; font-weight: 400; line-height: 2.5rem; }
 
-#pic { display: none; }
-@media (min-width: 800px) { #pic { width: 44%; display: block; float: left; } }
-#pic img { height: auto; max-width: 100%; display: block; }
-
 /* OpenTTD-style company window, drawn like widget.cpp and company_gui.cpp at 2x interface scale:
  * a caption bar (close box, caption in the company colour) above a raised grey panel with the
  * manager face and details, and a row of push buttons. Bevel colours as in #toolbar below; the

@@ -52,7 +52,7 @@ import { spotOn } from "./stillcells.js";
 /* OpenGFX palette entries 128-133: window glass. */
 export const WINDOW_COLOURS = [[36, 40, 68], [48, 52, 84], [64, 64, 100], [80, 80, 116], [100, 100, 136], [132, 132, 164]];
 const LAMP_HEIGHT = 12, PIER_LAMP = 7, LAMP_SPOT = [2, 2];
-export const LAMP_COLOURS = [[255, 240, 190], [255, 176, 64]];
+const LAMP_COLOURS = [[255, 240, 190], [255, 176, 64]];
 
 /* A number from 0 to 1 for room (x, y). */
 function roomPick(x, y) {

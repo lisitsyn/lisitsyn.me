@@ -33,7 +33,7 @@ const DELIVERY_REACH = 12;
 const SPOT_MARGIN = 4;
 /* ms between a delivery and the next order, picked at random in this
  * range; the celebration stays in the news meanwhile. */
-export const NEXT_ORDER_DELAY = [10000, 20000];
+const NEXT_ORDER_DELAY = [10000, 20000];
 /* The outline's two colours, swapped every BLINK_MS: white and
  * the yellow of the status bar's news. */
 const BLINK_MS = 400, OUTLINE = ["#fcfcfc", "#fcf880"];

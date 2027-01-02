@@ -75,9 +75,6 @@ export function gpuTexture(gpu, w, h, format, filter, wrap, levels) {
   };
 }
 
-/* Formats that cannot be filtered without a feature. */
-const UNFILTERABLE = { rgba32float: 1, r32float: 1 };
-
 /* A program: fragment shader `fragment` and vertex shader `vertex` (null
  * for one triangle over the target), drawing into targets of `formats`.
  * options: flipY (drawing to a canvas, see glsl.js), attributes (as for

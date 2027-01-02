@@ -85,7 +85,7 @@ export function areaAround(cu, cv, area) {
 
 /* How wide and high a view w by h map pixels is on the small map, which does
  * not turn with it. */
-export function viewOn(w, h) {
+function viewOn(w, h) {
   const corners = [[w, h], [w, -h]].map((c) => isoOf(...groundUnder(...c)));
   return [0, 1].map((k) => Math.max(...corners.map((c) => Math.abs(c[k]))));
 }
