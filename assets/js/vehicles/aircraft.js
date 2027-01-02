@@ -183,25 +183,22 @@ const RUNWAY = "05", DOWNWIND = "230", WIND_FROM = [2, 8], WIND_KNOTS = [3, 14];
  * and rolls off again from CREEP world units per second. On the ground
  * it turns a Direction step every TURN_TIME seconds. */
 const EXIT_SPEED = 12;
-const LANDING_PATH = [[30, 87, EXIT_SPEED, 15], [27, 84, EXIT_SPEED, "15a"], [27, 80, EXIT_SPEED, "15b"], [36, 71, 16, 17], [44, 63, 16, 7]];
+const LANDING_PATH = [[31, 87, EXIT_SPEED, 15], [28, 84, EXIT_SPEED, "15a"], [28, 80, EXIT_SPEED, "15b"], [37, 71, 16, 17], [45, 63, 16, 7]];
 /* Each terminal: the way `to` its `stand` from the centre (7), and `out` from there to the runway's start, as
- * DEPART_PATH; it sets off on that only with the positions `free` free too, so it never stands in the way. An aircraft books
+ * DEPART_PATH. All of it is on the concrete (groundPicture() in render/grounds.js), which is a cross: an arm from the runway's end to the
+ * centre, one from there to terminal 1 (2), one on to the north apron, with terminals 2 (3) and 3 (4), the one in the airport's north
+ * corner, and one to the runway's start; so all go by the centre. An aircraft books
  * a terminal before it leaves its stack (freeGate()), and holds it until it leaves the stand. There it stops, turns to face the terminal
  * (Direction SW or SE), and stands for GATE_TIME seconds.
- * Terminal 1 (2) is by the centre, each way in turning a corner of its own ("2a") where OpenTTD's goes straight, so every stretch is on one of
- * the eight Directions. Terminals 2 (3) and 3 (4), the one in the airport's north corner, are off the north apron, which begins where the way in crosses the way
- * out (6): the first straight off it, the other round by its outer edges, clear of whatever stands at terminal 2. Either way out goes down the taxiway between the tower and the
- * concourse to a holding point of its own (12). One aircraft at a time moves on that apron, as all its positions are one block (BLOCK).
- * One bound for it waits short of it (CROSSED); none sets off out of it while one waits there, and
- * none comes there till that is across (KEEPS). */
-const TAXI_SPEED = 16, CORNER_SPEED = 9, SW = 5, SE = 3, CENTRE = 7, OUT_HOLDING_POINT = 12, CROSSED = "7>6";
-const NORTH_APRON = [[63, 44, CROSSED], [70, 37, 6]], DOWN_TAXIWAY = [[70, 37, "6o"], [70, 66, OUT_HOLDING_POINT], [70, 85, 9], [89, 85, 10]];
-const DEPART_PATH = [[44, 59, 7], [56, 71, 8], [70, 85, 9], [89, 85, 10]], TAKEOFF_END = [3, 85, 11];
-const HOLDING_POINT = 8, LINE_UP = 9;
+ * Terminal 1 is by the centre, the way in turning a corner of its own ("2a") where OpenTTD's goes straight, so every stretch is on one of
+ * the eight Directions. Terminal 3 is reached round the north apron's outer edges, clear of whatever stands at terminal 2. */
+const TAXI_SPEED = 16, CORNER_SPEED = 9, SW = 5, SE = 3, CENTRE = 7, NORTH = 6;
+const DEPART_PATH = [[44, 59, 7], [53, 68, 8], [70, 85, 9], [89, 85, 10]], TAKEOFF_END = [3, 85, 11];
+const NORTH_IN = [[64, 44, 6], [77, 31, "6a"]], NORTH_OUT = [[77, 31, "6b"], [46.5, 61.5, "7a"], ...DEPART_PATH.slice(1)];
 const GATE_PATHS = [
-  { to: [[44, 59, "2a"]], stand: [26, 41, SW, 2], out: DEPART_PATH, free: [HOLDING_POINT] },
-  { to: [...NORTH_APRON, [79, 28, "3a"], [74, 23, "3b"]], stand: [56, 23, SE, 3], out: DOWN_TAXIWAY, free: [CROSSED, OUT_HOLDING_POINT] },
-  { to: [...NORTH_APRON, [82, 25, "4a"], [82, 3, "4b"]], stand: [38, 3, SE, 4], out: [[82, 3, "4o"], [82, 25, "5o"], ...DOWN_TAXIWAY], free: [CROSSED, OUT_HOLDING_POINT] },
+  { to: [[45, 60, "2a"]], stand: [26, 41, SW, 2], out: DEPART_PATH, by: [CENTRE] },
+  { to: [...NORTH_IN, [71, 25, "3a"]], stand: [54, 25, SE, 3], out: [[71, 25, "3b"], ...NORTH_OUT], by: [CENTRE, NORTH] },
+  { to: [...NORTH_IN, [83, 25, "4a"], [83, 2, "4b"]], stand: [38, 2, SE, 4], out: [[83, 2, "4c"], [83, 25, "4d"], ...NORTH_OUT], by: [CENTRE, NORTH] },
 ];
 /* The widest aircraft go to terminal NARROW, where the way in is tightest, only with no other free. */
 const WIDE = [3, 4], NARROW = 2;
@@ -209,14 +206,15 @@ const WIDE = [3, 4], NARROW = 2;
  * at a time: an aircraft goes on to the next only once no other is at it
  * or on its way there, as OpenTTD's airport blocks keep them apart, and
  * brakes to a stop before one it cannot go on from. Positions too close
- * together for two aircraft share a block: the crossing (17) and
- * terminal 1's corner (2a) the centre's, and all of the north apron. */
-const BLOCK = { 17: 7, "2a": 7, "3a": 6, "3b": 6, "4a": 6, "4b": 6, "4o": 6, "5o": 6, "6o": 6 }, KEEPS = { "4o": CROSSED, "5o": CROSSED, "6o": CROSSED };
+ * together for two aircraft share a block: all by the centre, the way on to the runway too; the north apron and the arm to it;
+ * and the way off the runway. The concrete is too narrow for two to pass, so an aircraft books all the blocks it is to go `by`, off the
+ * runway or off its stand, at once (a.books), and none stands in another's way. */
+const BLOCK = { 17: CENTRE, "2a": CENTRE, "7a": CENTRE, 8: CENTRE, "6a": NORTH, "6b": NORTH, "3a": NORTH, "3b": NORTH, "4a": NORTH, "4b": NORTH, "4c": NORTH, "4d": NORTH, "15a": 15, "15b": 15 };
 /* An aircraft keeps the position it leaves until CLEAR world units from
  * it. A stretch longer than HOLD_SHORT_AFTER gets a position of its own
  * HOLD_SHORT before its end, where an aircraft waits to go on, so it
  * does not keep the end for the whole way there. */
-const CLEAR = 16, HOLD_SHORT_AFTER = 40, HOLD_SHORT = 20;
+const CLEAR = 24, HOLD_SHORT_AFTER = 40, HOLD_SHORT = 20;
 /* A landing aircraft that rolls up to a position it cannot take yet,
  * the runway's end still held by the one before it turning off, brakes
  * to a stop BRAKE_SHORT before it, clear of that one's way off. */
@@ -228,13 +226,14 @@ const TURN_TIME = 0.5, ROLLED_STEPS = 2;
  * it is drawn (taxiing.js). */
 const STOP_TIME = 0.6, LINE_UP_TIME = 2.4, CREEP = 0.5;
 /* Departures: from terminal 1's stand they taxi to takeoff as
- * _airport_fta_city has them, by the airport's centre (7) to the holding
- * point (8), where they wait until cleared (takeoffClear()), onto the
- * runway (9) and to its start (10), where they turn to face down it: as
- * DEPART_PATH, [x, y, its position's number]. So that none is taxied
+ * _airport_fta_city has them, by the airport's centre (7) and the holding
+ * point (8) onto the runway (9) and to its start (10), where they turn to face down it: as
+ * DEPART_PATH, [x, y, its position's number]. There is no room to wait at the holding point clear of those
+ * that pass the centre or land, so they wait at their stands until they will have the runway to themselves all the way
+ * (takeoffClear()), and then go without a stop. So that none is taxied
  * sideways, the way is one diagonal from terminal 1's stand to the
  * runway, then one stretch along it: the centre, holding point and the
- * way onto the runway sit on that diagonal, up to 4 world units from
+ * way onto the runway sit on that diagonal, a few world units from
  * OpenTTD's, and a short jog between two turns, which a plane turning a
  * Direction step every TURN_TIME would take crabwise, is gone. Then they
  * roll as position 11 does, speeding up TAKEOFF_ACCEL world units a
@@ -244,7 +243,7 @@ const STOP_TIME = 0.6, LINE_UP_TIME = 2.4, CREEP = 0.5;
  * stacks, then turn, AIRWAY_TURN wide, onto it.
  * DEPART_HEADINGS are about the ways those go: each to the next copy of the airport that way.
  * Arrivals and departures keep DEPART_MARGIN seconds clear of each other. */
-const DEPART_MARGIN = 2;
+const DEPART_MARGIN = 2, LINE_UP = 9;
 const TAKEOFF_ACCEL = 12, LIFTOFF_SPEED = 40, CLIMB_OUT = 22, LIFT_OFF = [22, 85], DEPART_STRAIGHT = [160, 220, 280, 340, 400], AIRWAY_TURN = 60, CLIMB_CLEAR = 50;
 const DEPART_HEADINGS = [Math.PI, 3 * Math.PI / 4, -3 * Math.PI / 4, -Math.PI / 2];
 /* Airways that go different ways are AIRWAY_STEP apart in height, and the supersonic airliner's above them all, as
@@ -518,24 +517,34 @@ function headingOf(p, q) { return Math.atan2(q[1] - p[1], q[0] - p[0]); }
 /* World units an aircraft on its approach has left to touchdown. */
 export function toTouchdown(a) { return a.left ?? Math.max(a.x - a.geo.tx, 0); }
 
+/* How long an arrival on its approach takes over the last `left` world units to touchdown, at the soonest: at STACK_SPEED, and slowing
+ * evenly with the way from SLOWING out (flyArrival()). */
+function touchdownIn(left) {
+  const slows = STACK_SPEED - TOUCHDOWN_SPEED;
+  return Math.max(left - SLOWING, 0) / STACK_SPEED + SLOWING / slows * Math.log(1 + slows * Math.min(left / SLOWING, 1) / TOUCHDOWN_SPEED);
+}
+
+/* Whether departure b still waits at its stand, rather than on its way to the runway. */
+function atStand(b) { return b.gate !== null && b.gate !== undefined; }
+
 /* Whether departure b lets arrival a, `length` from touchdown, go in,
- * among all aircraft `all`: one waiting at the holding point goes in the
+ * among all aircraft `all`: one waiting at its stand goes in the
  * runway's next gap, so a touches down no sooner than the aircraft on
  * final and on the runway have left it (the slowest they land, then
  * RUNWAY_CLEAR; runwayLeft()) and b has lifted off after them
- * (departLeft()), with DEPART_MARGIN to spare; once b is on the runway,
+ * (departLeft()), with DEPART_MARGIN to spare; once b is on its way,
  * no sooner than it has lifted off. */
 function departureAllows(b, a, length, all) {
   if (!b.route || !b.ready) return true;
-  let g = b.geo, wait = 0, onRunway = b.at === LINE_UP || b.next === LINE_UP || b.route[0].takeoff;
-  if (!onRunway) {
+  let g = b.geo, wait = 0;
+  if (atStand(b)) {
     all.forEach((c) => {
       if (c === a || c === b) return;
       if (c.phase === "approach") wait = Math.max(wait, toTouchdown(c) / TOUCHDOWN_SPEED + RUNWAY_CLEAR);
       else if (c.route && !c.ready && c.y >= g.ay + RUNWAY_ROW) wait = Math.max(wait, runwayLeft(c, all));
     });
   }
-  return length / FINAL_SPEED >= wait + departLeft(b) + DEPART_MARGIN;
+  return touchdownIn(length) >= wait + departLeft(b) + DEPART_MARGIN;
 }
 
 /* Whether aircraft a, `length` from touchdown, will likely find the runway
@@ -613,9 +622,9 @@ function freeIn(b, node, all) {
   all.forEach((h) => {
     if (h === b || !h.route || !h.route.length) return;
     const into = [h.at, h.next].some((n) => n !== null && n !== undefined && blockOf(n) === k);
-    const gone = h.left ? Math.hypot(h.x - h.left.x, h.y - h.left.y) : Infinity;
-    if (!into && !(h.left && blockOf(h.left.node) === k && gone < CLEAR)) return;
-    if (!into) {
+    const booked = h.books?.includes(k), gone = h.left ? Math.hypot(h.x - h.left.x, h.y - h.left.y) : Infinity;
+    if (!into && !booked && !(h.left && blockOf(h.left.node) === k && gone < CLEAR)) return;
+    if (!into && !booked) {
       most = Math.max(most, (CLEAR - gone) / EST_TAXI);
       return;
     }
@@ -623,10 +632,11 @@ function freeIn(b, node, all) {
       most = Infinity;
       return;
     }
-    let t = h.hold > 0 ? h.hold : 0, x = h.x, y = h.y;
+    let t = h.hold > 0 ? h.hold : 0, x = h.x, y = h.y, there = into;
     for (let i = 0; i < h.route.length; i++) {
       const q = h.route[i], d = Math.hypot(q.x - x, q.y - y);
-      if (blockOf(q.node) !== k) {
+      there ||= blockOf(q.node) === k;
+      if (there && blockOf(q.node) !== k) {
         t += Math.min(d, CLEAR) / EST_TAXI;
         break;
       }
@@ -651,12 +661,12 @@ function say(a, text) {
 }
 
 /* Whether aircraft a, on final, must go around: another will still be
- * on the runway (runwayLeft()) when a touches down. Should it be on it
+ * on the runway, or has set off for it and will not be gone (runwayLeft()) when a touches down. Should it be on it
  * longer after all, a brakes short of it and waits (flyLanding()). */
 function mustGoAround(a, all) {
   const g = a.geo, arrives = Math.max(a.x - g.tx, 0) / Math.max(a.v, TOUCHDOWN_SPEED);
   return all.some((b) => {
-    if (b === a || !b.route || b.y < g.ay + RUNWAY_ROW) return false;
+    if (b === a || !b.route || (b.ready ? atStand(b) : b.y < g.ay + RUNWAY_ROW)) return false;
     return runwayLeft(b, all) > arrives;
   });
 }
@@ -828,16 +838,18 @@ function freeGate(a, all) {
 }
 
 /* The way from touchdown at airport geometry g, by terminal `gate` (GATE_PATHS), to the runway's start and down the
- * runway; as points { x, y, v }, the stand's also { face, hold, gate }. */
+ * runway; as points { x, y, v }, the stand's also { face, hold, gate }, and those where it books the blocks ahead { books }. */
 export function landingRoute(g, gate) {
   function at(p, v, node) { return { x: g.ax + p[0], y: g.ay + p[1], v, node }; }
   const way = GATE_PATHS[gate], stand = at(way.stand, 0, way.stand[3]), out = toRunway(g, way.out);
   Object.assign(stand, { face: way.stand[2], gate, hold: randomBetween(GATE_TIME) });
-  Object.assign(out[0], { slot: true, thenFree: way.free });
-  return slowAtCorners([...holdShort([...LANDING_PATH.map((p) => at(p, p[2], p[3])), ...way.to.map((p) => at(p, TAXI_SPEED, p[2])), stand]), ...out]);
+  const off = LANDING_PATH.map((p) => at(p, p[2], p[3]));
+  out[0].slot = true;
+  out[0].books = off.at(-2).books = way.by;
+  return slowAtCorners([...holdShort([...off, ...way.to.map((p) => at(p, TAXI_SPEED, p[2])), stand]), ...out]);
 }
 
-/* The way by `path` (DEPART_PATH, DOWN_TAXIWAY) to the runway's start at airport geometry g, and down the runway. */
+/* The way by `path` (DEPART_PATH) to the runway's start at airport geometry g, and down the runway. */
 function toRunway(g, path) {
   const out = path.map(([x, y, node]) => ({ x: g.ax + x, y: g.ay + y, v: TAXI_SPEED, node })), start = out.at(-1);
   Object.assign(start, { v: 0, hold: LINE_UP_TIME, face: directionOf(-1, 0) });
@@ -871,33 +883,39 @@ function holdShort(route) {
 /* Whether aircraft a may go on to position `node`, among all aircraft `all`. */
 function nodeFree(a, node, all) {
   const k = blockOf(node);
-  function holds(b, n) { return n !== null && n !== undefined && (blockOf(n) === k || KEEPS[n] === node); }
+  function holds(b, n) { return n !== null && n !== undefined && blockOf(n) === k; }
   return all.every((b) => {
     if (b === a || !b.route) return true;
     const leaving = b.left && holds(b, b.left.node) && Math.hypot(b.x - b.left.x, b.y - b.left.y) < CLEAR;
-    return !holds(b, b.at) && !holds(b, b.next) && !leaving;
+    return !b.books?.includes(k) && !holds(b, b.at) && !holds(b, b.next) && !leaving;
   });
 }
 
 /* Whether aircraft a may go on to route point p, among all aircraft
- * `all`: its position free; a departure off its stand only
- * with the positions beyond free too that it is not to stand short of (thenFree); onto the runway only when
- * cleared for takeoff; and off its stand (slot) only with
- * room in a stack at the other end. */
+ * `all`: its position free, and the blocks it books there; onto the runway only when
+ * cleared for takeoff; and off its stand (slot) only so too, with an airway to leave by and no landing yet to go by the centre. */
 function mayEnter(a, p, all) {
-  return nodeFree(a, p.node, all) && (p.thenFree || []).every((node) => nodeFree(a, node, all)) && (!p.lineUp || takeoffClear(a, all)) && (!p.slot || a.airway || airwaysOf(a.geo).some(({ stack }) => hasRoom(stack, all)));
+  if (!nodeFree(a, p.node, all) || !(p.books || []).every((node) => nodeFree(a, node, all))) return false;
+  if (p.slot && !(a.airway && all.every((b) => b === a || b.ready || !b.route?.some((q) => q.node === LANDING_PATH.at(-2)[3])))) return false;
+  return !(p.slot || p.lineUp) || takeoffClear(a, all);
 }
 
-/* Whether departure a, at the holding point, may take the runway: no
+/* The blocks of a.books that are still ahead of aircraft a, before it next stops. */
+function booksLeft(a) {
+  const stop = a.route.findIndex((q) => q.gate !== undefined || q.lineUp), ahead = a.route.slice(0, stop < 0 ? a.route.length : stop).map((q) => blockOf(q.node));
+  return a.books.filter((k) => ahead.includes(k));
+}
+
+/* Whether departure a, at its stand or the holding point, may take the runway: no
  * other aircraft is on it, and every arrival on final
  * touches down no sooner than a has lifted off (departLeft()),
- * with DEPART_MARGIN to spare. */
+ * with DEPART_MARGIN to spare, or half that once it is on its way, so that it need not stop for one it was cleared ahead of. */
 export function takeoffClear(a, all) {
-  const g = a.geo, need = departLeft(a) + DEPART_MARGIN;
+  const g = a.geo, need = departLeft(a) + (atStand(a) ? DEPART_MARGIN : DEPART_MARGIN / 2);
   return all.every((b) => {
     if (b === a) return true;
     if (b.route && b.y >= g.ay + RUNWAY_ROW) return false;
-    return b.phase !== "approach" || toTouchdown(b) / Math.max(b.v, TOUCHDOWN_SPEED) >= need;
+    return b.phase !== "approach" || touchdownIn(toTouchdown(b)) >= need;
   });
 }
 
@@ -910,6 +928,8 @@ export function departLeft(b) {
   const held = b.hold > 0 ? b.hold : 0;
   if (b.route[0].takeoff) return held + roll(b.v);
   let t = held, x = b.x, y = b.y, v = b.v;
+  /* Turning at its stand. */
+  if (b.stood && b.dir !== undefined) t += dirSteps(b.dir, directionOf(b.route[0].x - x, b.route[0].y - y)) * TURN_TIME;
   for (let i = 0; i < b.route.length && !b.route[i].takeoff; i++) {
     const q = b.route[i];
     t += 2 * Math.hypot(q.x - x, q.y - y) / (Math.max(v, CREEP) + Math.max(q.v, CREEP));
@@ -981,6 +1001,12 @@ export function flyLanding(a, dt, all) {
     }
     const p = a.route[0], dx = p.x - a.x, dy = p.y - a.y, dist = Math.hypot(dx, dy);
     if (a.next !== p.node) {
+      /* Ready to go: it gets an airway, if there is one, and queues for the runway with the arrivals (departureAllows()). */
+      if (p.slot && !a.ready) {
+        a.airway ||= freeAirway(a, all);
+        a.ready = !!a.airway;
+        if (a.ready) a.stack = a.airway.stack;
+      }
       /* Wait for the way on to clear. */
       if (!mayEnter(a, p, all)) {
         if (p.lineUp && !a.toldToHold) {
@@ -1001,19 +1027,11 @@ export function flyLanding(a, dt, all) {
         break;
       }
       a.next = p.node;
-      if (p.slot && !a.airway) {
-        a.airway = freeAirway(a, all);
-        a.stack = a.airway.stack;
-        /* The terminal is free again. */
-        a.gate = null;
-      }
+      if (p.books) a.books = p.books;
+      /* The terminal is free again. */
+      if (p.slot) a.gate = null;
       /* Turning off the runway. */
       if (p.node === LANDING_PATH[1][3]) callVacate(a, p);
-      /* At the holding point, it queues for the runway with the arrivals (cleared()). */
-      if (p.node === HOLDING_POINT || p.node === OUT_HOLDING_POINT) {
-        a.ready = true;
-        a.place = ++queued;
-      }
       if (p.lineUp) say(a, `RUNWAY ${RUNWAY} CLEARED FOR TAKEOFF`);
       if (a.at !== null && a.at !== undefined) a.left = { node: a.at, x: a.x, y: a.y };
       a.at = null;
@@ -1064,6 +1082,9 @@ export function flyLanding(a, dt, all) {
     a.end = undefined;
     a.at = p.node;
     a.next = null;
+    if (a.books) a.books = booksLeft(a);
+    /* At a stand it is clear of the way there. */
+    if (p.gate !== undefined) a.left = undefined;
     if (dist > 0) steer(a, directionOf(dx, dy), 0);
     if (p.v === 0) {
       a.hold = p.hold || STOP_TIME;

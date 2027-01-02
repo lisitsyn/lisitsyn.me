@@ -4,8 +4,9 @@ import { CLOUD_MIDDLE } from "../assets/js/render/shaders/clouds.js";
 import { directionOf } from "../assets/js/world/map.js";
 import { DIR_DELTA } from "../assets/js/world/map.js";
 import { poseOf } from "../assets/js/vehicles/poses.js";
-import { AIRCRAFT_VIEW_BOXES, aircraftMethods, airwayPoints, airwaysOf, approachGeometry, cruiseSpeed, flyArrival, flyLanding, glideHeight, landingRoute, likelyClear, machCone, newArrival, placeOn, runwayLeft, sunlit, takeoffClear, toTouchdown, wayOnto } from "../assets/js/vehicles/aircraft.js";
+import { AIRCRAFT_VIEW_BOXES, aircraftMethods, airwayPoints, airwaysOf, approachGeometry, cruiseSpeed, flyArrival, flyLanding, glideHeight, landingRoute, lean, likelyClear, machCone, newArrival, placeOn, runwayLeft, sunlit, takeoffClear, toTouchdown, wayOnto } from "../assets/js/vehicles/aircraft.js";
 import { fakeCanvases, seedRandom, worldOf } from "./helpers.mjs";
+import { groundPicture } from "../assets/js/render/grounds.js";
 import { splitVehicles } from "../assets/js/render/water.js";
 import { camera } from "../assets/js/world/camera.js";
 import { shortWay } from "../assets/js/world/wrap.js";
@@ -46,6 +47,9 @@ function fleetOn(w) {
   view.attachFleet();
   return view;
 }
+/* Whether a stands at a terminal, where it may wait long for the runway; and whether it stands waiting on its way. */
+const atStand = (a) => [2, 3, 4].includes(a.at);
+const isHeld = (a) => a.route && a.v === 0 && !(a.hold > 0) && !atStand(a);
 /* How far apart a and b are, over the edges of the map too. */
 const apart = (a, b) => Math.hypot(shortWay(a.x - b.x, 3056), shortWay(a.y - b.y, 3056), a.z - b.z);
 
@@ -162,9 +166,9 @@ test("the same aircraft fly for ever: over the edge of the map without a jump, t
         assert.ok(apart(a, was) < 6, `seed ${seed}: a jump of ${apart(a, was)} from ${was.phase} to ${a.phase}`);
         if (was.phase !== "climb" && a.phase === "climb") took.set(a, (took.get(a) || 0) + 1);
         /* Not at a stand. */
-        const still = a.route && a.v === 0 && !(a.hold > 0) ? (waited.get(a) || 0) + step : 0;
+        const still = isHeld(a) ? (waited.get(a) || 0) + step : 0;
         waited.set(a, still);
-        assert.ok(still < 90, `seed ${seed}: waits at ${a.at} for ${a.route?.[0]?.node} for ${still} s`);
+        assert.ok(still < 40, `seed ${seed}: waits at ${a.at} for ${a.route?.[0]?.node} for ${still} s`);
       });
       for (const name of ["PURRS", "NAPPY"]) assert.ok(all.filter((a) => !a.route && ["inbound", "stack", "climb"].includes(a.phase) && a.stack.name === name).length <= 4, name);
       for (const a of all) for (const b of all) {
@@ -235,12 +239,39 @@ test("two that come to an entry point abreast go on one behind the other", () =>
   assert.deepEqual(said, [`DIRECT ${entryName}`, `LEAVE ${entryName} FOR ${name}, DESCEND 7000`]);
 });
 
+test("aircraft keep to the concrete all the way, by any terminal", () => {
+  const w = worldOf(1), { x: ax, y: ay } = w.airport;
+  /* Whether world point (x, y) from the airport's north corner is paved. */
+  const paved = (x, y) => {
+    if (w.airportGround(ax + Math.floor(x / 16), ay + Math.floor(y / 16)) === null) return false;
+    const picture = groundPicture(["airport", w.airportGround(ax + Math.floor(x / 16), ay + Math.floor(y / 16)), 0]), n = Math.sqrt(picture.length / 4);
+    return picture[(Math.floor(y % 16 / 16 * n) * n + Math.floor(x % 16 / 16 * n)) * 4 + 3] === 255;
+  };
+  assert.ok(!paved(70, 66) && paved(53, 68), "grass by the tower, and the way to the runway");
+  for (const own of [0, 1, 2]) {
+    const planes = arriving([0, 1, 2].filter((k) => k !== own)), a = planes[0];
+    for (let t = 0; a.phase !== "climb"; t += DT) {
+      const from = [a.x, a.y, a.z];
+      flyArrival(a, DT, planes);
+      lean(a, from, DT);
+      if (a.route) {
+        const x = a.x + a.off[0] - geo.ax, y = a.y + a.off[1] - geo.ay;
+        for (const [dx, dy] of [[0, 0], [1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]]) assert.ok(paved(x + dx, y + dy), `terminal ${own + 1}: on the grass at ${x.toFixed(1)}, ${y.toFixed(1)}`);
+      }
+      assert.ok(t < 240);
+    }
+  }
+});
+
 test("the fleet uses every terminal, never jams or shares one, and always has one to land at", () => {
-  const view = fleetOn(), used = [0, 0, 0], waits = new Map(), was = new Map();
-  let landed = 0, around = 0;
+  const view = fleetOn(), used = [0, 0, 0], waits = new Map(), stood = new Map(), was = new Map();
+  let landed = 0, around = 0, nearest = Infinity;
   assert.equal(view.aircraft.length, 8);
   for (let t = 0; t < 1800; t += 1 / 30) {
     view.updateAircraft(1 / 30);
+    /* The widest are 24 across and as long. */
+    const ground = view.aircraft.filter((a) => a.route);
+    ground.forEach((a, i) => ground.slice(i + 1).forEach((b) => { nearest = Math.min(nearest, Math.hypot(a.x - b.x, a.y - b.y)); }));
     const held = view.aircraft.filter((a) => a.gate !== null && a.gate !== undefined).map((a) => a.gate);
     assert.equal(new Set(held).size, held.length, "one aircraft to a terminal");
     for (const a of view.aircraft) {
@@ -248,12 +279,15 @@ test("the fleet uses every terminal, never jams or shares one, and always has on
       if (a.phase === "landed" && was.get(a) === "approach") used[a.gate]++, landed++;
       if (a.phase === "goaround" && was.get(a) !== "goaround") around++;
       was.set(a, a.phase);
-      const waited = a.route && a.v === 0 && !(a.hold > 0) ? (waits.get(a) || 0) + 1 / 30 : 0;
+      const waited = isHeld(a) ? (waits.get(a) || 0) + 1 / 30 : 0, parked = atStand(a) ? (stood.get(a) || 0) + 1 / 30 : 0;
       waits.set(a, waited);
-      assert.ok(waited < 180, `waited ${waited} s at ${a.at}`);
+      stood.set(a, parked);
+      assert.ok(parked < 240, `stood ${parked} s at ${a.at}`);
+      assert.ok(waited < 40, `waited ${waited} s at ${a.at}`);
     }
   }
-  assert.ok(landed > 60, `${landed} landed`);
+  assert.ok(landed > 48, `${landed} landed`);
+  assert.ok(nearest >= 18, `${nearest.toFixed(1)} apart on the ground at closest`);
   assert.ok(used.every((n) => n > landed / 6), `by terminal: ${used}`);
   assert.ok(around < landed / 10, `${around} of ${landed} went around`);
 });
@@ -345,7 +379,7 @@ function arriving(held, type = 0) {
 }
 
 test("a landed aircraft parks at a terminal's stand facing it, stands a while, then leaves it free and takes off", () => {
-  const stands = [[26, 41, 5], [56, 23, 3], [38, 3, 3]];
+  const stands = [[26, 41, 5], [54, 25, 3], [38, 2, 3]];
   stands.forEach((stand, gate) => {
     const planes = arriving([0, 1, 2].filter((k) => k !== gate)), a = planes[0];
     let parked = 0;
@@ -433,15 +467,15 @@ test("taxiing aircraft keep apart, never stand in each other's way for long, and
       for (let j = i + 1; j < ground.length; j++) minGap = Math.min(minGap, Math.hypot(ground[i].x - ground[j].x, ground[i].y - ground[j].y));
     }
     for (const a of ground) {
-      const stuck = a.v === 0 && !(a.hold > 0) ? (waiting.get(a) || 0) + DT : 0;
+      const stuck = isHeld(a) ? (waiting.get(a) || 0) + DT : 0;
       waiting.set(a, stuck);
       assert.ok(stuck < 40, `waited ${stuck} s to go on at ${a.x - geo.ax},${a.y - geo.ay}`);
     }
     t += DT;
     assert.ok(t < 1500, "all gone in the end");
   }
-  assert.ok(landed > 45, `${landed} landed`);
-  assert.ok(minGap >= 10, `taxiing ${minGap.toFixed(1)} apart at closest`);
+  assert.ok(landed > 36, `${landed} landed`);
+  assert.ok(minGap >= 18, `taxiing ${minGap.toFixed(1)} apart at closest`);
 });
 
 test("aircraft in a stack land first come, first served, and one that goes around joins the back of the queue", () => {
@@ -451,12 +485,12 @@ test("aircraft in a stack land first come, first served, and one that goes aroun
   const stuck = { geo, route: [{ x: geo.ax + 20, y: geo.ay + 87, v: 0, node: 15 }], x: geo.tx - 60, y: geo.ty, v: 0 };
   while (t < 3600) {
     if (t >= next && all.length < 4) {
-      all.push(newArrival(geo, 0, 1400 + (n * 137) % 400, 1300 + (n * 251) % 600, 200));
+      all.push(newArrival(geo, 0, 1400 + (n * 137) % 400, 1300 + (n * 251) % 1500, 200));
       n++;
       next = t + 8;
     }
-    /* For a while, one stuck on the runway, so some go around. */
-    const before = t > 600 && t < 660 ? all.concat([stuck]) : all;
+    /* Three times, one stuck on the runway as an arrival comes to it, so that goes around. */
+    const before = t > 600 * (wentAround + 1) && wentAround < 3 && all.some((a) => a.phase === "approach" && a.left < 60) ? all.concat([stuck]) : all;
     all = all.filter((a) => {
       const was = a.phase, onGround = !!a.route;
       const on = (flyArrival(a, DT, before), !takenOff(a));
@@ -471,12 +505,12 @@ test("aircraft in a stack land first come, first served, and one that goes aroun
     });
     t += DT;
   }
-  assert.ok(landed.length > 150, `${landed.length} landed`);
+  assert.ok(landed.length > 100, `${landed.length} landed`);
   for (const [name, from] of Object.entries(places)) {
     assert.ok(from.length > 0, name);
     for (let i = 1; i < from.length; i++) assert.ok(from[i] > from[i - 1], `${name} left in queue order: ${from.slice(Math.max(0, i - 3), i + 2)}`);
   }
-  assert.ok(wentAround > 0, "some went around, and were queued again");
+  assert.ok(wentAround >= 3, "some went around, and were queued again");
 });
 
 test("an arrival leaves its stack when the runway will likely be clear by the time it is there", () => {
@@ -652,8 +686,8 @@ test("in busy traffic departures go now and then, and never roll while an arriva
     });
     t += DT;
   }
-  assert.ok(landed > 45, `${landed} landed`);
-  assert.ok(departed >= 40, `${departed} took off`);
+  assert.ok(landed > 36, `${landed} landed`);
+  assert.ok(departed >= 36, `${departed} took off`);
 });
 
 test("a departure taxis to the runway on the eight Directions, never sideways", () => {
@@ -663,7 +697,7 @@ test("a departure taxis to the runway on the eight Directions, never sideways", 
     const p = route[i - 1], q = route[i], h = Math.atan2(q.y - p.y, q.x - p.x) / (Math.PI / 4);
     assert.ok(Math.abs(h - Math.round(h)) * 45 <= 6, `${p.node} to ${q.node} is ${(Math.abs(h - Math.round(h)) * 45).toFixed(1)} degrees off`);
   }
-  const near = (q, p) => Math.hypot(q.x - geo.ax - p[0], q.y - geo.ay - p[1]) <= 4;
+  const near = (q, p) => Math.hypot(q.x - geo.ax - p[0], q.y - geo.ay - p[1]) <= 6;
   for (const [node, p] of [[7, [44, 63]], [8, [58, 71]], [9, [72, 85]], [10, [89, 85]]]) {
     assert.ok(route.slice(from).some((q) => q.node === node && near(q, p)), `by OpenTTD's position ${node}`);
   }
