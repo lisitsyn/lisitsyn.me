@@ -366,7 +366,7 @@ export class Viewport {
 
   nextMode() {
     if (this.pause.isPaused() || isPageHidden()) return MODE_PAUSED;
-    return this.aircraft.length || this.contrails?.length || this.dissolves?.length || this.trucks.length || this.ships.length || this.trains.length || this.gulls.length || this.helicopter || this.shuttle || this.texts.length || this.water || this.rollMoving() ? MODE_ANIMATING : MODE_STILL;
+    return this.aircraft.length || this.contrails?.length || this.trucks.length || this.ships.length || this.trains.length || this.gulls.length || this.helicopter || this.shuttle || this.texts.length || this.water || this.rollMoving() ? MODE_ANIMATING : MODE_STILL;
   }
 
   updateMode() {

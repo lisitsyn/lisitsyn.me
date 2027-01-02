@@ -107,13 +107,12 @@ export const NOTHING = [];
 /* A function that draws convex faces into `out`, the nearest covering the
  * others: paint(p, material, flat), p being its corners on screen, right,
  * up and towards the viewer in sprite pixels from the point at pixel (cx,
- * cy), lit from `light`, or all in the colour `flat`; only what `shows` is
- * true for, as right, up and near, if given. With `normals`, the way the
+ * cy), lit from `light`, or all in the colour `flat`. With `normals`, the way the
  * surface looks at each corner, its light runs from corner to corner, and is
  * dithered over a whole step at least, or the ramp's steps show as stripes.
  * `leafAt`, if given, says what leaf is at a point of the face (leafShader()),
  * and the face is seen from behind too, through the gaps in what is nearer. */
-export function painter(out, light, cx, cy, zoom, shows = null) {
+export function painter(out, light, cx, cy, zoom) {
   const { width, height, data } = out, near = (out.near || new Float32Array(width * height)).fill(-Infinity), bright = Math.hypot(...light);
   return (p, material, flat = null, normals = null, leafAt = null) => {
     if (wireframe) leafAt = null;
@@ -134,7 +133,7 @@ export function painter(out, light, cx, cy, zoom, shows = null) {
         /* The pixel's middle on the face's plane. */
         const sx = (x + 0.5 - cx) / zoom, sy = (cy - y - 0.5) / zoom;
         const depth = a[2] - (nx * (sx - a[0]) + ny * (sy - a[1])) / nz, at = y * width + x;
-        if (depth <= near[at] || (shows && !shows(sx, sy, depth))) continue;
+        if (depth <= near[at]) continue;
         const way = normals ? between(p, normals, sx, sy) : null;
         const leaf = leafAt && leafAt(sx, sy, depth, way ? way[2] / Math.hypot(...way) : nz / Math.hypot(nx, ny, nz));
         if (leafAt && !leaf) continue;

@@ -111,12 +111,10 @@ test("ferries sail from port to port over the sea and lie at each a while", () =
   }
 });
 
-test("without two ports on the same water, ferries wander as other ships do", () => {
+test("without two ports on the same water there are no ferries", () => {
   const w = newWorld(5);
   w.ports = w.ports.filter((p) => p.x === 150);
-  const view = { ...shipMethods, world: w, ships: [{ type: 2, x: 50 * 16 + 8, y: 50 * 16 + 8, tx: 50, ty: 50, dir: 2 }] };
+  const view = { ...shipMethods, world: w, ships: [] };
   view.placeFerries();
-  assert.equal(view.ships.length, 1);
-  assert.equal(view.ships[0].type, 2, "the ferry stays a ferry");
-  assert.ok(!view.ships[0].port);
+  assert.equal(view.ships.length, 0);
 });

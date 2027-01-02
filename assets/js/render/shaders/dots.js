@@ -30,12 +30,12 @@ void main() {
   vKind = aDot.z;
 }`;
 
-/* White, as bright as HDR goes, or the oil's amber or the passengers' pink, which would lose their colour so. Alpha premultiplied, to blend. */
-export const LANE_COLOURS = [[1, 1, 1], [1, 0.72, 0.25], [1, 0.45, 0.78]];
-const [, OIL_COLOUR, CREW_COLOUR] = LANE_COLOURS;
+/* White, as bright as HDR goes, or the oil's amber, the passengers' pink or the airways' blue, which would lose their colour so. Alpha premultiplied, to blend. */
+export const LANE_COLOURS = [[1, 1, 1], [1, 0.72, 0.25], [1, 0.45, 0.78], [0.45, 0.82, 1]];
+const [, OIL_COLOUR, CREW_COLOUR, AIR_COLOUR] = LANE_COLOURS;
 export const DOT_SHADER = glsl`#version 300 es
 precision highp float;
-${glslConsts({ OIL_COLOUR, CREW_COLOUR })}
+${glslConsts({ OIL_COLOUR, CREW_COLOUR, AIR_COLOUR })}
 uniform bool uP3;
 uniform float uDotRadius;
 in vec2 vFrom;
@@ -45,5 +45,5 @@ ${P3_GLSL}
 void main() {
   float alpha = clamp(uDotRadius + 0.5 - length(vFrom), 0.0, 1.0);
   if (alpha == 0.0) discard;
-  fragColor = vec4(p3Encode(p3Linear(toDisplay(vKind < 0.5 ? vec3(1.0) : vKind < 1.5 ? OIL_COLOUR : CREW_COLOUR, uP3)) * (1.0 + (vKind < 0.5 ? uHdrBoost : 0.0))) * alpha, alpha);
+  fragColor = vec4(p3Encode(p3Linear(toDisplay(vKind < 0.5 ? vec3(1.0) : vKind < 1.5 ? OIL_COLOUR : vKind < 2.5 ? CREW_COLOUR : AIR_COLOUR, uP3)) * (1.0 + (vKind < 0.5 ? uHdrBoost : 0.0))) * alpha, alpha);
 }`;

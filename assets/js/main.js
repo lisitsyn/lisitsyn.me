@@ -31,7 +31,7 @@ import { attachVehicleWindow } from "./page/vehiclewindow.js";
 import { keepWindows, keptWindows } from "./page/keep.js";
 import { CAT_URL } from "./extras/cat.js";
 import { CAT_MOVE_INTERVAL, FIRST_CAT_MOVE_DELAY } from "./vehicles/helicopter.js";
-import { FIRST_FLIGHT_DELAY, FLIGHT_INTERVAL, randomBetween } from "./vehicles/aircraft.js";
+import { randomBetween } from "./vehicles/aircraft.js";
 import { attachHdrOption } from "./render/hdr.js";
 import { attachHdrPortrait } from "./render/portrait.js";
 import { DRAW_GPU, MODE_WIREFRAME, attachSettings, isOn, onEffectsChange } from "./page/settings.js";
@@ -237,7 +237,7 @@ function attachPanning(canvas, view, pilot, orders, vehicleWindow) {
     else if (link) goTo(link);
     else if (lane) view.sailTo(lane);
     else if (vehicle && !(vehicle.dock && view.toggleSeaLanes(vehicle.dock))) vehicleWindow.show(vehicle, e.clientX, e.clientY);
-    else if (click && onAirport(e)) view.toggleApproachChart();
+    else if (click && onAirport(e)) view.toggleAirways();
   }
   canvas.addEventListener("pointerup", end);
   canvas.addEventListener("pointercancel", end);
@@ -497,17 +497,9 @@ function startCat(view, top, bottom) {
   first();
 }
 
-/* Send an aircraft to land at the airport every now and then. */
+/* Put the aircraft on the map. */
 function startFlights(view) {
-  if (prefersReducedMotion()) return;
-  view.attachAircraft();
-  function next(delay) {
-    window.setTimeout(() => {
-      if (view.canSpawn()) view.launchAircraft();
-      next(randomBetween(FLIGHT_INTERVAL));
-    }, delay);
-  }
-  next(randomBetween(FIRST_FLIGHT_DELAY));
+  if (!prefersReducedMotion()) view.attachAircraft();
 }
 
 if (document.readyState === "loading") {

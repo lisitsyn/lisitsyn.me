@@ -98,35 +98,6 @@ def tower():
     return m
 
 
-def hangar():
-    m = Part(5, 0)
-    x0, x1, y0, y1, eave = 80.3, 95.2, 0.3, 15.4, 18.0
-    profile = [(x0, 0), (x0, eave), (85.4, 27), (90.1, 27), (x1, eave), (x1, 0)]
-    # Walls and roof, outside and in; open at the end facing the apron.
-    for (px, pz), (qx, qz) in zip(profile, profile[1:]):
-        sheet = [(px, y0, pz), (px, y1, pz), (qx, y1, qz), (qx, y0, qz)]
-        m.face("Iron", *reversed(sheet))
-        m.face("Inside", *((max(x0 + 0.4, min(x1 - 0.4, x)), y, z - (0.6 if z else 0)) for x, y, z in sheet))
-        # The frame round the opening.
-        inner_p, inner_q = (87.75 + (x - 87.75) * 0.9 for x in (px, qx))
-        m.face("Wall", (inner_q, y1 + 0.05, qz * 0.93), (inner_p, y1 + 0.05, pz * 0.93), (px, y1 + 0.05, pz), (qx, y1 + 0.05, qz))
-    back = [(x, y0, z) for x, z in profile]
-    m.face("Iron", *reversed(back))
-    m.face("Inside", *((x, y0 + 0.4, z) for x, _, z in back))
-    # Green stripes down both slopes, and along the ridge.
-    for a, b in ((x0, 85.4), (x1, 90.1)):
-        for s in (2.6, 6.8, 11.0):
-            points = [(a, y0 + s, eave), (a, y0 + s + 2.1, eave), (b, y0 + s + 2.1, 27), (b, y0 + s, 27)]
-            points = [(x + (0.05 if a == x1 else -0.05), y, z + 0.1) for x, y, z in points]
-            m.face("Green", *(points if a == x1 else reversed(points)))
-    m.slab("Green", 89.0, 90.0, y0, y1, 27.1)
-    m.slab("Green", 85.5, 86.5, y0, y1, 27.1)
-    for s in (2.4, 8.2):
-        m.face("Glass", (x1 + 0.05, y0 + s, 9.5), (x1 + 0.05, y0 + s + 4, 9.5), (x1 + 0.05, y0 + s + 4, 12.5), (x1 + 0.05, y0 + s, 12.5))
-        m.face("Glass", (x0 - 0.05, y0 + s + 4, 9.5), (x0 - 0.05, y0 + s, 9.5), (x0 - 0.05, y0 + s, 12.5), (x0 - 0.05, y0 + s + 4, 12.5))
-    return m
-
-
 def jetway(tile, wall, corner, end):
     """From a wall of the concourse to a corner on a pillar, and on to a stand."""
     m = Part(*tile)
@@ -224,7 +195,7 @@ def field():
 
 # By the names airport.js knows them by.
 PARTS = {
-    "terminalA": terminal_a, "terminalB": terminal_b, "terminalC": terminal_c, "concourse": concourse, "tower": tower, "hangar": hangar,
+    "terminalA": terminal_a, "terminalB": terminal_b, "terminalC": terminal_c, "concourse": concourse, "tower": tower,
     "jetway1": lambda: jetway((2, 0), (41, 18.4), (41, 15.6), (44.1, 12.5)),
     "jetway2": lambda: jetway((3, 1), (42.8, 26.2), (51.5, 26.2), (54.6, 23.1)),
     "jetway3": lambda: jetway((2, 2), (37.4, 27.9), (37.4, 37.5), (34.0, 40.9)),

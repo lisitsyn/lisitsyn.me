@@ -145,13 +145,12 @@ test("no ship as drawn turns faster than it can swing, but one that leaves its b
 test("every pose in view has a cell of its own in the models' texture, and its sprites are taken from there", () => {
   const sprites = [], held = {};
   for (const kind in COUNTS) for (let i = 0; i < 40; i++) sprites.push(Object.assign([null, 0, 0, 9, 9, 0, 0, 18, 18], { pose: poseOf(kind, i % COUNTS[kind], i / 5) }));
-  const point = Object.assign([null, 0, 0, 1, 1, 0, 0, 2, 2], { pose: sprites[0].pose, pixel: [3, 4] }), plain = [{}, 5, 6, 7, 8, 0, 0, 7, 8];
-  layOutPoses(held, [...sprites, point, plain]);
+  const plain = [{}, 5, 6, 7, 8, 0, 0, 7, 8];
+  layOutPoses(held, [...sprites, plain]);
   assert.equal(held.count, sprites.length);
   assert.equal(held.draws.reduce((n, d) => n + d[2], 0), sprites.length);
   assert.ok(held.height <= LIVE_SIZE);
   assert.deepEqual(plain, [{}, 5, 6, 7, 8, 0, 0, 7, 8]);
-  assert.deepEqual([point[1] - sprites[0][1], point[2] - sprites[0][2]], [3, 4]);
   const cells = sprites.map((e) => [e[1], e[2], e[1] + e.pose.box[2], e[2] + e.pose.box[3]]);
   cells.forEach((a, i) => {
     assert.ok(a[0] >= 0 && a[1] >= 0 && a[2] <= LIVE_SIZE && a[3] <= held.height);

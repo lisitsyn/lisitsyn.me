@@ -72,7 +72,7 @@ AIRPORT_MODELS.types.forEach((part, type) => {
 });
 export const ATLAS_HEIGHT = shelf + tall;
 /* The cells in the atlas of what has windows, as [x, y, w, h]. */
-export const AIRPORT_BUILDINGS = ["terminalA", "terminalB", "terminalC", "concourse", "tower", "hangar", "jetway1", "jetway2", "jetway3", "tunnel"].map((part) => PART_CELLS[part].slice(0, 4));
+export const AIRPORT_BUILDINGS = ["terminalA", "terminalB", "terminalC", "concourse", "tower", "jetway1", "jetway2", "jetway3", "tunnel"].map((part) => PART_CELLS[part].slice(0, 4));
 
 /* _station_display_datas_airport entries the City Airport uses: the ground
  * sprite, the parts drawn on the ground (TILE_SEQ_GROUND) and those
@@ -84,6 +84,7 @@ const GFX = {
   APRON: { ground: APRON },
   APRON_FENCE_NW: { ground: APRON, flat: [FENCE_NW] },
   APRON_FENCE_SW: { ground: APRON, flat: [FENCE_SW] },
+  APRON_FENCES: { ground: APRON, flat: [FENCE_NW, FENCE_SW] },
   STAND: { ground: STAND },
   APRON_W: { ground: TAXI_NS_WEST },
   APRON_S: { ground: TAXI_EW_SOUTH },
@@ -105,7 +106,6 @@ const GFX = {
   BUILDING_3: { ground: APRON, stand: [[0, 0, "terminalB"]] },
   TOWER_FENCE_SW: { ground: GRASS, stand: [[0, 0, "tower"], FENCE_SW] },
   ROUND_TERMINAL: { ground: APRON, stand: [[0, 0, "concourse"]] },
-  DEPOT_SE: { ground: APRON, stand: [[0, 0, "hangar"]] },
   STAND_1: { ground: STAND, stand: [FENCE_NW, [0, 0, "jetway1"]] },
   STAND_PIER_NE: { ground: STAND, stand: [[0, 0, "jetway2"]] },
   PIER_NW_NE: { ground: APRON, stand: [[0, 0, "jetway3"]] },
@@ -115,9 +115,9 @@ const GFX = {
   RADIO_TOWER_FENCE_NE: { ground: GRASS, stand: [FENCE_NE, [0, 0, "mast"]] },
 };
 
-/* airport_defaults.h _tile_table_city_0, by row of y, then x. */
+/* airport_defaults.h _tile_table_city_0, by row of y, then x, but with apron where that has its hangar. */
 const CITY = [
-  ["BUILDING_1", "APRON_FENCE_NW", "STAND_1", "APRON_FENCE_NW", "APRON_FENCE_NW", "DEPOT_SE"],
+  ["BUILDING_1", "APRON_FENCE_NW", "STAND_1", "APRON_FENCE_NW", "APRON_FENCE_NW", "APRON_FENCES"],
   ["BUILDING_2", "PIER", "ROUND_TERMINAL", "STAND_PIER_NE", "APRON", "APRON_FENCE_SW"],
   ["BUILDING_3", "STAND", "PIER_NW_NE", "APRON_S", "APRON_HOR", "APRON_N_FENCE_SW"],
   ["RADIO_TOWER_FENCE_NE", "APRON_W", "APRON_VER_CROSSING_S", "APRON_HOR_CROSSING_E", "APRON_N", "TOWER_FENCE_SW"],

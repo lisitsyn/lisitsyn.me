@@ -4,17 +4,17 @@ import { approachGeometry, flyArrival, lean, newArrival } from "../assets/js/veh
 import { turnBetween, turnOf, turnOfDir } from "../assets/js/vehicles/poses.js";
 
 const geo = approachGeometry([1000, 2000, 24]), DT = 1 / 60;
-const WAYS = [["terminal 1", [1], false], ["terminal 2", [0], false], ["straight to the hangar", [0, 1], false], ["taking off again", [1], true]];
+const WAYS = [["terminal 1", [1, 2]], ["terminal 2", [0, 2]], ["terminal 3", [0, 1]]];
 
 test("an aircraft on the ground is drawn rolling smoothly in curves, never sideways, near its way, wherever it goes", () => {
-  for (const [name, held, departs] of WAYS) {
+  for (const [name, held] of WAYS) {
     const a = newArrival(geo, 0, 1600, 1600, 200), all = [a, ...held.map((gate) => ({ gate, route: [] }))];
-    a.departs = departs;
     let last = null, faced = false, ended = false;
     for (let t = 0; t < 300; t += DT) {
-      const from = [a.x, a.y, a.z], on = flyArrival(a, DT, all);
+      const from = [a.x, a.y, a.z];
+      flyArrival(a, DT, all);
       lean(a, from, DT);
-      if (!on || (last && !a.route)) { ended = true; break; }
+      if (last && !a.route) { ended = true; break; }
       if (!a.route) continue;
       const now = { x: a.x + a.off[0], y: a.y + a.off[1], facing: a.facing, spin: 0, speed: null };
       assert.ok(Math.hypot(...a.off) < 6, `${name}: ${Math.hypot(...a.off).toFixed(1)} off its way at ${a.x - geo.ax}, ${a.y - geo.ay}`);
@@ -35,6 +35,6 @@ test("an aircraft on the ground is drawn rolling smoothly in curves, never sidew
       }
     }
     assert.ok(ended, name);
-    if (held.length < 2) assert.ok(faced, name);
+    assert.ok(faced, name);
   }
 });

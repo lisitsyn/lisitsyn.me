@@ -29,10 +29,11 @@ test("only the windows of a carriage, a ferry and a jet show when they are lit, 
  * its cabin lights are on. */
 test("the cabin lights go off to land and to take off, and are on in between", () => {
   const geo = approachGeometry([400, 400, 8]);
-  const a = Object.assign(newArrival(geo, 1, geo.ax + 600, geo.ay + 100, 200), { departs: true });
-  const other = { gate: 1, route: [] }, seen = [], steps = 60 * 600; // only terminal 1 is free, whence it departs
+  const a = newArrival(geo, 1, geo.ax + 600, geo.ay + 100, 200);
+  const seen = [], steps = 60 * 600;
   let last = null;
-  for (let i = 0; i < steps && flyArrival(a, 1 / 60, [a, other]); i++) {
+  for (let i = 0; i < steps; i++) {
+    flyArrival(a, 1 / 60, [a]);
     const rolling = a.route && a.route[0]?.takeoff;
     const place = a.phase === "climb" ? (a.z - geo.ground < 60 ? "climbing" : a.z - geo.ground > 115 ? "away" : null)
       : a.phase === "approach" ? "final" : a.phase === "stack" || a.phase === "inbound" ? "arriving"

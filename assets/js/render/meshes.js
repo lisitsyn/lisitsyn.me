@@ -90,11 +90,9 @@ function makeVertices() {
   return { data: new Float32Array(data), ranges };
 }
 
-const NO_DOOR = [0, 0, 0];
-
 /* Give each pose of `sprites` (drawImage()'s arguments; those of
  * poseSprite() in vehicles/poses.js have one) a cell of the texture, the
- * sprite's place in it being that, or, with `pixel`, that pixel of it: into
+ * sprite's place in it being that: into
  * `held`, for drawing them, as { data, draws, height }: the instances,
  * MESH_INSTANCE_FIELDS floats each (MESH_INSTANCE_ATTRIBUTES), [model,
  * first, count] of them for each model there is, and how far down the
@@ -119,8 +117,8 @@ export function layOutPoses(held, sprites) {
   });
   sprites.forEach((e) => {
     if (!e.pose) return;
-    const cell = cells.get(e.pose), at = e.pixel || [0, 0];
-    if (cell) [e[1], e[2]] = [cell[0] + at[0], cell[1] + at[1]];
+    const cell = cells.get(e.pose);
+    if (cell) [e[1], e[2]] = cell;
     else e[3] = e[4] = e[7] = e[8] = 0;
   });
   const drawn = [...cells.keys()].sort((a, b) => a.model - b.model);
@@ -133,7 +131,7 @@ export function layOutPoses(held, sprites) {
     if (last && last[0] === pose.model) last[2]++;
     else held.draws.push([pose.model, i, 1]);
     held.data.set([cell[0] - pose.box[0], cell[1] - pose.box[1], pose.turn, pose.pitch, pose.roll, pose.spin, ...pose.form, pose.part,
-      ...model.light.map((v) => v / bright), model.reach[1][2], ...(pose.door || NO_DOOR), pose.door && !camera.redrawn ? 1 : 0], i * MESH_INSTANCE_FIELDS);
+      ...model.light.map((v) => v / bright), model.reach[1][2]], i * MESH_INSTANCE_FIELDS);
   });
   return held;
 }

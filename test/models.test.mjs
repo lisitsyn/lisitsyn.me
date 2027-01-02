@@ -133,13 +133,13 @@ test("a press is on a sprite only at its opaque pixels, give or take the slop", 
   assert.ok(!onSprite(pix, e, 200, 205, 2));
 });
 
-test("a press finds the highest of the aircraft it is on, but not one gone into the hangar", () => {
-  const plane = (z, more) => ({ type: 1, dir: 2, x: 100 + z / 2, y: 100 + z / 2, z, ...more });
-  const low = plane(0), high = plane(40), gone = plane(80, { gone: true });
-  const view = Object.assign(Object.create(aircraftMethods), screen, { aircraft: [low, high, gone] });
+test("a press finds the highest of the aircraft it is on", () => {
+  const plane = (z) => ({ type: 1, dir: 2, x: 100 + z / 2, y: 100 + z / 2, z });
+  const low = plane(0), high = plane(40);
+  const view = Object.assign(Object.create(aircraftMethods), screen, { aircraft: [low, high] });
   const e = view.aircraftSprite(low, low.x, low.y, low.z, true), at = [e[5] + e[7] / 2, e[6] + e[8] / 2];
   assert.equal(view.aircraftAt(...at), high);
-  view.aircraft = [gone, low];
+  view.aircraft = [low];
   assert.equal(view.aircraftAt(...at), low);
   assert.equal(view.aircraftAt(at[0], at[1] + 200), null);
 });

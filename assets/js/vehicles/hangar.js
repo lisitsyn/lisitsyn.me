@@ -4,6 +4,9 @@
  * alone, and one too wide for it vanishes as its wings get to the
  * doorposts (dissolve() in aircraft.js).
  *
+ * The airport has no hangar any more, and nothing uses this: it is kept for a few days after that goes live, as
+ * scripts a browser has kept from before still ask for it.
+ *
  * Part of the OpenTTD-style map on the home page; see main.js.
  *
  * Copyright (C) 2026 Sergey Lisitsyn. This program is free software; you can redistribute it and/or modify it under

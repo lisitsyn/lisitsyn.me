@@ -155,7 +155,6 @@ zoomMethods.showZoom = function (look, scenery, at) {
   /* What is kept by where it was on the screen. */
   this.mouths = this.beacons = this.flares = this.turnedMirrors = null;
   this.texts = [];
-  this.dissolves = [];
   this.overlayKey = null;
   this.wrap();
   /* Where it was, and where all of the land is seen from. */

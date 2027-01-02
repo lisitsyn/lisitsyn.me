@@ -39,7 +39,7 @@ test("every building has glass in the windows' colours, to light at night", () =
 test("the whole airport stays in its window whichever way it is turned", () => {
   const zoom = zoomOf("airport", 0), w = 480, h = 360;
   assert.ok(zoom > 0.8, `zoom ${zoom}`);
-  for (const tilt of [0, Math.PI / 6, Math.PI / 2]) for (let i = 0; i < 4; i++) assert.ok(countDrawn(drawWhole(AIRPORT, 0, i * Math.PI / 4, tilt, zoom, w, h)) > 5000);
+  for (const tilt of [0, Math.PI / 6, Math.PI / 2]) for (let i = 0; i < 4; i++) assert.ok(countDrawn(drawWhole(AIRPORT, 0, i * Math.PI / 4, tilt, zoom, w, h)) > 4500);
 });
 
 test("a press finds the airport's buildings, but not its ground or fences", () => {

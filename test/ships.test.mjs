@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SHOW_SHIPS, setOn } from "../assets/js/page/settings.js";
+import { linerMethods } from "../assets/js/vehicles/liners.js";
 import { blocked, findAnchorages, shipMethods } from "../assets/js/vehicles/ships.js";
 import { seedRandom, worldOf } from "./helpers.mjs";
 
@@ -45,8 +46,8 @@ test("towns by the sea have an anchorage off them: berths on open sea, two tiles
     const w = worldOf(seed), n = w.size - 1;
     for (const a of findAnchorages(w)) {
       seen++;
-      assert.ok(a.berths.length >= 4, `${a.berths.length} berths`);
-      assert.ok(w.towns.some((t) => Math.hypot(t.x - a.x, t.y - a.y) <= Math.ceil(Math.sqrt(t.radii[0])) + 14), "off a town");
+      assert.ok(a.berths.length >= 8, `${a.berths.length} berths`);
+      assert.ok(w.towns.some((t) => Math.hypot(t.x - a.x, t.y - a.y) <= Math.ceil(Math.sqrt(t.radii[0])) + 26), "off a town");
       for (const b of a.berths) {
         for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) assert.ok(w.isSea((b.x + dx + n) % n, (b.y + dy + n) % n), `open sea round berth ${b.x},${b.y}`);
         for (const c of a.berths) if (c !== b) assert.ok(Math.hypot(c.x - b.x, c.y - b.y) >= 2, "berths apart");
@@ -56,54 +57,70 @@ test("towns by the sea have an anchorage off them: berths on open sea, two tiles
   assert.ok(seen >= 4, `${seen} anchorages`);
 });
 
-test("a cargo ship bound for a berth anchors on it, swings to lie near the wind, and sails on again", () => {
-  const berth = { x: 56, y: 50, ship: null };
-  const ship = { type: 1, x: 50 * 16 + 8, y: 50 * 16 + 8, tx: 50, ty: 50, dir: 2, berth, tries: 0 };
-  berth.ship = ship;
-  const view = { world: ocean, ships: [ship], anchorages: [{ x: 56, y: 50, berths: [berth] }], shipWind: 6 };
-  let anchoredAt = null, swings = [], dir = null, sailedOn = false;
-  for (let f = 0; f < 20 * 60 / FRAME && !sailedOn; f++) {
+/* Two anchorages on the open sea, as tradingPosts() has them, each with berths for a ship or more. */
+function posts(...places) {
+  const all = places.map(([x, y, count]) => ({ x, y, port: { berth: [x, y], moor: [0, 1, 2, 3, 4, 5, 6, 7] }, berths: Array.from({ length: count }, (_, i) => ({ x: x + 2 * i, y, ship: null })) }));
+  all.forEach((a) => {
+    a.others = all.filter((b) => b !== a);
+    a.berths.forEach((b) => { b.off = a; });
+  });
+  return all;
+}
+
+test("a trader books a berth off another town, sails there, anchors on it, swings to lie near the wind, and sails back", () => {
+  const [from, to] = posts([30, 30, 1], [60, 50, 1]), [home] = from.berths, [berth] = to.berths;
+  const ship = { type: 1, x: 30 * 16 + 8, y: 30 * 16 + 8, tx: 30, ty: 30, dir: 2, berth: home, anchored: 0.01, swing: 0, yawFor: 9, yaw: 0 };
+  home.ship = ship;
+  const view = { world: { ...ocean, isPier: () => false, isRock: () => false }, ships: [ship], shipWind: 6 };
+  let dir = null, calls = 0, was = true;
+  for (let f = 0; f < 40 * 60 / FRAME && calls < 2; f++) {
     shipMethods.updateShips.call(view, FRAME);
     view.shipWind = 6;
-    if (ship.anchored > 0) {
-      if (!anchoredAt) {
-        anchoredAt = [ship.x, ship.y];
-        assert.deepEqual(anchoredAt, [56 * 16 + 8, 50 * 16 + 8], "stops on the berth");
-        assert.equal(berth.ship, ship, "holding it");
-        dir = ship.dir;
-      }
-      assert.deepEqual([ship.x, ship.y], anchoredAt, "lies still");
-      if (ship.dir !== dir) {
-        assert.equal(Math.min((ship.dir - dir + 8) % 8, (dir - ship.dir + 8) % 8), 1, "swings a step at a time");
-        swings.push(ship.dir);
-        dir = ship.dir;
-      }
-    } else if (anchoredAt) sailedOn = true;
+    const lies = ship.anchored > 0, at = lies && ship.berth;
+    assert.equal(home.ship === ship, !(berth.ship === ship), "holds one berth: where it lies, or is bound");
+    if (!lies) assert.ok(ship.goal, "always bound somewhere");
+    if (lies && !was) {
+      assert.equal(at, calls ? home : berth);
+      assert.deepEqual([ship.x, ship.y], [at.x * 16 + 8, at.y * 16 + 8], "stops on the berth");
+      calls++;
+    } else if (lies && ship.dir !== dir) assert.equal(Math.min((ship.dir - dir + 8) % 8, (dir - ship.dir + 8) % 8), 1, "swings a step at a time");
+    else if (!lies && was && calls) assert.ok(Math.min((dir - 6 + 8) % 8, (6 - dir + 8) % 8) <= 2, `lay near the wind (${dir})`);
+    dir = ship.dir;
+    was = lies;
   }
-  assert.ok(anchoredAt, "anchors");
-  assert.ok(Math.min((dir - 6 + 8) % 8, (6 - dir + 8) % 8) <= 2, `lying near the wind (${dir})`);
-  assert.ok(sailedOn, "sails on in the end");
-  assert.equal(berth.ship, null, "the berth free again");
+  assert.equal(calls, 2, "there and back");
 });
 
-test("cargo ships near an anchorage with free berths now and then head for one; ferries never do", () => {
-  const berths = [];
-  for (let y = 46; y <= 54; y += 2) for (let x = 46; x <= 54; x += 2) berths.push({ x, y, ship: null });
-  const ships = [];
-  for (let i = 0; i < 30; i++) {
-    const tx = 40 + ((i * 7) % 21), ty = 40 + ((i * 11) % 21);
-    ships.push({ type: i % 3, x: tx * 16 + 8, y: ty * 16 + 8, tx, ty, dir: i % 8 });
+test("a trader waits at anchor while no berth is free elsewhere", () => {
+  const [from, to] = posts([30, 30, 1], [60, 50, 1]), ship = { type: 0, x: 488, y: 488, tx: 30, ty: 30, dir: 2, berth: from.berths[0], anchored: 0.01, swing: 0, yawFor: 9, yaw: 0 };
+  from.berths[0].ship = ship;
+  to.berths[0].ship = {};
+  const view = { world: { ...ocean, isPier: () => false }, ships: [ship], shipWind: 2 };
+  for (let t = 0; t < 30; t += FRAME) shipMethods.updateShips.call(view, FRAME);
+  assert.ok(ship.anchored > 0 && !ship.goal);
+  to.berths[0].ship = null;
+  for (let t = 0; t < 11; t += FRAME) shipMethods.updateShips.call(view, FRAME);
+  assert.equal(ship.goal, to.berths[0], "off once one is");
+});
+
+test("every ship has work, always: a lane, a dock or a berth to sail for or lie at, and the traders keep calling", () => {
+  for (const seed of [1, 4, 5]) {
+    const view = Object.assign(Object.create(shipMethods), linerMethods, { world: worldOf(seed), updateMode() {}, toot() {} });
+    view.attachShips();
+    view.attachLiners();
+    const traders = view.ships.filter((k) => k.berth || k.goal), lay = new Map();
+    assert.ok(traders.length >= 10, `seed ${seed}: ${traders.length} traders`);
+    let calls = 0;
+    for (let t = 0; t < 600; t += 0.1) {
+      view.updateShips(0.1);
+      for (const k of view.ships) assert.ok(k.lane || k.port || k.goal || k.berth, `seed ${seed}: a ship of type ${k.type} with nothing to do`);
+      for (const k of traders) {
+        if (k.anchored > 0 && lay.get(k) === false) calls++;
+        lay.set(k, k.anchored > 0);
+      }
+    }
+    assert.ok(calls >= traders.length / 2, `seed ${seed}: ${calls} calls by ${traders.length}`);
   }
-  const view = { world: ocean, ships, anchorages: [{ x: 50, y: 50, berths }] };
-  const bound = new Set();
-  for (let f = 0; f < 60 / FRAME; f++) {
-    shipMethods.updateShips.call(view, FRAME);
-    for (const k of ships) if (k.berth || k.anchored > 0) bound.add(k);
-  }
-  const kinds = [...bound].map((k) => k.type);
-  assert.ok(kinds.length >= 3 && kinds.length < 20, `${kinds.length} of 20 tankers and cargo ships`);
-  assert.ok(!kinds.includes(2), "no ferry");
-  for (const b of berths) assert.ok(!b.ship || b.ship.berth === b, "a berth held by the ship bound for it");
 });
 
 /* Two ships `apart` tiles from each other along x, a sailing `dirA` and b `dirB`, for

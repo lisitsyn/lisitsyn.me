@@ -10,7 +10,6 @@
  */
 import { WIRE_EDGE, WIRE_FILL, WIRE_WHITE } from "./wire.js";
 import { MODELS, REFLECTION, SHADOW, TAIL_ROTOR, LEFT_LEG, WINDOWS } from "../../vehicles/poses.js";
-import { BACK, DOOR, INNER, OPEN_SIDE, OPEN_TOP, OUTER, SHOULDERS, WALL_TOP } from "../../vehicles/hangar.js";
 import { glsl, glslConsts, glslFloat } from "./source.js";
 import { COS_VIEW } from "../../world/camera.js";
 
@@ -39,12 +38,11 @@ MODELS.forEach((model) => model.faces.forEach((face) => {
  * drawn (meshInstances()): aCell, the pixel its origin is on; aTurn, its
  * turn, pitch, roll and its rotor's spin; aForm, how its length, width
  * and height are drawn, and which part of it (BODY and the like); and
- * aLight, towards the light, and its height; and aDoor, pose.door
- * (doorFrom() in vehicles/hangar.js) and 1, or 0s. Placed as placer() in
+ * aLight, towards the light, and its height. Placed as placer() in
  * vehicles/poses.js does, nearer the viewer being less deep. Its shade is
  * models/openttd_look.py's. */
 export const MESH_ATTRIBUTES = [["aPoint", 3], ["aNormal", 3], ["aHub", 3], ["aShade", 4], ["aKind", 3], ["aGlow", 3], ["aEdge", 3]];
-export const MESH_INSTANCE_ATTRIBUTES = [["aCell", 2], ["aTurn", 4], ["aForm", 4], ["aLight", 4], ["aDoor", 4]];
+export const MESH_INSTANCE_ATTRIBUTES = [["aCell", 2], ["aTurn", 4], ["aForm", 4], ["aLight", 4]];
 /* A reflection fades away from the water, REFLECT_FADED of it gone at the
  * top of what it reflects (REFLECT_FADED in sea.js). */
 const FADED = 0.7;
@@ -64,7 +62,6 @@ in vec2 aCell;
 in vec4 aTurn;
 in vec4 aForm;
 in vec4 aLight;
-in vec4 aDoor;
 uniform vec2 uSize;
 /* camera.zoom, sin and cos. */
 uniform vec3 uLooks;
@@ -73,7 +70,6 @@ flat out vec4 vRamp;
 flat out vec3 vGlow;
 flat out vec2 vCell;
 out float vFade;
-out vec4 vHangar;
 out vec3 vEdge;
 vec2 turned(vec2 p, float angle) {
   float c = cos(angle);
@@ -114,7 +110,6 @@ void main() {
   }
   vec3 stands = posed(p * aForm.xyz);
   vec3 at = seen(stands) * uLooks.x;
-  vHangar = vec4(-(stands.x + stands.y) / 4.0, (stands.x - stands.y) / 4.0, stands.z * COS_VIEW, aDoor.w) - vec4(aDoor.xyz, 0.0);
   vec3 facing = seen(posed(n / aForm.xyz));
   /* A reflection is as light as what it reflects. */
   vec3 lit = normalize(seen(posed(n / abs(aForm.xyz))));
@@ -129,37 +124,22 @@ void main() {
   /* Facing away: out of sight. */
   if (facing.z <= 1e-5 * length(facing)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }`;
-/* inSight() in vehicles/hangar.js. */
-const SHOWS_GLSL = glsl`
-bool inSight(vec3 p) {
-  if (p.y >= DOOR || p.x > OUTER_NEAR) return true;
-  if (p.x < OUTER_FAR) return p.y + OUTER_FAR - p.x >= DOOR || p.z + 2.0 * (OUTER_FAR - p.x) >= WALL_TOP;
-  float t = DOOR - p.y;
-  float x = p.x + t;
-  float in0 = (x - INNER_FAR) / (SHOULDER_FAR - INNER_FAR);
-  float in1 = (INNER_NEAR - x) / (INNER_NEAR - SHOULDER_NEAR);
-  return p.y > BACK && p.x >= INNER_FAR && p.x <= INNER_NEAR && x <= INNER_NEAR
-    && p.z + 2.0 * t <= OPEN_SIDE + (OPEN_TOP - OPEN_SIDE) * min(1.0, min(in0, in1));
-}`;
 export const MESH_SHADER = glsl`#version 300 es
 precision highp float;
 precision highp int;
-${glslConsts({ WIRE_EDGE, WIRE_FILL, WIRE_WHITE, RIM, REFLECTION, SHADOW, WINDOWS, DOOR, BACK, WALL_TOP, OPEN_SIDE, OPEN_TOP, OUTER_FAR: OUTER[0], OUTER_NEAR: OUTER[1], INNER_FAR: INNER[0], INNER_NEAR: INNER[1], SHOULDER_FAR: SHOULDERS[0], SHOULDER_NEAR: SHOULDERS[1] }, { RAMP_COUNT: RAMP_COLOURS.length })}
+${glslConsts({ WIRE_EDGE, WIRE_FILL, WIRE_WHITE, RIM, REFLECTION, SHADOW, WINDOWS }, { RAMP_COUNT: RAMP_COLOURS.length })}
 uniform vec4 uRamps[RAMP_COUNT];
 flat in vec4 vShade;
 flat in vec4 vRamp;
 flat in vec3 vGlow;
 flat in vec2 vCell;
 in float vFade;
-in vec4 vHangar;
 in vec3 vEdge;
 uniform bool uWireframe;
 out vec4 fragColor;
-${SHOWS_GLSL}
 void main() {
   /* Pixels from the triangle's edges. */
   vec3 off = vEdge / max(fwidth(vEdge), vec3(1e-5));
-  if (vHangar.w > 0.5 && !inSight(vHangar.xyz)) discard;
   float part = vShade.w;
   /* Clear where only the windows show, but still in front of those behind it. */
   if (abs(part - WINDOWS) < 0.5) {
