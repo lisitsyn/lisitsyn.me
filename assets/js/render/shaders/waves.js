@@ -18,7 +18,7 @@ import { mapCells } from "../../world/map.js";
  * round and every copy of the map looks the same. */
 export const LOOP_SECONDS = 270;
 
-/* The wind, which the swell, the sun's glitter and the foam follow: its
+/* The wind, which the sun's glitter and the foam follow, and the waves more or less: its
  * direction in radians from world x, and its speed in m/s, a fresh
  * North Sea breeze. A tile is about METRES_PER_TILE across. */
 export const WIND_ANGLE = 0.4, WIND_SPEED = 9, METRES_PER_TILE = 25;
@@ -45,14 +45,20 @@ const SHARED_WAVES = 20;
 export const DRAWN_SLOPE_VARIANCE = 0.02;
 const UNITS_PER_METRE = 16 / METRES_PER_TILE;
 
+/* The ways the waves run, each [how far off the wind's, in radians, its share of their
+ * energy]: with the wind that is, and with those that blew before or blow elsewhere, so
+ * they cross. */
+const CROSSING = [[0, 0.4], [1.2, 0.3], [-1.45, 0.3]];
+
 /* Tessendorf's Phillips spectrum for a wave vector (kx, ky) of length k:
  * energy peaking at waves about seven times V^2 / g long, running mostly
- * with the wind and little against it. */
+ * the CROSSING ways and little against them. */
 function phillips(kx, ky, k) {
   const g = 9.81 * UNITS_PER_METRE, v = WIND_SPEED * UNITS_PER_METRE, L = v * v / g;
-  const along = (kx * Math.cos(WIND_ANGLE) + ky * Math.sin(WIND_ANGLE)) / k;
-  const p = Math.exp(-1 / (k * L * k * L)) / k**4 * along**4;
-  return along < 0 ? p * 0.07 : p;
+  return Math.exp(-1 / (k * L * k * L)) / k**4 * CROSSING.reduce((sum, [off, share]) => {
+    const along = (kx * Math.cos(WIND_ANGLE + off) + ky * Math.sin(WIND_ANGLE + off)) / k;
+    return sum + share * along**4 * (along < 0 ? 0.07 : 1);
+  }, 0);
 }
 
 /* The share of a wave `length` world units long that cascade i draws. */

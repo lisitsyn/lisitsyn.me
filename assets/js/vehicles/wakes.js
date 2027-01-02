@@ -1,9 +1,9 @@
 /*
- * The wakes ships leave: the waves spreading from the bow and, weaker, the
- * stern, within a V, and the water churned up behind the stern. They
- * follow the course sailed, so they bend where the ship turned. The waves
- * themselves are made on the GPU (shaders/wakes.js), in a layer the sea
- * shader adds to its own.
+ * The wakes ships leave: a V from the bow,
+ * and the water churned up behind the stern. They
+ * follow the course sailed, so they bend where the ship turned. The V
+ * itself is made on the GPU (shaders/wakes.js), in a layer the sea
+ * shader draws instead of its own waves.
  *
  * Part of the OpenTTD-style map on the home page; see main.js.
  *
@@ -15,11 +15,11 @@ import { VEHICLE_FIELDS } from "../render/shaders/vehicles.js";
 import { wakeReach } from "../render/shaders/wakes.js";
 import { facingOf, wayOf } from "./poses.js";
 
-/* The waves of a wake fade out over WAKE_SECONDS, the churned water, which
+/* The V of a wake fades out over WAKE_SECONDS, the churned water, which
  * stays longer, over CHURN_SECONDS. The ship's place is kept every WAKE_STEP world units
- * it sails. The stern's waves are STERN_SHARE as strong as the bow's. */
-export const WAKE_SECONDS = 5, CHURN_SECONDS = 9;
-const WAKE_STEP = 3, STERN_SHARE = 0.6;
+ * it sails, for KEPT_SECONDS, for its turns to be evened out (easedWays()). Less of a wake than FAINTEST is none. */
+export const WAKE_SECONDS = 7, CHURN_SECONDS = 9;
+const KEPT_SECONDS = 14, WAKE_STEP = 3, FAINTEST = 0.002;
 /* A ship at FULL_WAKE world units a second or more leaves all of it, a
  * slower one less; how fast it goes is evened out over WAY_SECONDS. */
 const FULL_WAKE = 12, WAY_SECONDS = 0.7;
@@ -44,7 +44,7 @@ export function followWake(k, dt, period) {
   k.wakeAt = [k.x, k.y];
   k.way = (k.way ?? speed) + (speed - (k.way ?? speed)) * Math.min(1, dt / WAY_SECONDS);
   wake.forEach((p) => { p.age += dt; });
-  while (wake.length && wake[wake.length - 1].age > CHURN_SECONDS) wake.pop();
+  while (wake.length && wake[wake.length - 1].age > KEPT_SECONDS) wake.pop();
   const newest = wake[0];
   if (speed > 0 && (!newest || Math.hypot(k.x - newest.x, k.y - newest.y) >= WAKE_STEP)) wake.unshift(wakePlace(k));
 }
@@ -58,6 +58,31 @@ function strength(speed, age, seconds) {
   return Math.min(1, speed / FULL_WAKE) * Math.max(0, 1 - age / seconds);
 }
 
+/* The ways a ship faced at `places`, the latest first, each evened out with those EASE of how far back
+ * it is, or as far as is known, either side. A wake is wide across the way it faced, the wider
+ * the further back, and one that turned as sharply as the ship would fold over itself. */
+const EASE = 0.85;
+function easedWays(places) {
+  const [ax, ay] = places[0].way;
+  if (places.every(({ way }) => Math.abs(way[0] - ax) + Math.abs(way[1] - ay) < 1e-6)) return places.map(({ way }) => way);
+  const from = places[0].sailed, last = from - places[places.length - 1].sailed;
+  return places.map((p, i) => {
+    const back = from - p.sailed, reach = Math.min(EASE * back, last - back), sum = [0, 0];
+    for (const step of [-1, 1]) {
+      for (let j = i; j >= 0 && j < places.length; j += step) {
+        const apart = Math.abs(places[j].sailed - p.sailed);
+        if (apart >= reach) break;
+        /* By how long it faced so, for nothing to jump as places come into reach. */
+        const long = Math.abs((places[j - 1] || places[j]).sailed - (places[j + 1] || places[j]).sailed), share = long * (1 - apart / reach);
+        sum[0] += places[j].way[0] * share;
+        sum[1] += places[j].way[1] * share;
+      }
+    }
+    const l = Math.hypot(...sum);
+    return l > 1e-6 ? [sum[0] / l, sum[1] / l] : p.way;
+  });
+}
+
 /* The wake of ship k, `half` world units long either side of its middle,
  * as spans from each place to the one before it: [end, end further back,
  * churned], an end being { at, way, behind, strong }: the world point the
@@ -66,13 +91,13 @@ function strength(speed, age, seconds) {
 export function wakeSpans(k, half) {
   const out = [];
   if (!k.wake?.length) return out;
-  const places = [wakePlace(k), ...k.wake];
-  for (const [from, share, seconds, churned] of [[half, 1, WAKE_SECONDS, false], [-half, STERN_SHARE, WAKE_SECONDS, false], [-half, 1, CHURN_SECONDS, true]]) {
-    const ends = places.map((p) => ({
-      at: [p.x + p.way[0] * from, p.y + p.way[1] * from], way: p.way, behind: k.sailed - p.sailed, strong: share * strength(p.speed, p.age, seconds),
+  const places = [wakePlace(k), ...k.wake], ways = easedWays(places);
+  for (const [from, seconds, churned] of [[half, WAKE_SECONDS, false], [-half, CHURN_SECONDS, true]]) {
+    const ends = places.map((p, i) => ({
+      at: [p.x + ways[i][0] * from, p.y + ways[i][1] * from], way: ways[i], behind: k.sailed - p.sailed, strong: strength(p.speed, p.age, seconds),
     }));
     for (let i = 1; i < ends.length; i++) {
-      if (ends[i - 1].strong > 0 || ends[i].strong > 0) out.push([ends[i - 1], ends[i], churned]);
+      if (ends[i - 1].strong > FAINTEST || ends[i].strong > FAINTEST) out.push([ends[i - 1], ends[i], churned]);
     }
   }
   return out;

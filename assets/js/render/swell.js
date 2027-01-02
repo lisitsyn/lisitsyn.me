@@ -18,21 +18,27 @@ import { smoothstep } from "../world/clamp.js";
 export const DEPTH_TILES = 16;
 
 /* The waves, each [how long, how far off the wind's way it runs in
- * radians, how high above the middle its crest is], in world units. A few
- * of nearly one length run in groups, as at sea. Near the shore
+ * radians, how high above the middle its crest is at most, and where it is],
+ * in world units. They come from storms all round, and each is high in some parts of
+ * the sea and gone in others, so that which way the sea runs differs from place to
+ * place: where it is, is how many times over the map, along x and along y, it comes and
+ * goes, and how far through that it starts, in turns. Near the shore
  * the sea is flat: they rise from the first of SHELTER tiles off it to the
  * second. */
-const WAVES = [[74, -0.24, 1.5], [58, 0.16, 1.4], [44, -0.05, 0.8], [33, 0.5, 0.4]];
+const WAVES = [
+  [74, -0.2, 1.7, 3, 2, 0], [58, 0.95, 1.6, -2, 4, 0.3], [66, -1.3, 1.6, 4, -1, 0.55],
+  [49, 1.9, 1.4, 1, 5, 0.8], [53, -2.3, 1.3, 5, 3, 0.15], [38, 0.35, 0.9, -4, 3, 0.65],
+];
 export const SHELTER = [10, 15];
 
-/* As the shader has them, SWELL_FIELDS each: whole waves across the map
+/* As the shader has them: whole waves across the map
  * along x and y and whole cycles a loop, so the swell repeats with both,
- * and their height. They run at their speed in deep water, as the rest
+ * their height, and where they are. They run at their speed in deep water, as the rest
  * (waves.js). */
 const PERIOD = (WORLD_SIZE - 1) * 16;
-export const SWELL = WAVES.map(([length, off, high]) => {
+export const SWELL = WAVES.map(([length, off, high, ...where]) => {
   const k = PERIOD / length, x = Math.round(k * Math.cos(WIND_ANGLE + off)), y = Math.round(k * Math.sin(WIND_ANGLE + off));
-  return [x, y, Math.round(Math.sqrt(GRAVITY * 2 * Math.PI * Math.hypot(x, y) / PERIOD) * LOOP_SECONDS / (2 * Math.PI)), high];
+  return [x, y, Math.round(Math.sqrt(GRAVITY * 2 * Math.PI * Math.hypot(x, y) / PERIOD) * LOOP_SECONDS / (2 * Math.PI)), high, ...where];
 });
 
 /* Distance from each sea tile's middle to the nearest middle of a tile
@@ -96,5 +102,6 @@ function tilesAt(world, x, y) {
  * time, in world units: swellAt() in the sea shader. */
 export function swellHeight(world, x, y, seconds) {
   const loop = seconds % LOOP_SECONDS / LOOP_SECONDS, open = smoothstep(...SHELTER, tilesAt(world, x, y));
-  return open * SWELL.reduce((sum, [kx, ky, cycles, high]) => sum + high * Math.cos(2 * Math.PI * ((kx * x + ky * y) / PERIOD - cycles * loop)), 0);
+  const wave = (turns) => Math.cos(2 * Math.PI * turns);
+  return open * SWELL.reduce((sum, [kx, ky, cycles, high, ax, ay, from]) => sum + high * (0.5 + 0.5 * wave((ax * x + ay * y) / PERIOD + from)) * wave((kx * x + ky * y) / PERIOD - cycles * loop), 0);
 }

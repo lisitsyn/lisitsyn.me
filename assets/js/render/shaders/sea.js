@@ -65,12 +65,13 @@ const SHIP_REFLECTANCE = 0.45;
  * is gone by the next swell. */
 const LEG_SWELLS = 45, LEG_BREAKS = 0.9, LEG_RADIUS = 1.4, LEG_FOAM = 4, LEG_DRIFT = 1, LEG_WHITE = 0.45;
 
-/* The ships' wakes (shaders/wakes.js): their waves add to the sea's; where
- * they break, they are foam WAKE_WHITE of the way to white at most, torn by
- * the ripples. The water churned up behind a ship is full of fine bubbles,
- * paler by CHURN_PALE, with foam CHURN_WHITE at most in it, and the waves
- * in it down by CHURN_CALM. */
-const WAKE_WHITE = 0.8, CHURN_WHITE = 0.55, CHURN_PALE = 0.5, CHURN_CALM = 0.7;
+/* The ships' wakes (shaders/wakes.js): inside their V the sea's own waves are
+ * gone. The water churned up behind a ship, and the V's crest, are full of fine bubbles,
+ * paler by CHURN_PALE, with foam CHURN_WHITE at most in them, and the waves
+ * in them down by CHURN_CALM. The calm water in the V still has CALM_TEXTURE of the sea's
+ * waves, and is CALM_DARK darker, as it has no faces turned to the sky. */
+const CALM_TEXTURE = 0.18, CALM_DARK = 0.2;
+const CHURN_WHITE = 0.55, CHURN_PALE = 0.5, CHURN_CALM = 0.7;
 
 /* How much of the way round the sun that lights the sea (SKY_SUN_GLSL) goes
  * to the side: all of it, and the glitter would leave the waves in the
@@ -100,7 +101,7 @@ function seaShader(slopes) {
   const wind = [Math.cos(WIND_ANGLE), Math.sin(WIND_ANGLE)];
   return glsl`#version 300 es
 precision highp float;
-${glslConsts({ CHURN_CALM, CHURN_PALE, CHURN_WHITE, CLOUD_GLOSS, CLOUD_SHADE, CREST_BREAKS, CREST_LIGHT, FACE_LIGHT, GLITTER_SWING, LEG_BREAKS, LEG_DRIFT, LEG_FOAM, LEG_RADIUS, LEG_SWELLS, LEG_WHITE, SEA_HIGHLIGHTS, SEA_PIVOT, SHELTER, SWELL_SHARPNESS, SWELL_SLOPE, SWELL_TILES, WAKE_WHITE }, { EFFECT_REFLECTIONS, EFFECT_WAVES, FLAG_FOAM, FLAG_SWELL })}
+${glslConsts({ CALM_DARK, CALM_TEXTURE, CHURN_CALM, CHURN_PALE, CHURN_WHITE, CLOUD_GLOSS, CLOUD_SHADE, CREST_BREAKS, CREST_LIGHT, FACE_LIGHT, GLITTER_SWING, LEG_BREAKS, LEG_DRIFT, LEG_FOAM, LEG_RADIUS, LEG_SWELLS, LEG_WHITE, SEA_HIGHLIGHTS, SEA_PIVOT, SHELTER, SWELL_SHARPNESS, SWELL_SLOPE, SWELL_TILES }, { EFFECT_REFLECTIONS, EFFECT_WAVES, FLAG_FOAM, FLAG_SWELL })}
 uniform sampler2D uGround;
 uniform sampler2D uDepth;
 uniform vec2 uSize;
@@ -220,16 +221,19 @@ float legFoam(vec2 w) {
   }
   return foam;
 }
-/* The swell (swell.js): x and y waves across the map, cycles a loop, and height. */
-const vec4 SWELL[${SWELL.length}] = vec4[](${SWELL.map((v) => `vec4(${v.map(glslFloat).join(", ")})`).join(", ")});
-/* How high it is at world point w, tiles from the shore, and its slopes there. */
-vec3 swellAt(vec2 w, float tiles) {
-  vec3 sum = vec3(0.0);
-  for (int i = 0; i < ${SWELL.length}; i++) {
-    float phase = 2.0 * PI * fract(dot(SWELL[i].xy, w / uPeriod) - fract(SWELL[i].z * uLoop));
-    sum += SWELL[i].w * vec3(cos(phase), -sin(phase) * 2.0 * PI / uPeriod * SWELL[i].xy);
-  }
-  return sum * smoothstep(SHELTER.x, SHELTER.y, tiles);
+/* The swell (swell.js), its waves three at a time, as the rows of a matrix: how many of each there are
+ * across the map along x and y, and its cycles a loop; how high; and where each is. */
+${swellThrees().map((v, i) => `const mat3 SWELL_${i} = mat3(${v.ways.map(glslFloat).join(", ")}), SWELL_WHERE_${i} = mat3(${v.where.map(glslFloat).join(", ")});
+const vec3 SWELL_HIGH_${i} = vec3(${v.high.map(glslFloat).join(", ")});`).join("\n")}
+/* How high each of the three is about world point w, which changes slowly; and their phases there. */
+vec3 swellHere(mat3 where, vec3 high, vec2 w) { return high * (0.5 + 0.5 * cos(2.0 * PI * (where * vec3(w / uPeriod, 1.0)))); }
+vec3 swellPhases(mat3 ways, vec2 w) { return 2.0 * PI * fract(ways * vec3(w / uPeriod, -uLoop)); }
+/* How high the swell is at world point w, the waves as high as \`a\` and \`b\`; and its slopes there too. */
+float swellHeight(vec2 w, vec3 a, vec3 b) { return dot(a, cos(swellPhases(SWELL_0, w))) + dot(b, cos(swellPhases(SWELL_1, w))); }
+vec3 swellAt(vec2 w, vec3 a, vec3 b) {
+  vec3 p = swellPhases(SWELL_0, w), q = swellPhases(SWELL_1, w);
+  vec2 rise = -2.0 * PI / uPeriod * ((a * sin(p)) * SWELL_0 + (b * sin(q)) * SWELL_1).xy;
+  return vec3(dot(a, cos(p)) + dot(b, cos(q)), rise);
 }
 float tilesAt(vec2 w) { return texture(uDepth, w / uPeriod).r * DEPTH_TILES; }
 ${CAMERA_GLSL}
@@ -267,8 +271,11 @@ void main() {
   if (effect(EFFECT_WAVES) && effect(FLAG_SWELL)) {
     vec2 level = w;
     float off = tilesAt(level);
-    if (off > SHELTER.x) for (int i = 0; i < 3; i++) {
-      lift = swellAt(w, off);
+    if (off > SHELTER.x) {
+      float shelter = smoothstep(SHELTER.x, SHELTER.y, off);
+      vec3 a = shelter * swellHere(SWELL_WHERE_0, SWELL_HIGH_0, level), b = shelter * swellHere(SWELL_WHERE_1, SWELL_HIGH_1, level);
+      for (int i = 0; i < 2; i++) w = level + groundUnder(vec2(0.0), swellHeight(w, a, b));
+      lift = swellAt(w, a, b);
       w = level + groundUnder(vec2(0.0), lift.x);
     }
   }
@@ -340,9 +347,12 @@ ${cascadeSlopes()}
   vec4 wake = vec4(0.0);
   /* The wakes are laid out on the level sea. */
   if (uWakesOn) wake = texelFetch(uWakes, ivec2(at / uSeaScale + vec2(0.0, lift.x * uView.x * uView.z)), 0);
-  wake.zw = min(wake.zw, vec2(1.0));
-  slope = slope * (1.0 - CHURN_CALM * wake.z) + wake.xy;
-  if (shore || breaks || legs > 0.0 || wake.z + wake.w > 0.0) {
+  wake.w = min(wake.w, 1.0);
+  float churned = min(wake.z, 1.0);
+  slope = slope * (1.0 - wake.w * (1.0 - CALM_TEXTURE)) * (1.0 - CHURN_CALM * churned) + wake.xy;
+  steepness *= 1.0 - wake.w;
+  vec3 rolling = lift * (1.0 - wake.w);
+  if (shore || breaks || legs > 0.0 || wake.z > 0.0) {
     r1 = ripple(uv, vec3(${RIPPLE_OCTAVES[0].map(glslFloat).join(", ")}, 0.0));
     r2 = ripple(uv, vec3(${RIPPLE_OCTAVES[1].map(glslFloat).join(", ")}, 0.0));
     r3 = ripple(uv, vec3(${RIPPLE_OCTAVES[2].map(glslFloat).join(", ")}, 0.0));
@@ -367,8 +377,8 @@ ${cascadeSlopes()}
   vec3 through = exp(-2.0 * ATTENUATION * depth);
   vec3 seabed = SEABED * (1.0 + near * 0.3 * r3.x) * (1.0 + caustics * 0.6);
   vec3 below = light / PI * mix(mix(DEEP_WATER, seabed, through), SILT, 0.5 * exp(-tiles * 1.4));
-  below = mix(below, light / PI * BUBBLES, CHURN_PALE * wake.z * (0.85 + 0.3 * r1.x));
-  below *= max(1.0 + CREST_LIGHT * lift.x - FACE_LIGHT * dot(lift.yz, normalize(sun.xy)), 0.3) * (1.0 - fresnel(cosView));
+  below = mix(below, light / PI * BUBBLES, CHURN_PALE * churned * (0.85 + 0.3 * r1.x));
+  below *= max(1.0 + CREST_LIGHT * rolling.x - FACE_LIGHT * dot(rolling.yz, normalize(sun.xy)), 0.3) * (1.0 - fresnel(cosView));
   /* The sky reflected. */
   vec3 r = reflect(-viewer, n);
   vec3 sky = mix(SKY_HORIZON, SKY_ZENITH, sqrt(clamp(r.z, 0.0, 1.0)));
@@ -379,6 +389,7 @@ ${cascadeSlopes()}
    * facets tilted away from the eye, seen at a lower angle, reflect
    * more, and those facing it less, as much as flat water on average. */
   vec3 c = below + sky * fresnel(cosView) + cloud.rgb * CLOUD_GLOSS * fresnel(cosView) / fresnel(viewerUp());
+  c *= 1.0 - CALM_DARK * wake.w;
   /* Ships reflected, in front of the sky: their reflections (one pixel
    * per sprite pixel, alpha premultiplied, see reflectionLayer()) are
    * looked up where the waves tilt the view, so they waver and break,
@@ -421,10 +432,9 @@ ${cascadeSlopes()}
    * Monahan's whitecap coverage gives for this wind. */
   float crest = steepness + gust * 2.5 + r1.x * 1.2;
   float torn = smoothstep(-0.05, 0.2, r2.x + r3.x * 0.8);
-  foam = max(foam, smoothstep(2.6, 3.1, crest) * torn * open * 0.9);
+  foam = max(foam, smoothstep(2.6, 3.1, crest) * torn * open * 0.9 * (1.0 - wake.w));
   foam = max(foam, legs * LEG_WHITE * smoothstep(-0.2, 0.25, r2.x + r3.x * 0.8));
-  foam = max(foam, wake.w * WAKE_WHITE * smoothstep(-0.4, 0.2, r2.x + r3.x * 0.8));
-  foam = max(foam, wake.z * wake.z * CHURN_WHITE * smoothstep(-0.75, 0.55, r2.x + r3.x * 0.8 + r1.x * 0.5));
+  foam = max(foam, min(wake.z * wake.z * CHURN_WHITE, 0.95) * smoothstep(-0.75, 0.55, r2.x + r3.x * 0.8 + r1.x * 0.5));
   if (!effect(EFFECT_WAVES) || !effect(FLAG_FOAM)) foam = 0.0;
   c = mix(c, FOAM * light / PI, clamp(foam * (1.0 - calm), 0.0, 1.0));
   /* Tone-map the sun's glitter softly, and dither, so the dark sea's
@@ -440,6 +450,14 @@ ${cascadeSlopes()}
   fragColor = vec4(srgb, 1.0);
   windows = vec4(glow, 1.0);
 }`;
+}
+
+/* SWELL's six waves as two threes, matrices a column after another. */
+function swellThrees() {
+  return [0, 3].map((first) => {
+    const three = SWELL.slice(first, first + 3), column = (k) => three.map((v) => v[k]);
+    return { ways: [0, 1, 2].flatMap(column), high: column(3), where: [4, 5, 6].flatMap(column) };
+  });
 }
 
 /* The sea shader's lines adding up the cascades' slopes. */

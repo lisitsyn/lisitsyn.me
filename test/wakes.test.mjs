@@ -24,7 +24,7 @@ test("a wake opens at Kelvin's angle, and is drawn a little beyond it", () => {
   for (const behind of [0, 10, 100]) assert.ok(wakeReach(behind) > WAKE_SPREAD * behind);
 });
 
-test("a wake runs back from the ship's bow, its stern's waves and churned water from its stern, whichever way it sails and however fast", () => {
+test("a wake's V runs back from the ship's bow, and its churned water from its stern, whichever way it sails and however fast", () => {
   for (let dir = 0; dir < 8; dir++) {
     const k = { x: 800, y: 800, dir };
     sail(k, 15);
@@ -32,8 +32,7 @@ test("a wake runs back from the ship's bow, its stern's waves and churned water 
     sail(k, 3);
     const way = DIR_DELTA[dir].map((d) => d / Math.hypot(...DIR_DELTA[dir])), firsts = wakeSpans(k, HALF).filter(([a]) => a.behind === 0);
     const from = (p) => (p[0] - k.x) * way[0] + (p[1] - k.y) * way[1];
-    assert.deepEqual(firsts.map(([a, , churned]) => [Math.round(from(a.at)), churned]), [[HALF, false], [-HALF, false], [-HALF, true]]);
-    assert.ok(firsts[1][0].strong < firsts[0][0].strong, "the stern's waves weaker");
+    assert.deepEqual(firsts.map(([a, , churned]) => [Math.round(from(a.at)), churned]), [[HALF, false], [-HALF, true]]);
     for (const span of wakeSpans(k, HALF)) {
       for (const end of span.slice(0, 2)) {
         const start = from(end.at) + end.behind;
@@ -49,12 +48,12 @@ test("a wake fades away with distance, and all of it once the ship has lain stil
   const strong = wakeSpans(k, HALF).filter(([, , churned]) => churned).map(([a]) => a.strong);
   assert.ok(strong.length > 20);
   for (let i = 1; i < strong.length; i++) assert.ok(strong[i] <= strong[i - 1] + 1e-9, "weaker further back");
-  assert.ok(k.wake.length < 45, `${k.wake.length} places kept`);
+  assert.ok(k.wake.length < 60, `${k.wake.length} places kept`);
   sail(k, CHURN_SECONDS + 1, 0);
   assert.deepEqual(wakeSpans(k, HALF), []);
 });
 
-test("the churned water reaches further back than the waves", () => {
+test("the churned water reaches further back than the V", () => {
   const k = { x: 800, y: 800, dir: 5 };
   sail(k, 20);
   const furthest = (churned) => Math.max(...wakeSpans(k, HALF).filter((s) => s[2] === churned).map(([a]) => a.behind));
@@ -103,4 +102,27 @@ test("only the spans in view are drawn, churned water marked by a strength below
     const near = data[i * VEHICLE_FIELDS + 8];
     assert.ok(churned ? near < 0 : near > 0);
   });
+});
+
+test("where a ship turns, its wake bends without folding over itself", () => {
+  /* Half a right angle at a time, from tile to tile. */
+  for (const turned of [[6], [4], [6, 7], [4, 3], [6, 5], [4, 5]]) {
+    const k = { x: 800, y: 800, dir: 5 };
+    sail(k, 10);
+    turned.forEach((dir, i) => {
+      if (i) sail(k, 16 / SPEED);
+      k.dir = dir;
+    });
+    for (let s = 0; s < 8; s++) {
+      sail(k, 1);
+      for (const [a, b, churned] of wakeSpans(k, HALF)) {
+        if (churned || a.behind < 2 * HALF || b.strong <= 0) continue;
+        for (const side of [-1, 1]) {
+          const edge = ({ at, way, behind }) => [at[0] - way[1] * side * WAKE_SPREAD * behind, at[1] + way[0] * side * WAKE_SPREAD * behind];
+          const p = edge(a), q = edge(b), way = [a.way[0] + b.way[0], a.way[1] + b.way[1]];
+          assert.ok((p[0] - q[0]) * way[0] + (p[1] - q[1]) * way[1] > -1, `turned to ${turned}, ${s + 1} seconds on, ${a.behind.toFixed(0)} behind`);
+        }
+      }
+    }
+  }
 });

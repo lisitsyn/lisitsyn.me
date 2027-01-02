@@ -41,3 +41,16 @@ test("a ship rides up and down, its bow up where the water rises ahead of it and
 test("on the still sea drawn without a GPU ships lie level", () => {
   assert.deepEqual(view(null).rideOf({ type: 0, x: SEA[0], y: SEA[1], facing: 0, dir: 0 }), { z: 0, pitch: 0, roll: 0 });
 });
+
+test("the sea runs different ways in different places", () => {
+  const main = new Set();
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      const here = ([, , , high, ax, ay, from]) => high * (1 + Math.cos(2 * Math.PI * ((ax * x + ay * y) / 16 + from))) / 2;
+      main.add(SWELL.reduce((a, b) => (here(b) > here(a) ? b : a)));
+    }
+  }
+  const ways = [...main].map(([kx, ky]) => Math.atan2(ky, kx)).sort((a, b) => a - b);
+  assert.ok(ways.length >= 4, `${ways.length} ways`);
+  ways.slice(1).forEach((way, i) => { assert.ok(way - ways[i] > 0.5, ways.join()); });
+});
