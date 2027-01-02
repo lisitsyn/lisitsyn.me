@@ -15,51 +15,19 @@ import { NO_TREE } from "../world/trees.js";
 import { spriteIn } from "../vehicles/sprites.js";
 import { pixelRatio } from "../page/browser.js";
 import { castBy, shadowOf } from "../vehicles/shadows.js";
-import { drawModel } from "../render/model.js";
-import { CAT_MODEL } from "./catmodel.js";
-import { copyOf, newCanvas, penOf, putPicture } from "../render/pen.js";
-import { MAP_TILT, camera, screenOf } from "../world/camera.js";
+import { copyOf, penOf } from "../render/pen.js";
+import { camera, screenOf } from "../world/camera.js";
 import { wrap } from "../world/wrap.js";
 
 export const catMethods = {};
 
 export const CAT_URL = "https://apps.apple.com/gb/app/butler-cat-management-system/id6824330762";
-/* It is a 3D model (catmodel.js), drawn once, facing the viewer and a little
- * to the left, into a picture CAT_VIEW[0] by CAT_VIEW[1], the model's origin
- * at (CAT_VIEW[2], CAT_VIEW[3]) in it and its paws CAT_FOOT above its bottom
- * edge. It takes about 2x2 tiles, like the Swiss roll (swissroll.js), and
- * sits where four free tiles meet. */
-export const CAT_VIEW = [74, 107, 45, 92];
-const CAT_FOOT = 4, CAT_TURN = -1.92;
-/* Its fur, as leafShader() has it (render/leaves.js): tufts, close by one
- * another, thinning out only at its outline. */
-const TUFT = 2.4, FUR_COVER = 1.6, FUR_DEPTH = 0.42;
-
-/* The faces of a round part of it, as Animal.blob() in models/build_animals.py. */
-function blobFaces([material, x, y, z, rx, ry, rz, raised, turned, sides, rings]) {
-  const [cp, sp, cy, sy] = [raised, turned].flatMap((v) => [Math.cos(v * Math.PI / 180), Math.sin(v * Math.PI / 180)]);
-  const at = (i, k) => {
-    const a = 2 * Math.PI * (i % sides) / sides, b = Math.PI * k / rings - Math.PI / 2;
-    const u = rx * Math.cos(b) * Math.cos(a), v = ry * Math.cos(b) * Math.sin(a), w = rz * Math.sin(b), ahead = u * cp - w * sp;
-    /* So that corners that meet are the same, to the digit (cornerNormals()). */
-    return [x + ahead * cy - v * sy, y + ahead * sy + v * cy, z + u * sp + w * cp].map((c) => Math.round(c * 1000) / 1000);
-  };
-  return Array.from({ length: rings * sides }, (_, n) => {
-    const i = n % sides, k = Math.floor(n / sides), [a, b, c, d] = [at(i, k), at(i + 1, k), at(i + 1, k + 1), at(i, k + 1)];
-    return [material, ...(k === 0 ? [a, c, d] : k === rings - 1 ? [a, b, d] : [a, b, c, d]).flat()];
-  });
-}
-
-/* The cat as drawModel() takes it. */
-const furs = CAT_MODEL.names.flatMap((name, k) => (name.startsWith("Fur") ? [[k, { size: TUFT, cover: FUR_COVER, mixed: [], depth: FUR_DEPTH }]] : []));
-export const CAT = { ...CAT_MODEL, models: [[...CAT_MODEL.models[0], ...CAT_MODEL.blobs.flatMap(blobFaces)]], leaves: [Object.fromEntries(furs)] };
-
-/* Its picture, RGBA, as { data, width, height }. */
-export function catPicture([width, height, left, top] = CAT_VIEW) {
-  const out = { width, height, data: new Uint8ClampedArray(width * height * 4) };
-  drawModel(out, { ...CAT, middle: 0 }, 0, CAT_TURN, MAP_TILT, 1, left, top);
-  return out;
-}
+/* Its sprite, made from a model with all its hairs by models/build_cat.py, facing
+ * the viewer and a little to the left, CAT_VIEW in size, its paws CAT_FOOT above
+ * its bottom edge. It takes about 2x2 tiles, like the Swiss roll (swissroll.js),
+ * and sits where four free tiles meet. */
+export const CAT_IMAGE = "/assets/images/cat.png", CAT_VIEW = [88, 112];
+const CAT_FOOT = 4;
 
 /* Of the free tiles nearest the middle of the free screen, pick one of
  * this many, so the cat is not always in the same spot. */
@@ -73,22 +41,20 @@ export function hookRow({ data, width }) {
   return row + 1;
 }
 
-/* Seat the cat on a free spot in view between screen rows topCss and
- * bottomCss (the window above and the status bar below). On a phone the
- * window may leave no room; then the cat comes once it is closed
- * (setCatView()). */
-catMethods.attachCat = function (topCss, bottomCss) {
-  const picture = catPicture(), sprite = newCanvas(picture.width, picture.height);
-  putPicture(penOf(sprite), picture, 0, 0);
+/* Seat the cat, whose sprite is `image` (CAT_IMAGE), on a free spot in view
+ * (setCatView()). On a phone the window may leave no room; then the cat comes
+ * once it is closed. */
+catMethods.attachCat = function (image) {
+  const sprite = copyOf(image);
   this.catSprite = sprite;
-  this.catHook = hookRow(picture);
+  this.catHook = hookRow(penOf(sprite).getImageData(0, 0, sprite.width, sprite.height));
   /* A black silhouette for its shadow while it flies, as the helicopter's. */
   const sil = copyOf(sprite), c = penOf(sil);
   c.globalCompositeOperation = "source-in";
   c.fillStyle = "#000";
   c.fillRect(0, 0, sil.width, sil.height);
   this.catShadow = sil;
-  this.setCatView(topCss, bottomCss);
+  if (this.catView) this.setCatView(...this.catView);
 };
 
 /* The screen rows the cat may sit between, topCss to bottomCss, as the
@@ -115,7 +81,7 @@ function freeTile(w, x, y, h) {
  * middle of that space, as world points [x, y] where the four tiles
  * meet, on the copy of the map in view. */
 catMethods.catSpots = function () {
-  const w = this.world, s = this.scale, sprite = this.catSprite;
+  const w = this.world, s = this.scale, [wide, high] = CAT_VIEW;
   const dpr = pixelRatio();
   let top = this.catView[0] * dpr, bottom = Math.min(this.catView[1] * dpr, this.canvas.height);
   if (top > bottom * 0.8) top = 0;
@@ -128,8 +94,8 @@ catMethods.catSpots = function () {
       /* The copy of the corner nearest the camera. */
       const p = this.nearCamera(x * 16 + 16, y * 16 + 16), wx = p[0], wy = p[1];
       const [px, py] = this.canvasPoint(wx, wy, w.pixelZ(wx, wy));
-      if (px - sprite.width * s < 0 || px + sprite.width * s > this.canvas.width) continue;
-      if (py - sprite.height * s < top || py > bottom) continue;
+      if (px - wide * s < 0 || px + wide * s > this.canvas.width) continue;
+      if (py - high * s < top || py > bottom) continue;
       free.push([Math.abs(px - midX) + Math.abs(py - midY), wx, wy]);
     }
   }
@@ -158,7 +124,7 @@ catMethods.freeSpotsNear = function (wx, wy, reach) {
 
 /* How far the cat stands up from its paws, in world units. */
 catMethods.catHeight = function () {
-  return this.catSprite.height - CAT_FOOT;
+  return CAT_VIEW[1] - CAT_FOOT;
 };
 
 /* The cat's screen rectangle as [x, y, w, h]. Its paws are on the
@@ -170,10 +136,10 @@ catMethods.catRect = function () {
 
 /* The screen rectangle of the cat's sprite with its paws at world (x, y, z). */
 catMethods.catRectAt = function (x, y, z) {
-  const img = this.catSprite, s = this.scale, o = this.originAt(this.cat.x, this.cat.y), [u, v] = screenOf(x, y, z);
-  const zoom = camera.zoom, dx = o[0] + Math.round(u - img.width * zoom / 2) * s;
-  const dy = o[1] + Math.round(v - (img.height - CAT_FOOT) * zoom) * s;
-  return [dx, dy, img.width * zoom * s, img.height * zoom * s];
+  const [wide, high] = CAT_VIEW, s = this.scale, o = this.originAt(this.cat.x, this.cat.y), [u, v] = screenOf(x, y, z);
+  const zoom = camera.zoom, dx = o[0] + Math.round(u - wide * zoom / 2) * s;
+  const dy = o[1] + Math.round(v - (high - CAT_FOOT) * zoom) * s;
+  return [dx, dy, wide * zoom * s, high * zoom * s];
 };
 
 /* While the cat flies, its shadow on the ground as drawImage()'s

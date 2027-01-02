@@ -33,6 +33,7 @@ import { CAT_URL } from "./extras/cat.js";
 import { CAT_MOVE_INTERVAL, FIRST_CAT_MOVE_DELAY } from "./vehicles/helicopter.js";
 import { randomBetween } from "./vehicles/aircraft.js";
 import { attachHdrOption } from "./render/hdr.js";
+import { CAT_IMAGE } from "./extras/cat.js";
 import { attachHdrPortrait } from "./render/portrait.js";
 import { DRAW_GPU, MODE_WIREFRAME, attachSettings, isOn, onEffectsChange } from "./page/settings.js";
 import { attachMinimap } from "./page/minimap.js";
@@ -478,7 +479,9 @@ function startShips(view) {
  * does the helicopter never come for it. It sits below the manager
  * window, or anywhere above the status bar once that is closed. */
 function startCat(view, top, bottom) {
-  view.attachCat(top, bottom);
+  view.setCatView(top, bottom);
+  /* Without its picture, no cat. */
+  loadImage(CAT_IMAGE).then((image) => { view.attachCat(image); }, () => {});
   document.addEventListener("managerchange", (e) => {
     const holster = document.getElementById("holster");
     view.setCatView(e.detail.open && holster ? holster.getBoundingClientRect().bottom : 0, bottom);

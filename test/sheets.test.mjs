@@ -16,7 +16,7 @@ test("the sheets have nothing where the page draws a model, and still have the g
 
 test("the page has every image it asks for", () => {
   const images = new URL("../assets/images/", import.meta.url), there = new Set(readdirSync(images, { recursive: true }));
-  const asked = ["../index.html", "../assets/js/main.js"].flatMap((file) => [...readFileSync(new URL(file, import.meta.url), "utf8").matchAll(/\/assets\/images\/([\w/-]+\.png)/g)].map((m) => m[1]));
+  const asked = ["../index.html", "../assets/js/main.js", "../assets/js/extras/cat.js"].flatMap((file) => [...readFileSync(new URL(file, import.meta.url), "utf8").matchAll(/\/assets\/images\/([\w/-]+\.png)/g)].map((m) => m[1]));
   assert.ok(asked.length > 10);
   asked.forEach((name) => { assert.ok(there.has(name), name); });
 });
