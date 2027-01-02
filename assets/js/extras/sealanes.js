@@ -156,8 +156,9 @@ seaLaneMethods.drawSeaLanes = function (ctx) {
 /* The names where the lanes end, as townLabelSprites() has the towns'; that of an end out of
  * view is where its lane last leaves the canvas, NAME_INSET (across, down from the
  * top, up from the bottom) in from its edges, clear of the toolbar and the status bar, and
- * of the names before it. */
-const NAME_INSET = [10, 40, 34], NAME_APART = 2;
+ * of the names before it. Of airways, which all have the same name, those that leave it
+ * within NAME_GATHER of each other's names have one. */
+const NAME_INSET = [10, 40, 34], NAME_APART = 2, NAME_GATHER = 60;
 seaLaneMethods.laneNameSprites = function () {
   if (!this.seaLanes || !this.townLabels) return [];
   const s = this.scale, W = this.canvas.width, H = this.canvas.height, [side, top, bottom] = NAME_INSET.map((d) => d * s), out = [];
@@ -178,6 +179,8 @@ seaLaneMethods.laneNameSprites = function () {
       if (!last) return;
       x = clamp(last[0] - dw / 2, side, Math.max(W - side - dw, side));
       y = clamp(last[1] - dh / 2, top, H - bottom - dh);
+      const near = NAME_GATHER * s;
+      if (air && out.some(({ e, lane: named }) => named && x < e[5] + e[7] + near && e[5] < x + dw + near && y < e[6] + e[8] + near && e[6] < y + dh + near)) return;
       const over = ({ e }) => x < e[5] + e[7] && e[5] < x + dw && y < e[6] + e[8] && e[6] < y + dh, up = y > H / 2 ? -1 : 1;
       for (let k = 0; k < out.length && out.some(over); k++) y += up * (dh + NAME_APART * s);
     }

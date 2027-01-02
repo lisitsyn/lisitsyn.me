@@ -45,14 +45,14 @@ test("the airways give way to a dock's sea lanes, and the chart goes alone then"
   assert.equal(view.seaLanes.dock, w.ports[0], "the lanes stay");
 });
 
-test("the airways are named where they leave the view, each on its own", () => {
+test("the airways are named where they leave the view, once where they do so together", () => {
   const was = globalThis.document, pen = { measureText: () => ({ width: 5 }), fillText() {}, fillRect() {}, strokeRect() {}, drawImage() {}, getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData() {} };
   globalThis.document = { createElement: () => ({ getContext: () => pen }) };
   try {
     const view = viewOf(worldOf(1));
     view.toggleAirways();
     const all = view.laneNameSprites(), signs = all.filter(({ lane }) => lane).map(({ e }) => e.slice(5)), entries = all.filter(({ lane }) => !lane);
-    assert.equal(signs.length, 4);
+    assert.ok(signs.length >= 2 && signs.length <= 4, `${signs.length} names`);
     assert.deepEqual(view.seaLanes.entries.map(({ name }) => name), ["TABBY", "MOGGY"]);
     assert.ok(entries.length <= 2);
     for (const [x, y, w, h] of signs) {
@@ -60,5 +60,13 @@ test("the airways are named where they leave the view, each on its own", () => {
       assert.ok(Math.min(x, y, 1600 - x - w, 1000 - y - h) < 90, `by an edge: ${x}, ${y}`);
     }
     signs.forEach(([x, y, w, h], i) => signs.slice(i + 1).forEach(([p, q, r, s]) => assert.ok(x >= p + r || p >= x + w || y >= q + s || q >= y + h, "clear of each other")));
+    /* The airport at the top of the view, where they all leave it. */
+    for (const up of [380, 420, 440]) {
+      const low = viewOf(worldOf(1));
+      low.cv += up;
+      low.toggleAirways();
+      const names = low.laneNameSprites().filter(({ lane }) => lane).map(({ e }) => e.slice(5));
+      names.forEach(([x, y, w, h], i) => names.slice(i + 1).forEach(([p, q, r, s]) => assert.ok(x >= p + r + 60 || p >= x + w + 60 || y >= q + s + 60 || q >= y + h + 60, `no pile: ${names.join(" | ")}`)));
+    }
   } finally { globalThis.document = was; }
 });

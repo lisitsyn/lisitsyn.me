@@ -298,6 +298,8 @@ const UNIT_FFT = UNIT_WAVES_NEXT + CASCADES.length, UNIT_SEA = UNIT_FFT + 1, UNI
 const UNIT_COAST_ROWS = UNIT_ATLAS + 8, UNIT_COAST = UNIT_COAST_ROWS + 1, UNIT_CLOUDS = UNIT_COAST + 1, UNIT_HEIGHT = UNIT_CLOUDS + 3, UNIT_TREES = UNIT_HEIGHT + 1, UNIT_LAND = UNIT_TREES + 1;
 const UNIT_ORDER = UNIT_LAND + 1, UNIT_VEHICLES = UNIT_ORDER + 1, UNIT_VEHICLE_LAYER = UNIT_VEHICLES + 1, UNIT_REFLECT_PACK = UNIT_VEHICLE_LAYER + 1, UNIT_WAKES = UNIT_REFLECT_PACK + 1, UNIT_GLOW = UNIT_WAKES + 1, UNIT_SHADOW = UNIT_CLOUDS + 2;
 
+/* What makeWaterShader() gives where the browser took its context away as it was made, rather than having none that will do. */
+const LOST = { lost: true };
 /* A WebGL 2 canvas that draws the ground with the sea on it, or null
  * without WebGL 2 on a GPU (drawsInSoftware()) or float render targets
  * (EXT_color_buffer_float). The
@@ -307,10 +309,20 @@ const UNIT_ORDER = UNIT_LAND + 1, UNIT_VEHICLES = UNIT_ORDER + 1, UNIT_VEHICLE_L
  * be lost at any time (the GPU is reset, or the browser reclaims it),
  * after which shader.lost is true. A promise of it, as it is made a task at
  * a time (nextTask()). */
-async function makeWaterShader(world, period, sprites, groundEnd, atlases, unturned) {
+async function makeWaterShader(...map) {
   const canvas = document.createElement("canvas");
   const gl = canvas.getContext && canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: false });
   if (!gl || drawsInSoftware(gl) || !gl.getExtension("EXT_color_buffer_float")) return null;
+  try {
+    const shader = await waterShaderOn(gl, canvas, ...map);
+    return gl.isContextLost() ? LOST : shader;
+  } catch (e) {
+    if (gl.isContextLost()) return LOST;
+    throw e;
+  }
+}
+/* The same, on WebGL context gl of `canvas`. */
+async function waterShaderOn(gl, canvas, world, period, sprites, groundEnd, atlases, unturned) {
   const p3 = useDisplayP3(gl);
   const instanced = ["aPos", "aFrom", "aTo", "aMeta"], coastSources = coastShaders(MARK_TEST);
   const made = programs(gl, {
@@ -1048,7 +1060,8 @@ waterMethods.attachWater = async function (atlas) {
   if (this.scenery) atlases.forEach((image, i) => { atlases[i] = this.scenery.atlas(i, image); });
   await nextTask();
   const shader = await makeWaterShader(this.world, this.period(), this.sprites, this.groundEnd, atlases, this.unturned);
-  if (!shader) return;
+  if (shader === LOST) this.loseGraphics();
+  if (!shader || shader === LOST) return;
   shader.canvas.id = "terrain-gl";
   shader.canvas.setAttribute("aria-hidden", "true");
   if (this.shown) shader.canvas.classList.add("ready");
@@ -1098,6 +1111,14 @@ waterMethods.dropWater = function (why) {
   this.updateMode();
 };
 
+/* The browser's graphics have failed: tell the page, once (onGraphicsLost, main.js). */
+waterMethods.loseGraphics = function () {
+  const tell = this.onGraphicsLost;
+  this.onGraphicsLost = null;
+  this.gaveUp?.push("the browser's graphics failed");
+  tell?.();
+};
+
 /* A frame came `ms` after the one before. SLOW_FRAMES in a row more than
  * SLOW_FRAME_MS apart, and the GPU is given up as too slow for the map:
  * two seconds or more at under 5 frames a second, which no passing
@@ -1126,6 +1147,7 @@ waterMethods.drawWater = function (vehicles) {
   if (!water) return false;
   if (water.shader.lost) {
     this.dropWater("WebGL's context was lost");
+    this.loseGraphics();
     return false;
   }
   /* With ?profile=1, each part's JavaScript is timed (see profile.js). */

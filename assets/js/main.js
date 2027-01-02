@@ -322,6 +322,9 @@ async function sheetsOf(terrain) {
   return { grass, land, town, airport, roll, works, stops };
 }
 
+/* The news when the browser's graphics fail, which goes for every page in it until it is started again. */
+const GRAPHICS_LOST = ["Power cut at the graphics works!", "Your browser's graphics have stopped, so the map is plainer. Reload the page or, if that does not help, restart the browser."];
+
 /* Startup: LOADING while the sprite sheet downloads and the world is
  * generated (world/early.js), then the page RUNNING. If any of them fails,
  * the page stays on its black background. It goes a task at a time
@@ -335,7 +338,7 @@ async function start() {
   await nextTask();
   attachClock(document.getElementById("statusbar-date"), document.getElementById("clock"));
   const news = attachNews(kept);
-  attachHdrPortrait(document.querySelector("#bio .manager img"));
+  const dropHdrPortrait = attachHdrPortrait(document.querySelector("#bio .manager img"));
   preventZoom();
   attachNewMap(document.getElementById("new-map-button"));
   attachHdrOption(document.getElementById("settings-menu"));
@@ -372,6 +375,10 @@ async function start() {
     /* In ATLAS_* order. */
     const view = new Viewport(canvas, world, [land, trees, town, rail, airport, roll, works, stops], pause);
     view.onShown = loadTag;
+    view.onGraphicsLost = () => {
+      dropHdrPortrait();
+      news?.show(...GRAPHICS_LOST);
+    };
     /* Before the first frame, which resize() asks for. Without a GPU the
      * map is drawn as it is with reduced motion, but moving. */
     if (drawsWithGpu() && !software) await view.attachWater(land);

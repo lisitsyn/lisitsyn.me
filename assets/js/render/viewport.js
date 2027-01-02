@@ -117,6 +117,8 @@ export class Viewport {
     this.gaveUp = [];
     /* Called once the first frame is drawn, if set. */
     this.onShown = null;
+    /* Called if the browser's graphics fail, if set (loseGraphics() in water.js). */
+    this.onGraphicsLost = null;
     /* Without WebGL (see waterMethods.attachWater()), terrain is drawn
      * into this canvas, and what a camera move brings into view added to it
      * (drawGround()); frames copy it. groundOrigin is the map's origin it

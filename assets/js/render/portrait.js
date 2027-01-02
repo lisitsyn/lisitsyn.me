@@ -19,26 +19,33 @@ import { newCanvas, penOf } from "./pen.js";
 import { PORTRAIT_SHADER } from "./shaders/portrait.js";
 import { showsP3 } from "../page/browser.js";
 
-/* Show the portrait `img` brighter than white where the screen can. */
+/* Show the portrait `img` brighter than white where the screen can. Returns a function that
+ * goes back to the <img> for good, for when the browser's graphics fail: a canvas may
+ * then be blank with its device not said to be lost. */
 export function attachHdrPortrait(img) {
-  if (!img) return;
+  let dropped = false, drop = () => { dropped = true; };
+  if (!img) return drop;
   hdrDevice().then((device) => {
     if (!device) return null;
     return img.decode().then(() => drawPortrait(device, img));
   }).then((drawn) => {
-    if (!drawn) return;
+    if (!drawn || dropped) return;
     const canvas = drawn.canvas;
     function show(on) {
+      if (dropped) return;
       canvas.hidden = !on;
       img.hidden = on;
     }
     show(hdrWanted());
     onHdrChange(show);
-    drawn.device.lost.then(() => {
+    drop = () => {
+      dropped = true;
       canvas.remove();
       img.hidden = false;
-    });
+    };
+    drawn.device.lost.then(drop);
   }).catch(() => { /* the <img> stays */ });
+  return () => { drop(); };
 }
 
 /* The colours of `img`, w by h, four bytes a pixel. Read through a 2D canvas,

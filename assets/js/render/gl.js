@@ -16,6 +16,7 @@ import { camera } from "../world/camera.js";
 
 function compile(gl, type, source) {
   const shader = gl.createShader(type);
+  if (!shader) return null;
   gl.shaderSource(shader, source);
   gl.compileShader(shader);
   return shader;
@@ -40,11 +41,12 @@ export function makeTexture(gl, unit, filter, wrap) {
  * before asking after any: the driver compiles them all meanwhile, at
  * once where it can (KHR_parallel_shader_compile), rather than one at a
  * time with a wait after each. A shader that does not compile fails the
- * link, so only the link is asked about. */
+ * link, so only the link is asked about. A lost context makes no shaders or
+ * programs: null. */
 function startProgram(gl, fragment, vertex, attributes) {
-  const p = gl.createProgram();
-  gl.attachShader(p, compile(gl, gl.VERTEX_SHADER, vertex || VERTEX_SHADER));
-  gl.attachShader(p, compile(gl, gl.FRAGMENT_SHADER, fragment));
+  const p = gl.createProgram(), shaders = [compile(gl, gl.VERTEX_SHADER, vertex || VERTEX_SHADER), compile(gl, gl.FRAGMENT_SHADER, fragment)];
+  if (!p || shaders.includes(null)) return null;
+  shaders.forEach((shader) => { gl.attachShader(p, shader); });
   (attributes || ["aPos"]).forEach((name, i) => { gl.bindAttribLocation(p, i, name); });
   gl.linkProgram(p);
   return p;
@@ -64,7 +66,7 @@ function uniformSetter(gl, at, type) {
  * Names it does not use are ignored, and what neither has stays as it was,
  * but for how the map is turned (world/camera.js), which all are given. */
 function finishProgram(gl, p) {
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return null;
+  if (!p || !gl.getProgramParameter(p, gl.LINK_STATUS)) return null;
   const uniforms = Array.from({ length: gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) }, (_, i) => {
     const { name, type } = gl.getActiveUniform(p, i);
     return [name.replace(/\[0\]$/, ""), uniformSetter(gl, gl.getUniformLocation(p, name), type)];
